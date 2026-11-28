@@ -562,7 +562,7 @@ test('a bare plugin name matching two installed plugins is refused naming both',
   const bare = await validate({ ...READER, plugins: ['x'] });
   assert.deepEqual(bare.errors, ['plugin x ambiguous: x@a, x@b']);
   const qualified = await validate({ ...READER, plugins: ['x@b'] });
-  assert.deepEqual(qualified, { ok: true, errors: [], hinted: [] });
+  assert.deepEqual(qualified, { ok: true, errors: [], refusedServers: [], hinted: [] });
 });
 
 // --- The listings (Q2 A; ported, lib/toolkit.mjs:73-96, test/core.test.mjs:298-338)

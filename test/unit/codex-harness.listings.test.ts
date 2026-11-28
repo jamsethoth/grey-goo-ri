@@ -214,3 +214,26 @@ test('a server the Agent does not list refuses nothing, whatever its listing hol
     { ok: true, errors: [], refusedServers: [] },
   );
 });
+
+// A call's launch lists afresh (ADR 0031 point 7), so a token added to a server since preflight fails that call before
+// it spawns, naming server and key, never the token (#517, decide level).
+test('a server holding a token since preflight fails the call before spawn, naming server and key', async (t) => {
+  const home = tempDirectory.tempDirectory(t, 'gg-codex-mcp-');
+  const state: recordedCodexCli.CodexState = { servers: [stdioServer('github')] };
+  const cli = recordedCodexCli.recordedCodexCli(state);
+  const harness = codex.createCli(cli, { codexHome: home, skillsHome: home });
+  const agent = { harness: 'codex', persona: 'reviewer.md', model: null, effort: null, mcp: ['github'] };
+  assert.equal((await harness.validate(agent)).ok, true);
+  state.servers = [stdioServer('github', { env: { GITHUB_TOKEN: SENTINEL } })];
+  const call = { marker: 'marker-1', agent, schema: {}, cwd: '.', resume: null, runDirectory: home };
+  const sent = { ...call, access: 'read-only', persona: { bytes: 'PERSONA' }, brief: 'BRIEF', previousUsage: null };
+  const tools = codex.resolveTools(agent);
+  const hooks = { started: () => undefined, signal: new AbortController().signal };
+  const ran = await harness.run({ ...sent, tools, timeouts: {}, env: {} }, hooks);
+  assert.match(ran.failure?.message ?? '', /mcp server github has a token at env\.GITHUB_TOKEN/);
+  assert.deepEqual(
+    cli.launches.filter(({ args }) => args[0] === 'exec'),
+    [],
+  );
+  assert.ok(!JSON.stringify(ran).includes(SENTINEL), JSON.stringify(ran));
+});

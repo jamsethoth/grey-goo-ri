@@ -44,14 +44,32 @@ const FIRST_VISIT_PASS = [
   advanced('ready-for-qa', 'end-label'),
 ];
 
-test("golden: the example's first-visit pass runs through the Codex Harness over the recorded CLI", async (t) => {
-  // Each stream it replays was recorded by scripts/record-codex.ts under the current launch profile
+// Each stream the golden case replays was recorded by scripts/record-codex.ts under the launch profile before the
+// current one, which added only the keyring setting (#517 Q5 A): the recordings stand for these calls while each argv
+// gg sent, less that setting, equals its recording's. The case against: the setting acts only when an MCP server with
+// an OAuth login runs, so this exception holds only while the example uses no MCP server. Once it lists one, or at the
+// next re-recording (a new Codex version), record under the current profile and drop this exception.
+function assertRecordingsStandFor(calls: exampleOnCodex.ExampleOnCodex['calls']) {
+  assert.deepEqual(launchProfile, { name: 'codex-exec', version: 2 });
+  const recordedProfile = { ...launchProfile, version: 1 };
   assert.deepEqual(exampleOnCodex.RECORDINGS.map(exampleOnCodex.recordedUnder), [
-    { scenario: 'example-red', launchProfile },
-    { scenario: 'example-green', launchProfile },
-    { scenario: 'example-review', launchProfile },
+    { scenario: 'example-red', launchProfile: recordedProfile },
+    { scenario: 'example-green', launchProfile: recordedProfile },
+    { scenario: 'example-review', launchProfile: recordedProfile },
   ]);
+  assert.ok(
+    calls.every((call) => call.argv.includes(exampleOnCodex.KEYRING)),
+    'every call carries the keyring setting',
+  );
+  assert.deepEqual(
+    calls.map((call) => exampleOnCodex.sentLessKeyring(call.argv)),
+    exampleOnCodex.RECORDINGS.map(exampleOnCodex.recordedArgv),
+  );
+}
+
+test("golden: the example's first-visit pass runs through the Codex Harness over the recorded CLI", async (t) => {
   const ran = await exampleOnCodex.runOverRecordings(t);
+  assertRecordingsStandFor(ran.calls);
   const saved = executionReads.loadTicket(ran);
   assert.deepEqual(golden.trace(ran.events), FIRST_VISIT_PASS);
   // Every agent Action ran on the Codex Harness, none on the fake one

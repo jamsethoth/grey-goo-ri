@@ -1,5 +1,5 @@
 // What Codex lists of gg's Codex home, for lib/harnesses/codex.ts alone: its installed plugins and its configured MCP
-// servers, each listing a command of its own, read whole or failed by name.
+// servers with the keys that hold a token, each listing a command of its own, read whole or failed by name.
 import type * as exec from '../exec.ts';
 import * as referencePaths from '../reference-paths.ts';
 import * as cliDoctor from './cli-doctor.ts';
@@ -12,10 +12,19 @@ export interface InstalledPlugin {
   version: string;
 }
 
-// What Codex lists of its home: the installed plugins and the configured MCP servers by name.
+// A configured MCP server as gg reads its listing (#517): its name, each key of its definition that holds a token or
+// forwards one from gg's environment, named down to the variable or header and never with its value, and why its
+// listing is not of the shape Codex 0.171.0 prints, which could hide a token, or null when it is.
+export interface ConfiguredServer {
+  name: string;
+  tokens: string[];
+  unexpected: string | null;
+}
+
+// What Codex lists of its home: the installed plugins and the configured MCP servers.
 export interface Listings {
   plugins: InstalledPlugin[];
-  mcp: string[];
+  mcp: ConfiguredServer[];
 }
 
 export type Runner = Pick<exec.Exec, 'launch' | 'childInJob'>;
@@ -46,6 +55,48 @@ const filled = (value: unknown, keys: string[]) =>
 
 const PLUGIN_KEYS = ['pluginId', 'name', 'marketplaceName', 'version'];
 
+// The keys of each transport Codex 0.171.0 prints that can hold a token (codex-rs/cli/src/mcp_cmd.rs, #517 Q3 A): a
+// table of literals or of forwarded variables by header, a list of forwarded variables, or one forwarded variable.
+const TOKEN_KEYS: Record<string, Record<string, 'table' | 'list' | 'name'>> = {
+  stdio: { env: 'table', env_vars: 'list' },
+  streamable_http: { bearer_token_env_var: 'name', http_headers: 'table', env_http_headers: 'table' },
+};
+
+// The tokens one key holds, each named by the key and its entry, or null when its value is of no shape Codex prints;
+// Codex prints an unset table or name as null.
+function tokensAt(key: string, kind: 'table' | 'list' | 'name', value: unknown): string[] | null {
+  if (kind !== 'list' && value === null) return [];
+  if (kind === 'table')
+    return referencePaths.isRecord(value) ? Object.keys(value).map((entry) => `${key}.${entry}`) : null;
+  if (kind === 'name') return typeof value === 'string' ? [key] : null;
+  if (!Array.isArray(value)) return null;
+  // A forwarded variable is its name, or a table naming it and where it is read from.
+  const names = value.map((entry: unknown) => (referencePaths.isRecord(entry) ? entry.name : entry));
+  return names.every((entry) => typeof entry === 'string') ? names.map((entry) => `${key}.${entry}`) : null;
+}
+
+// A server's tokens, read from its transport, every value left out of what it gives (#517 Q4 A).
+function configuredServer(name: string, transport: unknown): ConfiguredServer {
+  const keys =
+    referencePaths.isRecord(transport) && typeof transport.type === 'string' ? TOKEN_KEYS[transport.type] : undefined;
+  if (!referencePaths.isRecord(transport) || keys === undefined)
+    return { name, tokens: [], unexpected: 'its transport is of a type Codex 0.171.0 does not print' };
+  const tokens: string[] = [];
+  const unexpected: string[] = [];
+  for (const [key, kind] of Object.entries(keys)) {
+    const held = key in transport ? tokensAt(key, kind, transport[key]) : null;
+    if (held === null) unexpected.push(key);
+    else tokens.push(...held);
+  }
+  return {
+    name,
+    tokens,
+    unexpected: unexpected.length
+      ? `its transport has no ${unexpected.join(', ')} of the shape Codex 0.171.0 prints`
+      : null,
+  };
+}
+
 // The installed plugins and MCP servers, listed afresh, both at once. The server listing leaves out a plugin's servers,
 // which Q3 C refuses and whose launch entry failed Codex's configuration load in feature-flow (#481 D9 B).
 export async function list(runner: Runner, home: string, signal?: AbortSignal): Promise<Listings> {
@@ -65,6 +116,8 @@ export async function list(runner: Runner, home: string, signal?: AbortSignal): 
       marketplaceName,
       version,
     })),
-    mcp: (servers.data as { name: string }[]).map(({ name: server }) => server),
+    mcp: (servers.data as { name: string; transport?: unknown }[]).map((server) =>
+      configuredServer(server.name, server.transport),
+    ),
   };
 }

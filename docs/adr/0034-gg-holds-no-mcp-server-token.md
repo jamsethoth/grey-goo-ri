@@ -15,15 +15,19 @@ common to every Harness, with what differs per CLI only in its adapter.
 1. **A Harness's `validate` refuses a listed MCP server that would make gg hold its token** (Q1 A, Q4 A). It refuses
    a server whose stored definition holds a literal value or forwards a variable from gg's environment, and accepts
    one that uses the CLI's own login, a headers helper command, or a launcher command that resolves a reference (such
-   as `op run`). Only the adapter knows where its CLI keeps a definition and which keys hold a token.
+   as `op run`). Only the adapter knows where its CLI keeps a definition and which keys hold a token. Codex's launch
+   lists afresh before each spawn (ADR 0031 point 7), so a token added to a listed server since preflight fails that
+   call before it spawns, naming the server and the key.
 2. **`validate` resolves a `Validated`, `{ ok, errors, refusedServers }`**, each refused server as `{ server, key }`:
    the key that holds or forwards the token, never its value (`lib/run-context.ts`). Preflight reports each as one
    `mcp-server-refused` Problem `{ vertex, harness, server, key }` at the Vertex, a new code under problems.md's
    promise, and `errors` as before under `harness-preflight-failed`. A Harness whose CLI runs no listed MCP server
    (Claude, which declares `mcp` unsupported) gives an empty list.
 3. **Codex launches with `mcp_oauth_credentials_store="keyring"`** (Q4 A), so a server's OAuth login never lands in a
-   file in gg's Codex home; the launch profile's version bumps. Where no OS keyring is available such a login fails,
-   and only a launcher works there.
+   file in gg's Codex home; the launch profile's version bumps to 2. Where no OS keyring is available such a login
+   fails, and only a launcher works there. The example's three Codex recordings stay at version 1 (Q5 A): its golden
+   test admits them while each argv gg sends, less this setting, equals its recording's, which holds only while the
+   example uses no MCP server; the next re-recording ends the exception.
 4. **gg expands no reference and redacts no value** (Q2 dropped under Q4 A): it holds none. A server whose listing
    lacks the keys the adapter reads is refused as an unexpected listing (Q3 A), so a new CLI version that moves a
    token key fails closed.
