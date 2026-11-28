@@ -116,6 +116,19 @@ test("golden: the example's first-visit pass runs through the Codex Harness over
   );
 });
 
+// The exception above covers the keyring setting and the -c before it, nothing else (#517 F2).
+test('the recording gate admits only the keyring setting and its -c', () => {
+  const root = 'C:/run';
+  const argv = ['exec', '-C', `${root}/wt/ticket-15`, '-c', exampleOnCodex.KEYRING, '--json'];
+  assert.deepEqual(exampleOnCodex.sentLessKeyring(argv), ['exec', '-C', '<recording>/wt/ticket-15', '--json']);
+  const refused = [
+    ['exec', '-C', `${root}/wt/ticket-15`, '--changed', exampleOnCodex.KEYRING, '--json'],
+    [...argv, '-c', exampleOnCodex.KEYRING],
+    ['exec', '-C', `${root}/wt/ticket-15`, '--json'],
+  ];
+  for (const sent of refused) assert.throws(() => exampleOnCodex.sentLessKeyring(sent), JSON.stringify(sent));
+});
+
 // #485: past its contextBudget a Codex agent hands off, and the next Attempt of its Action starts a fresh thread with
 // the note. A stand-in, not a recording (Q2 A): green's first call replays example-green with its final message changed
 // to a handed-off answer, its second the recording with an empty note; the hook's firing is recorded (`hooks-on`). A

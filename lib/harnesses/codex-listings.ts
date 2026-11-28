@@ -78,7 +78,11 @@ function tokensAt(key: string, kind: 'table' | 'list' | 'name', value: unknown):
 // A server's tokens, read from its transport, every value left out of what it gives (#517 Q4 A).
 function configuredServer(name: string, transport: unknown): ConfiguredServer {
   const keys =
-    referencePaths.isRecord(transport) && typeof transport.type === 'string' ? TOKEN_KEYS[transport.type] : undefined;
+    referencePaths.isRecord(transport) &&
+    typeof transport.type === 'string' &&
+    Object.hasOwn(TOKEN_KEYS, transport.type)
+      ? TOKEN_KEYS[transport.type]
+      : undefined;
   if (!referencePaths.isRecord(transport) || keys === undefined)
     return { name, tokens: [], unexpected: 'its transport is of a type Codex 0.171.0 does not print' };
   const tokens: string[] = [];

@@ -237,3 +237,26 @@ test('a server holding a token since preflight fails the call before spawn, nami
   );
   assert.ok(!JSON.stringify(ran).includes(SENTINEL), JSON.stringify(ran));
 });
+
+// A transport type is read from Codex's output, so a name every object inherits is no transport Codex prints (#517 F1).
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test('a listed server whose transport type is an inherited object property is refused as an unexpected listing', async (t) => {
+  const servers = Object.getOwnPropertyNames(Object.prototype).map((type, index) => ({
+    ...stdioServer(`inherited-${index}-server`),
+    transport: { type, env: { GITHUB_TOKEN: SENTINEL } },
+  }));
+  const given = await validated(t, servers, namesOf(servers));
+  const errors = given.errors ?? [];
+  const unrefused = servers.filter(
+    ({ name }) =>
+      !errors.some(
+        (error) => error.includes(name) && error.includes('its transport is of a type Codex 0.171.0 does not print'),
+      ),
+  );
+  assert.deepEqual(
+    unrefused.map(({ transport }) => transport.type),
+    [],
+    errors.join('\n'),
+  );
+  assert.ok(!JSON.stringify(given).includes(SENTINEL), JSON.stringify(given));
+});

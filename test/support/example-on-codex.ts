@@ -54,6 +54,8 @@ export function recordedArgv(name: string): string[] {
 // directories above the worktree it passes as -C (`<root>/wt/ticket-15`).
 export function sentLessKeyring(argv: readonly string[]): string[] {
   const keyringAt = argv.indexOf(KEYRING);
+  if (argv[keyringAt - 1] !== '-c' || argv.lastIndexOf(KEYRING) !== keyringAt)
+    throw new Error('the keyring setting is not one -c pair');
   const less = argv.filter((_, index) => index !== keyringAt && index !== keyringAt - 1);
   return asRecorded(less, dirname(dirname(argv[argv.indexOf('-C') + 1] ?? '')));
 }
