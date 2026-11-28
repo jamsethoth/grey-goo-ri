@@ -9,6 +9,7 @@ import type * as procedures from '../../lib/procedures.ts';
 import * as runContextModule from '../../lib/run-context.ts';
 import type * as visit from '../../lib/visit.ts';
 import type * as visitScope from '../../lib/visit-scope.ts';
+import * as crashResume from '../support/crash-resume.ts';
 import * as exampleRun from '../support/example-run.ts';
 import * as executionReads from '../support/execution-reads.ts';
 import * as golden from '../support/golden.ts';
@@ -159,6 +160,20 @@ test("a transient failure of push's fetch for its check is retried and pushes on
   await remoteFailures.retriedOnce(fixture, result, push, executionReads.actionMarker(fixture, 'green', 'push'));
   assert.equal(await executionReads.originSha(fixture), await executionReads.headSha(fixture));
 });
+
+// An open intent passed the check when it was made (ADR 0034): a resume finishes it, even once origin's base has taken
+// the branch's commits.
+for (const effect of ['push', 'PR upsert'] as const) {
+  test(`a ${effect} resumed with its intent open finishes it though its base now has the branch`, async (t) => {
+    const fixture = await golden.fixture(t);
+    const { actionMarker } = await crashResume.crashed(fixture, crashResume.EFFECTS[effect].place, 'before-effect');
+    const tip = await fixture.fakeGit!.git.headSha(fixture.worktree);
+    await fixture.fakeGit!.git.push(fixture.mainRoot, 'main', tip);
+    await interpreter.runExecution(fixture.options);
+    const steps = executionReads.writeAheadSteps(executionReads.loadTicket(fixture), actionMarker);
+    assert.deepEqual(steps, ['intent', 'evidence', 'complete']);
+  });
+}
 
 test("a transient failure of pr-upsert's PR lookup for its check is retried and opens one PR", async (t) => {
   const fixture = await golden.fixture(t);
