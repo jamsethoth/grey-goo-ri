@@ -9,9 +9,11 @@ import * as shipped from '../../lib/harnesses/shipped.ts';
 import type * as runContext from '../../lib/run-context.ts';
 import * as report from '../../lib/validate/report.ts';
 import * as caseEnv from '../support/case-env.ts';
+import * as codexServerListing from '../support/codex-server-listing.ts';
 import * as fakeHarness from '../support/fake-harness.ts';
 import type * as golden from '../support/golden.ts';
 import * as recordedCli from '../support/recorded-cli.ts';
+import * as recordedCodexCli from '../support/recorded-codex-cli.ts';
 import * as runFixture from '../support/run-fixture.ts';
 import * as storeAlias from '../support/store-alias.ts';
 import * as tempDirectory from '../support/temp-directory.ts';
@@ -320,6 +322,29 @@ test('the shipped Codex Harness passes preflight, starting no listing', async ()
   const started = launched.map((args) => (args as [{ args: string[] }])[0].args[0]);
   const listings = started.filter((command) => command === 'plugin' || command === 'mcp');
   assert.deepEqual(listings, [], started.join(', '));
+});
+
+// gg holds no MCP token (#517 Q4 A): a server Codex lists with a sentinel literal is refused at each Vertex by server
+// and key, and the sentinel reaches no Problem gg prints.
+test("preflight refuses a Codex Agent's server holding a token by server and key, printing no token", async (t) => {
+  caseEnv.caseEnv(t, { GG_HOME: tempDirectory.tempDirectory(t, 'gg-home-') });
+  const sentinel = 'gg-sentinel-7f3a9c2e-token';
+  const repository = repositorySource();
+  delete repository.agents.implementer!.network;
+  Object.assign(repository.agents.implementer!, { harness: 'codex', mcp: ['github'] });
+  const github = codexServerListing.stdioServer('github', { env: { GITHUB_TOKEN: sentinel } });
+  const { codex } = shipped.shipped(recordedCodexCli.recordedCodexCli({ servers: [github] }));
+  const checked = await checkOf(sources(repository), { harnesses: { codex } });
+  const problems = [...checked.configurationErrors, ...checked.environmentErrors];
+  assert.deepEqual(
+    problems.filter((problem) => problem.code === 'mcp-server-refused').map((problem) => problem.params),
+    ['red', 'green'].map((vertex) => ({ vertex, harness: 'codex', server: 'github', key: 'env.GITHUB_TOKEN' })),
+  );
+  const printed = problems.map((problem) => `${report.line('error', problem)} ${JSON.stringify(problem.params)}`);
+  assert.deepEqual(
+    printed.filter((line) => line.includes(sentinel)),
+    [],
+  );
 });
 
 // No Harness is a stub at preflight, so neither generic shortcut remains (#482 decision 8): a Harness lacking any

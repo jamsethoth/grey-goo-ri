@@ -162,7 +162,7 @@ test('each shipped Harness keeps its launch profile, and the fake declares none'
       fake: ((await fakeHarness()) as Record<string, unknown>).launchProfile,
     },
     // The hand-off hook joined gg's settings file at version 3 (#430).
-    { claude: { name: 'claude-headless', version: 3 }, codex: { name: 'codex-exec', version: 1 }, fake: null },
+    { claude: { name: 'claude-headless', version: 3 }, codex: { name: 'codex-exec', version: 2 }, fake: null },
   );
 });
 
