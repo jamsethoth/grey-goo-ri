@@ -77,9 +77,7 @@ export interface Launch {
   files: Record<string, string>;
 }
 
-export interface Validated {
-  ok: boolean;
-  errors: string[];
+export interface Validated extends runContext.Validated {
   hinted: string[];
 }
 
@@ -104,7 +102,8 @@ export function validate(agent: unknown): Validated {
   const budget = fields.contextBudget;
   if (budget !== undefined && !(Number.isInteger(budget) && (budget as number) > 0))
     errors.push('contextBudget must be a positive integer of tokens');
-  return { ok: !errors.length, errors, hinted: hintedOf(fields) };
+  // Claude declares mcp unsupported, so it runs no listed MCP server to refuse (#517).
+  return { ok: !errors.length, errors, refusedServers: [], hinted: hintedOf(fields) };
 }
 
 // One table of command rules, emitted for the shell of the platform (G5 C). Claude's built-in read-only set joins
