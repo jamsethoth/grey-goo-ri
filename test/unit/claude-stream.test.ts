@@ -185,6 +185,11 @@ test('the synthetic assistant line of a failed call gives its class', () => {
   assert.deepEqual(failureOf(read), { failureClass: 'auth', retryAfterMs: null });
 });
 
+test("a failed call's synthetic assistant line measures no starting context", () => {
+  const starts = ['auth-failure', 'api-retry'].map((name) => claudeStream.read(lines(name)).startContextTokens);
+  assert.deepEqual(starts, [null, null]);
+});
+
 test('assistant lines give the tool calls, the commands run and the peak context, each message once', () => {
   const read = claudeStream.read(lines('read-only-powershell'));
   assert.deepEqual(

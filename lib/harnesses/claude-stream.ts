@@ -148,7 +148,9 @@ function toolUsesOf(stream: Line[]) {
 // The context each assistant message was sent with, in order: its uncached input, cache reads and cache writes.
 const contextsOf = (stream: Line[]) =>
   stream.flatMap((line) => {
-    const usage = referencePaths.isRecord(line.message) ? line.message.usage : undefined;
+    // The synthetic line Claude writes for a failed call was never sent, so its zero usage measures nothing.
+    const message = referencePaths.isRecord(line.message) ? line.message : undefined;
+    const usage = message?.model === '<synthetic>' ? undefined : message?.usage;
     if (line.type !== 'assistant' || !referencePaths.isRecord(usage)) return [];
     return [
       ['input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'].reduce(
