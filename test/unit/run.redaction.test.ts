@@ -2,10 +2,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import * as record from '../../lib/record.ts';
 import * as run from '../../lib/run.ts';
+import * as caseEnv from '../support/case-env.ts';
 import * as golden from '../support/golden.ts';
 import type * as fakeHarness from '../support/fake-harness.ts';
 import * as runFixture from '../support/run-fixture.ts';
@@ -106,4 +107,59 @@ test('truncated fault output does not expose fragments of local paths', async (t
   assert.ok(bodies.length, 'the fault is reported');
   assert.equal(fixture.gh.pr(), null, 'no PR is published');
   await assertBodiesMatchIntents(fixture, bodies);
+});
+
+// A token in an MCP server's stored definition, and in the variable of gg's environment another server forwards.
+const SENTINEL = 'gg-sentinel-7f3a9c2e-token';
+
+// Every file under `directory`, read whole, so a check of what gg wrote misses no table, log or run file.
+const filesUnder = (directory: string) =>
+  readdirSync(directory, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name))
+    .map((path) => ({ path, text: readFileSync(path, 'latin1') }));
+
+// gg holds no MCP token (#517 Q4 A): a Harness refuses a listed server whose stored definition holds a sentinel literal
+// or forwards it from gg's environment, naming the server and key, and the sentinel reaches no Problem, record, Event,
+// log, comment or PR body.
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test('an MCP server refused for a sentinel token is named by server and key, and the token reaches nothing gg writes', async (t) => {
+  caseEnv.caseEnv(t, { GG_CASE_MCP_TOKEN: SENTINEL });
+  const fixture = runFixture.fixture(t);
+  // The definitions the Harness's CLI keeps, which it refuses by key: one literal, one forwarded variable.
+  const definitions = {
+    github: { env: { GITHUB_TOKEN: SENTINEL } },
+    linear: { bearer_token_env_var: 'GG_CASE_MCP_TOKEN' },
+  };
+  const refusedServers = [
+    { server: 'github', key: `env.${Object.keys(definitions.github.env)[0]!}` },
+    { server: 'linear', key: Object.keys(definitions.linear)[0]! },
+  ];
+  fixture.harness.validate = () => ({ ok: false, errors: [], refusedServers });
+  let failure = '';
+  await assert.rejects(run.runTarget(fixture.options), (err: Error) => {
+    failure = err.message;
+    return true;
+  });
+  const written = [
+    { path: 'the preflight error', text: failure },
+    { path: 'the log', text: fixture.logs.join('\n') },
+    { path: 'the gh calls', text: JSON.stringify(fixture.gh.calls) },
+    ...filesUnder(fixture.root),
+  ];
+  assert.deepEqual(
+    written.filter(({ text }) => text.includes(SENTINEL)).map(({ path }) => path),
+    [],
+  );
+  const errors = failure.split('\n').filter((line) => line.startsWith('error: '));
+  assert.deepEqual(
+    errors.map((line) => {
+      const named = refusedServers.find(({ server, key }) => line.includes(server) && line.includes(key));
+      return `${/^error: (\S+):/.exec(line)?.[1]} ${named?.server} ${line.endsWith('[mcp-server-refused]')}`;
+    }),
+    ['red', 'green'].flatMap((vertex) =>
+      refusedServers.map(({ server }) => `flows.default.ticket.vertices.${vertex} ${server} true`),
+    ),
+    failure,
+  );
 });

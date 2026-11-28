@@ -212,6 +212,40 @@ test('a Promise resolveTools rejects is refused as a Promise, and its rejection 
   ]);
 });
 
+// A Harness refuses a listed MCP server whose stored definition keeps a token (#517 Q1 A, Q4 A); gg reports each by
+// server and key at each Vertex that runs it, under its own code, and the Harness's other errors as before.
+test('preflight reports each MCP server a Harness refuses at its Vertex, by server and key', async () => {
+  const refusedServers = [
+    { server: 'github', key: 'env.GITHUB_TOKEN' },
+    { server: 'linear', key: 'bearer_token_env_var' },
+  ];
+  const fake = fakeHarness.fakeHarness({
+    validate: () => ({ ok: false, errors: ['plugins must be a list of names'], refusedServers }),
+  });
+  const checked = await checkOf(sources(repositorySource()), { harnesses: { fake } });
+  const refused = checked.environmentErrors.filter(
+    (problem): problem is report.Problem<'mcp-server-refused'> => problem.code === 'mcp-server-refused',
+  );
+  assert.deepEqual(
+    refused.map((problem) => ({ location: problem.at, params: problem.params })),
+    ['red', 'green'].flatMap((vertex) =>
+      refusedServers.map(({ server, key }) => ({
+        location: `flows.default.ticket.vertices.${vertex}`,
+        params: { vertex, harness: 'fake', server, key },
+      })),
+    ),
+  );
+  for (const { message, params } of refused) {
+    assert.ok(message.includes(params.server) && message.includes(params.key), message);
+  }
+  assert.deepEqual(
+    checked.environmentErrors
+      .filter((problem) => problem.code === 'harness-preflight-failed')
+      .map((problem) => problem.at),
+    ['flows.default.ticket.vertices.red', 'flows.default.ticket.vertices.green'],
+  );
+});
+
 // The Claude Harness allows the Declared Commands, so preflight resolves each Agent's tools with the repository's
 // (#422, decision 6).
 test("preflight resolves each Agent's tools with the repository's Declared Commands and the platform", async () => {

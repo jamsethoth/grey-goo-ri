@@ -166,6 +166,28 @@ test('each shipped Harness keeps its launch profile, and the fake declares none'
   );
 });
 
+// gg reports each MCP server a Harness refuses by server and key (#517 Q1 A, Q4 A), so every Harness's validate gives
+// the list, empty for an Agent that lists no server; none starts its CLI for such an Agent (#481 Q2 A).
+test("every Harness's validate gives the MCP servers it refuses", async () => {
+  const shipped = await import('../../../lib/harnesses/shipped.ts');
+  const built = shipped.shipped({
+    launch: () => Promise.reject(new Error('validate starts no CLI for an Agent that lists nothing')),
+    childInJob: () => Promise.reject(new Error('validate runs no containment probe')),
+  });
+  const harnesses: Record<string, { validate: (agent: unknown) => unknown }> = {
+    ...(built as Record<string, { validate: (agent: unknown) => unknown }>),
+    fake: await fakeHarness(),
+  };
+  const given: Record<string, unknown> = {};
+  for (const [name, harness] of Object.entries(harnesses)) {
+    const validated = (await harness.validate({ harness: name, persona: 'p', model: null, effort: null })) as {
+      refusedServers?: unknown;
+    };
+    given[name] = validated.refusedServers;
+  }
+  assert.deepEqual(given, Object.fromEntries(Object.keys(harnesses).map((name) => [name, []])));
+});
+
 // A Harness returns only once its processes are gone, or reports that it could not confirm it (L6, L11).
 test("a Harness's result reports its Command Cleanup", async () => {
   const call = {

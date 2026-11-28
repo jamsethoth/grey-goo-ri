@@ -102,6 +102,17 @@ export interface DoctorReport {
   ok: boolean;
   checks: DoctorCheck[];
 }
+// What a Harness's validate gives (ADR 0026): its errors, and each listed MCP server it refuses for a token its stored
+// definition holds or forwards from gg's environment, by server and key, never the value (#517 Q1 A, Q4 A).
+export interface Validated {
+  ok: boolean;
+  errors: string[];
+  refusedServers: RefusedServer[];
+}
+export interface RefusedServer {
+  server: string;
+  key: string;
+}
 // What gg gives a Harness's doctor (#484 Q4 A): whether to add the model probes, and each Agent the admitted Flows run
 // on that Harness, by name, as declared.
 export interface DoctorOptions {
