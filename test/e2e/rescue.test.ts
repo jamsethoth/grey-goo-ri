@@ -331,6 +331,30 @@ const PINNED_LAUNCH: {
     change: (harness) => void Object.assign(harness, { launchProfile: { name: 'fake-headless', version: 2 } }),
     expected: { profile: null, confinement: 'none' },
   },
+  {
+    name: "a launch entry naming a profile with no version keeps this Run's",
+    pinned: { fake: { name: 'fake-headless', version: null, confinement: 'none' } },
+    change: (harness) => void Object.assign(harness, { launchProfile: { name: 'fake-headless', version: 2 } }),
+    expected: { profile: 'fake-headless@2', confinement: 'none' },
+  },
+  {
+    name: "a launch entry with a version but no profile name keeps this Run's",
+    pinned: { fake: { name: null, version: 1, confinement: 'none' } },
+    change: (harness) => void Object.assign(harness, { launchProfile: { name: 'fake-headless', version: 2 } }),
+    expected: { profile: 'fake-headless@2', confinement: 'none' },
+  },
+  {
+    name: "a launch entry whose name is not text keeps this Run's",
+    pinned: { fake: { name: 7, version: 1, confinement: 'none' } },
+    change: (harness) => void Object.assign(harness, { launchProfile: { name: 'fake-headless', version: 2 } }),
+    expected: { profile: 'fake-headless@2', confinement: 'none' },
+  },
+  {
+    name: "a launch entry whose confinement is not text keeps this Run's",
+    pinned: { fake: { name: 'fake-headless', version: 1, confinement: 7 } },
+    change: (harness) => void Object.assign(harness, { launchProfile: { name: 'fake-headless', version: 2 } }),
+    expected: { profile: 'fake-headless@2', confinement: 'none' },
+  },
 ];
 
 // eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it

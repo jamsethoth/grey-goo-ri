@@ -246,9 +246,10 @@ export function isLaunchEntry(entry: unknown): entry is PinnedLaunchProfile {
     'name' in entry &&
     'version' in entry &&
     'confinement' in entry &&
-    textOrNull(entry.name) &&
-    textOrNull(entry.confinement) &&
-    (entry.version === null || typeof entry.version === 'number')
+    // launchEntry gives a profile's name and version together, or neither (#504 m1)
+    ((entry.name === null && entry.version === null) ||
+      (typeof entry.name === 'string' && typeof entry.version === 'number')) &&
+    textOrNull(entry.confinement)
   );
 }
 

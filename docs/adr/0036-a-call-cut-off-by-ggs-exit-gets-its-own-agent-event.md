@@ -35,8 +35,9 @@ it (`Calls 1` for two calls that ran, live trial T2a, 2026-11-21), and a held re
    Session, so a held call with no Session saved is counted whatever Visit the record is at later; its tokens add
    nothing.
 5. **`RECORD_SCHEMA_VERSION` goes to 6** under ADR 0024's rule: the fixed row `interrupted` and the call evidence's
-   optional `agent` are saved, and a version 5 row, which holds neither, still reads. The Epic Record shares the version. `EVENT_SCHEMA_VERSION` stays at 3: an agent
-   Action Event's `outcome` and `rule.row` are strings, and its Harness fields are nullable already.
+   optional `agent` are saved, and a version 5 row, which holds neither, still reads. The Epic Record shares the
+   version. `EVENT_SCHEMA_VERSION` stays at 3: an agent Action Event's `outcome` and `rule.row` are strings, and its
+   Harness fields are nullable already.
 
 ## Considered options
 
