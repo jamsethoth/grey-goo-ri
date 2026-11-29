@@ -143,7 +143,7 @@ implement:
 
 ```yaml
 fix:
-  tests: { named: inputs.testFiles }         # T8: a list of paths, from pick: file
+  tests: { named: inputs.testFiles }         # T8: a list of paths, from pick: testFile
   claims:
     ok:      { requires: [test] }
     blocked: { stop: true, comment: blocked.md }
@@ -312,7 +312,7 @@ flows:
           inputs:
             <<: *impl
             findings:  { from: reviewer.review.response.findings }
-            testFiles: { from: reviewer.review.response.findings, pick: file }           # T8
+            testFiles: { from: reviewer.review.response.findings, pick: testFile }       # T8
             previous:  { from: [implementer-fix.rescue, senior-red.rescue], optional: true }   # W7
           route:
             ok:     reviewer
@@ -326,7 +326,7 @@ flows:
           inputs:
             <<: *impl
             findings:  { from: reviewer.review.response.findings }
-            testFiles: { from: reviewer.review.response.findings, pick: file }
+            testFiles: { from: reviewer.review.response.findings, pick: testFile }
             previous:  { from: [implementer-fix.rescue, senior-red.rescue], optional: true }   # T9, U11
           route: { ok: reviewer }
 

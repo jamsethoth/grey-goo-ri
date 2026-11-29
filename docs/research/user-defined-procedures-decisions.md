@@ -541,8 +541,9 @@ The merged review is [user-defined-procedures-review2.md](user-defined-procedure
   the Claim token. It is routable and defaults to `end: needs-human`, like the `harness-*` Outcomes (R12c). Admission
   lists it among the Vertex's Outcomes unless the `failed` table covers every case (R8).
 - T8. Shipped Flow fix: a `tests: named` Procedure reads a list of file paths, so `implementer-fix` and `senior-dev`
-  take `testFiles: { from: reviewer.review.findings, pick: file }` and `fix` declares `tests: named: inputs.testFiles`
-  (R13c, R13d already require it).
+  take `testFiles: { from: reviewer.review.findings, pick: testFile }` and `fix` declares
+  `tests: named: inputs.testFiles` (R13c, R13d already require it). Amended by #498: each Finding names the test file
+  its fix may change in a field of its own, `testFile` (`""` names none), not the file the problem is in.
 - T9. Admission errors when an `optional` input has no path on which any of its sources is produced (the per-Outcome
   path analysis, S4). The shipped Flow routes `implementer-fix`'s failures to `senior-dev`, so `senior-dev.previous`
   (the rescued work, R5) is produced.

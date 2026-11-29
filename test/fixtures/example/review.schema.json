@@ -15,9 +15,10 @@
           "severity": { "type": "string", "enum": ["blocker", "major", "minor"] },
           "file": { "type": "string" },
           "issue": { "type": "string" },
-          "fix": { "type": "string" }
+          "fix": { "type": "string" },
+          "testFile": { "type": "string" }
         },
-        "required": ["severity", "file", "issue", "fix"],
+        "required": ["severity", "file", "issue", "fix", "testFile"],
         "additionalProperties": false
       }
     },
