@@ -213,7 +213,7 @@
               "redReport": { "from": ["red.red.response", "senior-red.red.response"] },
               "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence"] },
               "findings": { "from": "reviewer.review.response.findings" },
-              "testFiles": { "from": "reviewer.review.response.findings", "pick": "file" },
+              "testFiles": { "from": "reviewer.review.response.findings", "pick": "testFile" },
               "previous": { "from": ["implementer-fix.rescue", "senior-red.rescue"], "optional": true }
             },
             "route": { "ok": "reviewer", "failed": "senior-dev" }
@@ -229,7 +229,7 @@
               "redReport": { "from": ["red.red.response", "senior-red.red.response"] },
               "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence"] },
               "findings": { "from": "reviewer.review.response.findings" },
-              "testFiles": { "from": "reviewer.review.response.findings", "pick": "file" },
+              "testFiles": { "from": "reviewer.review.response.findings", "pick": "testFile" },
               "previous": { "from": ["implementer-fix.rescue", "senior-red.rescue"], "optional": true }
             },
             "route": { "ok": "reviewer" }

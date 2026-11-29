@@ -200,7 +200,7 @@ vertex implementer-fix
     redReport <- red.red.response | senior-red.red.response
     green <- green.test.evidence | senior-green.test.evidence | implementer-fix.test.evidence | senior-dev.test.evidence
     findings <- reviewer.review.response.findings
-    testFiles <- reviewer.review.response.findings, pick file
+    testFiles <- reviewer.review.response.findings, pick testFile
     previous <- implementer-fix.rescue | senior-red.rescue (optional)
 
 vertex senior-dev
@@ -232,7 +232,7 @@ vertex senior-dev
     redReport <- red.red.response | senior-red.red.response
     green <- green.test.evidence | senior-green.test.evidence | implementer-fix.test.evidence | senior-dev.test.evidence
     findings <- reviewer.review.response.findings
-    testFiles <- reviewer.review.response.findings, pick file
+    testFiles <- reviewer.review.response.findings, pick testFile
     previous <- implementer-fix.rescue | senior-red.rescue (optional)
 
 vertex publish

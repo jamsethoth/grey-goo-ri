@@ -135,7 +135,9 @@ export const needsTest = (issue: string): fakeHarnessModule.ScriptedResponse => 
   files: {},
   response: reviewResponse('changes', {
     needsTest: true,
-    findings: [{ severity: 'minor', file: 'test/adds.test.mjs', issue, fix: 'Add it.' }],
+    findings: [
+      { severity: 'minor', file: 'test/adds.test.mjs', issue, fix: 'Add it.', testFile: 'test/adds.test.mjs' },
+    ],
   }),
 });
 // A green Visit that implements the sum, then stops because it finds red's test wrong.

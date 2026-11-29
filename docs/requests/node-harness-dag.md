@@ -293,8 +293,8 @@ Sessions never cross Vertices. gg ships no Procedure; the example `gg init` writ
   failing output, the last two through `inputs`), the `test` command Check, commit, push, draft PR. Recovery resumes
   the green Session when the test command fails.
 - `fix`: fix brief with history and the review findings, the `test` Check, commit, push. `tests: named` lets it
-  change the test files the findings name; the immutability baseline then moves to its commit, and the reviewer brief
-  lists every test file changed since the first test commit.
+  change the test files the findings name, each in its `testFile` (`""` names none, #498); the immutability
+  baseline then moves to its commit, and the reviewer brief lists every test file changed since the first test commit.
 - `review`: read-only call with the diff in the brief, worktree-unchanged assertion, PR comment, a `response` Check
   for review-pass and a `repeat` Check over normalised findings (file, severity, issue text with whitespace and line
   numbers stripped).
