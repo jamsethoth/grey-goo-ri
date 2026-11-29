@@ -3,7 +3,9 @@
 // Event. An Attempt whose marker is already complete returns its saved result without running again.
 import * as effectErrors from './effect-errors.ts';
 import * as sideEffect from './effects/side-effect.ts';
+import * as config from './config.ts';
 import type * as events from './events.ts';
+import * as contract from './harnesses/contract.ts';
 import * as integrity from './integrity.ts';
 import * as jsonValue from './json-value.ts';
 import * as marker from './marker.ts';
@@ -14,6 +16,7 @@ import * as visitScope from './visit-scope.ts';
 import * as writeAhead from './write-ahead.ts';
 
 type Context = sideEffect.EffectContext;
+type CutOffContext = Context & { database: Pick<record.StateDatabase, 'loadPinnedConfiguration'> };
 
 // The Visit's write of an Attempt's result, applied inside the Attempt's save (lib/visit-runner.ts). A held
 // completion that leaves no result passes null.
@@ -78,6 +81,102 @@ export const complete = (context: Pick<Context, 'record' | 'markerOf'>, actionId
 // the record, its crash retry and the cursor at the next Attempt, is saved with the completion.
 export const endInterrupted = (context: Pick<Context, 'record' | 'database'>, actionMarker: string) =>
   context.database.complete(context.record, actionMarker);
+
+// Every count of a cut-off call is unknown, never zero: gg reads no transcript back (#504 Q2 A).
+const UNKNOWN_USAGE: events.Usage = { ...contract.usageOf(() => null), costBasis: null };
+const CUT_OFF = { outcome: 'interrupted', direction: 'stop', rule: { table: 'fixed', row: 'interrupted' } } as const;
+
+// The Attempt an Action Marker names, in the Visit of the Configuration Snapshot, whose Procedure its Events name.
+function identityOf(snapshot: visit.ConfigurationSnapshot, actionMarker: string): marker.ActionIdentity {
+  const { vertex, visit: visitNumber, action, recovery, attempt } = marker.partsOf(actionMarker);
+  const procedure = snapshot.procedure.name;
+  return {
+    vertex,
+    visit: Number(visitNumber),
+    procedure,
+    action,
+    recovery: Number(recovery),
+    attempt: Number(attempt),
+  };
+}
+
+// The call of an Interrupted Attempt, which gg's own exit cut off, is counted once, first in the Run that finds it, so
+// every way the Run leaves it counts it (#504 D1 A): its evidence and its agent Action Event in one write, which a
+// later Run finds and does not repeat (Q1 A). gg saw nothing of the call, so its Session, transcript and tools are null
+// and its durationMs 0; its evidence keeps the Agent and Persona it ran as (D2 A). The Configuration Snapshot is still
+// the cut-off call's Visit's, since the Run has entered none.
+export function endCutOff(context: CutOffContext) {
+  const { record: executionRecord } = context;
+  const actionMarker = writeAhead.openIntents(executionRecord).find((entry) => entry.effect === 'call')?.actionMarker;
+  if (!actionMarker || writeAhead.findEntry(executionRecord, actionMarker, 'evidence')) return;
+  const snapshot = executionRecord.configurationSnapshot!;
+  const { agent, persona } = snapshot;
+  const actionIdentity = identityOf(snapshot, actionMarker);
+  const evidence: writeAhead.CallEvidence = {
+    ...CUT_OFF,
+    row: 'interrupted',
+    check: null,
+    retryAfterMs: null,
+    retryKind: null,
+    failureClass: null,
+    sessionId: null,
+    reason: null,
+    surfaces: null,
+    attempt: actionIdentity.attempt,
+    usageDelta: UNKNOWN_USAGE,
+    agent: {
+      harness: agent!.harness,
+      model: agent!.model,
+      effort: agent!.effort,
+      persona: persona!.name,
+      personaHash: persona!.hash,
+    },
+  };
+  const event = () =>
+    context.emit(actionIdentity, context.clock.now(), {
+      ...CUT_OFF,
+      signals: {},
+      durationMs: 0,
+      agent: true,
+      harness: agent!.harness,
+      agentCliVersion: null,
+      model: agent!.model,
+      effort: agent!.effort,
+      effectiveModel: null,
+      effectiveEffort: null,
+      repositoryDigest: null,
+      personaHash: persona!.hash,
+      tools: null,
+      sessionInit: null,
+      sessionId: null,
+      sessionLineage: null,
+      transcriptPath: null,
+      usage: { cumulative: UNKNOWN_USAGE, delta: UNKNOWN_USAGE },
+      exitCode: null,
+      exitSignal: null,
+      finalEventSubtype: null,
+      permissionDenials: null,
+      commandsRun: null,
+      ...pinnedLaunch(context, agent!.harness),
+    });
+  context.database.evidence(executionRecord, actionMarker, evidence, event);
+}
+
+// The launch settings a call of an earlier Run ran under are its Config Hash's, not this Run's Harness's (#504 D4 A);
+// a pin from before #428 has none, and an entry gg never saves is refused (D5 A), so either keeps this Run's.
+function pinnedLaunch(context: CutOffContext, harness: string) {
+  const { record: executionRecord } = context;
+  const then = config.pinnedEntry(
+    context.database.loadPinnedConfiguration(executionRecord.commonDir, executionRecord.configHash),
+    harness,
+  );
+  return (
+    config.isLaunchEntry(then) && {
+      launchProfile: then.name === null ? null : `${then.name}@${then.version}`,
+      confinement: then.confinement,
+    }
+  );
+}
 
 // The worktree is busy while `work` runs, so other Tickets' Integrity Assertions leave it alone.
 export async function whileBusy<Result>(

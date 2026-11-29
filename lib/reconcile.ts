@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import * as branchTip from './branch-tip.ts';
-import type * as config from './config.ts';
+import * as config from './config.ts';
 import * as record from './record.ts';
 import * as stateDatabase from './state-database/index.ts';
 import * as writeAhead from './write-ahead.ts';
@@ -354,7 +354,7 @@ function launchHold(
   const { cursor, configurationSnapshot } = executionRecord;
   const harness = configurationSnapshot?.agent?.harness;
   if (cursor.action === null || configurationSnapshot?.vertex !== cursor.vertex || !harness || !now) return null;
-  const then = pinnedEntry(
+  const then = config.pinnedEntry(
     database.loadPinnedConfiguration(executionRecord.commonDir, executionRecord.configHash),
     harness,
   );
@@ -368,12 +368,4 @@ function launchHold(
         'confinement as they were then, and this Run has changed them; nothing was run or discarded.',
     ),
   };
-}
-
-// A saved Pinned Configuration's launch profile entry for one Harness, read from its parsed JSON.
-function pinnedEntry(pinned: unknown, harness: string): unknown {
-  if (typeof pinned !== 'object' || pinned === null || !('launchProfile' in pinned)) return undefined;
-  const { launchProfile } = pinned;
-  if (typeof launchProfile !== 'object' || launchProfile === null) return undefined;
-  return Object.entries(launchProfile).find(([name]) => name === harness)?.[1];
 }

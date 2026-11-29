@@ -3,6 +3,7 @@ import * as marker from './marker.ts';
 import * as publicText from './public-text.ts';
 import type * as record from './record.ts';
 import * as referencePaths from './reference-paths.ts';
+import type * as writeAhead from './write-ahead.ts';
 
 // gg's own templates, which no Source declares: the Terminal Reason comment (R11a), the parse-retry nudge and a
 // recovery section for a Check with no recoverBrief (T4b). Every other template is a file a Source names.
@@ -234,6 +235,28 @@ export interface ProvenanceRow {
   outputTokens: number;
 }
 
+type ProvenanceAgent = Omit<ProvenanceRow, 'calls' | 'inputTokens' | 'cacheReadTokens' | 'outputTokens'>;
+
+// The Agent a call ran as: the one a cut-off call's evidence keeps (#504 D2 A), else its Session's.
+function agentOf(
+  executionRecord: record.ExecutionRecord,
+  vertex: string,
+  key: string,
+  evidence: writeAhead.CallEvidence,
+): ProvenanceAgent | null {
+  if (evidence.agent) return { vertex, ...evidence.agent, personaHash: evidence.agent.personaHash.slice(0, 12) };
+  const session = executionRecord.sessions[key];
+  if (!session) return null;
+  return {
+    vertex,
+    harness: session.harness,
+    model: session.model,
+    effort: session.effort,
+    persona: session.personaName,
+    personaHash: session.personaHash.slice(0, 12),
+  };
+}
+
 // One row per Vertex. Each agent Attempt is one call counted by its own usage.delta, so the tokens of a Session it
 // resumed are not counted again.
 export function provenance(executionRecord: record.ExecutionRecord): ProvenanceRow[] {
@@ -242,20 +265,13 @@ export function provenance(executionRecord: record.ExecutionRecord): ProvenanceR
     const { evidence } = entry;
     if (entry.step !== 'evidence' || entry.effect !== 'call' || evidence?.usageDelta === undefined) continue;
     const { vertex, visit, action } = marker.partsOf(entry.actionMarker);
-    const session = executionRecord.sessions[`${vertex}/${visit}/${action}`];
-    const row = rows.get(vertex) ?? {
-      vertex,
-      harness: session.harness,
-      model: session.model,
-      effort: session.effort,
-      persona: session.personaName,
-      personaHash: session.personaHash.slice(0, 12),
-      calls: 0,
-      inputTokens: 0,
-      cacheReadTokens: 0,
-      outputTokens: 0,
-    };
-    rows.set(vertex, row);
+    let row = rows.get(vertex);
+    if (!row) {
+      const agent = agentOf(executionRecord, vertex, `${vertex}/${visit}/${action}`, evidence);
+      if (!agent) continue;
+      row = { ...agent, calls: 0, inputTokens: 0, cacheReadTokens: 0, outputTokens: 0 };
+      rows.set(vertex, row);
+    }
     const usage = evidence.usageDelta;
     row.calls++;
     // A count the Harness does not report is null, which adds nothing.

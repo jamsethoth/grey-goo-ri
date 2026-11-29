@@ -494,7 +494,7 @@ wants to resume: that Action starts fresh with the full brief. Corrupt record: h
 Dirty state. Unknown uncommitted changes at ticket start are held: the ticket goes to needs-human with the diff stat
 posted, and nothing is deleted. Rollback by gg is limited to changes the record proves this run's agent made (an
 Integrity Violation, or a failure routed to another Vertex, rescued to a Rescue Ref first, ADR 0014) and to an Interrupted Attempt, whose leftovers are first saved
-to a Rescue Ref and which is then retried once from its saved baseline (ADR 0011). git does not keep ignored files, so each agent Attempt snapshots the
+to a Rescue Ref and which is then retried once from its saved baseline (ADR 0011); the call gg's own exit cut off gets its own agent Action Event, with null Usage (ADR 0036). git does not keep ignored files, so each agent Attempt snapshots the
 untracked files, ignored ones included, under the Protected Files and the test paths, and a rollback restores them;
 ignored files outside those paths are neither detected nor rolled back, as in snapshot-based agent checkpoints (only a
 disposable copy per Attempt would cover them). `gg work reset` is the only destructive path, explicit, refuses when a published PR

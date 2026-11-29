@@ -17,8 +17,9 @@ export interface RuleIdentity {
 
 export type Direction = 'advance' | 'retry' | 'stop';
 
-// gg's fixed rows of the Transition Table (outcome.FIXED_ROWS), `recover`, which starts the next recovery pass, and
-// `nothing-to-publish`, a push or pr-upsert that found no commit to publish (#490).
+// gg's fixed rows of the Transition Table (outcome.FIXED_ROWS), `recover`, which starts the next recovery pass,
+// `nothing-to-publish`, a push or pr-upsert that found no commit to publish (#490), and `interrupted`, a call cut off
+// by gg's own exit, which its recovery saves (#504).
 export type FixedRow =
   | 'cleanup-unconfirmed'
   | 'integrity-violation'
@@ -33,6 +34,7 @@ export type FixedRow =
   | 'handed-off'
   | 'handoff-exhausted'
   | 'nothing-to-publish'
+  | 'interrupted'
   | 'claimed'
   | 'recover';
 

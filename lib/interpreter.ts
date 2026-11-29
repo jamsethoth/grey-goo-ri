@@ -77,6 +77,8 @@ export async function runExecution(options: context.ExecutionOptions): Promise<T
   // A decision admission saved with the record is reported as decided, never decided again.
   const admission = options.admission ?? executionRecord.admissionStop;
   try {
+    // Before any way the Run can leave the record, so a cut-off call is always counted (#504 D1 A).
+    attempt.endCutOff(runContext);
     if (options.fault) throw options.fault;
     // An admission's kind decides which of its fields it holds (lib/admission.ts builds each kind whole), which its
     // Partial type cannot say.

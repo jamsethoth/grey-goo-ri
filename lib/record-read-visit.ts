@@ -167,6 +167,7 @@ const FIXED_ROW: Record<visit.FixedRow, true> = {
   'handed-off': true,
   'handoff-exhausted': true,
   'nothing-to-publish': true,
+  interrupted: true,
   claimed: true,
   recover: true,
 };
@@ -224,14 +225,25 @@ const resolution = tagged(
   tableResolution,
 );
 
+// The Agent and Persona a cut-off call ran as (#504 D2 A).
+const cutOffAgent = object((field) => ({
+  harness: text(field('harness')),
+  model: nullableText(field('model')),
+  effort: nullableText(field('effort')),
+  persona: text(field('persona')),
+  personaHash: text(field('personaHash')),
+}));
+
 // An agent call's completion evidence: its Resolution, which the next Attempt reads, beside the Usage the call spent.
 export const callEvidence = (node: recordReadNode.Node) => {
   const { value, path } = node;
   // Only an object holding usageDelta is read as one (lib/record-read.ts); any other refuses as a Resolution would.
-  const { usageDelta, ...settled } = referencePaths.isRecord(value) ? value : {};
+  const { usageDelta, agent, ...settled } = referencePaths.isRecord(value) ? value : {};
+  const pathOf = (key: string) => (path ? `${path}.${key}` : key);
   return {
     ...resolution({ value: settled, path }),
-    usageDelta: usage({ value: usageDelta, path: path ? `${path}.usageDelta` : 'usageDelta' }),
+    usageDelta: usage({ value: usageDelta, path: pathOf('usageDelta') }),
+    ...(agent !== undefined && { agent: cutOffAgent({ value: agent, path: pathOf('agent') }) }),
   };
 };
 

@@ -27,8 +27,16 @@ export const readCallPayload: recordReadNode.Read<CallPayload> = recordReadNode.
 export type Payload = effects.Payload | approvalAction.Consumption | CallPayload;
 
 // What a side effect leaves as Evidence: an Effect's own (effects.Evidence: a sha, an id, a url), or an agent call's
-// completion: its Resolution, which the next Attempt reads, and the Usage the call spent (#23).
-export type CallEvidence = visit.Resolution & { usageDelta: events.Usage };
+// completion: its Resolution, which the next Attempt reads, and the Usage the call spent (#23). A call gg's own exit
+// cut off keeps the Agent and Persona it ran as, since it has no Session to name them (#504 D2 A).
+export interface CutOffAgent {
+  harness: string;
+  model: string | null;
+  effort: string | null;
+  persona: string;
+  personaHash: string;
+}
+export type CallEvidence = visit.Resolution & { usageDelta: events.Usage; agent?: CutOffAgent };
 export type Evidence = effects.Evidence | CallEvidence;
 
 // One step of a side effect in the write-ahead log.
