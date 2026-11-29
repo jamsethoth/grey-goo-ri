@@ -3,6 +3,7 @@
 // Event. An Attempt whose marker is already complete returns its saved result without running again.
 import * as effectErrors from './effect-errors.ts';
 import * as sideEffect from './effects/side-effect.ts';
+import * as config from './config.ts';
 import type * as events from './events.ts';
 import * as contract from './harnesses/contract.ts';
 import * as integrity from './integrity.ts';
@@ -15,6 +16,7 @@ import * as visitScope from './visit-scope.ts';
 import * as writeAhead from './write-ahead.ts';
 
 type Context = sideEffect.EffectContext;
+type CutOffContext = Context & { database: Pick<record.StateDatabase, 'loadPinnedConfiguration'> };
 
 // The Visit's write of an Attempt's result, applied inside the Attempt's save (lib/visit-runner.ts). A held
 // completion that leaves no result passes null.
@@ -103,7 +105,7 @@ function identityOf(snapshot: visit.ConfigurationSnapshot, actionMarker: string)
 // later Run finds and does not repeat (Q1 A). gg saw nothing of the call, so its Session, transcript and tools are null
 // and its durationMs 0; its evidence keeps the Agent and Persona it ran as (D2 A). The Configuration Snapshot is still
 // the cut-off call's Visit's, since the Run has entered none.
-export function endCutOff(context: Context) {
+export function endCutOff(context: CutOffContext) {
   const { record: executionRecord } = context;
   const actionMarker = writeAhead.openIntents(executionRecord).find((entry) => entry.effect === 'call')?.actionMarker;
   if (!actionMarker || writeAhead.findEntry(executionRecord, actionMarker, 'evidence')) return;
@@ -155,8 +157,25 @@ export function endCutOff(context: Context) {
       finalEventSubtype: null,
       permissionDenials: null,
       commandsRun: null,
+      ...pinnedLaunch(context, agent!.harness),
     });
   context.database.evidence(executionRecord, actionMarker, evidence, event);
+}
+
+// The launch settings a call of an earlier Run ran under are its Config Hash's, not this Run's Harness's (#504 D4 A);
+// a pin from before #428 has none, so the Event keeps this Run's.
+function pinnedLaunch(context: CutOffContext, harness: string) {
+  const { record: executionRecord } = context;
+  const then = config.pinnedEntry(
+    context.database.loadPinnedConfiguration(executionRecord.commonDir, executionRecord.configHash),
+    harness,
+  );
+  return (
+    then && {
+      launchProfile: then.name === null ? null : `${then.name}@${then.version}`,
+      confinement: then.confinement,
+    }
+  );
 }
 
 // The worktree is busy while `work` runs, so other Tickets' Integrity Assertions leave it alone.

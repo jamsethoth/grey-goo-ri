@@ -25,9 +25,10 @@ it (`Calls 1` for two calls that ran, live trial T2a, 2026-11-21), and a held re
    `metrics`, waits for slice 7 (#425 Q4 A). No Harness changes.
 3. **What the Event holds.** Outcome and fixed row `interrupted`, direction `stop`, `signals` `{}`; the Agent's
    harness, model, effort and Persona hash from the Visit's Configuration Snapshot, which the Run has not yet
-   replaced; `durationMs` 0, since gg measured
-   none of the call and the field is a number; Session, transcript, `tools` and every other field only the call could
-   have reported `null`.
+   replaced; `launchProfile` and `confinement` as its Config Hash pinned them for that Harness, which the call ran
+   under whatever this Run's Harness has (D4 A), else this Run's with a pin from before #428; `durationMs` 0, since gg
+   measured none of the call and the field is a number; Session, transcript, `tools` and every other field only the
+   call could have reported `null`.
 4. **Provenance counts it (D2 A).** The cut-off call's evidence keeps the Agent and Persona it ran as (`agent`:
    harness, model, effort, Persona name and hash), and Provenance takes a call's Agent from it, else from the call's
    Session, so a held call with no Session saved is counted whatever Visit the record is at later; its tokens add

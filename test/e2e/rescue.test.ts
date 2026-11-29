@@ -5,10 +5,12 @@ import { type TestContext, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import * as config from '../../lib/config.ts';
 import * as exec from '../../lib/exec.ts';
 import type * as events from '../../lib/events.ts';
 import * as interpreter from '../../lib/interpreter.ts';
 import * as render from '../../lib/render.ts';
+import * as stateDatabase from '../../lib/state-database/index.ts';
 import * as executionReads from '../support/execution-reads.ts';
 import * as golden from '../support/golden.ts';
 import * as interruptedCall from '../support/interrupted-call.ts';
@@ -210,6 +212,18 @@ const EXITS: {
     outcome: 'needs-human',
   },
   {
+    name: 'a fault passed to runExecution',
+    before: () => undefined,
+    options: { fault: new Error('a fault the caller passed') },
+    outcome: 'needs-human',
+  },
+  {
+    name: 'a fault admission decided',
+    before: () => undefined,
+    options: { admission: { kind: 'fault', error: 'admission faulted' } },
+    outcome: 'needs-human',
+  },
+  {
     name: "Reconciliation's abandon for a needs-human label a person set",
     before: (fixture) => void fixture.gh.labels.add('gg:state:needs-human'),
     outcome: 'abandoned',
@@ -274,4 +288,41 @@ test("a cut-off call's agent Event says durationMs 0 under a clock that moves be
     cutOff.map((event) => event.durationMs),
     [0],
   );
+});
+
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test("a cut-off call's agent Event names the launch profile and confinement its Config Hash pinned, not this Run's Harness's (D4 A)", async (t) => {
+  for (const [name, change] of [
+    ['a launch profile version bumped', { launchProfile: { name: 'fake-headless', version: 2 } }],
+    ['a confinement changed', { capabilities: { confinement: 'trusted-commands' } }],
+  ] as const)
+    await t.test(name, async (subtest) => {
+      const fixture = await interruptedCall.interruptedFixture(subtest, { 1: 'job' });
+      const { pinned } = fixture.options;
+      const harness = fixture.harness;
+      Object.assign(harness, { launchProfile: { name: 'fake-headless', version: 1 } });
+      Object.assign(harness.capabilities, { confinement: 'none' });
+      const pinnedFake = { fake: config.launchEntry(fixture.options.harness!) };
+      stateDatabase.savePinnedConfiguration(fixture.commonDir, pinned.hash, {
+        ...pinned.configuration,
+        launchProfile: pinnedFake,
+      });
+      await interruptedCall.crashed(fixture);
+      if ('launchProfile' in change) Object.assign(harness, change);
+      else Object.assign(harness.capabilities, change.capabilities);
+      const launchProfile = { fake: config.launchEntry(fixture.options.harness!) };
+      await interpreter.runExecution({
+        ...fixture.options,
+        pinned: { ...pinned, configuration: { ...pinned.configuration, launchProfile } },
+        record: executionReads.loadTicket(fixture),
+      });
+
+      assert.deepEqual(
+        executionReads
+          .attemptsOf(fixture, 'red', 'red')
+          .filter((event): event is events.AgentActionEvent => event.agent && event.outcome === 'interrupted')
+          .map(({ launchProfile: profile, confinement }) => ({ profile, confinement })),
+        [{ profile: 'fake-headless@1', confinement: 'none' }],
+      );
+    });
 });
