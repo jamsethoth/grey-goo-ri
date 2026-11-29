@@ -7,9 +7,11 @@ here outside the Reserved section needs a new ADR under `docs/adr/` and a versio
 - Code source: `ExecutionRecord` and `EpicRecord` (`lib/record.ts`), saved as `ExecutionRecordJson` and `EpicRecordJson`
   (`lib/record-json.ts`), and read back field by field by `lib/record-read.ts`, which refuses any other shape. The
   types are the one declaration: tsc holds each reader to its type both ways (#402).
-- Version: `RECORD_SCHEMA_VERSION = 5`, saved as each row's `schemaVersion`. A row of version 4, the one before, still
+- Version: `RECORD_SCHEMA_VERSION = 6`, saved as each row's `schemaVersion`. A row of version 5, the one before, still
   reads: each field a version added is optional, so a row without it reads (ADR 0024). Every save writes the current
   version, whichever version the row was read at. A row of any other version is a corrupt row, never read as this one.
+- Version 6 added the fixed row `interrupted`, the evidence an Interrupted Attempt's recovery saves for the call gg's
+  own exit cut off, with null Usage (#504, ADR 0036).
 - Version 5 added the fixed row `nothing-to-publish`, a push or pr-upsert of a branch with no commit its base lacks
   (#490, ADR 0034).
 - Version 4 changed no shape: it changed what a saved containment of `job` proves (#532, ADR 0030 decision 4; Cleanup
@@ -839,6 +841,9 @@ per Effect, listed above: `commit`, `push`, `comment`, `pr-upsert`, `pr-ready`, 
 keys, and an agent call's completion: its Resolution, one form per Resolution, with the Usage the call spent
 (`usageDelta`).
 
+- An Interrupted Attempt's open call intent gets its evidence from its recovery, before the rescue: the fixed row
+  `interrupted`, direction `stop`, `sessionId` null and every `usageDelta` count null, saved with the call's agent
+  Action Event, once (#504, ADR 0036). The intent stays open until the recovery retries the Action.
 - An open intent whose `effect` names no Effect gg can find or safely repeat holds the Ticket at Reconciliation; it is
   never read as absent (S6, #118).
 - `rescue` (#118, ADR 0011) saves the Rescue Ref of an Interrupted Attempt or a failure routed elsewhere: its payload

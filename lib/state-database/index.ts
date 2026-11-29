@@ -260,10 +260,12 @@ export function createStateDatabase({
   const intent = (saved: record.ExecutionRecord, actionMarker: string, effect: string, payload: writeAhead.Payload) =>
     append(saved, writeAhead.entryOf('intent', actionMarker, effect, { payload }));
 
-  const evidence = (saved: record.ExecutionRecord, actionMarker: string, found: Evidence) =>
+  // `event`, when given, commits with the evidence.
+  const evidence = (saved: record.ExecutionRecord, actionMarker: string, found: Evidence, event: WriteEvent = null) =>
     append(
       saved,
       writeAhead.entryOf('evidence', actionMarker, writeAhead.effectOf(saved, actionMarker), { evidence: found }),
+      event,
     );
 
   // `evidence`, when given, is saved in the same write as the completion, and `event` commits with both.

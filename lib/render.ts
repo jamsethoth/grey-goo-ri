@@ -234,6 +234,35 @@ export interface ProvenanceRow {
   outputTokens: number;
 }
 
+type ProvenanceAgent = Omit<ProvenanceRow, 'calls' | 'inputTokens' | 'cacheReadTokens' | 'outputTokens'>;
+
+// The Agent a Vertex's calls ran as: a Session's, else, for a call cut off before any Session of the Vertex was saved,
+// the Visit's pinned Agent (#504).
+function agentOf(executionRecord: record.ExecutionRecord, vertex: string, key: string): ProvenanceAgent | null {
+  const session =
+    executionRecord.sessions[key] ?? Object.values(executionRecord.sessions).find((entry) => entry.vertex === vertex);
+  if (session)
+    return {
+      vertex,
+      harness: session.harness,
+      model: session.model,
+      effort: session.effort,
+      persona: session.personaName,
+      personaHash: session.personaHash.slice(0, 12),
+    };
+  const snapshot = executionRecord.configurationSnapshot;
+  if (snapshot?.vertex !== vertex || !snapshot.agent || !snapshot.persona) return null;
+  const { agent, persona } = snapshot;
+  return {
+    vertex,
+    harness: agent.harness,
+    model: agent.model,
+    effort: agent.effort,
+    persona: persona.name,
+    personaHash: persona.hash.slice(0, 12),
+  };
+}
+
 // One row per Vertex. Each agent Attempt is one call counted by its own usage.delta, so the tokens of a Session it
 // resumed are not counted again.
 export function provenance(executionRecord: record.ExecutionRecord): ProvenanceRow[] {
@@ -242,20 +271,13 @@ export function provenance(executionRecord: record.ExecutionRecord): ProvenanceR
     const { evidence } = entry;
     if (entry.step !== 'evidence' || entry.effect !== 'call' || evidence?.usageDelta === undefined) continue;
     const { vertex, visit, action } = marker.partsOf(entry.actionMarker);
-    const session = executionRecord.sessions[`${vertex}/${visit}/${action}`];
-    const row = rows.get(vertex) ?? {
-      vertex,
-      harness: session.harness,
-      model: session.model,
-      effort: session.effort,
-      persona: session.personaName,
-      personaHash: session.personaHash.slice(0, 12),
-      calls: 0,
-      inputTokens: 0,
-      cacheReadTokens: 0,
-      outputTokens: 0,
-    };
-    rows.set(vertex, row);
+    let row = rows.get(vertex);
+    if (!row) {
+      const agent = agentOf(executionRecord, vertex, `${vertex}/${visit}/${action}`);
+      if (!agent) continue;
+      row = { ...agent, calls: 0, inputTokens: 0, cacheReadTokens: 0, outputTokens: 0 };
+      rows.set(vertex, row);
+    }
     const usage = evidence.usageDelta;
     row.calls++;
     // A count the Harness does not report is null, which adds nothing.

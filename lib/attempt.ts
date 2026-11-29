@@ -4,6 +4,7 @@
 import * as effectErrors from './effect-errors.ts';
 import * as sideEffect from './effects/side-effect.ts';
 import type * as events from './events.ts';
+import * as contract from './harnesses/contract.ts';
 import * as integrity from './integrity.ts';
 import * as jsonValue from './json-value.ts';
 import * as marker from './marker.ts';
@@ -78,6 +79,58 @@ export const complete = (context: Pick<Context, 'record' | 'markerOf'>, actionId
 // the record, its crash retry and the cursor at the next Attempt, is saved with the completion.
 export const endInterrupted = (context: Pick<Context, 'record' | 'database'>, actionMarker: string) =>
   context.database.complete(context.record, actionMarker);
+
+// Every count of a cut-off call is unknown, never zero: gg reads no transcript back (#504 Q2 A).
+const UNKNOWN_USAGE: events.Usage = { ...contract.usageOf(() => null), costBasis: null };
+const CUT_OFF = { outcome: 'interrupted', direction: 'stop', rule: { table: 'fixed', row: 'interrupted' } } as const;
+
+// The call of an Interrupted Attempt, which gg's own exit cut off, is counted once on every ending of its recovery: its
+// evidence and its agent Action Event in one write, which a later recovery finds and does not repeat (#504 Q1 A). gg
+// saw nothing of the call, so its Session, transcript and tools are null and its durationMs 0.
+export function endCutOff(context: Context, actionMarker: string, actionIdentity: marker.ActionIdentity) {
+  const { record: executionRecord } = context;
+  if (writeAhead.findEntry(executionRecord, actionMarker, 'evidence')) return;
+  const { agent, persona } = executionRecord.configurationSnapshot!;
+  const evidence: writeAhead.CallEvidence = {
+    ...CUT_OFF,
+    row: 'interrupted',
+    check: null,
+    retryAfterMs: null,
+    retryKind: null,
+    failureClass: null,
+    sessionId: null,
+    reason: null,
+    surfaces: null,
+    attempt: actionIdentity.attempt,
+    usageDelta: UNKNOWN_USAGE,
+  };
+  const event = () =>
+    context.emit(actionIdentity, context.clock.now(), {
+      ...CUT_OFF,
+      signals: {},
+      agent: true,
+      harness: agent!.harness,
+      agentCliVersion: null,
+      model: agent!.model,
+      effort: agent!.effort,
+      effectiveModel: null,
+      effectiveEffort: null,
+      repositoryDigest: null,
+      personaHash: persona!.hash,
+      tools: null,
+      sessionInit: null,
+      sessionId: null,
+      sessionLineage: null,
+      transcriptPath: null,
+      usage: { cumulative: UNKNOWN_USAGE, delta: UNKNOWN_USAGE },
+      exitCode: null,
+      exitSignal: null,
+      finalEventSubtype: null,
+      permissionDenials: null,
+      commandsRun: null,
+    });
+  context.database.evidence(executionRecord, actionMarker, evidence, event);
+}
 
 // The worktree is busy while `work` runs, so other Tickets' Integrity Assertions leave it alone.
 export async function whileBusy<Result>(
