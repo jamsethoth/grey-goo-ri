@@ -44,14 +44,32 @@ const FIRST_VISIT_PASS = [
   advanced('ready-for-qa', 'end-label'),
 ];
 
-test("golden: the example's first-visit pass runs through the Codex Harness over the recorded CLI", async (t) => {
-  // Each stream it replays was recorded by scripts/record-codex.ts under the current launch profile
+// Each stream the golden case replays was recorded by scripts/record-codex.ts under the launch profile before the
+// current one, which added only the keyring setting (#517 Q5 A): the recordings stand for these calls while each argv
+// gg sent, less that setting, equals its recording's. The case against: the setting acts only when an MCP server with
+// an OAuth login runs, so this exception holds only while the example uses no MCP server. Once it lists one, or at the
+// next re-recording (a new Codex version), record under the current profile and drop this exception.
+function assertRecordingsStandFor(calls: exampleOnCodex.ExampleOnCodex['calls']) {
+  assert.deepEqual(launchProfile, { name: 'codex-exec', version: 2 });
+  const recordedProfile = { ...launchProfile, version: 1 };
   assert.deepEqual(exampleOnCodex.RECORDINGS.map(exampleOnCodex.recordedUnder), [
-    { scenario: 'example-red', launchProfile },
-    { scenario: 'example-green', launchProfile },
-    { scenario: 'example-review', launchProfile },
+    { scenario: 'example-red', launchProfile: recordedProfile },
+    { scenario: 'example-green', launchProfile: recordedProfile },
+    { scenario: 'example-review', launchProfile: recordedProfile },
   ]);
+  assert.ok(
+    calls.every((call) => call.argv.includes(exampleOnCodex.KEYRING)),
+    'every call carries the keyring setting',
+  );
+  assert.deepEqual(
+    calls.map((call) => exampleOnCodex.sentLessKeyring(call.argv)),
+    exampleOnCodex.RECORDINGS.map(exampleOnCodex.recordedArgv),
+  );
+}
+
+test("golden: the example's first-visit pass runs through the Codex Harness over the recorded CLI", async (t) => {
   const ran = await exampleOnCodex.runOverRecordings(t);
+  assertRecordingsStandFor(ran.calls);
   const saved = executionReads.loadTicket(ran);
   assert.deepEqual(golden.trace(ran.events), FIRST_VISIT_PASS);
   // Every agent Action ran on the Codex Harness, none on the fake one
@@ -96,6 +114,19 @@ test("golden: the example's first-visit pass runs through the Codex Harness over
     agentEvents.map((event) => exampleOnClaude.countsOf(event.usage.delta)),
     [red!.usage, green!.usage, review!.usage],
   );
+});
+
+// The exception above covers the keyring setting and the -c before it, nothing else (#517 F2).
+test('the recording gate admits only the keyring setting and its -c', () => {
+  const root = 'C:/run';
+  const argv = ['exec', '-C', `${root}/wt/ticket-15`, '-c', exampleOnCodex.KEYRING, '--json'];
+  assert.deepEqual(exampleOnCodex.sentLessKeyring(argv), ['exec', '-C', '<recording>/wt/ticket-15', '--json']);
+  const refused = [
+    ['exec', '-C', `${root}/wt/ticket-15`, '--changed', exampleOnCodex.KEYRING, '--json'],
+    [...argv, '-c', exampleOnCodex.KEYRING],
+    ['exec', '-C', `${root}/wt/ticket-15`, '--json'],
+  ];
+  for (const sent of refused) assert.throws(() => exampleOnCodex.sentLessKeyring(sent), JSON.stringify(sent));
 });
 
 // #485: past its contextBudget a Codex agent hands off, and the next Attempt of its Action starts a fresh thread with

@@ -5,6 +5,7 @@
 // example's test command run for real. It spawns, so only medium tests call it.
 import type { TestContext } from 'node:test';
 import { existsSync, readFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import type * as runContext from '../../lib/run-context.ts';
 import * as codexOverFakeCli from './codex-over-fake-cli.ts';
 import * as exampleOnClaude from './example-on-claude.ts';
@@ -27,6 +28,36 @@ export function recordedUnder(name: string): { scenario: unknown; launchProfile:
     unknown
   >;
   return { scenario, launchProfile };
+}
+
+// The setting launch profile version 2 added to every call (#517 Q4 A), which the version 1 recordings lack.
+export const KEYRING = 'mcp_oauth_credentials_store="keyring"';
+
+// An argv in a recording's terms: the run's root `root` as `<recording>`, the -o file's hashed name masked, as its hash
+// differs by run, and every path separator, TOML-escaped or not, a slash, as the recordings were made on win32.
+const asRecorded = (argv: readonly string[], root?: string) =>
+  argv.map((arg) => {
+    const masked =
+      root === undefined
+        ? arg
+        : arg.split(root).join('<recording>').split(JSON.stringify(root).slice(1, -1)).join('<recording>');
+    return masked.replace(/codex-last-message-[0-9a-f]{64}/, 'codex-last-message-<hash>').replace(/\\\\|\\/g, '/');
+  });
+
+// The argv a recording ran, in a recording's terms.
+export function recordedArgv(name: string): string[] {
+  const meta = JSON.parse(readFileSync(recordingFile(name, '.json'), 'utf8')) as { command: { argv: string[] } };
+  return asRecorded(meta.command.argv);
+}
+
+// The argv gg sent a call, less the keyring setting and the -c before it, in a recording's terms; the run's root is two
+// directories above the worktree it passes as -C (`<root>/wt/ticket-15`).
+export function sentLessKeyring(argv: readonly string[]): string[] {
+  const keyringAt = argv.indexOf(KEYRING);
+  if (argv[keyringAt - 1] !== '-c' || argv.lastIndexOf(KEYRING) !== keyringAt)
+    throw new Error('the keyring setting is not one -c pair');
+  const less = argv.filter((_, index) => index !== keyringAt && index !== keyringAt - 1);
+  return asRecorded(less, dirname(dirname(argv[argv.indexOf('-C') + 1] ?? '')));
 }
 
 // The schema a Codex call was sent: the file its argv names after --output-schema, parsed; null when it is gone.

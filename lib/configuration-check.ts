@@ -141,7 +141,7 @@ export const missingFlowAdvice = (flow: string, ticket: number): string =>
 
 // A Harness module as preflight calls it, once the contract check has passed it.
 interface PreflightHarness {
-  validate(agent: unknown): Promise<{ ok: boolean; errors: string[] }>;
+  validate(agent: unknown): Promise<runContext.Validated>;
   resolveTools: runContext.Harness['resolveTools'];
   doctor(options: runContext.DoctorOptions): runContext.DoctorReport | Promise<runContext.DoctorReport>;
 }
@@ -187,17 +187,27 @@ async function harnessProblems(
     // A Vertex without an Agent (publish) runs on no Harness; an unset or unregistered one is the validator's error.
     if (typeof harnessName !== 'string' || !Object.hasOwn(harnesses, harnessName)) continue;
     const harness = harnesses[harnessName] as PreflightHarness;
+    const location = `flows.${flow.name}.ticket.vertices.${id}`;
     try {
       contract.assertHarness(harness);
-      const { ok, errors } = await harness.validate(agent);
-      if (!ok) throw new Error(errors.join('; '));
+      const { ok, errors, refusedServers } = await harness.validate(agent);
+      // A refused MCP server is named by server and key alone, so no token it keeps reaches a Problem (#517 Q4 A).
+      for (const { server, key } of refusedServers) {
+        const message = `vertex ${id}: harness ${harnessName}: MCP server ${server} has a token at ${key}`;
+        report.error(failed, location, 'mcp-server-refused', message, {
+          vertex: id,
+          harness: harnessName,
+          server,
+          key,
+        });
+      }
+      if (errors.length || (!ok && !refusedServers.length)) throw new Error(errors.join('; '));
       // The agent Action copies what it returns, so a value it could not copy, a Promise among them, fails here.
       const tools: unknown = harness.resolveTools(agent, { commands, platform: process.platform });
       if (tools instanceof Promise) tools.catch(() => {});
       jsonValue.checked(tools, 'resolveTools');
     } catch (err) {
       const reason = (err as Error).message.split('\n')[0];
-      const location = `flows.${flow.name}.ticket.vertices.${id}`;
       const message = `vertex ${id}: harness ${harnessName}: ${reason}`;
       report.error(failed, location, 'harness-preflight-failed', message, { vertex: id, harness: harnessName, reason });
     }

@@ -14,7 +14,7 @@ import * as keys from './keys.ts';
 type Usage = events.Usage;
 
 // The frozen version of the fake harness's scripting keys (docs/interfaces/harness.md); a change needs a new ADR (#23).
-export const FAKE_HARNESS_VERSION = 8;
+export const FAKE_HARNESS_VERSION = 9;
 
 const DEFAULT_CAPABILITIES = {
   skills: 'exact',
@@ -81,7 +81,7 @@ export interface FakeHarnessOptions {
   protectedPaths?: string[];
   responses?: ScriptedResponses;
   transcriptDir?: string;
-  validate?: (agent: unknown) => { ok: boolean; errors: string[] };
+  validate?: (agent: unknown) => runContext.Validated;
   resolveTools?: (agent: { tools?: unknown } | undefined, context?: runContext.ToolsContext) => unknown;
 }
 
@@ -214,7 +214,7 @@ export function fakeHarness({
   protectedPaths = [],
   responses = {},
   transcriptDir,
-  validate = () => ({ ok: true, errors: [] }),
+  validate = () => ({ ok: true, errors: [], refusedServers: [] }),
   resolveTools = (agent) => agent?.tools ?? {},
 }: FakeHarnessOptions = {}) {
   const fullCapabilities = { ...DEFAULT_CAPABILITIES, ...capabilities };

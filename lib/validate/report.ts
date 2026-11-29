@@ -118,6 +118,7 @@ export const PROBLEM_CODES = [
   // The repository's commands, testPaths, GitHub owner/name and State Database, each Vertex's Harness and the Flow
   // gg run runs, which its preflight checks.
   'harness-preflight-failed',
+  'mcp-server-refused',
   'harness-doctor-failed',
   'repository-unread',
   'state-database-missing',
@@ -140,7 +141,6 @@ export const EITHER_CODES = ['undeclared-command', 'harness-doctor-failed'] as c
 type WarningCode = (typeof WARNING_CODES)[number] | (typeof EITHER_CODES)[number];
 type ErrorCode = Exclude<ProblemCode, (typeof WARNING_CODES)[number]>;
 const isIn = (codes: readonly ProblemCode[], code: ProblemCode) => codes.includes(code);
-
 // A Procedure's problem found while typing it at a Vertex: the Flow and Vertex whose inputs exposed it.
 interface AtVertex {
   flow?: string;
@@ -233,6 +233,7 @@ interface ProblemParams {
   'invalid-command-line': { command: string; file: string };
   'invalid-glob': { glob: unknown; file: string };
   'harness-preflight-failed': { vertex: string; harness: string; reason: string };
+  'mcp-server-refused': { vertex: string; harness: string; server: string; key: string };
   'harness-doctor-failed': { harness: string; check: string; reason: string };
   'repository-unread': { path: string; reason: string };
   'state-database-missing': { path: string };

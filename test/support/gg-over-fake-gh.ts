@@ -8,7 +8,7 @@ import * as fakeHarness from './fake-harness.ts';
 
 const standIn = fakeHarness.fakeHarness({
   name: 'stand-in',
-  validate: () => ({ ok: false, errors: ['the e2e stand-in starts no CLI'] }),
+  validate: () => ({ ok: false, errors: ['the e2e stand-in starts no CLI'], refusedServers: [] }),
 });
 
 await gg.main(process.argv.slice(2), github.createGh(fakeGh.fakeGh({ branch: 'main', ticket: 1 }).gh), {
