@@ -54,3 +54,12 @@ for (const name of ['implementer', 'reviewer']) {
     assert.doesNotMatch(persona(name), /structured result|repo commands|\bphase\b|\brounds?\b/i);
   });
 }
+
+// A Finding names the test file its fix may change in `testFile`, or `""` for none (#498, Q1 A).
+for (const name of ['reviewer.md', 'review.md']) {
+  test(`the example ${name} says when a Finding fills testFile and when it leaves it empty`, () => {
+    const text = exampleSource.fixtureText(name);
+    assert.match(text, /`testFile`/);
+    assert.match(text, /`""`/);
+  });
+}

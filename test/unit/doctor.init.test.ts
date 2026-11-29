@@ -290,3 +290,59 @@ test("the example's Agents name a harness", () => {
     senior: { persona: 'implementer.md', access: 'workspace-write', harness: 'claude' },
   });
 });
+
+interface NamedTestsSource {
+  procedures: Record<string, { tests?: string | { named?: string } }>;
+  flows: Record<
+    string,
+    {
+      ticket: {
+        vertices: Record<string, { procedure?: string; inputs?: Record<string, { from: unknown; pick?: string }> }>;
+      };
+    }
+  >;
+}
+// Each Vertex of the example whose Procedure frees the tests an input names, with that input: where a fix reads its
+// test files. The case above holds this repository's .agents/gg/ to the example.
+function namedTestInputs() {
+  const source = JSON.parse(exampleSource.fixtureText('gg.json')) as NamedTestsSource;
+  return Object.entries(source.flows).flatMap(([flowName, flow]) =>
+    Object.entries(flow.ticket.vertices).flatMap(([vertexName, vertex]) => {
+      const tests = vertex.procedure === undefined ? undefined : source.procedures[vertex.procedure]?.tests;
+      if (typeof tests !== 'object' || tests.named === undefined) return [];
+      const input = vertex.inputs?.[tests.named.replace(/^inputs\./, '')];
+      return [{ site: `${flowName}.${vertexName}`, from: [input?.from].flat(), pick: input?.pick }];
+    }),
+  );
+}
+
+// A fix may change only the test files its Findings name, each in a field of its own, not the file a Finding is in
+// (#498, Q1 A).
+test("every example Vertex that frees the tests the review Findings name picks each Finding's testFile", () => {
+  const fromFindings = namedTestInputs().filter(({ from }) =>
+    from.some((path) => typeof path === 'string' && path.endsWith('.response.findings')),
+  );
+  assert.deepEqual(
+    fromFindings.map(({ site }) => site),
+    ['default.implementer-fix', 'default.senior-dev'],
+    'the sites are found',
+  );
+  assert.deepEqual(
+    fromFindings.map(({ site, pick }) => [site, pick]),
+    fromFindings.map(({ site }) => [site, 'testFile']),
+  );
+});
+
+test("the example review schema's Finding requires a string testFile", () => {
+  const findings = Object.entries(exampleSource.schemas()).flatMap(([name, schema]) => {
+    const { properties } = schema as { properties: { findings?: { items: object } } };
+    return properties.findings ? [[name, properties.findings.items] as const] : [];
+  });
+  assert.deepEqual(
+    findings.map(([name]) => name),
+    ['review.schema.json'],
+  );
+  const [, items] = findings[0]! as readonly [string, { properties: Record<string, unknown>; required: string[] }];
+  assert.deepEqual(items.properties.testFile, { type: 'string' });
+  assert.ok(items.required.includes('testFile'), JSON.stringify(items.required));
+});

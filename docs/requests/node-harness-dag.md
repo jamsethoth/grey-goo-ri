@@ -67,13 +67,12 @@ Agents live in a shared `agents` library in each source's `gg.json`, and a Flow 
 `use`s a library agent with field overrides. Provenance, stats, session state and the trace key on the vertex id and
 visit number.
 
-Secrets: any `mcp.env` value that is not a `${VAR}` reference fails validation. Expansion happens at launch into a
-gg-owned temp file that is deleted after the action. Expanded values never reach the execution record, events, the
-resolved-config snapshot, the trace export or any diagnostic gg retains (log tails, error excerpts); gg knows every
-value it expanded and redacts them from anything it derives from a transcript. The one raw artefact gg does not own
-is the CLI's own transcript on disk, which stays where the CLI wrote it under the owner's home directory; gg stores
-its path and never copies it. A test injects a sentinel credential through an MCP response and asserts it appears
-in no gg-written artefact.
+Secrets (ADR 0035, #517): gg holds no MCP server's token. An Agent's `mcp` lists server names only, and each Harness's
+`validate` refuses a listed server whose stored definition holds a literal value or forwards a variable from gg's
+environment; a token comes only from the CLI's own login or a command the definition runs to resolve one (such as
+`op run`). Each refusal is an `mcp-server-refused` Problem naming the server and the key, never the value, so gg expands
+no reference and has no value to redact. A test refuses a sentinel token and asserts it appears in no gg-written
+artefact.
 
 ### 3.2 Harness
 
@@ -270,9 +269,9 @@ Bound; loops of exhausted Vertex targets; route keys that are not Outcomes the P
 route on the Vertex or in the Flow's defaults; Check commands not declared; the Procedure and graph checks of ADR 0014
 (rule tables, inputs on every path, a commit on every passing path, bounded cycles); approval decisions without a route;
 resume across different vertices or harnesses; listed fields the harness declares unsupported; permission intents the
-harness cannot enforce on every surface the agent uses; strict-schema lint for Codex agents; literal secrets in
-`mcp.env`; retries on an agent whose harness options disable session persistence; `end: ready-for-qa` reachable without
-`pr-ready`; a warning when reviewer and implementer share a model.
+harness cannot enforce on every surface the agent uses; strict-schema lint for Codex agents; MCP servers whose
+definition holds or forwards a token; retries on an agent whose harness options disable session persistence;
+`end: ready-for-qa` reachable without `pr-ready`; a warning when reviewer and implementer share a model.
 
 ### 3.4 Procedures, outcomes and resolution
 
@@ -293,8 +292,8 @@ Sessions never cross Vertices. gg ships no Procedure; the example `gg init` writ
   failing output, the last two through `inputs`), the `test` command Check, commit, push, draft PR. Recovery resumes
   the green Session when the test command fails.
 - `fix`: fix brief with history and the review findings, the `test` Check, commit, push. `tests: named` lets it
-  change the test files the findings name; the immutability baseline then moves to its commit, and the reviewer brief
-  lists every test file changed since the first test commit.
+  change the test files the findings name, each in its `testFile` (`""` names none, #498); the immutability
+  baseline then moves to its commit, and the reviewer brief lists every test file changed since the first test commit.
 - `review`: read-only call with the diff in the brief, worktree-unchanged assertion, PR comment, a `response` Check
   for review-pass and a `repeat` Check over normalised findings (file, severity, issue text with whitespace and line
   numbers stripped).

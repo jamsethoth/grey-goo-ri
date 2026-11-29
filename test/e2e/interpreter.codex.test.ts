@@ -44,14 +44,23 @@ const FIRST_VISIT_PASS = [
   advanced('ready-for-qa', 'end-label'),
 ];
 
-test("golden: the example's first-visit pass runs through the Codex Harness over the recorded CLI", async (t) => {
-  // Each stream it replays was recorded by scripts/record-codex.ts under the current launch profile
+// Each stream the golden case replays was recorded by scripts/record-codex.ts under the current launch profile (#498
+// Q2 A), so the recordings stand for these calls while each argv gg sent equals its recording's.
+function assertRecordingsStandFor(calls: exampleOnCodex.ExampleOnCodex['calls']) {
   assert.deepEqual(exampleOnCodex.RECORDINGS.map(exampleOnCodex.recordedUnder), [
     { scenario: 'example-red', launchProfile },
     { scenario: 'example-green', launchProfile },
     { scenario: 'example-review', launchProfile },
   ]);
+  assert.deepEqual(
+    calls.map((call) => exampleOnCodex.sentArgv(call.argv)),
+    exampleOnCodex.RECORDINGS.map(exampleOnCodex.recordedArgv),
+  );
+}
+
+test("golden: the example's first-visit pass runs through the Codex Harness over the recorded CLI", async (t) => {
   const ran = await exampleOnCodex.runOverRecordings(t);
+  assertRecordingsStandFor(ran.calls);
   const saved = executionReads.loadTicket(ran);
   assert.deepEqual(golden.trace(ran.events), FIRST_VISIT_PASS);
   // Every agent Action ran on the Codex Harness, none on the fake one

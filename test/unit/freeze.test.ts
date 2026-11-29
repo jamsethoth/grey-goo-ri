@@ -124,6 +124,7 @@ const HARNESS_SHAPES = [
   ['lib/run-context.ts', 'HarnessResult'],
   ['lib/run-context.ts', 'HarnessStarted'],
   ['lib/run-context.ts', 'DoctorReport'],
+  ['lib/run-context.ts', 'Validated'],
   ['lib/visit.ts', 'HarnessFailure'],
 ] as const;
 
@@ -177,6 +178,23 @@ test('resolveTools has one declaration, which answers at once as harness.md stat
   assert.match(
     documentText('harness.md'),
     /^\| `resolveTools\(agent, \{ commands, platform \}\)` \|[^\n]*returned at once, never a Promise/m,
+  );
+});
+
+// One rule every Harness owes gg for a listed MCP server, whatever CLI keeps its definition (#517 Q1 A, Q4 A): gg holds
+// no token, so a literal or a variable forwarded from gg's environment is refused, and a token from the CLI's own login
+// or a command that resolves one is not.
+test("harness.md's validate row states the MCP server rule", () => {
+  const row = documentText('harness.md')
+    .split('\n')
+    .find((line) => line.startsWith('| `validate(agent)` |'));
+  assert.match(
+    row ?? '',
+    /refuses a listed MCP server whose stored definition holds a literal value or forwards a variable from gg's/,
+  );
+  assert.match(
+    row ?? '',
+    /accepts one that uses the CLI's own login, a headers helper command,? or a launcher command/,
   );
 });
 
@@ -249,7 +267,8 @@ test('records and events carry the frozen version constants', (t) => {
   assert.equal(record.createExecutionRecord(START).schemaVersion, record.RECORD_SCHEMA_VERSION);
   assert.equal(record.createEpicRecord({ commonDir: 'C:/x', epic: 3 }).schemaVersion, record.RECORD_SCHEMA_VERSION);
   assert.equal(events.EVENT_SCHEMA_VERSION, 3);
-  assert.equal(fakeHarness.FAKE_HARNESS_VERSION, 8);
+  // validate gives the MCP servers it refuses (#517).
+  assert.equal(fakeHarness.FAKE_HARNESS_VERSION, 9);
   const directory = tempDirectory.stateDatabaseDirectory(t, 'gg-freeze-');
   events.eventLog(directory)('run_start', { run: 'r' });
   assert.deepEqual(

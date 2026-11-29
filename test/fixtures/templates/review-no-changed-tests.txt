@@ -46,6 +46,7 @@ those tests actually exercise the ticket's behaviour and were not weakened after
 deterministic: report as a finding any new or changed test that depends on
 sleep, wall-clock time, randomness, network, test order or shared state.
 Return claim ok only if there are no blocker or major findings, changes otherwise. Set `needsTest: true` when the
-change needed a test that red did not write. If the review cannot go on, claim blocked and say why in "diagnosis", with
-reason misscoped when the ticket itself is wrong or contradictory, or needs-input or environment when something
-outside the ticket is missing.
+change needed a test that red did not write. Give each finding a `testFile`: the one test file its fix may add to or
+change, or `""` when the fix needs no test change; the fix may change no other test file. If the review cannot go on,
+claim blocked and say why in "diagnosis", with reason misscoped when the ticket itself is wrong or contradictory, or
+needs-input or environment when something outside the ticket is missing.
