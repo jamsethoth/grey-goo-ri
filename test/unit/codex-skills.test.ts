@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import * as codexSkills from '../../lib/harnesses/codex-skills.ts';
 import * as tempDirectory from '../support/temp-directory.ts';
 
-// The skills list gg writes into a Codex call's prompt (#481 D2 A); codex-harness.test.ts lists them through a launch.
+// The skills list gg writes into a Codex call's prompt (#481 D2 A); codex-harness.skills.test.ts lists them through
+// a launch.
 
 test("a skill's folded or multi-line description is listed whole", (t) => {
   const root = tempDirectory.tempDirectory(t, 'gg-skills-');
