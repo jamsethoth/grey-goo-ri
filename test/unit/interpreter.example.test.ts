@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import type * as events from '../../lib/events.ts';
 import * as interpreter from '../../lib/interpreter.ts';
 import * as exampleRun from '../support/example-run.ts';
+import type * as fakeHarnessModule from '../support/fake-harness.ts';
 import * as fullTerminalReason from '../support/full-terminal-reason.ts';
 import * as golden from '../support/golden.ts';
 import * as goldenRun from '../support/golden-run.ts';
@@ -200,6 +202,83 @@ test('golden: a failed baseline runs again for the next Ticket', async (t) => {
   assert.equal(outcome, 'needs-human');
   assert.equal(runs, 1, 'the baseline ran again');
   assert.equal(next.record.terminalReason?.text, 'The command Check baseline.test failed with no recovery left.');
+});
+
+// The first review, whose one Finding names `file` and, in its own field, the test file its fix may change (#498,
+// Q1 A). A parse retry's Attempt answers the same, as a model would, so a schema that refuses the answer ends the
+// Execution rather than the fake Harness.
+const findingReview = (file: string, testFile: string): fakeHarnessModule.ScriptedResponses => {
+  const scripted = {
+    files: {},
+    response: exampleRun.reviewResponse('changes', {
+      findings: [{ severity: 'major', file, issue: 'add ignores numeric strings', fix: 'Coerce both.', testFile }],
+    }),
+  };
+  return { [call('reviewer', 1, 'review')]: scripted, [call('reviewer', 1, 'review', { attempt: 2 })]: scripted };
+};
+// A fix that coerces both arguments and adds the test of it to red's test file.
+const COERCING_FIX: fakeHarnessModule.ScriptedResponse = {
+  files: {
+    'lib/add.mjs': 'export const add = (a, b) => Number(a) + Number(b);\n',
+    'test/adds.test.mjs': requires('lib/add.mjs', 'Number'),
+  },
+  response: exampleRun.greenResponse(),
+};
+const fixActions = (fixture: Pick<golden.GoldenFixture, 'readEvents'>) =>
+  fixture
+    .readEvents()
+    .filter(
+      (event): event is events.ActionEvent =>
+        event.type === 'action' && event.vertex === 'implementer-fix' && event.action === 'fix',
+    );
+
+test("golden: a Finding's testFile lets its fix change that test file, and the fix returns to review", async (t) => {
+  const fixture = await exampleRun.runExample(t, {
+    responses: {
+      ...exampleRun.firstPass(),
+      ...findingReview('lib/add.mjs', 'test/adds.test.mjs'),
+      [call('implementer-fix', 1, 'fix')]: COERCING_FIX,
+      [call('reviewer', 2, 'review')]: { files: {}, response: exampleRun.reviewResponse('ok') },
+    },
+  });
+  assert.equal(fixture.result.outcome, 'ready-for-qa', JSON.stringify(fixture.executionRecord.terminalReason));
+  assert.deepEqual(exampleRun.visited(fixture), [
+    'baseline',
+    'red',
+    'green',
+    'reviewer',
+    'implementer-fix',
+    'reviewer',
+    ...PASSED,
+  ]);
+  assert.deepEqual(
+    fixActions(fixture).map((event) => [event.outcome, event.integrityViolations]),
+    [['ok', null]],
+  );
+});
+
+test('golden: a Finding whose testFile is empty keeps the tests frozen, though its file names the test', async (t) => {
+  const fixture = await exampleRun.runExample(t, {
+    responses: {
+      ...exampleRun.firstPass(),
+      ...findingReview('test/adds.test.mjs', ''),
+      [call('implementer-fix', 1, 'fix')]: COERCING_FIX,
+    },
+  });
+  assert.equal(fixture.result.outcome, 'needs-human');
+  assert.deepEqual(exampleRun.visited(fixture), [
+    'baseline',
+    'red',
+    'green',
+    'reviewer',
+    'implementer-fix',
+    'needs-human',
+  ]);
+  const [fix] = fixActions(fixture);
+  assert.equal(fix?.outcome, 'integrity-violation');
+  assert.deepEqual(fix!.integrityViolations, [
+    { worktree: fixture.worktree, surface: 'committed tests', before: null, after: ['test/adds.test.mjs'] },
+  ]);
 });
 
 // A Ticket whose behaviour main already has: red needs no test and green changes nothing (#490, Q2 A).

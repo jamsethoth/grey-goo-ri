@@ -61,3 +61,31 @@ for (const document of AMENDED_DOCUMENTS) {
     assert.deepEqual(supersededIn(readFileSync(root + document, 'utf8')), []);
   });
 }
+
+// T8's wiring, which #498 changed: a fix's test files come from each Finding's `testFile`, not from its `file`.
+const T8_DOCUMENTS = [
+  'docs/requests/node-harness-dag.md',
+  'docs/research/user-defined-procedures-decisions.md',
+  'docs/research/user-defined-procedures-example-flow.md',
+];
+// A line that wires a fix's test files with `pick`: it names testFiles or T8.
+const t8PicksIn = (text: string) =>
+  text.split('\n').filter((line) => /\bpick: /.test(line) && /\btestFiles\b|\bT8\b/.test(line));
+
+test("each design document that wires T8 picks the Finding's testFile", () => {
+  const picks = T8_DOCUMENTS.flatMap((document) =>
+    t8PicksIn(readFileSync(root + document, 'utf8')).map((line) => `${document}: ${line.trim()}`),
+  );
+  assert.equal(picks.length, 4, `the four wiring lines are found: ${picks.join('\n')}`);
+  assert.deepEqual(
+    picks.filter((line) => !line.includes('pick: testFile')),
+    [],
+  );
+});
+
+test("the request's fix Procedure frees the test files the Findings' testFile fields name", () => {
+  const request = readFileSync(root + 'docs/requests/node-harness-dag.md', 'utf8');
+  const fix = /^- `fix`:[\s\S]*?(?=^- `)/m.exec(request)?.[0] ?? '';
+  assert.match(fix, /`tests: named`/, 'the fix bullet is found');
+  assert.match(fix, /`testFile`/);
+});
