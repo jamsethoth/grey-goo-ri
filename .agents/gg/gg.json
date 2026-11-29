@@ -1,5 +1,6 @@
 {
   "commands": {
+    "setup": "npm ci",
     "test": "node scripts/run-suite.ts",
     "lint": "node node_modules/eslint/bin/eslint.js .",
     "typecheck": "node node_modules/typescript/bin/tsc -p tsconfig.json",
@@ -17,6 +18,7 @@
   "procedures": {
     "base-check": {
       "actions": [
+        { "id": "setup", "do": "check", "kind": "command", "command": "setup" },
         { "id": "test", "do": "check", "kind": "command", "command": "test", "reuse": "tree" }
       ],
       "passed": [],
