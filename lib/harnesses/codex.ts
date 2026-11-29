@@ -25,7 +25,7 @@ export const name = 'codex';
 
 // The launch profile the Config Hash pins: its name and version (ADR 0031). A change to the argv or environment of a
 // call this version admits bumps the version; argv added for an Agent it refused at preflight does not (ADR 0033).
-export const launchProfile: runContext.LaunchProfile = { name: 'codex-exec', version: 1 };
+export const launchProfile: runContext.LaunchProfile = { name: 'codex-exec', version: 2 };
 
 // The Capabilities #479's recordings show, a field not shown exact unsupported (Q15 A, ADR 0031 point 5). The call runs
 // in Codex's own sandbox, which is its confinement.
@@ -90,9 +90,7 @@ export interface Launch {
   skills: string;
 }
 
-export interface Validated {
-  ok: boolean;
-  errors: string[];
+export interface Validated extends runContext.Validated {
   hinted: string[];
 }
 
@@ -149,9 +147,11 @@ const BARE_KEY = /^[A-Za-z0-9_-]+$/;
 
 // The installed plugins and servers an Agent's tools name, and every reason one fails: a qualified plugin matches its
 // id exactly, a bare one each id it starts, and two such ids are ambiguous (ported, feature-flow 89e1d67
-// lib/toolkit.mjs:123-136); a plugin Codex holds a refused part of fails too (Q3 C).
+// lib/toolkit.mjs:123-136); a plugin Codex holds a refused part of fails too (Q3 C); and each listed server holding a
+// token is refused by server and key (#517 Q4 A).
 function matched(home: string, tools: CodexTools, listings: Listings) {
   const errors: string[] = [];
+  const refusedServers: runContext.RefusedServer[] = [];
   const plugins: InstalledPlugin[] = [];
   const appsOff: string[] = [];
   for (const asked of tools.plugins) {
@@ -171,10 +171,14 @@ function matched(home: string, tools: CodexTools, listings: Listings) {
     if (parts.includes('apps')) appsOff.push(plugin.pluginId);
   }
   for (const server of tools.mcp) {
-    if (!listings.mcp.includes(server)) errors.push(`mcp server ${server} is not configured`);
+    const configured = listings.mcp.find(({ name: listed }) => listed === server);
+    if (configured === undefined) errors.push(`mcp server ${server} is not configured`);
     else if (!BARE_KEY.test(server)) errors.push(`mcp server ${server} has a name its approval key cannot address`);
+    else if (configured.unexpected !== null)
+      errors.push(`mcp server ${server}'s listing is unexpected: ${configured.unexpected}`);
+    else refusedServers.push(...configured.tokens.map((key) => ({ server, key })));
   }
-  return { errors, plugins, appsOff };
+  return { errors, refusedServers, plugins, appsOff };
 }
 
 // The skills a call may use: Codex's bundled ones, the Agent's declared ones and each listed plugin's, named as Codex
@@ -201,6 +205,8 @@ const table = (key: string, entries: [string, boolean][]) =>
 const profileKeys = (cwd: string, hooks: boolean) => [
   'approval_policy="never"',
   'windows.sandbox="mxc"',
+  // A server's OAuth login stays in the OS keyring, never in a file in gg's Codex home (ADR 0035 point 3).
+  'mcp_oauth_credentials_store="keyring"',
   `projects={${tomlString(cwd)}={trust_level="untrusted"}}`,
   `features.hooks=${hooks}`,
   'features.apps=false',
@@ -224,10 +230,11 @@ function handoffKeys(budget: number, runDirectory: string) {
 }
 
 // The argv and environment of the launch profile (ADR 0031), and the files they name. A listing Codex lacks a tool
-// in fails here, before any spawn.
+// in fails here, before any spawn, as does a listed server holding a token since preflight (ADR 0031 point 7).
 function launchArgsIn(homes: Homes, call: CodexCall, tools: CodexTools, listings: Listings): Launch {
   const home = homes.codexHome;
-  const { errors, plugins, appsOff } = matched(home, tools, listings);
+  const { errors, refusedServers, plugins, appsOff } = matched(home, tools, listings);
+  errors.push(...refusedServers.map(({ server, key }) => `mcp server ${server} has a token at ${key}`));
   const declared = codexSkills.declared(homes.skillsHome, call.agent.skills);
   errors.push(...declared.errors);
   const budget = typeof call.agent.contextBudget === 'number' ? call.agent.contextBudget : null;
@@ -260,7 +267,7 @@ function launchArgsIn(homes: Homes, call: CodexCall, tools: CodexTools, listings
       ? [
           table(
             'mcp_servers',
-            listings.mcp.map((server) => [server, tools.mcp.includes(server)]),
+            listings.mcp.map(({ name: server }) => [server, tools.mcp.includes(server)]),
           ),
         ]
       : []),
@@ -307,7 +314,7 @@ export function createCodex({
 
 // An Agent Codex cannot run as asked fails at preflight: a plugin or server it lists that Codex lacks or refuses, a
 // skill it declares that the user's skills folder lacks, or a contextBudget beside a hook file in gg's Codex home (Q3
-// A). The listings run once, and only for an Agent that lists one (Q2 A).
+// A), and a listed server holding a token (#517). The listings run once, and only for an Agent that lists one (Q2 A).
 async function validateIn(listOnce: () => Promise<Listings>, homes: Homes, agent: unknown): Promise<Validated> {
   const fields = (agent ?? {}) as Record<string, unknown>;
   const errors = (['plugins', 'mcp', 'skills'] as const).flatMap((field) =>
@@ -324,14 +331,17 @@ async function validateIn(listOnce: () => Promise<Listings>, homes: Homes, agent
     // validate never throws (the Harness contract), so a skill it cannot read is the Agent's error.
     errors.push(`a declared skill cannot be read: ${(err as Error).message}`);
   }
+  const refusedServers: runContext.RefusedServer[] = [];
   if (!errors.length && (tools.plugins.length || tools.mcp.length)) {
     try {
-      errors.push(...matched(homes.codexHome, tools, await listOnce()).errors);
+      const found = matched(homes.codexHome, tools, await listOnce());
+      errors.push(...found.errors);
+      refusedServers.push(...found.refusedServers);
     } catch (err) {
       errors.push((err as Error).message);
     }
   }
-  return { ok: !errors.length, errors, hinted: tools.hinted };
+  return { ok: !errors.length && !refusedServers.length, errors, refusedServers, hinted: tools.hinted };
 }
 
 const notImplemented = (): never => {

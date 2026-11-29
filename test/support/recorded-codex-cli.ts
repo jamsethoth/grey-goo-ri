@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import type * as containmentProbe from '../../lib/containment-probe.ts';
 import type * as exec from '../../lib/exec.ts';
 import * as cliReplay from './cli-replay.ts';
+import * as codexServerListing from './codex-server-listing.ts';
 import * as codexHookHandlers from './codex-hook-handlers.ts';
 
 const FIXTURES = new URL('../fixtures/codex/', import.meta.url);
@@ -48,9 +49,10 @@ export const OLD_VERSION = '0.170.0';
 // logged-out recording for login status, the sandbox command failing as an unknown sandbox value did or exiting 0 with
 // no marker line as the cmd recording did, the exec recording a model call replays: the profile probe's, and the
 // resume probe's and the fork probe's, and the one of them whose stream lost its thread.started line, and the one whose
-// answer is prose; the MCP servers the server listing names in place of the recorded none; and whether a call carrying
-// the hand-off hook keeps its recorded answer, as when the hook stays silent, instead of the hand-off stand-in's; and
-// whether each model call writes its recording's rollout under the CODEX_HOME it is given, as Codex does (#497).
+// answer is prose; the MCP servers the server listing names in place of the recorded none, each a stdio server holding
+// no token by its name or an entry as listed; whether a call carrying the hand-off hook keeps its recorded answer, as
+// when the hook stays silent, instead of the hand-off stand-in's; and whether each model call writes its recording's
+// rollout under the CODEX_HOME it is given, as Codex does (#497).
 export interface CodexState extends cliReplay.LaunchState {
   version?: string;
   loggedOut?: boolean;
@@ -60,7 +62,7 @@ export interface CodexState extends cliReplay.LaunchState {
   fork?: string;
   unthreaded?: ModelCall;
   prose?: ModelCall;
-  servers?: string[];
+  servers?: (string | Record<string, unknown>)[];
   hookSilent?: boolean;
   rollouts?: boolean;
 }
@@ -129,7 +131,12 @@ const MCP_LIST_ARGV = ['mcp', 'list', '--json', '-c', 'features.plugins=false'];
 function serverListing(state: CodexState): cliReplay.Answer {
   const recorded = recordedCommand('cli-mcp-list');
   if (state.servers === undefined) return recorded;
-  return { ...recorded, stdout: JSON.stringify(state.servers.map((name) => ({ name, enabled: true }))) };
+  return {
+    ...recorded,
+    stdout: JSON.stringify(
+      state.servers.map((server) => (typeof server === 'string' ? codexServerListing.stdioServer(server) : server)),
+    ),
+  };
 }
 
 export function answer(args: readonly string[], state: CodexState = {}): cliReplay.Answer {

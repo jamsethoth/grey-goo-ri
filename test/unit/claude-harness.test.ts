@@ -154,7 +154,12 @@ test('a resumed call passes --resume with the stored session', () => {
 
 // The validator refuses a field the Capability matrix declares unsupported, once, at its key (Q2 A of #429).
 test('validate leaves a field Claude declares unsupported to the validator', async () => {
-  assert.deepEqual(await harness.validate({ ...READER, mcp: ['github'] }), { ok: true, errors: [], hinted: [] });
+  assert.deepEqual(await harness.validate({ ...READER, mcp: ['github'] }), {
+    ok: true,
+    errors: [],
+    refusedServers: [],
+    hinted: [],
+  });
 });
 
 test('a listed plugin that is not installed fails resolveTools naming it', (t) => {
@@ -171,7 +176,7 @@ test('a listed plugin that is not installed fails resolveTools naming it', (t) =
 
 test('skills are marked hinted', async () => {
   const agent = { ...WRITER, skills: ['tdd'] };
-  assert.deepEqual(await harness.validate(agent), { ok: true, errors: [], hinted: ['skills'] });
+  assert.deepEqual(await harness.validate(agent), { ok: true, errors: [], refusedServers: [], hinted: ['skills'] });
   assert.deepEqual(harness.resolveTools(agent, { commands: COMMANDS, platform: 'linux' }).hinted, ['skills']);
 });
 
@@ -537,7 +542,12 @@ test('validate fails plugins that are not names and a contextBudget that is not 
     ['contextBudget', 0, 'contextBudget must be a positive integer of tokens'],
     ['contextBudget', 1.5, 'contextBudget must be a positive integer of tokens'],
   ] as const)
-    assert.deepEqual(await harness.validate({ ...WRITER, [field]: value }), { ok: false, errors: [error], hinted: [] });
+    assert.deepEqual(await harness.validate({ ...WRITER, [field]: value }), {
+      ok: false,
+      errors: [error],
+      refusedServers: [],
+      hinted: [],
+    });
 });
 
 test("the settings file is named by its content, so a Run's parallel Tickets never share one by accident", () => {

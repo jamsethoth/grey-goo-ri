@@ -7,6 +7,7 @@ import * as codex from '../../lib/harnesses/codex.ts';
 import * as contract from '../../lib/harnesses/contract.ts';
 import type * as model from '../../lib/model.ts';
 import * as cliReplay from '../support/cli-replay.ts';
+import * as codexServerListing from '../support/codex-server-listing.ts';
 import * as tempDirectory from '../support/temp-directory.ts';
 
 // The Codex Harness as a declaration (#481): its Capabilities, what it refuses of an Agent, the listings it reads of
@@ -31,6 +32,8 @@ const WRITER: model.Agent = {
 };
 const READER: model.Agent = { ...WRITER, persona: 'reviewer.md', access: 'read-only' };
 const CONTEXT = { commands: { test: 'npm test' }, platform: 'win32' as const };
+// A listing of stdio servers holding no token, as Codex 0.171.0 prints it.
+const { serverList } = codexServerListing;
 
 const recording = (name: string) =>
   JSON.parse(readFileSync(new URL(`../fixtures/codex/${name}.json`, import.meta.url), 'utf8')) as Record<
@@ -58,9 +61,6 @@ const pluginList = (entries: [string, string, string][]) =>
     })),
     available: [],
   });
-
-// An MCP listing of the servers `names` configures, as `codex mcp list --json` prints it.
-const serverList = (...names: string[]) => JSON.stringify(names.map((name) => ({ name, enabled: true })));
 
 // The Codex CLI answering its two listings in-process, and every launch it was asked for; `fails` exits 1 on the
 // listing whose first argument it names.
@@ -197,8 +197,8 @@ const recordedProfile = (name: string) =>
 
 // --- The declaration
 
-test('the launch profile is codex-exec at version 1', () => {
-  assert.deepEqual(codex.launchProfile, { name: 'codex-exec', version: 1 });
+test('the launch profile is codex-exec at version 2', () => {
+  assert.deepEqual(codex.launchProfile, { name: 'codex-exec', version: 2 });
 });
 
 // A field not shown exact is unsupported, and hint only where something real reaches the call (Q15 A): skills reach
@@ -335,7 +335,7 @@ test("a fresh read-only call launches with exactly the profile's argv", async (t
     'exec',
     ...['-s', 'read-only', '-C', CWD],
     ...['-c', 'model="gpt-6.1-sol"', '-c', 'model_reasoning_effort="high"'],
-    ...['-c', 'approval_policy="never"', '-c', 'windows.sandbox="mxc"'],
+    ...['-c', 'approval_policy="never"', '-c', 'windows.sandbox="mxc"', '-c', 'mcp_oauth_credentials_store="keyring"'],
     ...['-c', `projects={${JSON.stringify(CWD)}={trust_level="untrusted"}}`],
     ...['-c', 'features.hooks=false', '-c', 'features.apps=false', '-c', 'features.tool_suggest=false'],
     ...['-c', 'check_for_update_on_startup=false', '-c', 'project_doc_max_bytes=0'],
@@ -562,7 +562,7 @@ test('a bare plugin name matching two installed plugins is refused naming both',
   const bare = await validate({ ...READER, plugins: ['x'] });
   assert.deepEqual(bare.errors, ['plugin x ambiguous: x@a, x@b']);
   const qualified = await validate({ ...READER, plugins: ['x@b'] });
-  assert.deepEqual(qualified, { ok: true, errors: [], hinted: [] });
+  assert.deepEqual(qualified, { ok: true, errors: [], refusedServers: [], hinted: [] });
 });
 
 // --- The listings (Q2 A; ported, lib/toolkit.mjs:73-96, test/core.test.mjs:298-338)
