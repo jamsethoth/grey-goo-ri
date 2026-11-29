@@ -141,7 +141,6 @@ export const EITHER_CODES = ['undeclared-command', 'harness-doctor-failed'] as c
 type WarningCode = (typeof WARNING_CODES)[number] | (typeof EITHER_CODES)[number];
 type ErrorCode = Exclude<ProblemCode, (typeof WARNING_CODES)[number]>;
 const isIn = (codes: readonly ProblemCode[], code: ProblemCode) => codes.includes(code);
-
 // A Procedure's problem found while typing it at a Vertex: the Flow and Vertex whose inputs exposed it.
 interface AtVertex {
   flow?: string;
