@@ -3,6 +3,7 @@ import * as marker from './marker.ts';
 import * as publicText from './public-text.ts';
 import type * as record from './record.ts';
 import * as referencePaths from './reference-paths.ts';
+import type * as writeAhead from './write-ahead.ts';
 
 // gg's own templates, which no Source declares: the Terminal Reason comment (R11a), the parse-retry nudge and a
 // recovery section for a Check with no recoverBrief (T4b). Every other template is a file a Source names.
@@ -236,30 +237,23 @@ export interface ProvenanceRow {
 
 type ProvenanceAgent = Omit<ProvenanceRow, 'calls' | 'inputTokens' | 'cacheReadTokens' | 'outputTokens'>;
 
-// The Agent a Vertex's calls ran as: a Session's, else, for a call cut off before any Session of the Vertex was saved,
-// the Visit's pinned Agent (#504).
-function agentOf(executionRecord: record.ExecutionRecord, vertex: string, key: string): ProvenanceAgent | null {
-  const session =
-    executionRecord.sessions[key] ?? Object.values(executionRecord.sessions).find((entry) => entry.vertex === vertex);
-  if (session)
-    return {
-      vertex,
-      harness: session.harness,
-      model: session.model,
-      effort: session.effort,
-      persona: session.personaName,
-      personaHash: session.personaHash.slice(0, 12),
-    };
-  const snapshot = executionRecord.configurationSnapshot;
-  if (snapshot?.vertex !== vertex || !snapshot.agent || !snapshot.persona) return null;
-  const { agent, persona } = snapshot;
+// The Agent a call ran as: the one a cut-off call's evidence keeps (#504 D2 A), else its Session's.
+function agentOf(
+  executionRecord: record.ExecutionRecord,
+  vertex: string,
+  key: string,
+  evidence: writeAhead.CallEvidence,
+): ProvenanceAgent | null {
+  if (evidence.agent) return { vertex, ...evidence.agent, personaHash: evidence.agent.personaHash.slice(0, 12) };
+  const session = executionRecord.sessions[key];
+  if (!session) return null;
   return {
     vertex,
-    harness: agent.harness,
-    model: agent.model,
-    effort: agent.effort,
-    persona: persona.name,
-    personaHash: persona.hash.slice(0, 12),
+    harness: session.harness,
+    model: session.model,
+    effort: session.effort,
+    persona: session.personaName,
+    personaHash: session.personaHash.slice(0, 12),
   };
 }
 
@@ -273,7 +267,7 @@ export function provenance(executionRecord: record.ExecutionRecord): ProvenanceR
     const { vertex, visit, action } = marker.partsOf(entry.actionMarker);
     let row = rows.get(vertex);
     if (!row) {
-      const agent = agentOf(executionRecord, vertex, `${vertex}/${visit}/${action}`);
+      const agent = agentOf(executionRecord, vertex, `${vertex}/${visit}/${action}`, evidence);
       if (!agent) continue;
       row = { ...agent, calls: 0, inputTokens: 0, cacheReadTokens: 0, outputTokens: 0 };
       rows.set(vertex, row);

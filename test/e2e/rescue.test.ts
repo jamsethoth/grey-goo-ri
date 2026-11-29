@@ -3,9 +3,11 @@
 // counts every call that ran.
 import { type TestContext, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import * as exec from '../../lib/exec.ts';
 import type * as events from '../../lib/events.ts';
+import * as interpreter from '../../lib/interpreter.ts';
 import * as render from '../../lib/render.ts';
 import * as executionReads from '../support/execution-reads.ts';
 import * as golden from '../support/golden.ts';
@@ -173,3 +175,103 @@ for (const [action, attempt, point, name] of [
     assert.deepEqual(redAgentEvents(fixture), RETRY.agentEvents);
     assert.deepEqual(redProvenance(fixture), [redRow(2, 100, 20)]);
   });
+
+const resetCrash = (fixture: GoldenFixture) => ({
+  marker: golden.markerOf(fixture.executionRecord, 'red', 1, 'interrupted-reset', 0, 1),
+  point: 'before-effect' as const,
+});
+
+// A stand-in for a record a version-5 gg saved: no cut-off call's evidence or Event is written while it runs, so the
+// upgraded Run finds a reset intent open before any accounting; a tracked change since then holds the reset replay.
+async function version5ResetReplay(fixture: GoldenFixture) {
+  const database = fixture.options.deps.database!;
+  fixture.options.deps.database = {
+    ...database,
+    evidence: (saved, actionMarker, found, event) =>
+      event ? undefined : database.evidence(saved, actionMarker, found, event),
+  };
+  await interruptedCall.crashed(fixture);
+  await interruptedCall.crashed(fixture, { crashAt: resetCrash(fixture) });
+  fixture.options.deps.database = database;
+  writeFileSync(join(executionReads.loadTicket(fixture).worktree, 'package.json'), '{ "name": "changed later" }\n');
+}
+
+// Each way a Run leaves a record with a cut-off call before its recovery runs (D1 A).
+const EXITS: {
+  name: string;
+  before: (fixture: GoldenFixture) => Promise<void> | void;
+  options?: Partial<interpreter.ExecutionOptions>;
+  outcome: string;
+}[] = [
+  {
+    name: "a hold admission decided before runExecution's own steps",
+    before: () => undefined,
+    options: { admission: { kind: 'hold', name: 'dirty-worktree', terminalReasonText: 'The worktree is dirty.' } },
+    outcome: 'needs-human',
+  },
+  {
+    name: "Reconciliation's abandon for a needs-human label a person set",
+    before: (fixture) => void fixture.gh.labels.add('gg:state:needs-human'),
+    outcome: 'abandoned',
+  },
+  {
+    name: "Reconciliation's hold of a version-5 record's reset replay",
+    before: version5ResetReplay,
+    outcome: 'needs-human',
+  },
+];
+
+// The accounting is runExecution's first step, so no exit before it, today's or a later one, can skip it.
+const firstStepOfRunExecution = () => {
+  const source = readFileSync(new URL('../../lib/interpreter.ts', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+  const body = source.slice(source.indexOf('export async function runExecution('));
+  return /try \{\n(?:\s*\/\/.*\n)*\s*(.+)\n/.exec(body)?.[1];
+};
+
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test("every way a Run leaves a record before its recovery leaves the cut-off call's agent Event, and Provenance counts it", async (t) => {
+  assert.equal(firstStepOfRunExecution(), 'attempt.endCutOff(runContext);', 'counted before any exit');
+  for (const exit of EXITS)
+    await t.test(exit.name, async (subtest) => {
+      const fixture = await interruptedCall.interruptedFixture(subtest, { 1: 'job' });
+      if (exit.before !== version5ResetReplay) await interruptedCall.crashed(fixture);
+      await exit.before(fixture);
+      const record = executionReads.loadTicket(fixture);
+      const result = await interpreter.runExecution({ ...fixture.options, record, ...exit.options });
+
+      assert.equal(result.outcome, exit.outcome, JSON.stringify(result));
+      assert.deepEqual(redAgentEvents(fixture), [
+        { attempt: 1, agent: true, outcome: 'interrupted', rule: INTERRUPTED },
+      ]);
+      assert.deepEqual(redProvenance(fixture), [redRow(1, 0, 0)]);
+    });
+});
+
+test('a cut-off call keeps its Agent, so Provenance counts it once the record is at another Vertex', async (t) => {
+  const fixture = await interruptedCall.interruptedFixture(t, { 1: 'none' });
+  await interruptedCall.crashed(fixture);
+  assert.equal((await interruptedCall.resumed(fixture)).outcome, 'needs-human');
+  const saved = executionReads.loadTicket(fixture);
+  // gg work resume at another Vertex enters a new Visit, whose snapshot replaces red's.
+  saved.configurationSnapshot = { ...saved.configurationSnapshot!, vertex: 'green', visit: 1 };
+
+  assert.deepEqual(Object.keys(saved.sessions), [], 'no Session names the Agent');
+  assert.deepEqual(
+    render.provenance(saved).filter((row) => row.vertex === 'red'),
+    [redRow(1, 0, 0)],
+  );
+});
+
+test("a cut-off call's agent Event says durationMs 0 under a clock that moves between reads", async (t) => {
+  const fixture = await interruptedCall.interruptedFixture(t, { 1: 'job' });
+  await interruptedCall.crashed(fixture);
+  let now = Date.parse('2026-10-15T00:00:00Z');
+  fixture.clock.now = () => (now += 1);
+  await interruptedCall.resumed(fixture);
+
+  const cutOff = executionReads.attemptsOf(fixture, 'red', 'red').filter((event) => event.outcome === 'interrupted');
+  assert.deepEqual(
+    cutOff.map((event) => event.durationMs),
+    [0],
+  );
+});

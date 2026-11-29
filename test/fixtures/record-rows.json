@@ -592,6 +592,13 @@
           "toolCalls": 0,
           "compactions": 0,
           "costBasis": "reported"
+        },
+        "agent": {
+          "harness": "fake",
+          "model": "model-x",
+          "effort": "high",
+          "persona": "implementer.md",
+          "personaHash": "1edc85a7040d"
         }
       },
       {
@@ -611,6 +618,13 @@
           "toolCalls": 0,
           "compactions": 0,
           "costBasis": "reported"
+        },
+        "agent": {
+          "harness": "fake",
+          "model": "model-x",
+          "effort": "high",
+          "persona": "implementer.md",
+          "personaHash": "1edc85a7040d"
         }
       },
       {
@@ -631,6 +645,13 @@
           "toolCalls": 0,
           "compactions": 0,
           "costBasis": "reported"
+        },
+        "agent": {
+          "harness": "fake",
+          "model": "model-x",
+          "effort": "high",
+          "persona": "implementer.md",
+          "personaHash": "1edc85a7040d"
         }
       },
       {
@@ -658,6 +679,13 @@
           "toolCalls": null,
           "compactions": null,
           "costBasis": null
+        },
+        "agent": {
+          "harness": "fake",
+          "model": "model-x",
+          "effort": "high",
+          "persona": "implementer.md",
+          "personaHash": "1edc85a7040d"
         }
       },
       {
@@ -680,6 +708,13 @@
           "toolCalls": 0,
           "compactions": 0,
           "costBasis": "reported"
+        },
+        "agent": {
+          "harness": "fake",
+          "model": "model-x",
+          "effort": "high",
+          "persona": "implementer.md",
+          "personaHash": "1edc85a7040d"
         }
       }
     ]

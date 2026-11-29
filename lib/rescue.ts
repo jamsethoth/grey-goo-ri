@@ -205,7 +205,6 @@ export async function recoverInterrupted(runContext: RunContext): Promise<void> 
   const interrupted = writeAhead.openIntents(executionRecord).find((entry) => entry.effect === 'call');
   if (!interrupted) return;
   const actionIdentity = attemptOf(executionRecord, interrupted.actionMarker);
-  attempt.endCutOff(runContext, interrupted.actionMarker, actionIdentity);
   const { baseline: own, containment } = writeAhead.payloadOf(interrupted, writeAhead.readCallPayload);
   // Reset to where the Visit started, as a routed failure is: a later call's own baseline holds the earlier Attempts'
   // uncommitted work, which #118's reset cannot restore, and the Rescue Ref keeps it (D2).

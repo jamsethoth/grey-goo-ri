@@ -327,7 +327,8 @@ commandsRun: JsonValue (events.AgentActionEvent)
 - `usage` is `{ cumulative, delta }`, each a Usage: every `USAGE_FIELDS` count (`harness.md`), `null` where the Harness
   does not report it, and an optional `costBasis`, `reported` or `priced` (J13, #135). The Usage is closed: an Event
   whose Usage holds any other key, or a count that is not a number or `null`, is refused when it is written.
-- An Interrupted Attempt's recovery records the call gg's own exit cut off as that Attempt's agent Action Event, once:
+- The Run that finds an Interrupted Attempt records, first, the call gg's own exit cut off as that Attempt's agent
+  Action Event, once:
   outcome and fixed row `interrupted`, direction `stop`, `signals` `{}`, `durationMs` 0, every Usage count `null`, and
   every field only the call could have reported `null`, `tools` among them (#504, ADR 0036).
 - There is no `requireTestPass` (#115), `repeat` (#114) or `exhausted` (#117).

@@ -84,13 +84,32 @@ export const endInterrupted = (context: Pick<Context, 'record' | 'database'>, ac
 const UNKNOWN_USAGE: events.Usage = { ...contract.usageOf(() => null), costBasis: null };
 const CUT_OFF = { outcome: 'interrupted', direction: 'stop', rule: { table: 'fixed', row: 'interrupted' } } as const;
 
-// The call of an Interrupted Attempt, which gg's own exit cut off, is counted once on every ending of its recovery: its
-// evidence and its agent Action Event in one write, which a later recovery finds and does not repeat (#504 Q1 A). gg
-// saw nothing of the call, so its Session, transcript and tools are null and its durationMs 0.
-export function endCutOff(context: Context, actionMarker: string, actionIdentity: marker.ActionIdentity) {
+// The Attempt an Action Marker names, in the Visit of the Configuration Snapshot, whose Procedure its Events name.
+function identityOf(snapshot: visit.ConfigurationSnapshot, actionMarker: string): marker.ActionIdentity {
+  const { vertex, visit: visitNumber, action, recovery, attempt } = marker.partsOf(actionMarker);
+  const procedure = snapshot.procedure.name;
+  return {
+    vertex,
+    visit: Number(visitNumber),
+    procedure,
+    action,
+    recovery: Number(recovery),
+    attempt: Number(attempt),
+  };
+}
+
+// The call of an Interrupted Attempt, which gg's own exit cut off, is counted once, first in the Run that finds it, so
+// every way the Run leaves it counts it (#504 D1 A): its evidence and its agent Action Event in one write, which a
+// later Run finds and does not repeat (Q1 A). gg saw nothing of the call, so its Session, transcript and tools are null
+// and its durationMs 0; its evidence keeps the Agent and Persona it ran as (D2 A). The Configuration Snapshot is still
+// the cut-off call's Visit's, since the Run has entered none.
+export function endCutOff(context: Context) {
   const { record: executionRecord } = context;
-  if (writeAhead.findEntry(executionRecord, actionMarker, 'evidence')) return;
-  const { agent, persona } = executionRecord.configurationSnapshot!;
+  const actionMarker = writeAhead.openIntents(executionRecord).find((entry) => entry.effect === 'call')?.actionMarker;
+  if (!actionMarker || writeAhead.findEntry(executionRecord, actionMarker, 'evidence')) return;
+  const snapshot = executionRecord.configurationSnapshot!;
+  const { agent, persona } = snapshot;
+  const actionIdentity = identityOf(snapshot, actionMarker);
   const evidence: writeAhead.CallEvidence = {
     ...CUT_OFF,
     row: 'interrupted',
@@ -103,11 +122,19 @@ export function endCutOff(context: Context, actionMarker: string, actionIdentity
     surfaces: null,
     attempt: actionIdentity.attempt,
     usageDelta: UNKNOWN_USAGE,
+    agent: {
+      harness: agent!.harness,
+      model: agent!.model,
+      effort: agent!.effort,
+      persona: persona!.name,
+      personaHash: persona!.hash,
+    },
   };
   const event = () =>
     context.emit(actionIdentity, context.clock.now(), {
       ...CUT_OFF,
       signals: {},
+      durationMs: 0,
       agent: true,
       harness: agent!.harness,
       agentCliVersion: null,
