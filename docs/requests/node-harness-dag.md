@@ -67,7 +67,7 @@ Agents live in a shared `agents` library in each source's `gg.json`, and a Flow 
 `use`s a library agent with field overrides. Provenance, stats, session state and the trace key on the vertex id and
 visit number.
 
-Secrets (ADR 0034, #517): gg holds no MCP server's token. An Agent's `mcp` lists server names only, and each Harness's
+Secrets (ADR 0035, #517): gg holds no MCP server's token. An Agent's `mcp` lists server names only, and each Harness's
 `validate` refuses a listed server whose stored definition holds a literal value or forwards a variable from gg's
 environment; a token comes only from the CLI's own login or a command the definition runs to resolve one (such as
 `op run`). Each refusal is an `mcp-server-refused` Problem naming the server and the key, never the value, so gg expands

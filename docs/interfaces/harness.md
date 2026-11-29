@@ -18,7 +18,7 @@ code.
 | `capabilities` | the Capability matrix below |
 | `protectedPaths` | the paths that configure the Harness, each a directory with a trailing `/` or a file |
 | `launchProfile` | `{ name, version }`, the launch profile the Harness starts its CLI with, or `null` when it declares none (ADR 0027) |
-| `validate(agent)` | checks what the matrix cannot say about an Agent, whose matrix rules the validator owns (ADR 0026), and refuses a listed MCP server whose stored definition holds a literal value or forwards a variable from gg's environment, and accepts one that uses the CLI's own login, a headers helper command, or a launcher command (ADR 0034); resolves a `Validated`, never throws |
+| `validate(agent)` | checks what the matrix cannot say about an Agent, whose matrix rules the validator owns (ADR 0026), and refuses a listed MCP server whose stored definition holds a literal value or forwards a variable from gg's environment, and accepts one that uses the CLI's own login, a headers helper command, or a launcher command (ADR 0035); resolves a `Validated`, never throws |
 | `resolveTools(agent, { commands, platform })` | the tools the Harness will pass for this Agent, hint fields marked, as JSON returned at once, never a Promise; `commands` are the Declared Commands the Agent may run (the repository's at preflight, the Visit's pinned ones at a call) and `platform` is gg's `process.platform` (`ToolsContext`, `lib/run-context.ts`) |
 | `run(call, hooks)` | runs one Attempt; reports it has started through `hooks.started`, and ends the Attempt when that throws (#532) or `hooks.signal` aborts; resolves `{ response, result, failure }` |
 | `interactiveArgs(agent, opening, opts)` | argv for an interactive session opened with `opening` |
@@ -284,7 +284,7 @@ property and no extras. It is also narrow enough for gg's own validation and pat
 ## `validate(agent)`
 
 `gg doctor` and `gg run` preflight call `validate(agent)` at each Vertex whose Agent runs on the Harness. gg holds no
-MCP server's token (ADR 0034): a token comes only from the CLI's own login or a command the server's definition runs to
+MCP server's token (ADR 0035): a token comes only from the CLI's own login or a command the server's definition runs to
 resolve one, such as `op run`. So a Harness refuses each MCP server the Agent lists whose definition, where its CLI
 keeps it, holds a literal value or forwards a variable from gg's environment, and names it in `refusedServers` by the
 server and the key that holds or forwards the token, never the value. Only the Harness's adapter knows where its CLI

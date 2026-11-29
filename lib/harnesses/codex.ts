@@ -205,7 +205,7 @@ const table = (key: string, entries: [string, boolean][]) =>
 const profileKeys = (cwd: string, hooks: boolean) => [
   'approval_policy="never"',
   'windows.sandbox="mxc"',
-  // A server's OAuth login stays in the OS keyring, never in a file in gg's Codex home (ADR 0034 point 3).
+  // A server's OAuth login stays in the OS keyring, never in a file in gg's Codex home (ADR 0035 point 3).
   'mcp_oauth_credentials_store="keyring"',
   `projects={${tomlString(cwd)}={trust_level="untrusted"}}`,
   `features.hooks=${hooks}`,
