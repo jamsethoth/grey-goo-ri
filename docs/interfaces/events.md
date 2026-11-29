@@ -330,7 +330,7 @@ commandsRun: JsonValue (events.AgentActionEvent)
 - The Run that finds an Interrupted Attempt records, first, the call gg's own exit cut off as that Attempt's agent
   Action Event, once:
   outcome and fixed row `interrupted`, direction `stop`, `signals` `{}`, `launchProfile` and `confinement` as its
-  Config Hash pinned them (D4 A), `durationMs` 0, every Usage count `null`, and every field only the call could have
+  Config Hash pinned them (D4 A), else this Run's when the pin holds no launch entry gg saves (D5 A), `durationMs` 0, every Usage count `null`, and every field only the call could have
   reported `null`, `tools` among them (#504, ADR 0036).
 - There is no `requireTestPass` (#115), `repeat` (#114) or `exhausted` (#117).
 

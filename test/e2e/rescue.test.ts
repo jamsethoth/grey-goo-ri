@@ -293,7 +293,8 @@ test("a cut-off call's agent Event says durationMs 0 under a clock that moves be
 });
 
 // Each launch a cut-off call's Config Hash pinned, the change made before the next Run, and the launch its Event names:
-// the pinned one, or this Run's when the pin has no entry for the Harness, as one from before #428 (D4 A).
+// the pinned one, or this Run's when the pin has no entry gg saves for the Harness: none, as one from before #428 (D4
+// A), or one gg never writes (D5 A).
 const PINNED_LAUNCH: {
   name: string;
   pinned: Record<string, jsonValue.JsonValue>;

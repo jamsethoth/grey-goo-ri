@@ -163,7 +163,7 @@ export function endCutOff(context: CutOffContext) {
 }
 
 // The launch settings a call of an earlier Run ran under are its Config Hash's, not this Run's Harness's (#504 D4 A);
-// a pin from before #428 has none, so the Event keeps this Run's.
+// a pin from before #428 has none, and an entry gg never saves is refused (D5 A), so either keeps this Run's.
 function pinnedLaunch(context: CutOffContext, harness: string) {
   const { record: executionRecord } = context;
   const then = config.pinnedEntry(
