@@ -9,9 +9,11 @@ import * as config from '../../lib/config.ts';
 import * as exec from '../../lib/exec.ts';
 import type * as events from '../../lib/events.ts';
 import * as interpreter from '../../lib/interpreter.ts';
+import type * as jsonValue from '../../lib/json-value.ts';
 import * as render from '../../lib/render.ts';
 import * as stateDatabase from '../../lib/state-database/index.ts';
 import * as executionReads from '../support/execution-reads.ts';
+import type * as fakeHarness from '../support/fake-harness.ts';
 import * as golden from '../support/golden.ts';
 import * as interruptedCall from '../support/interrupted-call.ts';
 
@@ -290,26 +292,61 @@ test("a cut-off call's agent Event says durationMs 0 under a clock that moves be
   );
 });
 
+// Each launch a cut-off call's Config Hash pinned, the change made before the next Run, and the launch its Event names:
+// the pinned one, or this Run's when the pin has no entry for the Harness, as one from before #428 (D4 A).
+const PINNED_LAUNCH: {
+  name: string;
+  pinned: Record<string, jsonValue.JsonValue>;
+  change: (harness: fakeHarness.FakeHarness) => void;
+  expected: { profile: string | null; confinement: string | null };
+}[] = [
+  {
+    name: 'a launch profile version bumped',
+    pinned: { fake: { name: 'fake-headless', version: 1, confinement: 'none' } },
+    change: (harness) => void Object.assign(harness, { launchProfile: { name: 'fake-headless', version: 2 } }),
+    expected: { profile: 'fake-headless@1', confinement: 'none' },
+  },
+  {
+    name: 'a confinement changed',
+    pinned: { fake: { name: 'fake-headless', version: 1, confinement: 'none' } },
+    change: (harness) => void Object.assign(harness.capabilities, { confinement: 'trusted-commands' }),
+    expected: { profile: 'fake-headless@1', confinement: 'none' },
+  },
+  {
+    name: "a pin with no launch entry, as before #428, keeps this Run's",
+    pinned: {},
+    change: (harness) => void Object.assign(harness, { launchProfile: { name: 'fake-headless', version: 2 } }),
+    expected: { profile: 'fake-headless@2', confinement: 'none' },
+  },
+  {
+    name: "a launch entry gg never saves, as in a State Database edited by hand, keeps this Run's",
+    pinned: { fake: { name: 'fake-headless' } },
+    change: (harness) => void Object.assign(harness, { launchProfile: { name: 'fake-headless', version: 2 } }),
+    expected: { profile: 'fake-headless@2', confinement: 'none' },
+  },
+  {
+    name: 'a pin of a Harness with no launch profile names none',
+    pinned: { fake: { name: null, version: null, confinement: 'none' } },
+    change: (harness) => void Object.assign(harness, { launchProfile: { name: 'fake-headless', version: 2 } }),
+    expected: { profile: null, confinement: 'none' },
+  },
+];
+
 // eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
 test("a cut-off call's agent Event names the launch profile and confinement its Config Hash pinned, not this Run's Harness's (D4 A)", async (t) => {
-  for (const [name, change] of [
-    ['a launch profile version bumped', { launchProfile: { name: 'fake-headless', version: 2 } }],
-    ['a confinement changed', { capabilities: { confinement: 'trusted-commands' } }],
-  ] as const)
-    await t.test(name, async (subtest) => {
+  for (const row of PINNED_LAUNCH)
+    await t.test(row.name, async (subtest) => {
       const fixture = await interruptedCall.interruptedFixture(subtest, { 1: 'job' });
       const { pinned } = fixture.options;
       const harness = fixture.harness;
       Object.assign(harness, { launchProfile: { name: 'fake-headless', version: 1 } });
       Object.assign(harness.capabilities, { confinement: 'none' });
-      const pinnedFake = { fake: config.launchEntry(fixture.options.harness!) };
       stateDatabase.savePinnedConfiguration(fixture.commonDir, pinned.hash, {
         ...pinned.configuration,
-        launchProfile: pinnedFake,
+        launchProfile: row.pinned,
       });
       await interruptedCall.crashed(fixture);
-      if ('launchProfile' in change) Object.assign(harness, change);
-      else Object.assign(harness.capabilities, change.capabilities);
+      row.change(harness);
       const launchProfile = { fake: config.launchEntry(fixture.options.harness!) };
       await interpreter.runExecution({
         ...fixture.options,
@@ -322,7 +359,7 @@ test("a cut-off call's agent Event names the launch profile and confinement its 
           .attemptsOf(fixture, 'red', 'red')
           .filter((event): event is events.AgentActionEvent => event.agent && event.outcome === 'interrupted')
           .map(({ launchProfile: profile, confinement }) => ({ profile, confinement })),
-        [{ profile: 'fake-headless@1', confinement: 'none' }],
+        [row.expected],
       );
     });
 });

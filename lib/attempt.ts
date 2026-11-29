@@ -171,7 +171,7 @@ function pinnedLaunch(context: CutOffContext, harness: string) {
     harness,
   );
   return (
-    then && {
+    config.isLaunchEntry(then) && {
       launchProfile: then.name === null ? null : `${then.name}@${then.version}`,
       confinement: then.confinement,
     }

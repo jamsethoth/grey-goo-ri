@@ -228,13 +228,28 @@ export function pinnedConfiguration({
   return { flow, files, harnesses: {}, launchProfile, commands, testPaths, approvers };
 }
 
-// A saved Pinned Configuration's launch profile entry for one Harness, read from its parsed JSON, which gg saved in
-// this shape (pinnedConfiguration).
-export function pinnedEntry(pinned: unknown, harness: string): PinnedLaunchProfile | undefined {
+// A saved Pinned Configuration's launch profile entry for one Harness, read from its parsed JSON unchecked: the launch
+// hold compares it whole, and the cut-off call's Event names it only when isLaunchEntry accepts it (#504 D5 A).
+export function pinnedEntry(pinned: unknown, harness: string): unknown {
   if (typeof pinned !== 'object' || pinned === null || !('launchProfile' in pinned)) return undefined;
   const { launchProfile } = pinned;
   if (typeof launchProfile !== 'object' || launchProfile === null) return undefined;
-  return Object.entries(launchProfile).find(([name]) => name === harness)?.[1] as PinnedLaunchProfile | undefined;
+  return Object.entries(launchProfile).find(([name]) => name === harness)?.[1];
+}
+
+const textOrNull = (value: unknown) => value === null || typeof value === 'string';
+// An entry as launchEntry builds it; gg saves no other, so another is a State Database edited by hand.
+export function isLaunchEntry(entry: unknown): entry is PinnedLaunchProfile {
+  return (
+    typeof entry === 'object' &&
+    entry !== null &&
+    'name' in entry &&
+    'version' in entry &&
+    'confinement' in entry &&
+    textOrNull(entry.name) &&
+    textOrNull(entry.confinement) &&
+    (entry.version === null || typeof entry.version === 'number')
+  );
 }
 
 // One Harness's entry in the Pinned Configuration's launch profile: what the Config Hash pins of how it launches.
