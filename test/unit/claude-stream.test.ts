@@ -32,6 +32,7 @@ const SUCCESS_READ: claudeStream.ClaudeStream = {
   turns: 4,
   compactions: 0,
   peakContextTokens: 10035,
+  startContextTokens: 9755,
   totals: {
     inputTokens: 4,
     cacheReadTokens: 9753,
@@ -182,6 +183,11 @@ test('an earlier api_retry error is not the one that classifies the failure', ()
 test('the synthetic assistant line of a failed call gives its class', () => {
   const read = claudeStream.read(lines('auth-failure'));
   assert.deepEqual(failureOf(read), { failureClass: 'auth', retryAfterMs: null });
+});
+
+test("a failed call's synthetic assistant line measures no starting context", () => {
+  const starts = ['auth-failure', 'api-retry'].map((name) => claudeStream.read(lines(name)).startContextTokens);
+  assert.deepEqual(starts, [null, null]);
 });
 
 test('assistant lines give the tool calls, the commands run and the peak context, each message once', () => {
