@@ -19,6 +19,7 @@ test("golden: the example Flow's first-visit pass", async (t) => {
   const fixture = await exampleRun.runExample(t);
   assert.equal(fixture.result.outcome, 'ready-for-qa');
   assert.deepEqual(golden.trace(fixture.events), [
+    advanced('baseline', 'setup'),
     advanced('baseline', 'test'),
     golden.visitEnded('baseline', 'red'),
     advanced('red', 'red'),
@@ -157,7 +158,9 @@ test(
 test('golden: a publish whose suite fails ends at needs-human naming publish.test', async (t) => {
   const fixture = await exampleRun.exampleFixture(t);
   let runs = 0;
-  editRuns(fixture, (result) => (++runs === 4 ? { ...result, code: 1, output: '✖ adds (1ms)\nℹ fail 1' } : result));
+  editRuns(fixture, (result, command) =>
+    command === 'npm test' && ++runs === 4 ? { ...result, code: 1, output: '✖ adds (1ms)\nℹ fail 1' } : result,
+  );
   await interpreter.runExecution(fixture.options);
   assert.equal(
     fixture.executionRecord.terminalReason?.text,
@@ -192,6 +195,11 @@ test('golden: a second Ticket on the same green base reuses the baseline pass', 
     new RegExp(`^Reused the passing run of ${escaped(baseline)} on this tree\\.`),
   );
   assert.equal(runs, 3, "red-check, green's test and publish's test ran; the baseline did not");
+  assert.doesNotMatch(
+    (exampleRun.outputOf(next.record, 'baseline', 'setup') as { evidence: { output: string } }).evidence.output,
+    /^Reused/,
+    'setup runs in each Ticket worktree (#570)',
+  );
 });
 
 test('golden: a failed baseline runs again for the next Ticket', async (t) => {
@@ -295,6 +303,7 @@ test(
     });
     assert.equal(fixture.result.outcome, 'needs-human');
     assert.deepEqual(goldenRun.fullTrace(fixture), [
+      'baseline/setup/r0/a1/ok',
       'baseline/test/r0/a1/ok',
       'baseline ok -> red',
       'red/red/r0/a1/blocked',

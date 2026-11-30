@@ -903,7 +903,8 @@ Round 10 (fresh Astra and Fable) found the architecture sound. The owner's decis
   (about 11 Attempts and two senior calls) and ends at `needs-human` blaming the implementation; the example-flow doc
   records the trace. SWE-bench likewise takes its must-keep-passing tests from a base run. Reading the base's CI result
   instead was considered: GitHub's check-run, status and rollup APIs can disagree, CI may run another command, and a
-  pending result says nothing. Issues #120, #107 (an agentless entry Vertex is admitted).
+  pending result says nothing. Issues #120, #107 (an agentless entry Vertex is admitted). Amended by #570: `base-check`
+  runs a `setup` Check first (`commands.setup`, `exit 0` in the example), never reused, then `test`.
 - L2. Every `pr-upsert` binds `redReport`, and `senior-red` declares the optional `previous` that the shared `red.md`
   reads (Astra A2: N10 and M2 were wired incompletely; #113 rejects an undeclared template name). Issue #120.
 - L3. `.github/workflows/` and `.github/actions/` are Protected Files (Fable F2): gg pushes agent commits under the

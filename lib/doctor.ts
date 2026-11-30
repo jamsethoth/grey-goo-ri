@@ -279,8 +279,9 @@ function initAdvice(directory: string, names: string[], userFile: string | null,
   return `gg init wrote the example to ${directory}: ${names.join(', ')}.
 ${userAdvice(userFile)}${database}
 Before gg doctor passes, declare the command that runs your tests as commands.test in gg.json. Every Check in the
-example runs it. Each Agent runs on the harness gg.json names; gg init --harness <name> also writes a model and
-effort for each, for ${config.exampleHarnesses().join(' or ')}.
+example but setup runs it. Baseline's first Check, setup, runs commands.setup: replace its placeholder exit 0 with the
+command that installs your dependencies in a new Ticket worktree. Each Agent runs on the harness gg.json names;
+gg init --harness <name> also writes a model and effort for each, for ${config.exampleHarnesses().join(' or ')}.
 
 gg assumes the test command is deterministic: a test that fails on a tree it passed on ends the Ticket at needs-human.
 gg pushes agent-written commits, which this repository's CI runs with its GITHUB_TOKEN, so we recommend

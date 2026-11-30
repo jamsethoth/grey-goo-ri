@@ -14,6 +14,7 @@ const advanced = (vertex: string, action: string) => ({ vertex, action, recovery
 const { launchProfile } = shipped.HARNESSES.claude;
 // Its Actions and Visit ends, each Claim token ok, as the example's first-visit pass over the fakes takes them.
 const FIRST_VISIT_PASS = [
+  advanced('baseline', 'setup'),
   advanced('baseline', 'test'),
   golden.visitEnded('baseline', 'red'),
   advanced('red', 'red'),
