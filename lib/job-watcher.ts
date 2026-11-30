@@ -16,7 +16,7 @@ import * as containment from './containment.ts';
 // runs once, at the first process linked outside the job, before any is held (#532, ADR 0030 decisions 1 and 4); when
 // it throws, each linked process is ended through its handle, never adopted (Q2 A).
 export function watch(job: containment.Job, kernel32: containment.Kernel32, gapMs: number, onEscapee = () => {}) {
-  const linked: commandCleanup.Linked = new Map();
+  const [linked, waiting] = [new Map() as commandCleanup.Linked, new Map<number, commandCleanup.ProcessEntry>()];
   let sighted = false;
   let fate: 'adopt' | 'end' = 'adopt';
   const sight = (pids: number[]) => {
@@ -28,35 +28,35 @@ export function watch(job: containment.Job, kernel32: containment.Kernel32, gapM
       fate = 'end';
     }
   };
-  // Without fresh, a later read of the system's list, it links no closed process and gives whether one waits on it.
-  const link = (entries: commandCleanup.ProcessEntry[], fresh?: () => Starts) => {
+  // It links no closed process: each waits for confirm, a later read of the system's list; it gives whether one waits.
+  const link = (entries: commandCleanup.ProcessEntry[]) => {
     const starts = new Map<number, bigint | 'closed' | null>();
     const startOf = (pid: number) => {
       if (!starts.has(pid)) starts.set(pid, containment.startOf(kernel32, pid));
       return starts.get(pid) ?? null;
     };
-    let [waits, system] = [false, undefined as Starts | undefined];
-    const systemStartOf = (pid: number) => (fresh ? (system ??= fresh()).get(pid) : void (waits = true));
+    const systemStartOf = (pid: number) =>
+      void waiting.set(
+        pid,
+        entries.find((entry) => entry.pid === pid)!,
+      );
     try {
       const members = job.members();
       const watchReads = { selfPid: process.pid, startOf, systemStartOf, exited: job.exited };
       const toLink = commandCleanup.newlyLinked(linked, members, entries, watchReads);
-      const closed = commandCleanup.closedLinked(linked, members, entries, watchReads);
-      sight([...toLink, ...closed]);
+      commandCleanup.closedLinked(linked, members, entries, watchReads);
+      sight(toLink);
       for (const entry of entries) {
-        const { pid, parentPid } = entry;
         // a linked pid gg could not open, or whose handle has signalled, is never held twice
-        if (linked.has(pid)) continue;
-        // closed to gg: named at cleanup, never ended (#531 decision 1), by what was listed, not read by pid again
-        if (closed.includes(pid))
-          linked.set(pid, { pid, created: null, commandLine: null, parentPid, started: null, held: false });
+        if (linked.has(entry.pid)) continue;
         // held only if it is still the process linked at this start
-        const held = toLink.includes(pid) ? job.hold(entry, starts.get(pid) as bigint, fate) : null;
-        if (held) linked.set(pid, held);
+        const held = toLink.includes(entry.pid) ? job.hold(entry, starts.get(entry.pid) as bigint, fate) : null;
+        if (held) linked.set(entry.pid, held);
       }
     } catch {} // a job that cannot be read links nothing this time; the job's termination says the rest
-    return waits;
+    return waiting.size > 0;
   };
+  const confirm = (fresh: () => Starts) => confirmWaiting(waiting, linked, sight, fresh());
   const cancel = new AbortController();
   const loop = (async () => {
     let snapshots: ReturnType<typeof snapshotThread> | null = null;
@@ -66,13 +66,30 @@ export function watch(job: containment.Job, kernel32: containment.Kernel32, gapM
       snapshots ??= snapshotThread();
       const entries = await snapshots.take().catch(() => null);
       if (!entries || cancel.signal.aborted || !link(entries)) continue;
-      // the fresh read is the thread's next snapshot; with none, the next poll tries again
+      // the fresh read is the thread's next snapshot; with none, what waits is read at the next poll
       const again = await snapshots.take().catch(() => null);
-      if (again && !cancel.signal.aborted) link(entries, () => startsIn(again));
+      if (again && !cancel.signal.aborted) confirm(() => startsIn(again));
     }
     await snapshots?.close();
   })();
-  return { linked, unconfirmed: false, poll: () => lastPoll(kernel32, link), stop: () => (cancel.abort(), loop) };
+  const poll = () => lastPoll(kernel32, link, confirm);
+  return { linked, unconfirmed: false, poll, stop: () => (cancel.abort(), loop) };
+}
+
+// Each closed process a poll saw waits until a fresh read: the ones it gives at their listed start are linked, the rest
+// have ended (#583 D2 A). The job is not read again, so a member that left it since drops none. Closed to gg: named at
+// cleanup, never ended (#531 decision 1), by what was listed, not read by pid again.
+function confirmWaiting(
+  waiting: Map<number, commandCleanup.ProcessEntry>,
+  linked: commandCleanup.Linked,
+  sight: (pids: number[]) => void,
+  system: Starts,
+) {
+  const closed = [...waiting.values()].filter(({ pid, started }) => system.get(pid) === started);
+  waiting.clear();
+  sight(closed.map(({ pid }) => pid));
+  for (const { pid, parentPid } of closed)
+    linked.set(pid, { pid, created: null, commandLine: null, parentPid, started: null, held: false });
 }
 
 // Each listed process's start, by pid, undefined where the list gives none.
@@ -80,22 +97,22 @@ type Starts = Map<number, bigint | undefined>;
 const startsIn = (entries: commandCleanup.ProcessEntry[]): Starts =>
   new Map(entries.map(({ pid, started }) => [pid, started]));
 
-// Cleanup's last poll, on gg's thread, with its fresh read there too. That read failing, no closed process is named,
-// since no read confirmed its start (#583 D2 A); it gives the failure, which cleanup records as a cleanup error, so
-// cleanup is not confirmed while one may run (ADR 0030 decisions 3 and 4, #583 D3 A).
+// Cleanup's last poll, on gg's thread, with its fresh read there too, which settles each closed process this poll or
+// an earlier one saw. That read failing, no closed process is named, since no read confirmed its start (#583 D2 A); it
+// gives the failure, which cleanup records as a cleanup error, so cleanup is not confirmed while one may run (ADR 0030
+// decisions 3 and 4, #583 D3 A).
 function lastPoll(
   kernel32: containment.Kernel32,
-  link: (entries: commandCleanup.ProcessEntry[], fresh?: () => Starts) => boolean,
+  link: (entries: commandCleanup.ProcessEntry[]) => boolean,
+  confirm: (fresh: () => Starts) => void,
 ) {
-  let entries: commandCleanup.ProcessEntry[];
+  let entries: commandCleanup.ProcessEntry[] = [];
   try {
     entries = containment.processes(kernel32);
-  } catch {
-    return; // a snapshot that cannot be read links nothing; the job's termination says the rest
-  }
+  } catch {} // a snapshot that cannot be read links nothing new; a closed process seen before still gets its fresh read
   if (!link(entries)) return;
   let unread: string | undefined;
-  link(entries, () => {
+  confirm(() => {
     try {
       return startsIn(containment.processes(kernel32));
     } catch (err) {
