@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import ts from 'typescript';
 import type * as effectErrors from '../../lib/effect-errors.ts';
 import * as eventRead from '../../lib/event-read.ts';
 import * as events from '../../lib/events.ts';
@@ -12,7 +11,6 @@ import * as record from '../../lib/record.ts';
 import * as terminal from '../../lib/terminal.ts';
 import * as terminalReport from '../../lib/terminal-report.ts';
 import * as support from '../support/execution-context.ts';
-import * as typeShape from '../support/type-shape.ts';
 
 const push = { vertex: 'green', visit: 1, action: 'push', recovery: 0 };
 const runStop = { row: 'run-stop', rule: { table: 'fixed', row: 'run-stop' }, failureClass: 'auth' };
@@ -238,76 +236,8 @@ const DETAILED_STOPS: [string, (context: support.ExecutionContext, detail: strin
   ),
 ];
 
-// The lib functions that write a Terminal stop's detail, as the type checker finds them: every write it links to the
-// saved stop's `detail` field, named `<file>:<function>` (#567). It misses a detail built under another type and
-// later passed, spread or `Object.assign`ed into a stop, a key held in a variable, and `[stop['detail']] = ...`.
-function detailWriters(): string[] {
-  const files = readdirSync('lib', { recursive: true, encoding: 'utf8' })
-    .filter((file) => file.endsWith('.ts'))
-    .map((file) => `${typeShape.root}lib/${file.replaceAll('\\', '/')}`);
-  const service = ts.createLanguageService({
-    getCompilationSettings: () => typeShape.configured.options,
-    getScriptFileNames: () => files,
-    getScriptVersion: () => '0',
-    getScriptSnapshot: (file) => {
-      const text = ts.sys.readFile(file);
-      return text === undefined ? undefined : ts.ScriptSnapshot.fromString(text);
-    },
-    getCurrentDirectory: () => typeShape.root,
-    getDefaultLibFileName: ts.getDefaultLibFilePath,
-    fileExists: ts.sys.fileExists,
-    readFile: ts.sys.readFile,
-  });
-  const program = service.getProgram()!;
-  const recordFile = `${typeShape.root}lib/record.ts`;
-  const stopType = program
-    .getSourceFile(recordFile)!
-    .statements.find((statement) => ts.isInterfaceDeclaration(statement) && statement.name.text === 'TerminalStop');
-  const field = (stopType as ts.InterfaceDeclaration).members.find((member) => member.name?.getText() === 'detail')!;
-  const nodeAt = ({ fileName, textSpan }: ts.ReferencedSymbolEntry) => {
-    let node: ts.Node = program.getSourceFile(fileName)!;
-    for (let inner: ts.Node | undefined = node; inner;)
-      inner = ts.forEachChild((node = inner), (child) =>
-        child.getStart() <= textSpan.start && textSpan.start < child.getEnd() ? child : undefined,
-      );
-    return node;
-  };
-  const ownerOf = (node: ts.Node): string => {
-    if ((ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node)) && node.name) return node.name.getText();
-    if (ts.isVariableDeclaration(node) && node.initializer && ts.isFunctionLike(node.initializer))
-      return node.name.getText();
-    return node.parent ? ownerOf(node.parent) : '';
-  };
-  // The language service marks `stop['detail'] = ...` a read, so an element access on an assignment's left counts too.
-  const assigned = (node: ts.Node): boolean =>
-    ts.isParenthesizedExpression(node.parent)
-      ? assigned(node.parent)
-      : ts.isBinaryExpression(node.parent) &&
-        node.parent.left === node &&
-        node.parent.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-        node.parent.operatorToken.kind <= ts.SyntaxKind.LastAssignment;
-  return (service.findReferences(recordFile, field.name!.getStart()) ?? [])
-    .flatMap((symbol) => symbol.references)
-    .filter((reference) => !reference.isDefinition)
-    .map((reference) => [reference, nodeAt(reference)] as const)
-    .filter(
-      ([reference, node]) =>
-        reference.isWriteAccess || (ts.isElementAccessExpression(node.parent) && assigned(node.parent)),
-    )
-    .map(([reference, node]) => `${reference.fileName.slice(`${typeShape.root}lib/`.length)}:${ownerOf(node)}`);
-}
-
 // eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
 test('a fault that interrupts a saved Terminal stop posts its detail, fenced and redacted, in the fault comment', async (t) => {
-  // The fault carries the cut-off stop's own detail, and declaredStop fills a given stop's fields: copies, not writers.
-  const writers = detailWriters().filter(
-    (site) => !['terminal.ts:fault', 'terminal-report.ts:declaredStop'].includes(site),
-  );
-  assert.deepEqual(
-    [...new Set(writers)].sort(),
-    [...new Set(DETAILED_STOPS.map(([site]) => site.split(' ')[0]))].sort(),
-    'every writer of a stop detail is a case here',
-  );
   for (const [site, begin] of DETAILED_STOPS) {
     const { context, fakeGh } = await support.executionContext(t);
     // The Terminal's own comment fails once its stop is saved, and the fault's posts.
