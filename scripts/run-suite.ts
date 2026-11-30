@@ -107,9 +107,8 @@ function changedPaths(): string[] {
     parsed !== null && typeof parsed === 'object' && 'baseBranch' in parsed && typeof parsed.baseBranch === 'string'
       ? parsed.baseBranch
       : 'main';
-  const mergeBase = gitOutput(['merge-base', `origin/${baseBranch}`, 'HEAD']).trim();
   return [
-    gitOutput(['diff', '--name-only', '--no-renames', '-z', mergeBase]),
+    gitOutput(['diff', '--name-only', '--no-renames', '-z', '--merge-base', `origin/${baseBranch}`]),
     gitOutput(['ls-files', '--others', '--exclude-standard', '-z']),
   ].flatMap((paths) => paths.split('\0').filter(Boolean));
 }
