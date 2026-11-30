@@ -9,11 +9,12 @@ import * as containment from './containment.ts';
 
 // Each process outside the job linked to its members, held and adopted as it is linked, keyed by pid. Every gapMs, each
 // watcher over its own snapshot (#531's choices), taken on its own thread (snapshotThread), started at the first after
-// one gap, so a command that ends sooner starts none. Its lifetime is its command's (#531 D1 A): stop answers once the
-// thread has exited, after the snapshot in flight. Cleanup polls once more, on gg's thread, before it ends the job,
-// since a process can start outside it after the last poll. onEscapee runs once, at the first process linked outside
-// the job, before any is held (#532, ADR 0030 decisions 1 and 4); when it throws, each linked process is ended through
-// its handle, never adopted (Q2 A).
+// one gap, so a command that ends sooner starts none. A process closed to gg is linked only once a fresh read of the
+// system's list, the thread's next snapshot, still gives it at its listed start (#583 D2 A). Its lifetime is its
+// command's (#531 D1 A): stop answers once the thread has exited, after the snapshot in flight. Cleanup polls once
+// more, on gg's thread, before it ends the job, since a process can start outside it after the last poll. onEscapee
+// runs once, at the first process linked outside the job, before any is held (#532, ADR 0030 decisions 1 and 4); when
+// it throws, each linked process is ended through its handle, never adopted (Q2 A).
 export function watch(job: containment.Job, kernel32: containment.Kernel32, gapMs: number, onEscapee = () => {}) {
   const linked: commandCleanup.Linked = new Map();
   let sighted = false;
@@ -27,20 +28,16 @@ export function watch(job: containment.Job, kernel32: containment.Kernel32, gapM
       fate = 'end';
     }
   };
-  const link = (snapshot: () => commandCleanup.ProcessEntry[]) => {
+  // Without fresh, a later read of the system's list, it links no closed process and gives whether one waits on it.
+  const link = (entries: commandCleanup.ProcessEntry[], fresh?: () => Starts) => {
     const starts = new Map<number, bigint | 'closed' | null>();
     const startOf = (pid: number) => {
       if (!starts.has(pid)) starts.set(pid, containment.startOf(kernel32, pid));
       return starts.get(pid) ?? null;
     };
-    // read only when a closed process passes every other check, so most polls never read it
-    let system: Map<number, bigint | undefined> | undefined;
-    const systemStartOf = (pid: number) => {
-      system ??= new Map(containment.processes(kernel32).map((entry) => [entry.pid, entry.started]));
-      return system.get(pid);
-    };
+    let [waits, system] = [false, undefined as Starts | undefined];
+    const systemStartOf = (pid: number) => (fresh ? (system ??= fresh()).get(pid) : void (waits = true));
     try {
-      const entries = snapshot();
       const members = job.members();
       const watchReads = { selfPid: process.pid, startOf, systemStartOf, exited: job.exited };
       const toLink = commandCleanup.newlyLinked(linked, members, entries, watchReads);
@@ -50,14 +47,15 @@ export function watch(job: containment.Job, kernel32: containment.Kernel32, gapM
         const { pid, parentPid } = entry;
         // a linked pid gg could not open, or whose handle has signalled, is never held twice
         if (linked.has(pid)) continue;
-        // closed to gg: named at cleanup, never ended (#531 decision 1)
+        // closed to gg: named at cleanup, never ended (#531 decision 1), by what was listed, not read by pid again
         if (closed.includes(pid))
-          linked.set(pid, { ...containment.describe(kernel32, pid), parentPid, started: null, held: false });
+          linked.set(pid, { pid, created: null, commandLine: null, parentPid, started: null, held: false });
         // held only if it is still the process linked at this start
         const held = toLink.includes(pid) ? job.hold(entry, starts.get(pid) as bigint, fate) : null;
         if (held) linked.set(pid, held);
       }
-    } catch {} // a snapshot or a job that cannot be read links nothing this time; the job's termination says the rest
+    } catch {} // a job that cannot be read links nothing this time; the job's termination says the rest
+    return waits;
   };
   const cancel = new AbortController();
   const loop = (async () => {
@@ -67,11 +65,41 @@ export function watch(job: containment.Job, kernel32: containment.Kernel32, gapM
       if (cancel.signal.aborted) break;
       snapshots ??= snapshotThread();
       const entries = await snapshots.take().catch(() => null);
-      if (entries && !cancel.signal.aborted) link(() => entries);
+      if (!entries || cancel.signal.aborted || !link(entries)) continue;
+      // the fresh read is the thread's next snapshot; with none, the next poll tries again
+      const again = await snapshots.take().catch(() => null);
+      if (again && !cancel.signal.aborted) link(entries, () => startsIn(again));
     }
     await snapshots?.close();
   })();
-  return { linked, poll: () => link(() => containment.processes(kernel32)), stop: () => (cancel.abort(), loop) };
+  return { linked, poll: () => lastPoll(kernel32, link), stop: () => (cancel.abort(), loop) };
+}
+
+// Each listed process's start, by pid, undefined where the list gives none.
+type Starts = Map<number, bigint | undefined>;
+const startsIn = (entries: commandCleanup.ProcessEntry[]): Starts =>
+  new Map(entries.map(({ pid, started }) => [pid, started]));
+
+// Cleanup's last poll, on gg's thread, with its fresh read there too. That read failing, each closed process is named
+// at the start its snapshot listed, so cleanup is not confirmed while one may run (ADR 0030 decisions 3 and 4, #583).
+function lastPoll(
+  kernel32: containment.Kernel32,
+  link: (entries: commandCleanup.ProcessEntry[], fresh?: () => Starts) => boolean,
+) {
+  let entries: commandCleanup.ProcessEntry[];
+  try {
+    entries = containment.processes(kernel32);
+  } catch {
+    return; // a snapshot that cannot be read links nothing; the job's termination says the rest
+  }
+  if (!link(entries)) return;
+  link(entries, () => {
+    try {
+      return startsIn(containment.processes(kernel32));
+    } catch {
+      return startsIn(entries);
+    }
+  });
 }
 
 type Answer = { entries: commandCleanup.ProcessEntry[] } | { error: string };

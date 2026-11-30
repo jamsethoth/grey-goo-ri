@@ -183,8 +183,9 @@ export type Job = {
   emptied(): Promise<void>;
   // A process the watcher linked outside the job's members, held by a handle gg keeps open, so its pid names no other
   // process while it is, and adopted through it: into this job, else a new kill-on-close job, else ended (ADR 0030
-  // decision 3). One gg cannot open is not held, and named as far as the system will say; one whose start is not the
-  // start it was linked at is another process under a reused pid, so null, and left alone. With 'end', it is ended
+  // decision 3). One gg cannot open is not held, and named as far as the system will say, only while it runs at its
+  // linked start; one ended, or whose start is not the start it was linked at, another process under a reused pid, is
+  // null, and left alone. With 'end', it is ended
   // through its handle, never adopted, as after a failed save of its call's containment (#532 Q2 A).
   hold(
     entry: commandCleanup.ProcessEntry,
@@ -242,12 +243,12 @@ function linkedHoldings(kernel32: Kernel32, ggJob: bigint) {
     fate: 'adopt' | 'end' = 'adopt',
   ): commandCleanup.LinkedProcess | null => {
     const handle = kernel32.OpenProcess(PROCESS_HELD, 0, pid);
-    if (!handle) return { ...describe(kernel32, pid), parentPid, started: null, held: false };
-    // Its pid named another process when it was linked, reused since: not the watcher's to adopt or end (#531).
-    if (creationTime(kernel32, handle) !== started) {
-      kernel32.CloseHandle(handle);
+    // Ended, or its pid named another process when it was linked, reused since: not the watcher's (#531, #583).
+    if (handle ? creationTime(kernel32, handle) !== started : startOf(kernel32, pid) !== started) {
+      if (handle) kernel32.CloseHandle(handle);
       return null;
     }
+    if (!handle) return { ...describe(kernel32, pid), parentPid, started: null, held: false };
     const named = { pid, created: createdAt(kernel32, handle), commandLine: commandLineOf(kernel32, handle) };
     if (fate === 'end') kernel32.TerminateProcess(handle, 1); // refused, it stays held, and its cleanup names it
     held.set(pid, { handle, job: fate === 'adopt' ? adopt(handle) : null });
