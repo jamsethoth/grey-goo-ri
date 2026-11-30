@@ -61,12 +61,14 @@ const standIn = (holds = true): containment.Job => ({
 // Cleanup's last poll with an opened and a closed process outside the job, gg's thread's snapshots counted from its
 // first: closed(snapshots) says whether the closed one refuses gg, failsFrom the snapshot whose process query fails,
 // and endsAt the snapshot before which the closed one ends and leaves the list; without holds the job holds no process,
-// so the closed one is the only escapee left to link. unread is whether cleanup's errors give the failed read, and
-// containment the cleanup report's under a job.
+// so the closed one is the only escapee left to link. memberReads is how many reads of the job's members still give
+// this process, as a starter that leaves the job; periodic runs the watcher's polls every 50 ms and waits for a second
+// members read, a poll after the first one's fresh read, before cleanup. unread is whether cleanup's errors give the
+// failed read, and containment the cleanup report's under a job.
 async function cleanupOf(
   t: TestContext,
   closed: (snapshots: number) => boolean,
-  { failsFrom = Infinity, endsAt = Infinity, holds = true } = {},
+  { failsFrom = Infinity, endsAt = Infinity, holds = true, memberReads = Infinity, periodic = false } = {},
 ) {
   const [opened, closedPid] = [await outside(t, 'opened'), await outside(t, 'closed')];
   const real = kernel32Doubles.realKernel32!;
@@ -84,8 +86,10 @@ async function cleanupOf(
     },
     GetLastError: () => (denied ? ERROR_ACCESS_DENIED : real.GetLastError()),
   });
-  const job = standIn(holds);
-  const watcher = jobWatcher.watch(job, kernel32, 3_600_000);
+  let reads = 0;
+  const job = { ...standIn(holds), members: () => (++reads <= memberReads ? [process.pid] : []) };
+  const watcher = jobWatcher.watch(job, kernel32, periodic ? 50 : 3_600_000);
+  if (periodic) await processProbe.waitFor(() => reads >= 2, t.signal);
   const cleanup = await jobWatcher.terminate(job, process.pid, kernel32, watcher);
   const unread = cleanup.cleanupErrors.some((error) => error.startsWith('could not confirm a closed process'));
   const started = { job: null } as unknown as containment.Started;
@@ -150,3 +154,26 @@ test(
     });
   },
 );
+
+// Each way a closed process a poll saw could go unchecked, its starter leaving the job between the poll's sight of it
+// and its fresh read: it is named all the same, and the cleanup reports none (#583 D5 A). The other ways are the cases
+// above: cleanup's fresh read failing, and the process ending before it. A periodic poll's fresh read failing is not
+// reachable here, since the snapshot thread reads with its own kernel32 (lib/snapshot-worker.ts).
+const SEEN_ROUTES = [
+  { route: "cleanup's last poll", periodic: false },
+  { route: 'a periodic poll', periodic: true },
+];
+for (const { route, periodic } of SEEN_ROUTES) {
+  test(
+    `a closed process ${route} saw is named when its starter leaves the job before its fresh read`,
+    options.WIN_CASE,
+    async (t) => {
+      assert.deepEqual(await cleanupOf(t, () => true, { holds: false, memberReads: 1, periodic }), {
+        opened: undefined,
+        closed: NAMED,
+        unread: false,
+        containment: 'none',
+      });
+    },
+  );
+}
