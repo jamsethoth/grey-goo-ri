@@ -10,7 +10,8 @@ Persona and template names stand for files `gg init` writes beside it. Comments 
 
 ```yaml
 testPaths: [...]                             # required (P4); gg init writes today's DEFAULT_TEST_GLOBS
-commands: { test: ... }                      # required (ADR 0013); Checks name it, never a command line (U13)
+commands: { setup: ..., test: ... }          # required (ADR 0013); Checks name them, never a command line (U13)
+                                             # setup: the install line; `exit 0`, a placeholder to replace
 ```
 
 ## What Briefs and templates read (U1)
@@ -54,17 +55,20 @@ Terminal Reason, which every schema and stop provides (W6).
 
 ### base-check (the `baseline` Vertex)
 
-No agent step, so its implicit Claim `ok` requires its Check (R11f); a Check leaves the tree unchanged (T1b).
+No agent step, so its implicit Claim `ok` requires its Checks (R11f); a Check leaves the tree unchanged (T1b).
 
 ```yaml
 base-check:
   actions:
+    - { id: setup, do: check, kind: command, command: setup }              # #570: never reused, see below
     - { id: test, do: check, kind: command, command: test, reuse: tree }   # L8, L13: passing runs reused per tree
   passed: []
   failed: []
 ```
 
 - Outcomes: `ok`, `failed`.
+- `setup` installs the worktree's dependencies before `test` and takes no `reuse`: a pass reused from another worktree
+  on the same tree would skip this worktree's install (#570).
 - `reuse: tree` reuses a passing result this repository recorded for the same tree and resolved command line, so
   Tickets on a green base share one run; a failing result is never reused, so a repaired environment clears on the next
   run (L8, L13, J2). A reused pass does not prove this worktree's environment is still healthy; if it is not,
@@ -364,7 +368,8 @@ flows:
   a `bad-test` edge by that edge's `max: 1` (M2); the Ticket's Action Cap over all of them. The cap covers the longest
   bounded path: three passes of red, green and review (13 Attempts each, two `retest` loops), then `senior-red`,
   `green`, `senior-green`, review, two `changes` loops, `senior-dev`, review and `publish`, about 90 Attempts; the two
-  `bad-test` detours add about 20, one recovery per agent Visit about 45 and `baseline` 1, so about 156 (V2, M3, L1).
+  `bad-test` detours add about 20, one recovery per agent Visit about 45 and `baseline` 2 (setup and test), so about
+  157 (V2, M3, L1).
 - **Rules** (R8, U4, J14): no unreachable or never-firing row. Three partial overlaps in the review's `passed` table,
   reported as two row warnings (row 2, and row 3), all intended: a clean `ok` whose findings repeat earlier ones stays `ok` (row 1 over row 2); a clean `ok` that
   also has `needsTest: true` stays `ok` (row 1 over row 3); a repeat that also has `needsTest: true` goes to `repeat`
