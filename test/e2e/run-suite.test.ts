@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as runSuite from '../../scripts/run-suite.ts';
+import * as gitShell from '../support/git-shell.ts';
 import * as processProbe from '../support/process-probe.ts';
 import * as options from '../support/shell-case-options.ts';
 import * as tempDirectory from '../support/temp-directory.ts';
@@ -343,6 +344,89 @@ for (const [stage, argv] of [
     assert.equal(copy.steps(), '');
   });
 }
+
+// A test file whose one case carries `name`, so the stage's output shows whether it ran.
+function sampleTest(root: string, path: string, name: string) {
+  mkdirSync(join(root, dirname(path)), { recursive: true });
+  writeFileSync(join(root, path), `import { test } from 'node:test';\ntest('${name}', () => {});\n`);
+}
+
+// A launcher copy that is a git repository: `test/e2e/` holds the committed test files `committed` names, `base` is
+// the commit origin/<baseBranch> points at, and HEAD is a ticket branch off it. With `origin` false there is no
+// remote-tracking ref at all.
+function gitCopy(t: TestContext, { baseBranch = 'main', committed = [] as string[], origin = true } = {}) {
+  const copy = launcherCopy(t);
+  gitShell.sh(copy.root, 'init', '-q', '-b', baseBranch);
+  gitShell.sh(copy.root, 'config', 'user.name', 't');
+  gitShell.sh(copy.root, 'config', 'user.email', 't@t');
+  for (const name of committed) sampleTest(copy.root, `test/e2e/${name}.test.ts`, `sample ${name} e2e case`);
+  gitShell.sh(copy.root, 'add', '-A');
+  gitShell.sh(copy.root, 'commit', '-q', '-m', 'base');
+  if (origin) gitShell.sh(copy.root, 'update-ref', `refs/remotes/origin/${baseBranch}`, 'HEAD');
+  gitShell.sh(copy.root, 'checkout', '-q', '-b', 'ticket');
+  return copy;
+}
+
+const commit = (root: string) => {
+  gitShell.sh(root, 'add', '-A');
+  gitShell.sh(root, 'commit', '-q', '-m', 'ticket');
+};
+
+test('the changed stage runs test/unit and each changed test file: committed, staged, unstaged or untracked', (t) => {
+  const copy = gitCopy(t, { committed: ['modified', 'edited', 'deleted', 'unchanged'] });
+  sampleTest(copy.root, 'test/e2e/modified.test.ts', 'sample committed e2e case');
+  commit(copy.root);
+  sampleTest(copy.root, 'test/contract/sample/staged.test.ts', 'sample staged contract case');
+  gitShell.sh(copy.root, 'add', 'test/contract/sample/staged.test.ts');
+  sampleTest(copy.root, 'test/e2e/edited.test.ts', 'sample unstaged e2e case');
+  sampleTest(copy.root, 'test/e2e/added.test.ts', 'sample untracked e2e case');
+  rmSync(join(copy.root, 'test', 'e2e', 'deleted.test.ts'));
+  const result = copy.run(['changed']);
+  assert.equal(result.status, 0, result.stderr);
+  for (const name of ['committed e2e', 'staged contract', 'unstaged e2e', 'untracked e2e'])
+    assert.match(result.stdout, new RegExp(`sample ${name} case`));
+  assert.doesNotMatch(result.stdout, /sample unchanged e2e case/);
+  assert.equal(copy.steps(), 'prettier\neslint\ntsc\ntests\n');
+  assert.match(result.stderr, /^temp census: nothing left$/m);
+});
+
+test('the changed stage with no test file changed runs test/unit alone', (t) => {
+  const copy = gitCopy(t, { committed: ['unchanged'] });
+  writeFileSync(join(copy.root, 'lib', 'sample.ts'), 'export const sample = 1;\n');
+  sampleTest(copy.root, 'test/support/sample.test.ts', 'sample support case');
+  commit(copy.root);
+  const result = copy.run(['changed']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(copy.steps(), 'prettier\neslint\ntsc\ntests\n');
+  assert.doesNotMatch(result.stdout, /sample (unchanged e2e|support) case/);
+});
+
+test("the changed stage compares with origin/<baseBranch> from the repository's gg.json", (t) => {
+  const copy = gitCopy(t, { baseBranch: 'trunk' });
+  gitShell.sh(copy.root, 'checkout', '-q', 'trunk');
+  sampleTest(copy.root, 'test/e2e/trunk.test.ts', 'sample trunk e2e case');
+  mkdirSync(join(copy.root, '.agents', 'gg'), { recursive: true });
+  writeFileSync(join(copy.root, '.agents', 'gg', 'gg.json'), '{ "baseBranch": "trunk" }\n');
+  commit(copy.root);
+  // origin/main stays at the commit before the trunk test file, so a stage that compared with main would run it.
+  gitShell.sh(copy.root, 'update-ref', 'refs/remotes/origin/main', 'refs/remotes/origin/trunk');
+  gitShell.sh(copy.root, 'update-ref', 'refs/remotes/origin/trunk', 'HEAD');
+  gitShell.sh(copy.root, 'checkout', '-q', 'ticket');
+  gitShell.sh(copy.root, 'merge', '-q', '--ff-only', 'trunk');
+  sampleTest(copy.root, 'test/e2e/added.test.ts', 'sample untracked e2e case');
+  const result = copy.run(['changed']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /sample untracked e2e case/);
+  assert.doesNotMatch(result.stdout, /sample trunk e2e case/);
+});
+
+test('the changed stage with no origin/<baseBranch> fails naming the ref and runs nothing', (t) => {
+  const copy = gitCopy(t, { origin: false });
+  const result = copy.run(['changed']);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /origin\/main/);
+  assert.equal(copy.steps(), '');
+});
 
 // Windows refuses to remove a directory a live process works in; elsewhere the removal succeeds. The child opens its
 // working directory as it starts up, after the spawn event, so the census waits for the child's own word that it runs.

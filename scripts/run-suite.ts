@@ -100,6 +100,12 @@ function stage(argv: string[]): string[] | null {
   ];
 }
 
+// The files the changed stage hands node: test/unit/, then each changed path that is a test file under test/unit/,
+// test/contract/ or test/e2e/ and still `exists`. A deleted file is left out, and any other path selects nothing.
+export function changedTests(_paths: string[], _exists: (path: string) => boolean): string[] {
+  return [];
+}
+
 export function suiteCommand(env: Record<string, string | undefined>, argv: string[]): SuiteCommand {
   const kept = Object.entries(env).filter(([key]) => {
     const upper = key.toUpperCase(); // Windows environment keys are case-insensitive
