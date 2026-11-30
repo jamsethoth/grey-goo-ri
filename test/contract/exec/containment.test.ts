@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -133,6 +134,51 @@ test('a job holds a process only at the start it was linked at', options.WIN_CAS
   assert.equal(job.hold(entry, started)?.held, true);
   assert.ok(job.members().includes(entry.pid), 'adopted into the job');
 });
+
+// Each way a job's hold meets a pid the watcher linked: gg opens it with the held rights, or it refuses them, as a
+// process of another account does, and grants only the limited query. Either way a pid that has ended, or that names a
+// process at another start, is not linked; one running at its linked start is, held or named (#531, #583).
+const PROCESS_QUERY_LIMITED = 0x1000;
+const HOLD_ENTRANCES = { opens: false, 'is refused': true };
+for (const [entrance, refuses] of Object.entries(HOLD_ENTRANCES))
+  test(
+    `a job's hold of a pid gg ${entrance} links it only while it runs at its linked start`,
+    options.WIN_CASE,
+    async (t) => {
+      const refused = new Set<number>();
+      const kernel32 = kernel32Doubles.withKernel32({
+        OpenProcess: (access, inherit, pid) =>
+          refused.has(pid) && access !== PROCESS_QUERY_LIMITED
+            ? 0n
+            : kernel32Doubles.realKernel32!.OpenProcess(access, inherit, pid),
+      });
+      const { job } = await shellWithSleeper(t, kernel32);
+      const ended = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], { stdio: 'ignore' });
+      const endedEntry = { pid: ended.pid ?? 0, parentPid: process.pid, exe: 'node.exe' };
+      if (refuses) refused.add(endedEntry.pid);
+      const endedStart = containment.startOf(kernel32, endedEntry.pid) as bigint;
+      ended.kill();
+      await once(ended, 'exit');
+      const directory = mkdtempSync(join(tmpdir(), 'gg-hold-'));
+      const pidFile = join(directory, 'outside.pid');
+      spawn(process.execPath, [childScripts.LONG_LIVED, pidFile], { stdio: 'ignore' }).unref();
+      t.after(() => processProbe.endProcessIn(pidFile));
+      t.after(() => rmSync(directory, { recursive: true, force: true }));
+      await processProbe.waitFor(() => pidIn(pidFile) > 0, t.signal);
+      const entry = { pid: pidIn(pidFile), parentPid: process.pid, exe: 'node.exe' };
+      if (refuses) refused.add(entry.pid);
+      const started = containment.startOf(kernel32, entry.pid) as bigint;
+      const linked = job.hold(entry, started);
+      assert.deepEqual(
+        {
+          ended: job.hold(endedEntry, endedStart),
+          anotherStart: job.hold(entry, started - 1n),
+          ownStart: linked && { held: linked.held, named: linked.created !== null },
+        },
+        { ended: null, anotherStart: null, ownStart: { held: !refuses, named: true } },
+      );
+    },
+  );
 
 // Each fate of a job's hold takes its own step on the held process and no other's, by the kernel32 calls it makes: the
 // process's state after it cannot tell them apart, since an ended process is no job member either (#532 F7).
