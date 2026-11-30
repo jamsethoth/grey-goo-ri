@@ -260,6 +260,7 @@ Test design (rules, doubles, sizes, layout and stages) follows `docs/testing.md`
 
 ## Commands
 
+- setup: `npm ci`
 - test: `node scripts/run-suite.ts` (`npm test` is the same)
 - fast stage: `node scripts/run-suite.ts fast [boundary ...]` runs `test/unit/` and the named `test/contract/` suites
 - check stage: `node scripts/run-suite.ts check` runs the format check, lint and the type check, and no tests

@@ -9,8 +9,8 @@ vertex baseline
   agent: none
   access: read-only (default)
   tests: frozen
-  checks: test (command test)
-  claimTokens: ok requires test
+  checks: setup (command setup), test (command test)
+  claimTokens: ok requires setup, test
   passed: none
   failed: none
   stopped: none

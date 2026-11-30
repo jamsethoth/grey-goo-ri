@@ -537,7 +537,7 @@ test('a Procedure error holds the graph checks of every Vertex naming it, in eve
   });
   assert.deepEqual(exampleSource.firedRules(exampleSource.check(config).errors), [
     {
-      at: 'procedures.base-check.actions[0]',
+      at: 'procedures.base-check.actions[1]',
       code: 'undeclared-command',
     },
   ]);

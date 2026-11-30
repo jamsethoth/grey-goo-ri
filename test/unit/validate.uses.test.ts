@@ -100,7 +100,7 @@ test('a Flow uses each command its Checks run, once, in the order its Vertices f
   source.procedures.publish.actions[0].command = 'lint';
   const { errors, uses } = exampleSource.check(source);
   assert.deepEqual(exampleSource.firedRules(errors), []);
-  assert.deepEqual(uses.default?.commands, ['test', 'lint']);
+  assert.deepEqual(uses.default?.commands, ['setup', 'test', 'lint']);
 });
 
 // A Flow's uses follow its Procedures' order in its JSON, which puts integer-like names first, as pinning did (D1).
@@ -130,7 +130,7 @@ test('a Flow uses a command named on an Action of any kind, beside the unknown k
   exampleSource.putAt(source.procedures.review.actions, ['0', 'command'], 'lint');
   const { errors, uses } = exampleSource.check(source);
   assert.ok(errors.some(({ at, code }) => at === 'procedures.review.actions[0]' && code === 'unknown-key'));
-  assert.deepEqual(uses.default?.commands, ['test', 'lint']);
+  assert.deepEqual(uses.default?.commands, ['setup', 'test', 'lint']);
 });
 
 // gg doctor prints a held Flow as written (#305), so it is declared beside the Flows that resolve (#364, Q1 A).

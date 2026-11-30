@@ -39,7 +39,9 @@ function testFiles(root: string): Map<string, string> {
 // spec reporter prints it, failing when any requirement is unmet. A worktree with no tests passes. `onRun` sees each
 // run first.
 export function requiresSuite({ worktree, onRun = () => {} }: { worktree: string; onRun?: () => void }) {
-  const runShell = async (_command: string, options?: { cwd?: string }) => {
+  const runShell = async (command: string, options?: { cwd?: string }) => {
+    // The example's setup placeholder exits 0, as a shell runs it, and runs no test.
+    if (command === 'exit 0') return { code: 0, output: '', timedOut: false, cleanup: addSuite.CONFIRMED };
     onRun();
     const root = options?.cwd ?? worktree;
     const results = [...testFiles(root)].map(([name, text]) => {
