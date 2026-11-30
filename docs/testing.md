@@ -177,7 +177,7 @@ Five stages, ordered by speed:
 
 The coverage stage runs in one process (`--test-isolation=none`), so its figures do not depend on the order node reads
 coverage files in, and a test that ends the process fails the stage; the other stages keep a process per file (ADR 0016,
-amended). Like the full and fast stages, it takes the [temp census](#the-temp-census). The
+amended). Like the full, fast and changed stages, it takes the [temp census](#the-temp-census). The
 coverage stage fails when the line or function coverage of `lib/` under `test/unit/` is below the fixed floor
 `COVERAGE_FLOOR` in `scripts/run-suite.ts`, the same on every platform. The floor is raised by hand, in a PR of its own
 when the measured figures have moved well above it; nothing is recorded per change, so open PRs do not conflict on it.
@@ -215,7 +215,7 @@ stage does.
 ### The census
 
 A case passing does not show its processes ended, and a leftover that holds no pipe delays nothing, so a mistake in a
-case's cleanup shows only if someone goes looking (#290). So the launcher runs the full and fast stages inside a job
+case's cleanup shows only if someone goes looking (#290). So the launcher runs the full, fast and changed stages inside a job
 object it holds around itself (ADR 0016, amended), and when the tests end it looks in that job. A process still there has
 5 s to go, since one a file's exit ended takes a moment to leave the listing. What remains is named with its command line
 and ended, and the stage fails. A clean stage prints `census: no process left`. A stage with no job, on macOS and on
@@ -258,7 +258,7 @@ all. #289 can look again, since an attached child outlives its parent on Linux.
 ### The temp census
 
 A case that leaves a temp directory behind passes, and nothing else shows it: 327 `node-coverage-*` directories, one per
-full run, built up in `%TEMP%` before anyone noticed (#377). So the full, fast and coverage stages run every step with
+full run, built up in `%TEMP%` before anyone noticed (#377). So the full, fast, changed and coverage stages run every step with
 `TEMP`, `TMP` and `TMPDIR` set to a directory of the launcher's own, `gg-stage-*` in the caller's temp directory, and
 once the steps and the process census are done the launcher looks in it (#380). Whatever is there is named, the
 directory is removed, and the stage fails. A clean stage prints `temp census: nothing left`. node's compile cache,

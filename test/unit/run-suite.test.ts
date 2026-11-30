@@ -309,6 +309,16 @@ test("docs/testing.md's stages table lists the changed stage", async () => {
   assert.match(testing, /^\|.*`node scripts\/run-suite\.ts changed`.*\|$/m);
 });
 
+test('every list of the stages that take a census names the changed stage', async () => {
+  const lists: string[] = [];
+  for (const file of ['../../docs/testing.md', '../../AGENTS.md']) {
+    const text = await readFile(new URL(file, import.meta.url), 'utf8');
+    for (const match of text.matchAll(/\bfull(?:,| and) fast\b[^.|]*?stages?\b/g))
+      if (!match[0].includes('changed')) lists.push(`${file}: ${match[0].replace(/\s+/g, ' ')}`);
+  }
+  assert.deepEqual(lists, []);
+});
+
 test('ADR 0016 has an amendment for #579 naming the changed stage', async () => {
   const adr = await readFile(
     new URL('../../docs/adr/0016-the-suite-launcher-takes-a-stage-from-a-closed-set.md', import.meta.url),
