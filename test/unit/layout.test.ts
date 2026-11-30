@@ -172,7 +172,7 @@ test('no test/support file shares a lib module name', () => {
 });
 
 // lib/git.ts is the one git interface (grey-goo-ri issue #144): every other module calls its verbs with gg's values.
-// lib/git-temp-index.ts is its other half, which only it calls.
+// lib/git-temp-index.ts is its other half, which only it calls. The suite launcher, with no fake, runs git (ADR 0016).
 test('no module outside lib/git.ts passes git a command line', async () => {
   const git = await import(pathToFileURL(`${root}lib/git.ts`).href);
   assert.equal(git.runGit, undefined, 'runGit is not exported');
@@ -189,7 +189,8 @@ test('no module outside lib/git.ts passes git a command line', async () => {
   const others = modules.filter((path) => !gitModules.includes(path));
   for (const path of [...others, 'bin/gg.ts', 'scripts/run-suite.ts']) {
     const text = await readFile(root + path, 'utf8');
-    for (const [re, what] of raw) assert.doesNotMatch(text, re, `${path} builds ${what}`);
+    const checks = path === 'scripts/run-suite.ts' ? raw.filter(([, what]) => what !== 'a spawned git') : raw;
+    for (const [re, what] of checks) assert.doesNotMatch(text, re, `${path} builds ${what}`);
   }
 });
 
@@ -304,9 +305,8 @@ test('the @types/node major in package.json is the engines.node major', async ()
 
 test('the major check reads ^, ~ and >= ranges and fails on any other', () => {
   assert.deepEqual(['^26.6.6', '~26.6', '>=26.13', '>=26'].map(rangeMajor), ['26', '26', '26', '26']);
-  for (const range of ['<27', '*', '26.x || 27.x', '>=26 <28']) {
+  for (const range of ['<27', '*', '26.x || 27.x', '>=26 <28'])
     assert.throws(() => rangeMajor(range), /a \^, ~ or >= range/, range);
-  }
 });
 
 test('no JavaScript file is left in the code tree', () => {
