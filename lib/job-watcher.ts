@@ -33,10 +33,16 @@ export function watch(job: containment.Job, kernel32: containment.Kernel32, gapM
       if (!starts.has(pid)) starts.set(pid, containment.startOf(kernel32, pid));
       return starts.get(pid) ?? null;
     };
+    // read only when a closed process passes every other check, so most polls never read it
+    let system: Map<number, bigint | undefined> | undefined;
+    const systemStartOf = (pid: number) => {
+      system ??= new Map(containment.processes(kernel32).map((entry) => [entry.pid, entry.started]));
+      return system.get(pid);
+    };
     try {
       const entries = snapshot();
       const members = job.members();
-      const watchReads = { selfPid: process.pid, startOf, exited: job.exited };
+      const watchReads = { selfPid: process.pid, startOf, systemStartOf, exited: job.exited };
       const toLink = commandCleanup.newlyLinked(linked, members, entries, watchReads);
       const closed = commandCleanup.closedLinked(linked, members, entries, watchReads);
       sight([...toLink, ...closed]);

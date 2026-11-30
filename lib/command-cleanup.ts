@@ -160,8 +160,9 @@ export function growTree(
 
 // The pids linked to rootPid through parent pids in a Windows snapshot, for the fallback that has no job to list. A
 // Windows parent pid is not cleared when the parent ends and can be reused, so a process joins only if it started no
-// earlier than the parent it names (#297). One whose start cannot be read, gone or closed to gg, is left out, with what
-// it started. startOf gives a process's start as a FILETIME.
+// earlier than the parent it names (#297), and only if it still opens at the start the snapshot lists for it, else its
+// pid was reused since (#583). One whose start cannot be read, gone or closed to gg, is left out, with what it started.
+// startOf gives a process's start as a FILETIME.
 export const linkedPids = (rootPid: number, entries: ProcessEntry[], selfPid: number, startOf: StartOf): number[] =>
   linkedFrom([rootPid], entries, selfPid, startOf);
 
@@ -174,9 +175,11 @@ function linkedFrom(seeds: number[], entries: ProcessEntry[], selfPid: number, s
     if (!starts.has(pid)) starts.set(pid, startOf(pid));
     return starts.get(pid);
   };
+  const listed = new Map(entries.map(({ pid, started: listedStart }) => [pid, listedStart]));
   const startedAfterParent = ([pid, parentPid]: ProcessRow) => {
-    const [child, parent] = [started(pid), started(parentPid)];
-    return typeof child === 'bigint' && typeof parent === 'bigint' && child >= parent;
+    const [child, parent, listedStart] = [started(pid), started(parentPid), listed.get(pid)];
+    const sameAsListed = listedStart === undefined || child === listedStart;
+    return typeof child === 'bigint' && typeof parent === 'bigint' && child >= parent && sameAsListed;
   };
   const rows = entries.map(({ pid, parentPid }): ProcessRow => [pid, parentPid, '']);
   const linked: number[] = [];
@@ -206,6 +209,9 @@ export function newlyLinked(linked: Linked, members: number[], entries: ProcessE
 // What the Windows watcher reads of a snapshot's processes: selfPid, each process's start, and whether a linked
 // process's handle has signalled.
 type WatchReads = { selfPid: number; startOf: StartOf; exited: (pid: number) => boolean };
+// What closedLinked reads besides: a process's start in a fresh read of the system's process list, which opens no
+// process; undefined where that list gives none.
+type ClosedReads = WatchReads & { systemStartOf: (pid: number) => bigint | undefined };
 
 // The members and each held seed, and a seed's start: a held one's the start it was linked at, which a process closed
 // to gg would not give again.
@@ -219,8 +225,9 @@ function seedStarts(linked: Linked, members: number[], watch: WatchReads) {
 // Each process not yet linked whose start is closed to gg, started by a member or a held seed: gg can neither open it
 // to check its start nor hold it, so the watcher names it a survivor and never a seed (#531 decision 1). The snapshot
 // gives its start without opening it, and one that started before the seed it names is not that seed's, its pid
-// reused (#297, #583), as one is whose start or seed's start cannot be read.
-export function closedLinked(linked: Linked, members: number[], entries: ProcessEntry[], watch: WatchReads): number[] {
+// reused (#297, #583), as one is whose start or seed's start cannot be read. One a fresh read of the system's list no
+// longer gives at its listed start has ended, its pid perhaps reused since the snapshot (#583 D2 A).
+export function closedLinked(linked: Linked, members: number[], entries: ProcessEntry[], watch: ClosedReads): number[] {
   const { seeds, startOf } = seedStarts(linked, members, watch);
   const seedSet = new Set(seeds);
   const startedAfterSeed = ({ parentPid, started }: ProcessEntry) => {
@@ -230,6 +237,7 @@ export function closedLinked(linked: Linked, members: number[], entries: Process
   return entries
     .filter(({ pid, parentPid }) => seedSet.has(parentPid) && !seedSet.has(pid) && !linked.has(pid))
     .filter((entry) => entry.pid !== watch.selfPid && watch.startOf(entry.pid) === 'closed' && startedAfterSeed(entry))
+    .filter(({ pid, started }) => watch.systemStartOf(pid) === started)
     .map(({ pid }) => pid);
 }
 

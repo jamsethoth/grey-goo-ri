@@ -79,6 +79,9 @@ const entryOf = (pid: number, parentPid: number, started?: bigint): commandClean
   started,
 });
 const startsOf = (starts: Record<number, bigint>) => (pid: number) => starts[pid] ?? null;
+// A fresh read of the system's process list in which each process a snapshot listed still runs at its listed start.
+const listedStartsOf = (entries: commandCleanup.ProcessEntry[]) => (pid: number) =>
+  entries.find((entry) => entry.pid === pid)?.started;
 
 test("linkedPids leaves out an older process whose parent pid is the shell's, reused", () => {
   const entries = [entryOf(77, ROOT), entryOf(101, ROOT), entryOf(102, 101)];
@@ -172,7 +175,7 @@ test("a member's child whose start is closed to gg is named closed, not linked, 
   const entries = [entryOf(ROOT, 1), entryOf(201, ROOT, 30n), entryOf(202, 201)];
   const startOf: commandCleanup.StartOf = (pid) =>
     pid === 201 ? 'closed' : startsOf({ 1: 1n, [ROOT]: 20n, 202: 40n })(pid);
-  const watch = { selfPid: SELF, startOf, exited: () => false };
+  const watch = { selfPid: SELF, startOf, exited: () => false, systemStartOf: listedStartsOf(entries) };
   assert.deepEqual(commandCleanup.newlyLinked(new Map(), [ROOT], entries, watch), []);
   assert.deepEqual(commandCleanup.closedLinked(new Map(), [ROOT], entries, watch), [201]);
   const linked: commandCleanup.Linked = new Map([
@@ -189,7 +192,7 @@ test('a closed process older than the member whose reused pid it names is not li
   const entries = [entryOf(ROOT, 1), entryOf(12716, ROOT, 5n), entryOf(201, ROOT, 30n)];
   const startOf: commandCleanup.StartOf = (pid) =>
     pid === 12716 || pid === 201 ? 'closed' : startsOf({ 1: 1n, [ROOT]: 20n })(pid);
-  const watch = { selfPid: SELF, startOf, exited: () => false };
+  const watch = { selfPid: SELF, startOf, exited: () => false, systemStartOf: listedStartsOf(entries) };
   assert.deepEqual(commandCleanup.closedLinked(new Map(), [ROOT], entries, watch), [201]);
 });
 
@@ -199,7 +202,7 @@ test('a closed process older than the held process whose reused pid it names is 
   const entries = [entryOf(ROOT, 1), entryOf(201, ROOT, 30n), entryOf(12716, 201, 25n)];
   const startOf: commandCleanup.StartOf = (pid) =>
     pid === 12716 ? 'closed' : startsOf({ 1: 1n, [ROOT]: 20n, 201: 30n })(pid);
-  const watch = { selfPid: SELF, startOf, exited: () => false };
+  const watch = { selfPid: SELF, startOf, exited: () => false, systemStartOf: listedStartsOf(entries) };
   assert.deepEqual(commandCleanup.closedLinked(linked, [ROOT], entries, watch), []);
 });
 
@@ -207,8 +210,28 @@ test("a closed process naming a member whose start cannot be read is not linked,
   // the member ROOT is gone between the snapshot and its start's read
   const entries = [entryOf(ROOT, 1), entryOf(201, ROOT, 30n)];
   const startOf: commandCleanup.StartOf = (pid) => (pid === 201 ? 'closed' : null);
-  const watch = { selfPid: SELF, startOf, exited: () => false };
+  const watch = { selfPid: SELF, startOf, exited: () => false, systemStartOf: listedStartsOf(entries) };
   assert.deepEqual(commandCleanup.closedLinked(new Map(), [ROOT], entries, watch), []);
+});
+
+// A snapshot is old by the time the watcher reads it: a process it listed can end and its pid be reused before then
+// (#583 D2 A).
+test('no linking function links a pid whose start at link time differs from the one its snapshot listed', () => {
+  // the snapshot listed 201, the member ROOT's child, at start 30; by link time 201 has ended and its pid starts at 50
+  const entries = [entryOf(ROOT, 1, 20n), entryOf(201, ROOT, 30n)];
+  const linking = (startNow: bigint) => {
+    const opened = startsOf({ 1: 1n, [ROOT]: 20n, 201: startNow });
+    const closed: commandCleanup.StartOf = (pid) => (pid === 201 ? 'closed' : opened(pid));
+    const systemStartOf = (pid: number) => (pid === 201 ? startNow : listedStartsOf(entries)(pid));
+    const watch = (startOf: commandCleanup.StartOf) => ({ selfPid: SELF, startOf, exited: () => false, systemStartOf });
+    return {
+      linkedPids: commandCleanup.linkedPids(ROOT, entries, SELF, opened),
+      newlyLinked: commandCleanup.newlyLinked(new Map(), [ROOT], entries, watch(opened)),
+      closedLinked: commandCleanup.closedLinked(new Map(), [ROOT], entries, watch(closed)),
+    };
+  };
+  assert.deepEqual(linking(30n), { linkedPids: [201], newlyLinked: [201], closedLinked: [201] }, 'the listed process');
+  assert.deepEqual(linking(50n), { linkedPids: [], newlyLinked: [], closedLinked: [] }, 'a newcomer at its pid');
 });
 
 test("a held process's start is the one it was linked at, so its child links though its start is now closed", () => {
