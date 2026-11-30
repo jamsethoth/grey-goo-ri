@@ -199,25 +199,37 @@ export type Linked = Map<number, LinkedProcess>;
 // so a linked process gg could not open, or one whose handle has signalled, is never a seed. A held seed's start is the
 // one it was linked at, which a process closed to gg would not give again.
 export function newlyLinked(linked: Linked, members: number[], entries: ProcessEntry[], watch: WatchReads): number[] {
-  const heldStarts = new Map(heldSeeds(linked, watch.exited).map(({ pid, started }) => [pid, started]));
-  const startOf = (pid: number) => heldStarts.get(pid) ?? watch.startOf(pid);
-  return linkedFrom([...members, ...heldStarts.keys()], entries, watch.selfPid, startOf);
+  const { seeds, startOf } = seedStarts(linked, members, watch);
+  return linkedFrom(seeds, entries, watch.selfPid, startOf);
 }
 
 // What the Windows watcher reads of a snapshot's processes: selfPid, each process's start, and whether a linked
 // process's handle has signalled.
 type WatchReads = { selfPid: number; startOf: StartOf; exited: (pid: number) => boolean };
 
-const heldSeeds = (linked: Linked, exited: (pid: number) => boolean) =>
-  [...linked.values()].filter(({ pid, held }) => held && !exited(pid));
+// The members and each held seed, and a seed's start: a held one's the start it was linked at, which a process closed
+// to gg would not give again.
+function seedStarts(linked: Linked, members: number[], watch: WatchReads) {
+  const heldSeeds = [...linked.values()].filter(({ pid, held }) => held && !watch.exited(pid));
+  const heldStarts = new Map(heldSeeds.map(({ pid, started }) => [pid, started]));
+  const startOf = (pid: number) => heldStarts.get(pid) ?? watch.startOf(pid);
+  return { seeds: [...members, ...heldStarts.keys()], startOf };
+}
 
-// Each process not yet linked whose start is closed to gg, started by a member or a held seed: gg can neither check its
-// start against its parent's nor hold it, so the watcher names it a survivor and never a seed (#531 decision 1).
+// Each process not yet linked whose start is closed to gg, started by a member or a held seed: gg can neither open it
+// to check its start nor hold it, so the watcher names it a survivor and never a seed (#531 decision 1). The snapshot
+// gives its start without opening it, and one that started before the seed it names is not that seed's, its pid
+// reused (#297, #583), as one is whose start or seed's start cannot be read.
 export function closedLinked(linked: Linked, members: number[], entries: ProcessEntry[], watch: WatchReads): number[] {
-  const seeds = new Set([...members, ...heldSeeds(linked, watch.exited).map(({ pid }) => pid)]);
+  const { seeds, startOf } = seedStarts(linked, members, watch);
+  const seedSet = new Set(seeds);
+  const startedAfterSeed = ({ parentPid, started }: ProcessEntry) => {
+    const parent = startOf(parentPid);
+    return started !== undefined && typeof parent === 'bigint' && started >= parent;
+  };
   return entries
-    .filter(({ pid, parentPid }) => seeds.has(parentPid) && !seeds.has(pid) && !linked.has(pid))
-    .filter(({ pid }) => pid !== watch.selfPid && watch.startOf(pid) === 'closed')
+    .filter(({ pid, parentPid }) => seedSet.has(parentPid) && !seedSet.has(pid) && !linked.has(pid))
+    .filter((entry) => entry.pid !== watch.selfPid && watch.startOf(entry.pid) === 'closed' && startedAfterSeed(entry))
     .map(({ pid }) => pid);
 }
 
