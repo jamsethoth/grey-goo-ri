@@ -180,6 +180,7 @@ function commentBody(
     reason: shown!,
     marker: actionMarker,
     detail: stop?.detail,
+    error: stop?.error,
     interrupted: stop?.interrupted,
     redact: context.publicText,
   });
