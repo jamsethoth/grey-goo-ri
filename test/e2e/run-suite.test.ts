@@ -428,17 +428,21 @@ test('the changed stage with no origin/<baseBranch> fails naming the ref and run
   assert.equal(copy.steps(), '');
 });
 
-for (const [problem, text] of [
-  ['is not JSON', '{ "baseBranch": "main", }'],
-  ['holds a baseBranch that is not a string', '{ "baseBranch": 5 }'],
-]) {
+for (const [problem, text, reason] of [
+  ['is not JSON', '{ "baseBranch": "main", }', 'is not JSON'],
+  ['is a directory', null, 'is not JSON: EISDIR'],
+  ['is not an object', '[]', 'must be a JSON object'],
+  ['holds a baseBranch that is not a string', '{ "baseBranch": 5 }', 'baseBranch must be a string'],
+] as const) {
   test(`the changed stage whose gg.json ${problem} fails naming the file and runs nothing`, (t) => {
     const copy = gitCopy(t);
-    mkdirSync(join(copy.root, '.agents', 'gg'), { recursive: true });
-    writeFileSync(join(copy.root, '.agents', 'gg', 'gg.json'), text);
+    const file = join(copy.root, '.agents', 'gg', 'gg.json');
+    mkdirSync(text === null ? file : dirname(file), { recursive: true });
+    if (text !== null) writeFileSync(file, text);
     const result = copy.run(['changed']);
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stderr, /^changed: .*gg\.json/);
+    assert.ok(result.stderr.includes(reason), result.stderr);
     assert.equal(copy.steps(), '');
   });
 }
