@@ -10,11 +10,12 @@ import * as containment from './containment.ts';
 // Each process outside the job linked to its members, held and adopted as it is linked, keyed by pid. Every gapMs, each
 // watcher over its own snapshot (#531's choices), taken on its own thread (snapshotThread), started at the first after
 // one gap, so a command that ends sooner starts none. A process closed to gg is linked only once a fresh read of the
-// system's list, the thread's next snapshot, still gives it at its listed start (#583 D2 A). Its lifetime is its
-// command's (#531 D1 A): stop answers once the thread has exited, after the snapshot in flight. Cleanup polls once
-// more, on gg's thread, before it ends the job, since a process can start outside it after the last poll. onEscapee
-// runs once, at the first process linked outside the job, before any is held (#532, ADR 0030 decisions 1 and 4); when
-// it throws, each linked process is ended through its handle, never adopted (Q2 A).
+// system's list, the thread's next snapshot or a later one, or cleanup's last poll's, still gives it at its listed
+// start (#583 D2 A). Its lifetime is its command's (#531 D1 A): stop answers once the thread has exited, after the
+// snapshot in flight. Cleanup polls once more, on gg's thread, before it ends the job, since a process can start
+// outside it after the last poll. onEscapee runs once, at the first process linked outside the job, before any is held
+// (#532, ADR 0030 decisions 1 and 4); when it throws, each linked process is ended through its handle, never adopted
+// (Q2 A).
 export function watch(job: containment.Job, kernel32: containment.Kernel32, gapMs: number, onEscapee = () => {}) {
   const [linked, waiting] = [new Map() as commandCleanup.Linked, new Map<number, commandCleanup.ProcessEntry>()];
   let sighted = false;
@@ -35,11 +36,9 @@ export function watch(job: containment.Job, kernel32: containment.Kernel32, gapM
       if (!starts.has(pid)) starts.set(pid, containment.startOf(kernel32, pid));
       return starts.get(pid) ?? null;
     };
+    // closedLinked's fresh read, here a collector: each candidate waits for confirm, so closedLinked links none
     const systemStartOf = (pid: number) =>
-      void waiting.set(
-        pid,
-        entries.find((entry) => entry.pid === pid)!,
-      );
+      void waiting.set(pid, entries.find((entry) => entry.pid === pid) as commandCleanup.ProcessEntry);
     try {
       const members = job.members();
       const watchReads = { selfPid: process.pid, startOf, systemStartOf, exited: job.exited };
@@ -85,7 +84,7 @@ function confirmWaiting(
   sight: (pids: number[]) => void,
   system: Starts,
 ) {
-  const closed = [...waiting.values()].filter(({ pid, started }) => system.get(pid) === started);
+  const closed = [...waiting.values()].filter(({ pid, started }) => !linked.has(pid) && system.get(pid) === started);
   waiting.clear();
   sight(closed.map(({ pid }) => pid));
   for (const { pid, parentPid } of closed)
