@@ -41,13 +41,22 @@ const standIn = (): containment.Job => ({
 });
 
 // The last poll with an opened and a closed process outside the job, gg's thread's snapshots counted from its first:
-// closed(snapshots) says whether the closed one refuses gg, and failsFrom the snapshot whose process query fails.
-async function lastPoll(t: TestContext, closed: (snapshots: number) => boolean, failsFrom = Infinity) {
+// closed(snapshots) says whether the closed one refuses gg, failsFrom the snapshot whose process query fails, and
+// endsAt the snapshot before which the closed one ends.
+async function lastPoll(
+  t: TestContext,
+  closed: (snapshots: number) => boolean,
+  failsFrom = Infinity,
+  endsAt = Infinity,
+) {
   const [opened, closedPid] = [await outside(t, 'opened'), await outside(t, 'closed')];
   const real = kernel32Doubles.realKernel32!;
   let [snapshots, denied] = [0, false];
   const kernel32 = kernel32Doubles.withKernel32({
-    CreateToolhelp32Snapshot: (...args) => (snapshots++, real.CreateToolhelp32Snapshot(...args)),
+    CreateToolhelp32Snapshot: (...args) => {
+      if (++snapshots === endsAt) process.kill(closedPid);
+      return real.CreateToolhelp32Snapshot(...args);
+    },
     NtQuerySystemInformation: (...args) =>
       snapshots >= failsFrom ? STATUS_UNSUCCESSFUL : real.NtQuerySystemInformation(...args),
     OpenProcess: (access, inherit, pid) => {
@@ -57,30 +66,37 @@ async function lastPoll(t: TestContext, closed: (snapshots: number) => boolean, 
     GetLastError: () => (denied ? ERROR_ACCESS_DENIED : real.GetLastError()),
   });
   const watcher = jobWatcher.watch(standIn(), kernel32, 3_600_000);
-  watcher.poll();
+  const unread = watcher.poll();
   await watcher.stop();
   const linkedAs = (pid: number) => {
     const linked = watcher.linked.get(pid);
     return linked && { held: linked.held, created: linked.created, commandLine: linked.commandLine };
   };
-  return { opened: linkedAs(opened), closed: linkedAs(closedPid) };
+  return { opened: linkedAs(opened), closed: linkedAs(closedPid), unread: Boolean(unread) };
 }
 
 const HELD = { held: true, created: null, commandLine: null };
 const NAMED = { held: false, created: null, commandLine: null };
 
 // The fresh read that confirms a closed process at its listed start fails: the opened process found in the same poll is
-// held all the same, and the closed one is named, so cleanup stays unconfirmed (ADR 0030 decisions 3 and 4, #583).
+// held all the same, and the closed one is not named, since no read confirmed its start; the poll gives the failed
+// read, which cleanup records as a cleanup error, so it stays unconfirmed (ADR 0030 decisions 3 and 4, #583 D3 A).
 test(
-  'the last poll holds what it found and names a closed process when its fresh read fails',
+  'the last poll holds what it found and gives the failed read in place of a closed process when its fresh read fails',
   options.WIN_CASE,
   async (t) => {
-    assert.deepEqual(await lastPoll(t, () => true, 2), { opened: HELD, closed: NAMED });
+    assert.deepEqual(await lastPoll(t, () => true, 2), { opened: HELD, closed: undefined, unread: true });
   },
 );
 
 // A closed process is named from what the poll listed, never read again by its pid, which may name another process by
 // then: here its pid opens once the fresh read has run, as a newcomer gg may open would (#583).
 test('the last poll names a closed process without opening its pid again', options.WIN_CASE, async (t) => {
-  assert.deepEqual(await lastPoll(t, (snapshots) => snapshots < 2), { opened: HELD, closed: NAMED });
+  assert.deepEqual(await lastPoll(t, (snapshots) => snapshots < 2), { opened: HELD, closed: NAMED, unread: false });
+});
+
+// The closed process ends before the fresh read: it is not named, since no read at link time showed it at its start
+// (#583 D2 A).
+test('the last poll does not name a closed process that ended before its fresh read', options.WIN_CASE, async (t) => {
+  assert.equal((await lastPoll(t, () => true, Infinity, 2)).closed, undefined);
 });

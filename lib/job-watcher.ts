@@ -80,8 +80,9 @@ type Starts = Map<number, bigint | undefined>;
 const startsIn = (entries: commandCleanup.ProcessEntry[]): Starts =>
   new Map(entries.map(({ pid, started }) => [pid, started]));
 
-// Cleanup's last poll, on gg's thread, with its fresh read there too. That read failing, each closed process is named
-// at the start its snapshot listed, so cleanup is not confirmed while one may run (ADR 0030 decisions 3 and 4, #583).
+// Cleanup's last poll, on gg's thread, with its fresh read there too. That read failing, no closed process is named,
+// since no read confirmed its start (#583 D2 A); it gives the failure, which cleanup records as a cleanup error, so
+// cleanup is not confirmed while one may run (ADR 0030 decisions 3 and 4, #583 D3 A).
 function lastPoll(
   kernel32: containment.Kernel32,
   link: (entries: commandCleanup.ProcessEntry[], fresh?: () => Starts) => boolean,
@@ -93,13 +94,16 @@ function lastPoll(
     return; // a snapshot that cannot be read links nothing; the job's termination says the rest
   }
   if (!link(entries)) return;
+  let unread: string | undefined;
   link(entries, () => {
     try {
       return startsIn(containment.processes(kernel32));
-    } catch {
-      return startsIn(entries);
+    } catch (err) {
+      unread = `could not confirm a closed process at its listed start: ${(err as Error).message}`;
+      return new Map();
     }
   });
+  return unread;
 }
 
 type Answer = { entries: commandCleanup.ProcessEntry[] } | { error: string };
@@ -142,8 +146,9 @@ export async function terminate(
   kernel32: containment.Kernel32 | null,
   watcher: JobWatcher | null,
 ): Promise<commandCleanup.Cleanup> {
-  watcher?.poll();
+  const unread = watcher?.poll();
   const cleanup = await emptyJob(job, rootPid, kernel32);
+  if (unread) cleanup.cleanupErrors.push(unread);
   const linked = watcher?.linked ?? new Map();
   await job.endHeld(commandCleanup.linkedToEnd(linked, job.exited));
   const named = new Set(cleanup.survivors.map(({ pid }) => pid));
