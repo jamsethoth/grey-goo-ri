@@ -115,6 +115,41 @@ test('a snapshot starts the process list at the room the last one fitted in', op
   assert.equal(calls, 1);
 });
 
+// Between the two reads of a snapshot, a process's pid can be reused: the system's process list then gives the
+// newcomer's start under another parent pid, which the snapshot must not give the process Toolhelp listed (#583).
+test('a snapshot gives no start read with another parent pid than the one it listed', options.WIN_CASE, () => {
+  const real = kernel32Doubles.realKernel32 as containment.Kernel32;
+  const reused = kernel32Doubles.withKernel32({
+    NtQuerySystemInformation: (kind, list, room, needed) => {
+      const status = real.NtQuerySystemInformation(kind, list, room, needed);
+      const entries = list as Buffer;
+      for (let base = 0, next = 1; status === 0 && next; base += next) {
+        next = entries.readUInt32LE(base);
+        if (Number(entries.readBigUInt64LE(base + 80)) === process.pid)
+          entries.writeBigUInt64LE(entries.readBigUInt64LE(base + 88) + 4n, base + 88);
+      }
+      return status;
+    },
+  });
+  const entry = containment.processes(reused).find(({ pid }) => pid === process.pid);
+  assert.equal(entry?.parentPid, process.ppid);
+  assert.equal(entry?.started, undefined);
+});
+
+// A process list that never fits its room is not read forever.
+test('a snapshot gives up on a process list that keeps outgrowing its room', options.WIN_CASE, () => {
+  let calls = 0;
+  const growing = kernel32Doubles.withKernel32({
+    NtQuerySystemInformation: (_kind, _list, room, needed) => {
+      calls++;
+      (needed as Buffer).writeUInt32LE(room + 1);
+      return 0xc0000004 | 0;
+    },
+  });
+  assert.throws(() => containment.processes(growing), /kept growing past its room/);
+  assert.ok(calls <= 6, `${calls} reads`);
+});
+
 // The watcher linked a pid at one start; by the hold its pid names a process with another start, which is not the
 // watcher's to adopt or end (#531). The same process at its own start is held and adopted into the job.
 test('a job holds a process only at the start it was linked at', options.WIN_CASE, async (t) => {

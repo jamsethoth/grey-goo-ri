@@ -177,3 +177,35 @@ for (const { route, periodic } of SEEN_ROUTES) {
     },
   );
 }
+
+// A closed process a periodic poll saw waits for its fresh read, but the watcher stops before it, as lib/exec.ts stops
+// it before cleanup; cleanup's last poll then opens the process and holds it, and that poll's fresh read does not put a
+// named one in its place, which cleanup would not end (#583).
+test('cleanup ends a process its last poll held that a periodic poll saw closed', options.WIN_CASE, async (t) => {
+  const closedPid = await outside(t, 'closed');
+  const real = kernel32Doubles.realKernel32!;
+  let [snapshots, denied] = [0, false];
+  const kernel32 = kernel32Doubles.withKernel32({
+    CreateToolhelp32Snapshot: (...args) => (snapshots++, real.CreateToolhelp32Snapshot(...args)),
+    OpenProcess: (access, inherit, pid) => {
+      denied = pid === closedPid && snapshots === 0;
+      return denied ? 0n : real.OpenProcess(access, inherit, pid);
+    },
+    GetLastError: () => (denied ? ERROR_ACCESS_DENIED : real.GetLastError()),
+  });
+  let watcher: jobWatcher.JobWatcher | undefined;
+  let stopped: Promise<void> | undefined;
+  const ended: number[] = [];
+  const job: containment.Job = {
+    ...standIn(),
+    // the periodic poll's own read of the members stops the watcher before its fresh read
+    members: () => ((stopped ??= watcher!.stop()), [process.pid]),
+    endHeld: async (pids) => void ended.push(...pids),
+  };
+  watcher = jobWatcher.watch(job, kernel32, 50);
+  await processProbe.waitFor(() => stopped !== undefined, t.signal);
+  await stopped;
+  await jobWatcher.terminate(job, process.pid, kernel32, watcher);
+  assert.equal(watcher.linked.get(closedPid)?.held, true);
+  assert.ok(ended.includes(closedPid));
+});
