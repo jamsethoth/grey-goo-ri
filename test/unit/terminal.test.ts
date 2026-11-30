@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import ts from 'typescript';
 import type * as effectErrors from '../../lib/effect-errors.ts';
 import * as eventRead from '../../lib/event-read.ts';
 import * as events from '../../lib/events.ts';
@@ -170,7 +171,8 @@ test('an unexpected fault names the Action it stopped at and posts its error', a
       'An unexpected fault stopped the Execution at push (recovery 1); the error is in this comment and on ' +
       'ticket_end.',
   });
-  assert.ok(fakeGh.comments[0].body.includes('git exploded'), fakeGh.comments[0].body);
+  // A fault that cut off no Terminal posts its error once, fenced, and no detail (#567).
+  assert.equal(fakeGh.comments[0].body.split('```\ngit exploded\n```').length - 1, 1, fakeGh.comments[0].body);
 });
 
 test('a fault whose transient retries ran out says the budget ran out, with its HTTP status', async (t) => {
@@ -235,22 +237,41 @@ const DETAILED_STOPS: [string, (context: support.ExecutionContext, detail: strin
   ),
 ];
 
-// The lib functions that write a Terminal stop's detail: a Terminal begun with one, or a stop declaration's assignment.
-const DETAIL_WRITE = /\bterminal\(context,.*\bdetail\b|\bstop\.detail\s*=(?!=)/;
+// The lib functions that write a Terminal stop's detail, read from the syntax tree: a Terminal begun with a `detail`
+// key, or an assignment to a `.detail`, named by the function that holds it.
+function detailWriters(path: string): string[] {
+  const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true);
+  const writers: string[] = [];
+  const begunWithDetail = (node: ts.CallExpression) =>
+    ts.isIdentifier(node.expression) &&
+    node.expression.text === 'terminal' &&
+    node.arguments.some(
+      (argument) =>
+        ts.isObjectLiteralExpression(argument) &&
+        argument.properties.some(
+          (property) => property.name && ts.isIdentifier(property.name) && property.name.text === 'detail',
+        ),
+    );
+  const assignsDetail = (node: ts.BinaryExpression) =>
+    node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+    ts.isPropertyAccessExpression(node.left) &&
+    node.left.name.text === 'detail';
+  const visit = (node: ts.Node, within: string) => {
+    const name = ts.isFunctionDeclaration(node) && node.name ? node.name.text : within;
+    if ((ts.isCallExpression(node) && begunWithDetail(node)) || (ts.isBinaryExpression(node) && assignsDetail(node)))
+      writers.push(name);
+    ts.forEachChild(node, (child) => visit(child, name));
+  };
+  visit(source, '');
+  return writers;
+}
 
 // eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
 test('a fault that interrupts a saved Terminal stop posts its detail, fenced and redacted, in the fault comment', async (t) => {
   const writers = readdirSync('lib', { recursive: true, encoding: 'utf8' })
     .filter((file) => file.endsWith('.ts'))
-    .flatMap((file) => {
-      let within = '';
-      return readFileSync(join('lib', file), 'utf8')
-        .split('\n')
-        .flatMap((line) => {
-          within = /^(?:export )?(?:async )?function (\w+)/.exec(line)?.[1] ?? within;
-          return DETAIL_WRITE.test(line) && within !== 'fault' ? [within] : [];
-        });
-    });
+    .flatMap((file) => detailWriters(join('lib', file)))
+    .filter((within) => within !== 'fault');
   assert.deepEqual(
     [...new Set(writers)].sort(),
     [...new Set(DETAILED_STOPS.map(([site]) => site.split(' ')[0]))].sort(),
