@@ -72,7 +72,7 @@ export function watch(job: containment.Job, kernel32: containment.Kernel32, gapM
     }
     await snapshots?.close();
   })();
-  return { linked, poll: () => lastPoll(kernel32, link), stop: () => (cancel.abort(), loop) };
+  return { linked, unconfirmed: false, poll: () => lastPoll(kernel32, link), stop: () => (cancel.abort(), loop) };
 }
 
 // Each listed process's start, by pid, undefined where the list gives none.
@@ -148,7 +148,11 @@ export async function terminate(
 ): Promise<commandCleanup.Cleanup> {
   const unread = watcher?.poll();
   const cleanup = await emptyJob(job, rootPid, kernel32);
-  if (unread) cleanup.cleanupErrors.push(unread);
+  if (unread && watcher) {
+    cleanup.cleanupErrors.push(unread);
+    // a closed process its last poll saw and could not confirm is an escapee, though not linked (#583 D5 A)
+    watcher.unconfirmed = true;
+  }
   const linked = watcher?.linked ?? new Map();
   await job.endHeld(commandCleanup.linkedToEnd(linked, job.exited));
   const named = new Set(cleanup.survivors.map(({ pid }) => pid));
