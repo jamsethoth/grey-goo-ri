@@ -9,6 +9,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as containment from '../../../lib/containment.ts';
+import * as containmentReport from '../../../lib/containment-report.ts';
 import * as jobWatcher from '../../../lib/job-watcher.ts';
 import * as childScripts from '../../support/child-scripts.ts';
 import * as kernel32Doubles from '../../support/kernel32-doubles.ts';
@@ -43,13 +44,15 @@ function endUnlisted(pid: number, real: containment.Kernel32) {
   return false;
 }
 
-// A job whose one member is this process, which holds what the watcher asks it to and records it held.
-const standIn = (): containment.Job => ({
+// A job whose one member is this process, which holds what the watcher asks it to and records it held, or with holds
+// false, holds nothing, as for a process ended before its hold.
+const standIn = (holds = true): containment.Job => ({
   members: () => [process.pid],
   leftovers: () => [],
   terminate: () => {},
   emptied: async () => {},
-  hold: ({ pid, parentPid }, started) => ({ pid, created: null, commandLine: null, parentPid, started, held: true }),
+  hold: ({ pid, parentPid }, started) =>
+    holds ? { pid, created: null, commandLine: null, parentPid, started, held: true } : null,
   exited: () => false,
   endHeld: async () => {},
   close: () => {},
@@ -57,13 +60,13 @@ const standIn = (): containment.Job => ({
 
 // Cleanup's last poll with an opened and a closed process outside the job, gg's thread's snapshots counted from its
 // first: closed(snapshots) says whether the closed one refuses gg, failsFrom the snapshot whose process query fails,
-// and endsAt the snapshot before which the closed one ends and leaves the list; unread is whether cleanup's errors give
-// the failed read.
-async function lastPoll(
+// and endsAt the snapshot before which the closed one ends and leaves the list; without holds the job holds no process,
+// so the closed one is the only escapee left to link. unread is whether cleanup's errors give the failed read, and
+// containment the cleanup report's under a job.
+async function cleanupOf(
   t: TestContext,
   closed: (snapshots: number) => boolean,
-  failsFrom = Infinity,
-  endsAt = Infinity,
+  { failsFrom = Infinity, endsAt = Infinity, holds = true } = {},
 ) {
   const [opened, closedPid] = [await outside(t, 'opened'), await outside(t, 'closed')];
   const real = kernel32Doubles.realKernel32!;
@@ -81,15 +84,29 @@ async function lastPoll(
     },
     GetLastError: () => (denied ? ERROR_ACCESS_DENIED : real.GetLastError()),
   });
-  const watcher = jobWatcher.watch(standIn(), kernel32, 3_600_000);
-  const { cleanupErrors } = await jobWatcher.terminate(standIn(), process.pid, kernel32, watcher);
-  const unread = cleanupErrors.some((error) => error.startsWith('could not confirm a closed process'));
+  const job = standIn(holds);
+  const watcher = jobWatcher.watch(job, kernel32, 3_600_000);
+  const cleanup = await jobWatcher.terminate(job, process.pid, kernel32, watcher);
+  const unread = cleanup.cleanupErrors.some((error) => error.startsWith('could not confirm a closed process'));
+  const started = { job: null } as unknown as containment.Started;
+  const report = containmentReport.reportOf(started, { kind: 'job' }, cleanup, watcher);
   assert.ok(unlisted, 'the closed process was still listed 10 s after it was ended');
   const linkedAs = (pid: number) => {
     const linked = watcher.linked.get(pid);
     return linked && { held: linked.held, created: linked.created, commandLine: linked.commandLine };
   };
-  return { opened: linkedAs(opened), closed: linkedAs(closedPid), unread };
+  return { opened: linkedAs(opened), closed: linkedAs(closedPid), unread, containment: report.containment.kind };
+}
+
+// Cleanup's last poll as cleanupOf gives it, with the opened process, less the report's containment.
+async function lastPoll(
+  t: TestContext,
+  closed: (snapshots: number) => boolean,
+  failsFrom = Infinity,
+  endsAt = Infinity,
+) {
+  const { opened, closed: closedLinked, unread } = await cleanupOf(t, closed, { failsFrom, endsAt });
+  return { opened, closed: closedLinked, unread };
 }
 
 const HELD = { held: true, created: null, commandLine: null };
@@ -117,3 +134,19 @@ test('the last poll names a closed process without opening its pid again', optio
 test('the last poll does not name a closed process that ended before its fresh read', options.WIN_CASE, async (t) => {
   assert.equal((await lastPoll(t, () => true, Infinity, 2)).closed, undefined);
 });
+
+// The fresh read fails and the job holds no process, so nothing is linked, but gg saw the closed one and could not
+// confirm it, so the cleanup reports none and the Ticket waits for a person, not for a later Run to confirm it under
+// the job (ADR 0030 decision 4, #583 D5 A).
+test(
+  'a cleanup whose fresh read fails for a closed process, with nothing linked, reports containment none',
+  options.WIN_CASE,
+  async (t) => {
+    assert.deepEqual(await cleanupOf(t, () => true, { failsFrom: 2, holds: false }), {
+      opened: undefined,
+      closed: undefined,
+      unread: true,
+      containment: 'none',
+    });
+  },
+);
