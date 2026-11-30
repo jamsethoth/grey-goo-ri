@@ -165,12 +165,13 @@ That check reads source text, so it misses a spawn it has no pattern for: a supp
 A slip costs speed, not coverage: the full stage still runs the case, and the fast stage's wall time shows the
 regression. A new support helper that spawns is added to the check's list in the same change.
 
-Four stages, ordered by speed:
+Five stages, ordered by speed:
 
 | Stage | Runs | When |
 | --- | --- | --- |
 | **Check** | `prettier --check`, ESLint and `tsc` (ADR 0018), and no tests: `node scripts/run-suite.ts check` (ADR 0016) | in CI as its own `check` job beside the suite jobs, so a format, lint or type error shows on its own |
 | **Fast** | `prettier --check`, ESLint and `tsc` (ADR 0018), then `test/unit/`, plus the contract suite of each boundary whose module, fake or cases changed: `node scripts/run-suite.ts fast [boundary ...]` (ADR 0016) | every change: the inner loop for people and agents' fix rounds |
+| **Changed** | `prettier --check`, ESLint and `tsc`, then `test/unit/`, plus each test file under `test/unit/`, `test/contract/` or `test/e2e/` the branch changed since its merge base with `origin/<baseBranch>` (`baseBranch` from `.agents/gg/gg.json`, else `main`), committed, staged, unstaged or untracked, and not deleted: `node scripts/run-suite.ts changed` (ADR 0016, amended) | a Flow's test Checks, which run the tests a step changed and leave the rest to CI at publish |
 | **Full** | `prettier --check`, ESLint and `tsc`, then every test: `node scripts/run-suite.ts` | before a PR is marked ready, and in CI on every PR |
 | **Coverage** | `test/unit/` with coverage of the unit-testable `lib/`, held at or above a fixed floor: `node scripts/run-suite.ts coverage` (ADR 0016, amended) | in CI as its own `coverage (<os>)` job on each platform, beside the suite jobs |
 

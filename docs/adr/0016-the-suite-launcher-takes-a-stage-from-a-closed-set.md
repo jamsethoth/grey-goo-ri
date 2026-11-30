@@ -85,6 +85,20 @@ is a hand edit in a PR of its own. Comparing each PR with `main`'s measured figu
 nothing committed, and was not taken: it needs a stored figure per commit, or a second coverage run where none is
 stored. The one-process run and the failure when the report measures no lines stand.
 
+Amended 2026-11-30 (grey-goo-ri issue #579): the closed set adds `changed`, for a Flow's test Checks, which run the tests
+a step changed and leave the rest to CI at publish (#518). `node scripts/run-suite.ts changed` runs the three checks, then
+`test/unit/` plus each `*.test.ts` file under `test/unit/`, `test/contract/` or `test/e2e/` that the branch changed since
+its merge base with `origin/<baseBranch>`, where `baseBranch` is read from `.agents/gg/gg.json` and is `main` when the
+file or key is missing. Two git reads give the changed paths: `git diff --name-only --no-renames` against the merge base
+(committed, staged and unstaged) and `git ls-files --others --exclude-standard` (untracked). A deleted file and any path
+that is not such a test file select nothing. The launcher runs git itself, under the caller's git config, unlike its steps,
+since the config that checked the worktree out decides what reads as changed (with a system `core.autocrlf=true`,
+dropped, every file git wrote with CRLF would); the paths it hands node come from git and all begin `test/`, so none reads as a flag, and they are the PR's own code,
+which ADR 0010 already runs outside the sandbox. A missing `origin/<baseBranch>` stops the stage with exit code 1 and a
+message naming the ref, before anything runs. Like the full and fast stages it runs in the job and takes both censuses.
+`changed` followed by anything is a usage error with exit code 2. The rule's prefix is unchanged; its justification and
+examples name `changed`.
+
 ## Considered options
 
 - A second launcher, `scripts/run-fast.mjs`, that also ignores its arguments and runs `test/unit/` with every contract

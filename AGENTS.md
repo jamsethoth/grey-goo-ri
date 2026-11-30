@@ -263,6 +263,7 @@ Test design (rules, doubles, sizes, layout and stages) follows `docs/testing.md`
 - setup: `npm ci`
 - test: `node scripts/run-suite.ts` (`npm test` is the same)
 - fast stage: `node scripts/run-suite.ts fast [boundary ...]` runs `test/unit/` and the named `test/contract/` suites
+- changed stage: `node scripts/run-suite.ts changed` runs `test/unit/` and each test file the branch changed since its merge base with `origin/<baseBranch>`
 - check stage: `node scripts/run-suite.ts check` runs the format check, lint and the type check, and no tests
 - coverage stage: `node scripts/run-suite.ts coverage` holds unit coverage at or above the fixed floor `COVERAGE_FLOOR` in `scripts/run-suite.ts`
 - lint: `node node_modules/eslint/bin/eslint.js .`
