@@ -306,6 +306,7 @@ export interface TerminalCommentFields {
   reason: { text: string };
   marker: string;
   detail?: string | null;
+  error?: string | null;
   interrupted?: { terminal: string; terminalReason: { text: string } } | null;
   redact?: publicText.Redact;
 }
@@ -315,6 +316,7 @@ export function terminalComment({
   reason,
   marker: actionMarker,
   detail,
+  error,
   interrupted,
   redact = publicText.publicText,
 }: TerminalCommentFields): Promise<string> {
@@ -322,6 +324,7 @@ export function terminalComment({
     end: redact(end),
     reason: redact(reason.text),
     detail: detail ? fence(detail, redact) : '',
+    error: error ? fence(error, redact) : '',
     interrupted: interrupted && { end: redact(interrupted.terminal), reason: redact(interrupted.terminalReason.text) },
     marker: marker.markerComment(actionMarker),
   });

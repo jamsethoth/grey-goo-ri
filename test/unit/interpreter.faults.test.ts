@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type * as events from '../../lib/events.ts';
 import * as interpreter from '../../lib/interpreter.ts';
@@ -350,6 +351,45 @@ test(
     );
   },
 );
+
+// The window #567 closes: the failed Check's stop is saved, then its comment fails and the Ticket ends at a fault.
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test("a fault after a saved failed-Check stop posts the Check's detail, fenced and redacted, in its comment", async (t) => {
+  const fixture = await greenFixture(t, {
+    responses: {
+      [keys.responseKey({ vertex: 'green', visit: 1, action: 'green' })]: greenWrites({ 'lib/add.mjs': WRONG_ADD }),
+      [keys.responseKey({ vertex: 'green', visit: 1, action: 'green', recovery: 1 })]: greenWrites({
+        'lib/add.mjs': 'export const add = (a, b) => a - b;\n',
+      }),
+    },
+  });
+  const suite = fixture.options.deps.exec;
+  // The failing command's output names a local directory, which the comment must not publish.
+  fixture.options.deps.exec = {
+    ...suite,
+    runShell: async (...args: Parameters<typeof suite.runShell>) => {
+      const ran = await suite.runShell(...args);
+      return ran.code ? { ...ran, output: `${ran.output}\n# at ${tmpdir()}` } : ran;
+    },
+  };
+  const real = fixture.options.deps.gh.comment;
+  let calls = 0;
+  fixture.options.deps.gh = {
+    ...fixture.options.deps.gh,
+    comment: async (...args: Parameters<typeof real>) => {
+      if (calls++ === 0) throw new Error('gh comment down');
+      return real(...args);
+    },
+  };
+  const result = await interpreter.runExecution(fixture.options);
+
+  assert.equal(result.fault, true, JSON.stringify(result));
+  const [body, ...rest] = ticketComments(fixture).map(({ body }) => body);
+  assert.equal(rest.length, 0, 'only the fault comment is posted');
+  assert.match(body, /\*\*Interrupted:\*\* the needs-human Terminal, whose Terminal Reason was: The command Check/);
+  assert.ok(body.includes(`\`\`\`\n${GREEN_FAIL_OUTPUT}\n# at [local]\n\`\`\``), body);
+  assert.ok(!body.includes(tmpdir()), 'the output is redacted');
+});
 
 test('a hold over an interrupted blocked terminal posts its own comment', async (t) => {
   const responses = firstVisitWith();

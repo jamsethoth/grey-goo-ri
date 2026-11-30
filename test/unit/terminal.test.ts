@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type * as effectErrors from '../../lib/effect-errors.ts';
 import * as eventRead from '../../lib/event-read.ts';
@@ -169,7 +170,8 @@ test('an unexpected fault names the Action it stopped at and posts its error', a
       'An unexpected fault stopped the Execution at push (recovery 1); the error is in this comment and on ' +
       'ticket_end.',
   });
-  assert.ok(fakeGh.comments[0].body.includes('git exploded'), fakeGh.comments[0].body);
+  // A fault that cut off no Terminal posts its error once, fenced, and no detail (#567).
+  assert.equal(fakeGh.comments[0].body.split('```\ngit exploded\n```').length - 1, 1, fakeGh.comments[0].body);
 });
 
 test('a fault whose transient retries ran out says the budget ran out, with its HTTP status', async (t) => {
@@ -194,6 +196,59 @@ test('a fault from a remote failure that reaches only its Ticket names the effec
     'The comment at push failed with class permission (HTTP 403), which faults only this Ticket; the error is in ' +
       'this comment and on ticket_end.',
   );
+});
+
+// Each Terminal that saves a stop detail, by the lib function that writes it: the Terminal begun, as its writer begins
+// it, with a detail naming a local directory.
+const DETAILED_STOPS: [string, (context: support.ExecutionContext, detail: string) => Promise<unknown>][] = [
+  [
+    'terminal.ts:hold',
+    (context, detail) => terminal.hold(context, { name: 'dirty-worktree', terminalReasonText: 'Dirty.', detail }),
+  ],
+  [
+    'terminal.ts:runStopAt',
+    (context, detail) => {
+      context.record.cursor = { ...support.PUSH_ACTION_IDENTITY, attempt: 1 };
+      return terminal.endEarly(context, {
+        next: 'run-stop',
+        failureClass: 'auth',
+        source: 'push',
+        detail,
+        reason: 'A.',
+      });
+    },
+  ],
+  ...(['a failed Check', 'a hand-off note'] as const).map(
+    (kind): [string, (context: support.ExecutionContext, detail: string) => Promise<unknown>] => [
+      `visit-runner.ts:stopOf (${kind})`,
+      (context, detail) => {
+        context.record.cursor = record.terminalCursor('needs-human');
+        context.record.terminalReason = {
+          decidedBy: { ...push },
+          outcome: kind === 'a failed Check' ? 'failed' : 'harness-handoff',
+          rule: null,
+          text: `It stopped with ${kind}.`,
+        };
+        const outcomeName = context.record.terminalReason.outcome!;
+        return terminal.terminal(context, 'needs-human', { outcome: outcomeName, actionRef: { ...push }, detail });
+      },
+    ],
+  ),
+];
+
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test('a fault that interrupts a saved Terminal stop posts its detail, fenced and redacted, in the fault comment', async (t) => {
+  for (const [site, begin] of DETAILED_STOPS) {
+    const { context, fakeGh } = await support.executionContext(t);
+    // The Terminal's own comment fails once its stop is saved, and the fault's posts.
+    fakeGh.fail({ matches: support.commentPost, status: 403 });
+    const err = await support.rejection(begin(context, `${site} detail at ${homedir()}`));
+    await terminal.fault(context, err);
+    const body = fakeGh.comments.at(-1)?.body ?? '';
+    assert.match(body, /\*\*Interrupted:\*\* the needs-human Terminal/, `${site}: ${body}`);
+    assert.ok(body.includes(`\`\`\`\n${site} detail at [local]\n\`\`\``), `${site}: ${body}`);
+    assert.ok(!body.includes(homedir()), `${site}: the detail is redacted`);
+  }
 });
 
 test("another Execution's run stop is a needs-human resolution naming its class, Ticket and source", async (t) => {
