@@ -102,11 +102,17 @@ function gitOutput(args: string[]): string {
 // diff against it, untracked from ls-files. With no renames, a moved file reads as its new path and its old one.
 function changedPaths(): string[] {
   const settings = join(root, '.agents', 'gg', 'gg.json');
-  const parsed: unknown = existsSync(settings) ? JSON.parse(readFileSync(settings, 'utf8')) : {};
+  const text = existsSync(settings) ? readFileSync(settings, 'utf8') : '{}';
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    throw new ChangedStageError(`changed: ${settings} is not JSON: ${(err as Error).message}`);
+  }
+  // main only when the key is missing: a mistyped one would compare with the wrong base and say nothing.
   const baseBranch =
-    parsed !== null && typeof parsed === 'object' && 'baseBranch' in parsed && typeof parsed.baseBranch === 'string'
-      ? parsed.baseBranch
-      : 'main';
+    parsed !== null && typeof parsed === 'object' && 'baseBranch' in parsed ? parsed.baseBranch : 'main';
+  if (typeof baseBranch !== 'string') throw new ChangedStageError(`changed: ${settings}: baseBranch must be a string`);
   return [
     gitOutput(['diff', '--name-only', '--no-renames', '-z', '--merge-base', `origin/${baseBranch}`]),
     gitOutput(['ls-files', '--others', '--exclude-standard', '-z']),

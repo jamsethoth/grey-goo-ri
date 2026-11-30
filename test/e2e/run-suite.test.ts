@@ -428,6 +428,21 @@ test('the changed stage with no origin/<baseBranch> fails naming the ref and run
   assert.equal(copy.steps(), '');
 });
 
+for (const [problem, text] of [
+  ['is not JSON', '{ "baseBranch": "main", }'],
+  ['holds a baseBranch that is not a string', '{ "baseBranch": 5 }'],
+]) {
+  test(`the changed stage whose gg.json ${problem} fails naming the file and runs nothing`, (t) => {
+    const copy = gitCopy(t);
+    mkdirSync(join(copy.root, '.agents', 'gg'), { recursive: true });
+    writeFileSync(join(copy.root, '.agents', 'gg', 'gg.json'), text);
+    const result = copy.run(['changed']);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /^changed: .*gg\.json/);
+    assert.equal(copy.steps(), '');
+  });
+}
+
 // Windows refuses to remove a directory a live process works in; elsewhere the removal succeeds. The child opens its
 // working directory as it starts up, after the spawn event, so the census waits for the child's own word that it runs.
 test('a temp census that cannot remove the directory still names each entry left', options.WIN_CASE, async (t) => {
