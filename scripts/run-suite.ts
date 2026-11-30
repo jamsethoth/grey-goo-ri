@@ -81,7 +81,8 @@ export interface SuiteCommand {
   tempCensus?: true;
 }
 
-// The changed stage's git reads failed, so it runs nothing. Its message names the command, and so the base ref.
+// The changed stage cannot work out its paths, from gg.json or git, so it runs nothing. Its message names the file or
+// the command, and so the base ref.
 class ChangedStageError extends Error {
   constructor(message: string) {
     super(message);
@@ -102,16 +103,16 @@ function gitOutput(args: string[]): string {
 // diff against it, untracked from ls-files. With no renames, a moved file reads as its new path and its old one.
 function changedPaths(): string[] {
   const settings = join(root, '.agents', 'gg', 'gg.json');
-  const text = existsSync(settings) ? readFileSync(settings, 'utf8') : '{}';
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    parsed = JSON.parse(existsSync(settings) ? readFileSync(settings, 'utf8') : '{}');
   } catch (err) {
     throw new ChangedStageError(`changed: ${settings} is not JSON: ${(err as Error).message}`);
   }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
+    throw new ChangedStageError(`changed: ${settings}: a gg.json must be a JSON object`);
   // main only when the key is missing: a mistyped one would compare with the wrong base and say nothing.
-  const baseBranch =
-    parsed !== null && typeof parsed === 'object' && 'baseBranch' in parsed ? parsed.baseBranch : 'main';
+  const baseBranch = 'baseBranch' in parsed ? parsed.baseBranch : 'main';
   if (typeof baseBranch !== 'string') throw new ChangedStageError(`changed: ${settings}: baseBranch must be a string`);
   return [
     gitOutput(['diff', '--name-only', '--no-renames', '-z', '--merge-base', `origin/${baseBranch}`]),
