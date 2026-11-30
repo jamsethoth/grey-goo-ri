@@ -70,8 +70,14 @@ test('growTree never adds selfPid, nor what it starts', () => {
   assert.deepEqual([...tree], [ROOT, 101]);
 });
 
-// A Windows snapshot's rows, and each process's start as a FILETIME; a pid with no start reads as gone.
-const entryOf = (pid: number, parentPid: number): commandCleanup.ProcessEntry => ({ pid, parentPid, exe: 'node.exe' });
+// A Windows snapshot's rows, with the start the snapshot gives where a case needs one, and each process's start as a
+// FILETIME; a pid with no start reads as gone.
+const entryOf = (pid: number, parentPid: number, started?: bigint): commandCleanup.ProcessEntry => ({
+  pid,
+  parentPid,
+  exe: 'node.exe',
+  started,
+});
 const startsOf = (starts: Record<number, bigint>) => (pid: number) => starts[pid] ?? null;
 
 test("linkedPids leaves out an older process whose parent pid is the shell's, reused", () => {
@@ -163,7 +169,7 @@ test('a linked process gg could not open is a survivor, neither ended nor confir
 
 test("a member's child whose start is closed to gg is named closed, not linked, and never seeds its own child", () => {
   // the job holds ROOT; 201, started by it, is closed to gg, and 202 is 201's own child
-  const entries = [entryOf(ROOT, 1), entryOf(201, ROOT), entryOf(202, 201)];
+  const entries = [entryOf(ROOT, 1), entryOf(201, ROOT, 30n), entryOf(202, 201)];
   const startOf: commandCleanup.StartOf = (pid) =>
     pid === 201 ? 'closed' : startsOf({ 1: 1n, [ROOT]: 20n, 202: 40n })(pid);
   const watch = { selfPid: SELF, startOf, exited: () => false };
@@ -174,6 +180,35 @@ test("a member's child whose start is closed to gg is named closed, not linked, 
   ]);
   assert.deepEqual(commandCleanup.newlyLinked(linked, [ROOT], entries, watch), []);
   assert.deepEqual(commandCleanup.closedLinked(linked, [ROOT], entries, watch), []);
+});
+
+// Windows keeps a dead parent's pid in its children and reuses pids, so a member can draw the pid a long-lived process
+// closed to gg names as its parent (#583).
+test('a closed process older than the member whose reused pid it names is not linked; one younger still is', () => {
+  // the job's shell drew pid ROOT at start 20; 12716 named a parent at that pid long before, and 201 is the shell's own
+  const entries = [entryOf(ROOT, 1), entryOf(12716, ROOT, 5n), entryOf(201, ROOT, 30n)];
+  const startOf: commandCleanup.StartOf = (pid) =>
+    pid === 12716 || pid === 201 ? 'closed' : startsOf({ 1: 1n, [ROOT]: 20n })(pid);
+  const watch = { selfPid: SELF, startOf, exited: () => false };
+  assert.deepEqual(commandCleanup.closedLinked(new Map(), [ROOT], entries, watch), [201]);
+});
+
+test('a closed process older than the held process whose reused pid it names is not linked', () => {
+  // 201 was linked and held at start 30; 12716, closed to gg, named a parent at pid 201 from start 25
+  const linked: commandCleanup.Linked = new Map([[201, heldOf(201, ROOT, 30n)]]);
+  const entries = [entryOf(ROOT, 1), entryOf(201, ROOT, 30n), entryOf(12716, 201, 25n)];
+  const startOf: commandCleanup.StartOf = (pid) =>
+    pid === 12716 ? 'closed' : startsOf({ 1: 1n, [ROOT]: 20n, 201: 30n })(pid);
+  const watch = { selfPid: SELF, startOf, exited: () => false };
+  assert.deepEqual(commandCleanup.closedLinked(linked, [ROOT], entries, watch), []);
+});
+
+test("a closed process naming a member whose start cannot be read is not linked, by newlyLinked's rule", () => {
+  // the member ROOT is gone between the snapshot and its start's read
+  const entries = [entryOf(ROOT, 1), entryOf(201, ROOT, 30n)];
+  const startOf: commandCleanup.StartOf = (pid) => (pid === 201 ? 'closed' : null);
+  const watch = { selfPid: SELF, startOf, exited: () => false };
+  assert.deepEqual(commandCleanup.closedLinked(new Map(), [ROOT], entries, watch), []);
 });
 
 test("a held process's start is the one it was linked at, so its child links though its start is now closed", () => {

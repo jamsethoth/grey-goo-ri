@@ -16,8 +16,9 @@ export type ProcessRow = [
 export type Seen = Map<number, ProcessRow>;
 // A process listing's rows, and error when the listing is unusable.
 export type Listing = { processes: ProcessRow[]; error: string | undefined };
-// A process as a Windows snapshot names it.
-export type ProcessEntry = { pid: number; parentPid: number; exe: string };
+// A process as a Windows snapshot names it, with its start as a FILETIME, read from the system's process list without
+// opening it, so given for a process closed to gg too; not given where that list did not have it.
+export type ProcessEntry = { pid: number; parentPid: number; exe: string; started?: bigint };
 
 // A process as gg can name it to a human: null where the system would not say.
 export interface NamedProcess {
