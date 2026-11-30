@@ -408,8 +408,10 @@ test(`the Terminal Reason comment template matches its builder's output`, async 
       end: 'needs-human',
       reason: { text: 'An unexpected fault stopped the Execution at test.' },
       marker: fixtureMarker,
-      detail: 'Error: boom',
+      error: 'Error: boom',
       interrupted,
+      // The interrupted Terminal's detail follows its reason (#567).
+      detail: 'note: the plan is in lib/add.mjs',
     }),
     fixture('terminal.txt'),
   );

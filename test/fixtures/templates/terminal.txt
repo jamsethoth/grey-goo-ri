@@ -8,4 +8,8 @@ Error: boom
 
 **Interrupted:** the ready-for-qa Terminal, whose Terminal Reason was: PR #3 is ready.
 
+```
+note: the plan is in lib/add.mjs
+```
+
 <!-- gg-action gg:e1:implement:1:pr:0:r1:1 -->

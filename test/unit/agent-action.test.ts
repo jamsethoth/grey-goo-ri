@@ -167,6 +167,33 @@ test("a Ticket that ends through harness-handoff posts its last hand-off note, f
   assert.ok(!body.includes('note 3'), 'only the last note');
 });
 
+// The window #567 closes: the harness-handoff stop is saved, then its comment fails and the Ticket ends at a fault.
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test('a Ticket whose harness-handoff stop is saved and whose comment then faults posts the last hand-off note, fenced and redacted, in the fault comment', async (t) => {
+  const last = `note 4: the plan is at ${homedir()}`;
+  const fixture = await budgetedFixture(t, {
+    ...Object.fromEntries([1, 2, 3].map((attempt) => [greenAt(attempt), handOff(`note ${attempt}`)])),
+    [greenAt(4)]: handOff(last),
+  });
+  const real = fixture.options.deps.gh.comment;
+  let calls = 0;
+  fixture.options.deps.gh = {
+    ...fixture.options.deps.gh,
+    comment: async (...args) => {
+      if (calls++ === 0) throw new Error('gh comment down');
+      return real(...args);
+    },
+  };
+  const result = await interpreter.runExecution(fixture.options);
+
+  assert.equal(result.fault, true, JSON.stringify(result));
+  const [body, ...rest] = fixture.gh.comments.map((posted) => posted.body);
+  assert.equal(rest.length, 0, 'only the fault comment is posted');
+  assert.match(body, /\*\*Interrupted:\*\* the needs-human Terminal, whose Terminal Reason was: .*hand-off budget/);
+  assert.ok(body.includes('```\nnote 4: the plan is at [local]\n```'), body);
+  assert.ok(!body.includes(homedir()), 'the note is redacted');
+});
+
 // Every call is checked, whichever kind of Attempt made it: the first, a retry and a recovery pass of the budgeted
 // green, and red's, whose Agent has no contextBudget.
 // eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it

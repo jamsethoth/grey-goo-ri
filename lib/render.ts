@@ -306,6 +306,7 @@ export interface TerminalCommentFields {
   reason: { text: string };
   marker: string;
   detail?: string | null;
+  error?: string | null;
   interrupted?: { terminal: string; terminalReason: { text: string } } | null;
   redact?: publicText.Redact;
 }
