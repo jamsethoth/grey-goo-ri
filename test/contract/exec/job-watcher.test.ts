@@ -1,13 +1,14 @@
-// lib/job-watcher.ts's last poll on Windows, over a stand-in job whose one member is this test process: two processes
-// it starts are outside the job, one that gg opens and one closed to gg, as a process of another account is. The real
-// kernel32 lists them; a copy closes the one and counts the snapshots gg's thread takes, so a case can fail one.
+// lib/job-watcher.ts's last poll on Windows, run by its cleanup (terminate), over a stand-in job whose one member is
+// this test process: two processes it starts are outside the job, one that gg opens and one closed to gg, as a process
+// of another account is. The real kernel32 lists them; a copy closes the one and counts the snapshots gg's thread
+// takes, so a case can fail one.
 import { spawn } from 'node:child_process';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type * as containment from '../../../lib/containment.ts';
+import * as containment from '../../../lib/containment.ts';
 import * as jobWatcher from '../../../lib/job-watcher.ts';
 import * as childScripts from '../../support/child-scripts.ts';
 import * as kernel32Doubles from '../../support/kernel32-doubles.ts';
@@ -28,6 +29,20 @@ async function outside(t: TestContext, name: string) {
   return processProbe.pidIn(pidFile);
 }
 
+// Ends pid and waits, at most 10 s, until the system's list no longer gives it at its start, since TerminateProcess
+// returns before the process has left it (CI run 46492419005); the real kernel32's snapshots are not counted. Whether
+// it left in time.
+function endUnlisted(pid: number, real: containment.Kernel32) {
+  const listedStart = () => containment.processes(real).find((entry) => entry.pid === pid)?.started;
+  const started = listedStart();
+  process.kill(pid);
+  for (const deadline = Date.now() + 10_000; Date.now() < deadline;) {
+    if (started === undefined || listedStart() !== started) return true;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+  }
+  return false;
+}
+
 // A job whose one member is this process, which holds what the watcher asks it to and records it held.
 const standIn = (): containment.Job => ({
   members: () => [process.pid],
@@ -40,9 +55,10 @@ const standIn = (): containment.Job => ({
   close: () => {},
 });
 
-// The last poll with an opened and a closed process outside the job, gg's thread's snapshots counted from its first:
-// closed(snapshots) says whether the closed one refuses gg, failsFrom the snapshot whose process query fails, and
-// endsAt the snapshot before which the closed one ends.
+// Cleanup's last poll with an opened and a closed process outside the job, gg's thread's snapshots counted from its
+// first: closed(snapshots) says whether the closed one refuses gg, failsFrom the snapshot whose process query fails,
+// and endsAt the snapshot before which the closed one ends and leaves the list; unread is whether cleanup's errors give
+// the failed read.
 async function lastPoll(
   t: TestContext,
   closed: (snapshots: number) => boolean,
@@ -51,10 +67,10 @@ async function lastPoll(
 ) {
   const [opened, closedPid] = [await outside(t, 'opened'), await outside(t, 'closed')];
   const real = kernel32Doubles.realKernel32!;
-  let [snapshots, denied] = [0, false];
+  let [snapshots, denied, unlisted] = [0, false, endsAt === Infinity];
   const kernel32 = kernel32Doubles.withKernel32({
     CreateToolhelp32Snapshot: (...args) => {
-      if (++snapshots === endsAt) process.kill(closedPid);
+      if (++snapshots === endsAt) unlisted = endUnlisted(closedPid, real);
       return real.CreateToolhelp32Snapshot(...args);
     },
     NtQuerySystemInformation: (...args) =>
@@ -66,13 +82,14 @@ async function lastPoll(
     GetLastError: () => (denied ? ERROR_ACCESS_DENIED : real.GetLastError()),
   });
   const watcher = jobWatcher.watch(standIn(), kernel32, 3_600_000);
-  const unread = watcher.poll();
-  await watcher.stop();
+  const { cleanupErrors } = await jobWatcher.terminate(standIn(), process.pid, kernel32, watcher);
+  const unread = cleanupErrors.some((error) => error.startsWith('could not confirm a closed process'));
+  assert.ok(unlisted, 'the closed process was still listed 10 s after it was ended');
   const linkedAs = (pid: number) => {
     const linked = watcher.linked.get(pid);
     return linked && { held: linked.held, created: linked.created, commandLine: linked.commandLine };
   };
-  return { opened: linkedAs(opened), closed: linkedAs(closedPid), unread: Boolean(unread) };
+  return { opened: linkedAs(opened), closed: linkedAs(closedPid), unread };
 }
 
 const HELD = { held: true, created: null, commandLine: null };
