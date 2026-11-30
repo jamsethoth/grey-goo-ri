@@ -238,8 +238,9 @@ const DETAILED_STOPS: [string, (context: support.ExecutionContext, detail: strin
   ),
 ];
 
-// The lib functions that write a Terminal stop's detail, as the type checker finds them: every write to the saved
-// stop's `detail` field, in any spelling, named `<file>:<function>` (#567).
+// The lib functions that write a Terminal stop's detail, as the type checker finds them: every write it links to the
+// saved stop's `detail` field, named `<file>:<function>` (#567). It misses a detail built under another type and
+// later passed, spread or `Object.assign`ed into a stop, a key held in a variable, and `[stop['detail']] = ...`.
 function detailWriters(): string[] {
   const files = readdirSync('lib', { recursive: true, encoding: 'utf8' })
     .filter((file) => file.endsWith('.ts'))
