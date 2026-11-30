@@ -102,14 +102,18 @@ export function processes(kernel32: Kernel32): commandCleanup.ProcessEntry[] {
   });
 }
 
+// Each kernel32's (one a thread) last room that fitted: the list's size changes little between snapshots.
+const systemRooms = new WeakMap<Kernel32, number>();
+
 // Each process's start as a FILETIME and its parent pid, from the system's process list, which opens no process (#583).
 function systemStarts(kernel32: Kernel32): Map<number, { parentPid: number; started: bigint }> {
-  for (let room = 1 << 20, attempt = 0; attempt < 6; attempt++) {
+  for (let room = systemRooms.get(kernel32) ?? 1 << 20, attempt = 0; attempt < 6; attempt++) {
     const [list, needed] = [Buffer.alloc(room), Buffer.alloc(4)];
     const status = kernel32.NtQuerySystemInformation(SYSTEM_PROCESS_INFORMATION, list, room, needed) >>> 0;
     if (status === STATUS_INFO_LENGTH_MISMATCH) room = Math.max(2 * room, needed.readUInt32LE() + 65_536);
     else if (status !== 0) throw new Error(`NtQuerySystemInformation: status 0x${status.toString(16)}`);
     else {
+      systemRooms.set(kernel32, room);
       const starts = new Map<number, { parentPid: number; started: bigint }>();
       for (let base = 0, next = 1; next; base += next) {
         next = list.readUInt32LE(base);
@@ -142,12 +146,7 @@ export function startOf(kernel32: Kernel32, pid: number): bigint | 'closed' | nu
 
 // A process's start as a FILETIME.
 function creationTime(kernel32: Kernel32, handle: bigint): bigint | null {
-  const [creation, exit, inKernel, inUser] = [0, 1, 2, 3].map(() => Buffer.alloc(8)) as [
-    Buffer,
-    Buffer,
-    Buffer,
-    Buffer,
-  ];
+  const [creation, exit, inKernel, inUser] = [Buffer.alloc(8), Buffer.alloc(8), Buffer.alloc(8), Buffer.alloc(8)];
   if (!kernel32.GetProcessTimes(handle, creation, exit, inKernel, inUser)) return null;
   return creation.readBigUInt64LE();
 }

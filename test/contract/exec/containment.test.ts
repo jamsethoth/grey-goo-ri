@@ -94,6 +94,26 @@ test('the snapshot gives the start of a process gg cannot open, read without ope
   assert.equal(entry?.started, containment.startOf(real, process.pid));
 });
 
+// The system's process list is refused when its room is too small, so a snapshot that started small every time would
+// read it twice. Here it needs 2 MiB, forced on any machine.
+test('a snapshot starts the process list at the room the last one fitted in', options.WIN_CASE, () => {
+  const real = kernel32Doubles.realKernel32 as containment.Kernel32;
+  const twoMiB = 2 << 20;
+  let calls = 0;
+  const kernel32 = kernel32Doubles.withKernel32({
+    NtQuerySystemInformation: (kind, list, room, needed) => {
+      calls++;
+      if (room >= twoMiB) return real.NtQuerySystemInformation(kind, list, room, needed);
+      (needed as Buffer).writeUInt32LE(twoMiB);
+      return 0xc0000004 | 0;
+    },
+  });
+  containment.processes(kernel32);
+  calls = 0;
+  containment.processes(kernel32);
+  assert.equal(calls, 1);
+});
+
 // The watcher linked a pid at one start; by the hold its pid names a process with another start, which is not the
 // watcher's to adopt or end (#531). The same process at its own start is held and adopted into the job.
 test('a job holds a process only at the start it was linked at', options.WIN_CASE, async (t) => {
