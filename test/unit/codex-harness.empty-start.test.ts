@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 // The empty-start call replayed (#481 Q1 A, D6 A): the real call under the Codex Harness's own launch, with
-// openai-developers installed in gg's Codex home, beside codex-harness.test.ts, which is at its line cap.
+// openai-developers installed in gg's Codex home.
 
 const text = (file: string) => readFileSync(new URL(`../fixtures/codex/${file}`, import.meta.url), 'utf8');
 const recorded = JSON.parse(text('empty-start.json')) as { command: { argv: string[] }; lastMessage: string };

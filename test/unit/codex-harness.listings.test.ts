@@ -2,17 +2,22 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import * as cliDoctor from '../../lib/harnesses/cli-doctor.ts';
 import * as codex from '../../lib/harnesses/codex.ts';
+import type * as model from '../../lib/model.ts';
 import type * as runContext from '../../lib/run-context.ts';
 import * as cliReplay from '../support/cli-replay.ts';
+import * as codexPluginHome from '../support/codex-plugin-home.ts';
 import * as codexServerListing from '../support/codex-server-listing.ts';
 import * as recordedCodexCli from '../support/recorded-codex-cli.ts';
 import * as tempDirectory from '../support/temp-directory.ts';
 
+const { WRITER, READER, pluginList, codexCli, commandsOf, codexHomeWith } = codexPluginHome;
+
 const START = new URL('../fixtures/codex/start.jsonl', import.meta.url);
 
-// The Codex Harness's listings of gg's Codex home (#481 Q2 A), beside codex-harness.test.ts, which is at its line cap.
+// The Codex Harness's listings of gg's Codex home (#481 Q2 A).
 
 // The plugin listing reads OpenAI's catalog and once took 87 s, so neither listing runs under the cheap limit (F16).
 test('each listing runs under the probe wall limit, not the cheap one', async () => {
@@ -84,7 +89,7 @@ test("a call's run lists both before it starts codex exec, and the later slices'
 
 // A token in a listed server's definition, which no refusal may carry.
 const SENTINEL = 'gg-sentinel-7f3a9c2e-token';
-const { stdioServer, httpServer } = codexServerListing;
+const { serverList, stdioServer, httpServer } = codexServerListing;
 
 // The keys of a transport that hold no token, a value or a variable's name: what starts the server, where it runs, and
 // the headers helper, a command Codex prints as "<redacted>" (#517 Q4 A).
@@ -259,4 +264,73 @@ test('a listed server whose transport type is an inherited object property is re
     errors.join('\n'),
   );
   assert.ok(!JSON.stringify(given).includes(SENTINEL), JSON.stringify(given));
+});
+
+// --- The listings (Q2 A; ported, lib/toolkit.mjs:73-96, test/core.test.mjs:298-338)
+
+test('a failed listing is an error naming its command', async (t) => {
+  const home = codexHomeWith(t);
+  await assert.rejects(codex.list(codexCli({ fails: 'plugin' }), home), /codex plugin list --json/);
+  await assert.rejects(codex.list(codexCli({ fails: 'mcp' }), home), /codex mcp list --json/);
+  const { ok, errors } = await codex
+    .createCli(codexCli({ fails: 'plugin' }), { codexHome: home })
+    .validate({ ...READER, plugins: ['superpowers'] });
+  assert.equal(ok, false);
+  assert.match(errors.join('; '), /codex plugin list --json/);
+});
+
+// An empty list would leave every plugin and server on, so a listing Codex printed in another shape fails.
+test('a listing of an unexpected shape is an error naming its command', async (t) => {
+  const home = codexHomeWith(t);
+  const good = pluginList([['kit', 'm', '1.0.0']]);
+  const badPlugins = ['not json', '{"installed":{}}', '{"installed":[{}]}', '{"installed":[{"pluginId":""}]}'];
+  const badServers = ['not json', '{}', '[{}]', '[{"name":""}]'];
+  const listed = async (plugins: string, mcp: string) => {
+    try {
+      await codex.list(codexCli({ plugins, mcp }), home);
+      return 'listed';
+    } catch (err) {
+      return (err as Error).message;
+    }
+  };
+  const answers = [
+    ...(await Promise.all(badPlugins.map((plugins) => listed(plugins, '[]')))),
+    ...(await Promise.all(badServers.map((mcp) => listed(good, mcp)))),
+  ];
+  assert.deepEqual(
+    answers.map((message) => /codex (?:plugin|mcp) list --json/.exec(message)?.[0] ?? message),
+    [...badPlugins.map(() => 'codex plugin list --json'), ...badServers.map(() => 'codex mcp list --json')],
+  );
+});
+
+test('validate lists plugins and servers once however many Agents it checks, only for one listing them', async (t) => {
+  const home = codexHomeWith(t);
+  const cli = codexCli({ mcp: serverList('playwright') });
+  const { validate } = codex.createCli(cli, { codexHome: home });
+  await validate(READER);
+  assert.deepEqual(commandsOf(cli.launches), [], 'an Agent that lists neither starts no CLI');
+  await validate({ ...READER, plugins: ['superpowers'] });
+  await validate({ ...WRITER, mcp: ['playwright'] });
+  await validate({ ...WRITER, plugins: ['build-web-apps'], mcp: ['playwright'] });
+  assert.deepEqual(commandsOf(cli.launches).sort(), ['mcp list', 'plugin list']);
+});
+
+test('a failed listing is not listed again', async (t) => {
+  const home = codexHomeWith(t);
+  const cli = codexCli({ plugins: 'not json' });
+  const { validate } = codex.createCli(cli, { codexHome: home });
+  const first = await validate({ ...READER, plugins: ['superpowers'] });
+  const second = await validate({ ...WRITER, plugins: ['superpowers'] });
+  assert.match(first.errors.join('; '), /codex plugin list --json/);
+  assert.match(second.errors.join('; '), /codex plugin list --json/);
+  assert.deepEqual(commandsOf(cli.launches).sort(), ['mcp list', 'plugin list']);
+});
+
+// Q2 A: run (#482) lists again before each spawn, so a plugin removed after preflight fails that call.
+test('each listing before a call lists afresh', async (t) => {
+  const home = codexHomeWith(t);
+  const cli = codexCli();
+  await codex.list(cli, home);
+  await codex.list(cli, home);
+  assert.deepEqual(commandsOf(cli.launches).sort(), ['mcp list', 'mcp list', 'plugin list', 'plugin list']);
 });
