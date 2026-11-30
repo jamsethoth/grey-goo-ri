@@ -1,6 +1,6 @@
 {
   "testPaths": ["**/test/**", "**/tests/**", "**/__tests__/**", "**/*.test.*", "**/*.spec.*", "**/fixtures/**"],
-  "commands": { "test": "npm test" },
+  "commands": { "setup": "exit 0", "test": "npm test" },
   "labelPrefix": "gg",
   "baseBranch": "main",
   "agents": {
@@ -11,6 +11,7 @@
   "procedures": {
     "base-check": {
       "actions": [
+        { "id": "setup", "do": "check", "kind": "command", "command": "setup" },
         { "id": "test", "do": "check", "kind": "command", "command": "test", "reuse": "tree" }
       ],
       "passed": [],

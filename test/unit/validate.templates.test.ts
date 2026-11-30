@@ -77,7 +77,7 @@ test('a comment of a Procedure with no agent Action may not name the Agent', () 
     exampleSource.templates({ 'note.md': '{{agent.model}} {{marker}}\n' }),
   );
   assert.deepEqual(exampleSource.firedAtVertices(errors), [
-    { at: 'procedures.base-check.actions[1]', code: 'undefined-reference', flow: 'default', vertex: 'baseline' },
+    { at: 'procedures.base-check.actions[2]', code: 'undefined-reference', flow: 'default', vertex: 'baseline' },
   ]);
 });
 

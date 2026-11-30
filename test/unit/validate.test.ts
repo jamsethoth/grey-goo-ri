@@ -230,7 +230,7 @@ test('an unknown Action kind or Check kind is an error', () => {
   procedureActions.actionById(config.procedures['base-check'], 'test').kind = 'changes';
   assert.deepEqual(exampleSource.firedRules(exampleSource.check(config).errors), [
     {
-      at: 'procedures.base-check.actions[0]',
+      at: 'procedures.base-check.actions[1]',
       code: 'unknown-check-kind',
     },
     {

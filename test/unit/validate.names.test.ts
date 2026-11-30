@@ -100,7 +100,7 @@ for (const [id, form] of CARRIED_BREAKS) {
     const config = exampleSource.config();
     procedureActions.actionById(config.procedures['base-check'], 'test').id = id;
     assert.deepEqual(exampleSource.firedRules(exampleSource.check(config).errors), [
-      { at: 'procedures.base-check.actions[0]', code: 'invalid-name' },
+      { at: 'procedures.base-check.actions[1]', code: 'invalid-name' },
     ]);
   });
 }

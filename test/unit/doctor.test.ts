@@ -146,16 +146,16 @@ test("gg doctor says a Vertex's procedure is none when the Vertex leaves it out"
 
 test("gg doctor says a Check's kind is missing when the Check leaves it out", async () => {
   const config = example();
-  exampleSource.putAt(config.procedures['base-check'].actions, ['0', 'kind']);
+  exampleSource.putAt(config.procedures['base-check'].actions, ['1', 'kind']);
   const { text } = await doctor.doctor({ config: sources(config), ...DEPS });
-  assert.ok(text.includes('\n  checks: test (no kind test)\n'), text);
+  assert.ok(text.includes('\n  checks: setup (command setup), test (no kind test)\n'), text);
 });
 
 test("gg doctor says a Check's id is missing when the Check leaves it out", async () => {
   const config = example();
-  exampleSource.putAt(config.procedures['base-check'].actions, ['0', 'id']);
+  exampleSource.putAt(config.procedures['base-check'].actions, ['1', 'id']);
   const { text } = await doctor.doctor({ config: sources(config), ...DEPS });
-  assert.ok(text.includes('\n  checks: no id (command test)\n'), text);
+  assert.ok(text.includes('\n  checks: setup (command setup), no id (command test)\n'), text);
 });
 
 test("gg doctor says an Edge's target is missing when the Edge leaves out to", async () => {
@@ -168,9 +168,12 @@ test("gg doctor says an Edge's target is missing when the Edge leaves out to", a
 // An id that is not a string is kept out of every collection keyed by id, so no Claim token requires it (#174).
 test('gg doctor lists a Check with no id, which no Claim token requires', async () => {
   const config = example();
-  exampleSource.putAt(config.procedures['base-check'].actions, ['0', 'id']);
+  exampleSource.putAt(config.procedures['base-check'].actions, ['1', 'id']);
   const { text } = await doctor.doctor({ config: sources(config), ...DEPS });
-  assert.ok(text.includes('\n  checks: no id (command test)\n  claimTokens: ok requires none\n'), text);
+  assert.ok(
+    text.includes('\n  checks: setup (command setup), no id (command test)\n  claimTokens: ok requires setup\n'),
+    text,
+  );
 });
 
 test('gg doctor says an input has no source when it leaves out from', async () => {
@@ -296,12 +299,12 @@ test("gg doctor reports a user Check whose command is not a name as an error, no
   exampleSource.putAt(user, ['labelPrefix']);
   exampleSource.putAt(user, ['baseBranch']);
   exampleSource.putAt(user, ['flows'], { strict: user.flows.default });
-  exampleSource.putAt(user.procedures['base-check'].actions, ['0', 'command'], ['test']);
+  exampleSource.putAt(user.procedures['base-check'].actions, ['1', 'command'], ['test']);
   const { text, exitCode } = await doctor.doctor({ config: sources(example(), user), ...DEPS });
   assert.equal(exitCode, 1, text);
   assert.ok(
     text.includes(
-      '\nerror: user:procedures.base-check.actions[0]: Check test names command ["test"], which the repository ' +
+      '\nerror: user:procedures.base-check.actions[1]: Check test names command ["test"], which the repository ' +
         'does not declare [undeclared-command]\n',
     ),
     text,
@@ -432,7 +435,7 @@ test("the example declares its Procedures in the validator's shape", () => {
   assert.deepEqual(errors, []);
   const actions = (name: string) =>
     flows.default.procedures[name].actions.map((action) => [action.id, action.do].join(':'));
-  assert.deepEqual(actions('base-check'), ['test:check']);
+  assert.deepEqual(actions('base-check'), ['setup:check', 'test:check']);
   assert.deepEqual(actions('tests-fail'), ['red:agent', 'red-check:check', 'commit:commit']);
   assert.deepEqual(actions('implement'), ['green:agent', 'test:check', 'commit:commit', 'push:push', 'pr:pr-upsert']);
   assert.deepEqual(actions('fix'), ['fix:agent', 'test:check', 'commit:commit', 'push:push', 'pr:pr-upsert']);
@@ -671,7 +674,7 @@ test('gg doctor prints each declared Flow, in the order the Source declares them
 // requires item, a Flow route's end, a table row's Outcome, condition and comparison, and the labelPrefix.
 const SHOWN_KEYS = [
   ['agents', 'implementer', 'access'],
-  ['procedures', 'base-check', 'actions', 0, 'kind'],
+  ['procedures', 'base-check', 'actions', 1, 'kind'],
   ['procedures', 'implement', 'claimTokens', 'ok', 'requires', 0],
   ['flows', 'default', 'ticket', 'routes', 'misscoped', 'end'],
   ['procedures', 'review', 'passed', 0, 'outcome'],
@@ -710,7 +713,7 @@ for (const shown of ['{}', '[]']) {
     const { text } = await doctor.doctor({ config: sources(source), ...DEPS });
     for (const line of [
       `\nvertex red\n  procedure: tests-fail\n  agent: implementer (harness fake)\n  access: ${shown}\n`,
-      `\n  checks: test (${shown} test)\n`,
+      `\n  checks: setup (command setup), test (${shown} test)\n`,
       `\n  claimTokens: ok requires ${shown}, blocked stops\n`,
       `\n  routes: misscoped -> end ${shown}, nothing-to-publish -> end needs-human, * -> end needs-human\n`,
       `\n    1. claim = ok and check.review-pass = passed -> ${shown}\n`,

@@ -207,7 +207,7 @@ const LEFT_OUT_KEYS: [string, (config: exampleSource.Source) => void, report.Pro
     },
     [
       {
-        at: 'procedures.base-check.actions[0]',
+        at: 'procedures.base-check.actions[1]',
         code: LEFT_OUT,
         message: 'a Check must name its kind',
         params: { key: 'kind' },
@@ -221,7 +221,7 @@ const LEFT_OUT_KEYS: [string, (config: exampleSource.Source) => void, report.Pro
     },
     [
       {
-        at: 'procedures.base-check.actions[0]',
+        at: 'procedures.base-check.actions[1]',
         code: LEFT_OUT,
         message: 'Check test must name a command',
         params: { key: 'command', id: 'test' },
@@ -339,13 +339,13 @@ const LEFT_OUT_KEYS: [string, (config: exampleSource.Source) => void, report.Pro
     },
     [
       {
-        at: 'procedures.base-check.actions[0]',
+        at: 'procedures.base-check.actions[1]',
         code: LEFT_OUT,
         message: 'an Action must have an id',
         params: { key: 'id' },
       },
       {
-        at: 'procedures.base-check.actions[0]',
+        at: 'procedures.base-check.actions[1]',
         code: LEFT_OUT,
         message: 'Check with no id must name a command',
         params: { key: 'command' },
@@ -361,13 +361,13 @@ const LEFT_OUT_KEYS: [string, (config: exampleSource.Source) => void, report.Pro
     },
     [
       {
-        at: 'procedures.base-check.actions[0]',
+        at: 'procedures.base-check.actions[1]',
         code: LEFT_OUT,
         message: 'an Action must have an id',
         params: { key: 'id' },
       },
       {
-        at: 'procedures.base-check.actions[0]',
+        at: 'procedures.base-check.actions[1]',
         code: 'undeclared-command',
         message: 'Check with no id names command "lint", which the repository does not declare',
         params: { command: 'lint' },

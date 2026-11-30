@@ -162,7 +162,7 @@ const MALFORMED: [string, (config: exampleSource.Source) => void, exampleSource.
     },
     [
       {
-        at: 'procedures.base-check.actions[0]',
+        at: 'procedures.base-check.actions[1]',
         code: 'unknown-check-kind',
       },
     ],
@@ -174,7 +174,7 @@ const MALFORMED: [string, (config: exampleSource.Source) => void, exampleSource.
     },
     [
       {
-        at: 'procedures.base-check.actions[0]',
+        at: 'procedures.base-check.actions[1]',
         code: 'undeclared-command',
       },
     ],
@@ -198,7 +198,7 @@ const MALFORMED: [string, (config: exampleSource.Source) => void, exampleSource.
     (config) => {
       exampleSource.putAt(procedureActions.actionById(config.procedures['base-check'], 'test'), ['recoverable'], 'yes');
     },
-    [{ at: 'procedures.base-check.actions[0]', code: 'not-a-boolean' }],
+    [{ at: 'procedures.base-check.actions[1]', code: 'not-a-boolean' }],
   ],
   [
     'optional that is a string',
@@ -294,7 +294,7 @@ const MALFORMED: [string, (config: exampleSource.Source) => void, exampleSource.
     (config) => {
       procedureActions.actionById(config.procedures['base-check'], 'test').reuse = 'sha';
     },
-    [{ at: 'procedures.base-check.actions[0]', code: 'invalid-reuse' }],
+    [{ at: 'procedures.base-check.actions[1]', code: 'invalid-reuse' }],
   ],
   [
     'tests that are neither frozen, write nor named',
@@ -358,7 +358,7 @@ const MALFORMED: [string, (config: exampleSource.Source) => void, exampleSource.
     (config) => {
       procedureActions.actionById(config.procedures['base-check'], 'test').id = 'rescue';
     },
-    [{ at: 'procedures.base-check.actions[0]', code: 'reserved-name' }],
+    [{ at: 'procedures.base-check.actions[1]', code: 'reserved-name' }],
   ],
   [
     'an Action that is a number',

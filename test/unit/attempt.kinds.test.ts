@@ -273,6 +273,7 @@ test('a Check opens one bracket when its kind reads the tree and none otherwise,
     }),
   );
   assert.deepEqual(example, [
+    { place: 'baseline/setup recovery 0', kind: 'command', brackets: 1 },
     { place: 'baseline/test recovery 0', kind: 'command', brackets: 1 },
     { place: 'red/red-check recovery 0', kind: 'tests-fail', brackets: 1 },
     { place: 'green/test recovery 0', kind: 'command', brackets: 1 },
