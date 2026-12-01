@@ -3,13 +3,14 @@
 // carries holds a space, the fake's own script and recordings included, and each launch checks it unless the case runs
 // in a repository of its own. It spawns, so only medium tests call it.
 import type { TestContext } from 'node:test';
-import { readFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as claude from '../../lib/harnesses/claude.ts';
 import type * as runContext from '../../lib/run-context.ts';
 import * as cliReplay from './cli-replay.ts';
 import * as recordedCli from './recorded-cli.ts';
+import * as tempDirectory from './temp-directory.ts';
 
 const RECORDINGS = fileURLToPath(new URL('../fixtures/claude', import.meta.url));
 
@@ -24,6 +25,8 @@ export interface FakeCli {
   // The recording the fake replays, by its name in test/fixtures/claude/; with several, each model call replays the
   // next, and any after the last replays the last.
   scenario: string | string[];
+  // A change to each replayed stream's text, a stand-in where no recording shows the stream a case needs.
+  stream?: (recorded: string) => string;
   // How the fake changes the replay (child-scripts/fake-cli.ts): `no-result`, `garbage`, `hang`, `hang-no-transcript`
   // or `signal`; or its answer to a command that is no model call: `old-version` or `logged-out`.
   mode?: string;
@@ -49,17 +52,29 @@ const transcriptOf: cliReplay.TranscriptOf = ({ launched, recording, home }) => 
   return sessionId === undefined ? null : { path: join(home, 'projects', project, `${sessionId}.jsonl`), from };
 };
 
+// The recordings, or their copies with each stream changed, in a directory of the case's own.
+function recordingsFor(t: TestContext, scenarios: string[], stream: FakeCli['stream']) {
+  if (!stream) return RECORDINGS;
+  const directory = tempDirectory.tempDirectory(t, 'gg claude recordings-');
+  for (const scenario of scenarios) {
+    copyFileSync(join(RECORDINGS, `${scenario}.json`), join(directory, `${scenario}.json`));
+    const recorded = readFileSync(join(RECORDINGS, `${scenario}.jsonl`), 'utf8');
+    writeFileSync(join(directory, `${scenario}.jsonl`), stream(recorded));
+  }
+  return directory;
+}
+
 // A Claude Harness whose launches start the fake, in a temp directory that holds the Claude configuration directory,
 // the repository the call runs in, the Run directory, and the fake's script and recording, copied there.
 // The suite's doctor runs no --probe, so no containment probe.
 const noProbe = () => Promise.reject(new Error('the fake CLI runs no containment probe'));
 
 export function claudeOverFakeCli(t: TestContext, cli: FakeCli) {
-  const { mode = 'replay', ...rest } = cli;
+  const { mode = 'replay', stream, ...rest } = cli;
   const commandState = COMMAND_STATES[mode];
   const fake = cliReplay.fakeCli(t, {
     ...rest,
-    recordings: RECORDINGS,
+    recordings: recordingsFor(t, [cli.scenario].flat(), stream),
     mode: commandState ? 'replay' : mode,
     commands: recordedCli.CHEAP_ARGVS.map((argv) => ({ argv, ...recordedCli.answer(argv, commandState) })),
     resultType: 'result',

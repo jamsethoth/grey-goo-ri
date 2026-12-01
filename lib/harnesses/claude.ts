@@ -249,20 +249,22 @@ function repositoryDigestOf(cwd: string): string | null {
 // A call's Usage (request 3.7): the result's tokens and cost are the Session's running total, the stream's counts this
 // call's own, which a resumed call adds to the earlier total. Claude gives the tokens, cost and turns only in its
 // closing result line, which always has a subtype, so a stream stopped before it reports them null, with no cost basis
-// (#487).
+// (#487); a count that line leaves out is null too, never the earlier total (#549 Q1 A).
 function usageOf(stream: claudeStream.ClaudeStream, previous: events.Usage | null) {
   const earlier = (field: contract.CountField) => previous?.[field] ?? 0;
   const resultLine = stream.finalEventSubtype !== null;
+  const peaks = [previous?.peakContextTokens, stream.peakContextTokens].filter((peak) => typeof peak === 'number');
   const cumulative = contract.usageOf((field) => {
     if (field === 'reasoningTokens') return null;
-    if (field === 'peakContextTokens') return Math.max(earlier(field), stream.peakContextTokens);
+    if (field === 'peakContextTokens') return peaks.length ? Math.max(...peaks) : null;
     if (field === 'toolCalls' || field === 'compactions') return earlier(field) + stream[field];
     if (!resultLine) return null;
-    if (field === 'turns') return earlier(field) + stream.turns;
-    return stream.totals?.[field] ?? earlier(field);
+    if (field === 'turns') return stream.turns === null ? null : earlier(field) + stream.turns;
+    // A result that names no model, as an authentication failure's, leaves the Session's total where it was.
+    return stream.totals ? stream.totals[field] : earlier(field);
   });
   const delta = contract.usageDelta(cumulative, previous, stream.peakContextTokens);
-  const costBasis = resultLine ? ('reported' as const) : null;
+  const costBasis = resultLine && cumulative.costUsd !== null ? ('reported' as const) : null;
   return { cumulative: { ...cumulative, costBasis }, delta: { ...delta, costBasis } };
 }
 

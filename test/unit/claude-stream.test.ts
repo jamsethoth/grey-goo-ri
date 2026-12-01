@@ -131,7 +131,7 @@ test("the synthetic assistant line's error classifies the failure over the last 
   assert.equal(read.failure?.failureClass, 'rate-limited');
 });
 
-// Issue decision 4: a rate-limited failure waits the rate_limit retry's delay; a retry for another error sent none.
+// A rate-limited failure waits the rate_limit retry's delay; a retry for another error sent none (issue decision 4).
 test('a rate-limited failure waits the last rate_limit retry delay, or none when no rate_limit retry was sent', () => {
   const orders: [string, [string, number][]][] = [
     [
@@ -262,6 +262,209 @@ test('an empty modelUsage gives null totals', () => {
   assert.deepEqual({ totals: read.totals, turns: read.turns }, { totals: null, turns: 1 });
 });
 
+// A partial sum is not the Session's total, so a count one model leaves out is unknown for all of them (#549 Q3 A).
+test("a count one model leaves out makes the Session's total null, and every other count is summed over all", () => {
+  const recorded = lines('resume');
+  const result = lineOf(recorded, 'result/success');
+  const { modelUsage } = JSON.parse(result) as { modelUsage: Record<string, Record<string, unknown>> };
+  const [usage = {}] = Object.values(modelUsage);
+  const partial = Object.fromEntries(Object.entries(usage).filter(([key]) => key !== 'cacheReadInputTokens'));
+  const twoModels = withField(result, 'modelUsage', { ...modelUsage, 'claude-other': partial });
+  assert.deepEqual(claudeStream.read([...recorded.slice(0, -1), twoModels]).totals, {
+    inputTokens: 20,
+    cacheReadTokens: null,
+    cacheWriteTokens: 20494,
+    outputTokens: 724,
+    costUsd: 0.005061540000000001,
+  });
+});
+
+// The peak is the maximum over the requests sent, which has no value over none (#549 Q2 A).
+test('a call that sent no request measures no peak context', () => {
+  const peaks = ['auth-failure', 'api-retry'].map((name) => claudeStream.read(lines(name)).peakContextTokens);
+  assert.deepEqual(peaks, [null, null]);
+});
+
+// A request's context is its three parts summed, so with one left out it is unknown, not undercounted (#549 Q2 A).
+test("a request that leaves out a part of its usage measures no context, and the peak is over the others'", () => {
+  const firstMessage = (JSON.parse(only(SUCCESS, 'assistant')[0] ?? '{}') as { message: { id: string } }).message.id;
+  const recorded = SUCCESS.map((line) => {
+    const sent = JSON.parse(line) as { message?: { id?: string; usage?: Record<string, unknown> } };
+    if (sent.message?.id !== firstMessage || !sent.message.usage) return line;
+    const usage = Object.entries(sent.message.usage).filter(([key]) => key !== 'cache_creation_input_tokens');
+    return JSON.stringify({ ...sent, message: { ...sent.message, usage: Object.fromEntries(usage) } });
+  });
+  const read = claudeStream.read(recorded);
+  assert.deepEqual(
+    { startContextTokens: read.startContextTokens, peakContextTokens: read.peakContextTokens },
+    { startContextTokens: null, peakContextTokens: 10035 },
+  );
+});
+
+const NULL_TOTALS = {
+  inputTokens: null,
+  cacheReadTokens: null,
+  cacheWriteTokens: null,
+  outputTokens: null,
+  costUsd: null,
+};
+
+// A result line that sends no readable modelUsage reports no count, unlike an empty one, which names no model
+// (#549 Q1 A).
+test('a result line with modelUsage left out or null gives a null for each total', () => {
+  const result = lineOf(SUCCESS, 'result/success');
+  const totals = [undefined, null].map(
+    (modelUsage) => claudeStream.read([...SUCCESS.slice(0, -1), withField(result, 'modelUsage', modelUsage)]).totals,
+  );
+  assert.deepEqual(totals, [NULL_TOTALS, NULL_TOTALS]);
+});
+
+// A model whose entry cannot be read leaves out every count, so no total is the Session's (#549 Q3 A).
+test("a model entry that is null or a string makes each of the Session's totals null", () => {
+  const result = lineOf(SUCCESS, 'result/success');
+  const { modelUsage } = JSON.parse(result) as { modelUsage: Record<string, unknown> };
+  const totals = [null, 'x'].map(
+    (entry) =>
+      claudeStream.read([
+        ...SUCCESS.slice(0, -1),
+        withField(result, 'modelUsage', { ...modelUsage, 'claude-other': entry }),
+      ]).totals,
+  );
+  assert.deepEqual(totals, [NULL_TOTALS, NULL_TOTALS]);
+});
+
+// A request whose usage is left out or null measured no context, so it is still the first request (#549 Q2 A).
+test('a request with its usage left out or null measures no starting context, and the peak is over the others', () => {
+  const firstMessage = (JSON.parse(only(SUCCESS, 'assistant')[0] ?? '{}') as { message: { id: string } }).message.id;
+  const reads = [undefined, null].map((usage) =>
+    claudeStream.read(
+      SUCCESS.map((line) => {
+        const sent = JSON.parse(line) as { message?: { id?: string } };
+        if (sent.message?.id !== firstMessage) return line;
+        return JSON.stringify({ ...sent, message: { ...sent.message, usage } });
+      }),
+    ),
+  );
+  assert.deepEqual(
+    reads.map((read) => ({ startContextTokens: read.startContextTokens, peakContextTokens: read.peakContextTokens })),
+    [
+      { startContextTokens: null, peakContextTokens: 10035 },
+      { startContextTokens: null, peakContextTokens: 10035 },
+    ],
+  );
+});
+
+// The path of each number in a parsed line.
+const numberPaths = (value: unknown, path: string[] = []): string[][] => {
+  if (typeof value === 'number') return [path];
+  if (value === null || typeof value !== 'object') return [];
+  return Object.entries(value).flatMap(([key, child]) => numberPaths(child, [...path, key]));
+};
+
+// `value` with the number at `path` changed, or left out where `change` gives undefined (null in an array).
+function changedAt(value: unknown, path: string[], change: (sent: unknown) => unknown): unknown {
+  const [key, ...rest] = path;
+  if (key === undefined) return change(value);
+  if (Array.isArray(value))
+    return value.map((child, index) => (String(index) === key ? changedAt(child, rest, change) : child));
+  const entries = Object.entries(value as Record<string, unknown>).map(([name, child]) => [
+    name,
+    name === key ? changedAt(child, rest, change) : child,
+  ]);
+  return Object.fromEntries(entries.filter(([, child]) => child !== undefined));
+}
+
+// Each count the reader reports, by name: every number field of a stream read and of its totals. The peak is left
+// out: a maximum over the requests that reported their context drops to the next when its own request leaves a part
+// out, which the case above holds.
+const countsOf = (read: claudeStream.ClaudeStream): Record<string, unknown> => ({
+  ...Object.fromEntries(
+    Object.entries(read).filter(
+      ([name]) =>
+        name !== 'peakContextTokens' && typeof SUCCESS_READ[name as keyof claudeStream.ClaudeStream] === 'number',
+    ),
+  ),
+  ...Object.fromEntries(Object.entries(read.totals ?? {}).map(([name, value]) => [`totals.${name}`, value])),
+});
+
+// The keys the reader reads its counts from: the result's modelUsage per model and its turns, and each request's usage.
+const COUNT_KEYS = [
+  'inputTokens',
+  'cacheReadInputTokens',
+  'cacheCreationInputTokens',
+  'outputTokens',
+  'costUSD',
+  'num_turns',
+  'input_tokens',
+  'cache_read_input_tokens',
+  'cache_creation_input_tokens',
+];
+
+// A count Claude never sent is null, never 0 or a partial figure (decision 3 of #482, #549 Q1 A to Q3 A). Every number
+// in the success recording, left out or sent as a string, leaves each count as the whole recording gives it or null.
+test('every number the stream sends, left out or not a number, leaves each count as it was or null', () => {
+  const before = countsOf(SUCCESS_READ);
+  const broken: string[] = [];
+  const changedKeys = new Set<string>();
+  SUCCESS.forEach((line, index) => {
+    const sent: unknown = JSON.parse(line);
+    for (const path of numberPaths(sent))
+      for (const [how, change] of [
+        ['left out', () => undefined],
+        ['as a string', String],
+      ] as const) {
+        changedKeys.add(path.at(-1) ?? '');
+        const after = countsOf(claudeStream.read(SUCCESS.with(index, JSON.stringify(changedAt(sent, path, change)))));
+        for (const [count, value] of Object.entries(after))
+          if (value !== before[count] && value !== null)
+            broken.push(
+              `line ${index} ${path.join('.')} ${how}: ${count} ${String(before[count])} -> ${String(value)}`,
+            );
+      }
+  });
+  assert.deepEqual(
+    COUNT_KEYS.filter((key) => !changedKeys.has(key)),
+    [],
+    'the recording sends every key a count is read from',
+  );
+  assert.deepEqual(broken, []);
+});
+
+// The path of each object or array in a parsed line that holds a number somewhere below it.
+const containerPaths = (value: unknown, path: string[] = []): string[][] => {
+  if (value === null || typeof value !== 'object') return [];
+  const below = Object.entries(value).flatMap(([key, child]) => containerPaths(child, [...path, key]));
+  return path.length && numberPaths(value).length ? [path, ...below] : below;
+};
+
+// The counts the reader makes of lines and blocks, not of a number Claude sends.
+const LINE_COUNTS = ['commandsRun', 'toolCalls', 'compactions'];
+
+// Over the objects on the way to a count (#549 Q1 A to Q3 A): every one in the success recording, left out, null or a
+// string, leaves each count the whole recording gives as it was or null, never missing from the read. An edit that
+// empties modelUsage is Q1 A's exception: it names no model, so the Session keeps its earlier total.
+test('every object holding a count, left out, null or a string, leaves each count as it was or null', () => {
+  const before = countsOf(SUCCESS_READ);
+  const broken: string[] = [];
+  SUCCESS.forEach((line, index) => {
+    const sent: unknown = JSON.parse(line);
+    for (const path of containerPaths(sent))
+      for (const [how, change] of [
+        ['left out', () => undefined],
+        ['null', () => null],
+        ['a string', () => 'x'],
+      ] as const) {
+        const edited = changedAt(sent, path, change) as { modelUsage?: unknown };
+        if (JSON.stringify(edited.modelUsage) === '{}') continue;
+        const after = countsOf(claudeStream.read(SUCCESS.with(index, JSON.stringify(edited))));
+        for (const [count, was] of Object.entries(before))
+          if (!LINE_COUNTS.includes(count) && after[count] !== was && after[count] !== null)
+            broken.push(`line ${index} ${path.join('.')} ${how}: ${count} ${String(was)} -> ${String(after[count])}`);
+      }
+  });
+  assert.deepEqual(broken, []);
+});
+
 // The status comes from is_error, never the subtype, which says success on an API failure.
 test('a result that is an error with no error line before it is unknown', () => {
   const result = withField(lineOf(SUCCESS, 'result/success'), 'is_error', true);
@@ -321,7 +524,7 @@ test('each line kind the reader skips changes nothing it reports', () => {
   assert.deepEqual(claudeStream.read(without(SUCCESS, 'user', 'rate_limit_event')), SUCCESS_READ);
 });
 
-// Issue decision 4 and plan A3: each error value Claude sends maps to one Failure Class.
+// Each error value Claude sends maps to one Failure Class (issue decision 4 and plan A3).
 const ERROR_CLASSES: Record<string, string> = {
   authentication_failed: 'auth',
   oauth_org_not_allowed: 'auth',
