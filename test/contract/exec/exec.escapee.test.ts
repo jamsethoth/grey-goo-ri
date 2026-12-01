@@ -390,9 +390,11 @@ test("launch: its gate's console host, started before the job was set up, is nev
   const kinds: string[] = [];
   const ran = exec.createExec({ kernel32 }).launch({
     command: process.execPath,
+    // The go file's path is an argument, never spliced into the script.
     args: [
       '-e',
-      `const i = setInterval(() => require('node:fs').existsSync(${JSON.stringify(go)}) && clearInterval(i), 50)`,
+      "const i = setInterval(() => require('node:fs').existsSync(process.argv[1]) && clearInterval(i), 50)",
+      go,
     ],
     wallMs: 60_000,
     onStarted: ({ kind }) => void kinds.push(kind),

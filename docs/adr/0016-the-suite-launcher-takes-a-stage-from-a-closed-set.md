@@ -61,8 +61,9 @@ no name for the case; a hang names nothing, and only the CI job's timeout bounds
 empty one, so the launcher removes any earlier report first and fails when the report measures no lines, also for
 `coverage update`.
 
-Amended 2026-11-06 (grey-goo-ri issue #290): the launcher may load `lib/containment.ts` and its one import,
-`lib/command-cleanup.ts`, and nothing else from `lib/`, and loads them on demand, since `test/unit/run-suite.test.ts`
+Amended 2026-11-06 (grey-goo-ri issue #290): the launcher may load `lib/containment.ts` and its imports,
+`lib/command-cleanup.ts` and, since grey-goo-ri issue #564 moved the process list out of it (2026-12-01),
+`lib/process-list.ts`, and nothing else from `lib/`, and loads them on demand, since `test/unit/run-suite.test.ts`
 imports the launcher and `test/unit/` may not reach a process boundary. The full and fast stages run inside a job object
 it holds around itself, and fail when a test leaves a process in it (`docs/testing.md`, The census). The arguments stay
 the closed set they were. The launcher joins the job before it starts anything, so nothing a stage starts is outside it,

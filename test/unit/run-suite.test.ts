@@ -125,11 +125,17 @@ test("a temp census fails naming a file left under the compile cache's name, whi
 });
 
 // ADR 0016, amended: a unit test imports the launcher, so what it loads of lib/ is loaded on demand.
-test('the launcher loads from lib/ only the job calls and their one import, and only on demand', async () => {
+test('the launcher loads from lib/ only the job calls and their two imports, and only on demand', async () => {
   const source = await readFile(launcherUrl, 'utf8');
-  const loaded = [...source.matchAll(/import\('\.\.\/lib\/([^']+)'\)/g)].map((match) => match[1]);
-  assert.deepEqual(loaded.sort(), ['command-cleanup.ts', 'containment.ts']);
+  const loaded = new Set([...source.matchAll(/import\('\.\.\/lib\/([^']+)'\)/g)].map((match) => match[1]));
+  assert.deepEqual([...loaded].sort(), ['command-cleanup.ts', 'containment.ts']);
   assert.doesNotMatch(source, /^import (?!type )[^;]*\.\.\/lib\//m);
+  // What each loaded module loads at run time is loaded too; a Set's loop visits what it adds.
+  for (const name of loaded) {
+    const text = await readFile(new URL(`../../lib/${name}`, import.meta.url), 'utf8');
+    for (const match of text.matchAll(/^(?:import|export) (?!type )[^;]*from '\.\/([^']+)'/gm)) loaded.add(match[1]);
+  }
+  assert.deepEqual([...loaded].sort(), ['command-cleanup.ts', 'containment.ts', 'process-list.ts']);
 });
 
 test('the check stage takes no boundary names', () => {
