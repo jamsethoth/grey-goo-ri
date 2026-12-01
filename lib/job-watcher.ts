@@ -37,13 +37,14 @@ export function watch(job: containment.Job, kernel32: containment.Kernel32, gapM
       if (!starts.has(pid)) starts.set(pid, containment.startOf(kernel32, pid));
       return starts.get(pid) ?? null;
     };
+    const outside = (pid: number) => job.outside(pid, starts.get(pid) as bigint); // one ended stays in the job (#564)
     // closedLinked's fresh read, here a collector: each candidate waits for confirm, so closedLinked links none
     const systemStartOf = (pid: number) =>
       void waiting.set(pid, entries.find((entry) => entry.pid === pid) as commandCleanup.ProcessEntry);
     try {
       const members = job.members();
       const watchReads = { selfPid: process.pid, startOf, systemStartOf, exited: job.exited };
-      const toLink = commandCleanup.newlyLinked(linked, members, entries, watchReads);
+      const toLink = commandCleanup.newlyLinked(linked, members, entries, watchReads).filter(outside);
       commandCleanup.closedLinked(linked, members, entries, watchReads);
       sight(toLink);
       for (const entry of entries) {

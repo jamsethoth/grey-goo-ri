@@ -33,8 +33,7 @@ const NTDLL = {
   NtQuerySystemInformation: { arguments: ['int32', 'buffer', 'uint32', 'buffer'], return: 'int32' },
 } as const;
 
-// The kernel32 functions gg calls. bin/gg.ts opens them once and passes them down; a test passes null or a copy with
-// some replaced.
+// The kernel32 functions gg calls, opened once in bin/gg.ts and passed down; a test passes null or a patched copy.
 export type Kernel32 = ffi.DynamicLibraryResult<typeof SIGNATURES & typeof NTDLL>['functions'];
 
 // A bare cmd.exe or taskkill.exe is looked up in the child's working directory before PATH (libuv's search_path), and
@@ -192,6 +191,8 @@ export type Job = {
     started: bigint,
     fate?: 'adopt' | 'end',
   ): commandCleanup.LinkedProcess | null;
+  // whether pid is still at started and outside this job, where an ended process stays, though gone from members (#564)
+  outside(pid: number, started: bigint): boolean;
   // whether a held process's handle has signalled; never for one gg does not hold, which it cannot see end
   exited(pid: number): boolean;
   // ends each held pid through its adopted job and its handle, and resolves once each whose end was accepted has exited
@@ -200,17 +201,13 @@ export type Job = {
   close(): void;
 };
 
-function setLimits(kernel32: Kernel32, handle: bigint, flags: number) {
-  const limits = Buffer.alloc(144);
-  limits.writeUInt32LE(flags, 16);
-  return kernel32.SetInformationJobObject(handle, EXTENDED_LIMIT_INFORMATION, limits, limits.length);
-}
-
 // A new job with kill-on-close: gg holds its only handle, so the job's processes die with gg too.
 function killOnCloseJob(kernel32: Kernel32): bigint {
   const handle = kernel32.CreateJobObjectW(0n, 0n);
   if (!handle) throw failure(kernel32, 'CreateJobObjectW');
-  if (setLimits(kernel32, handle, KILL_ON_JOB_CLOSE)) return handle;
+  const limits = Buffer.alloc(144);
+  limits.writeUInt32LE(KILL_ON_JOB_CLOSE, 16);
+  if (kernel32.SetInformationJobObject(handle, EXTENDED_LIMIT_INFORMATION, limits, limits.length)) return handle;
   const error = failure(kernel32, 'SetInformationJobObject');
   kernel32.CloseHandle(handle);
   throw error;
@@ -308,6 +305,7 @@ export function createJob(kernel32: Kernel32, pid: number): Job {
     throw new Error('QueryInformationJobObject: the job kept growing past its list');
   };
   return {
+    ...holdings,
     members,
     leftovers(commandPid) {
       const left = members();
@@ -319,9 +317,13 @@ export function createJob(kernel32: Kernel32, pid: number): Job {
     async emptied() {
       while (members().length) await sleep(20);
     },
-    hold: holdings.hold,
-    exited: holdings.exited,
-    endHeld: holdings.endHeld,
+    outside(pid, started) {
+      const [target, inJob] = [kernel32.OpenProcess(PROCESS_QUERY_LIMITED, 0, pid), Buffer.alloc(4)];
+      const ownStart = !!target && creationTime(kernel32, target) === started;
+      const isOutside = ownStart && kernel32.IsProcessInJob(target, handle, inJob) !== 0 && !inJob.readInt32LE();
+      if (target) kernel32.CloseHandle(target);
+      return isOutside;
+    },
     close() {
       if (open) kernel32.CloseHandle(handle);
       open = false;
@@ -371,9 +373,8 @@ const GATE = fileURLToPath(new URL('./containment-gate.ts', import.meta.url));
 
 // An argv started with no shell: the node gate (lib/containment-gate.ts) starts first, is put in a new job, and only
 // then is sent the argv, which it starts on its own stdio, so the argv starts inside the job, as start's command does.
-// spawned
-// settles once the gate has answered: null when the argv started, else the error that stopped it. Uncontained as start
-// is.
+// spawned settles once the gate has answered: null when the argv started, else the error that stopped it. Uncontained
+// as start is.
 export function startArgv(
   kernel32: Kernel32 | null,
   argv: { command: string; args: string[] },
