@@ -301,6 +301,59 @@ test("a request that leaves out a part of its usage measures no context, and the
   );
 });
 
+const NULL_TOTALS = {
+  inputTokens: null,
+  cacheReadTokens: null,
+  cacheWriteTokens: null,
+  outputTokens: null,
+  costUsd: null,
+};
+
+// Q1 A (#549): a result line that sends no readable modelUsage reports no count, unlike an empty one, which names no
+// model.
+test('a result line with modelUsage left out or null gives a null for each total', () => {
+  const result = lineOf(SUCCESS, 'result/success');
+  const totals = [undefined, null].map(
+    (modelUsage) => claudeStream.read([...SUCCESS.slice(0, -1), withField(result, 'modelUsage', modelUsage)]).totals,
+  );
+  assert.deepEqual(totals, [NULL_TOTALS, NULL_TOTALS]);
+});
+
+// Q3 A (#549): a model whose entry cannot be read leaves out every count, so no total is the Session's.
+test("a model entry that is null or a string makes each of the Session's totals null", () => {
+  const result = lineOf(SUCCESS, 'result/success');
+  const { modelUsage } = JSON.parse(result) as { modelUsage: Record<string, unknown> };
+  const totals = [null, 'x'].map(
+    (entry) =>
+      claudeStream.read([
+        ...SUCCESS.slice(0, -1),
+        withField(result, 'modelUsage', { ...modelUsage, 'claude-other': entry }),
+      ]).totals,
+  );
+  assert.deepEqual(totals, [NULL_TOTALS, NULL_TOTALS]);
+});
+
+// Q2 A (#549): a request whose usage is left out or null measured no context, so it is still the first request.
+test('a request with its usage left out or null measures no starting context, and the peak is over the others', () => {
+  const firstMessage = (JSON.parse(only(SUCCESS, 'assistant')[0] ?? '{}') as { message: { id: string } }).message.id;
+  const reads = [undefined, null].map((usage) =>
+    claudeStream.read(
+      SUCCESS.map((line) => {
+        const sent = JSON.parse(line) as { message?: { id?: string } };
+        if (sent.message?.id !== firstMessage) return line;
+        return JSON.stringify({ ...sent, message: { ...sent.message, usage } });
+      }),
+    ),
+  );
+  assert.deepEqual(
+    reads.map((read) => ({ startContextTokens: read.startContextTokens, peakContextTokens: read.peakContextTokens })),
+    [
+      { startContextTokens: null, peakContextTokens: 10035 },
+      { startContextTokens: null, peakContextTokens: 10035 },
+    ],
+  );
+});
+
 // The path of each number in a parsed line.
 const numberPaths = (value: unknown, path: string[] = []): string[][] => {
   if (typeof value === 'number') return [path];
@@ -374,6 +427,41 @@ test('every number the stream sends, left out or not a number, leaves each count
     [],
     'the recording sends every key a count is read from',
   );
+  assert.deepEqual(broken, []);
+});
+
+// The path of each object or array in a parsed line that holds a number somewhere below it.
+const containerPaths = (value: unknown, path: string[] = []): string[][] => {
+  if (value === null || typeof value !== 'object') return [];
+  const below = Object.entries(value).flatMap(([key, child]) => containerPaths(child, [...path, key]));
+  return path.length && numberPaths(value).length ? [path, ...below] : below;
+};
+
+// The counts the reader makes of lines and blocks, not of a number Claude sends.
+const LINE_COUNTS = ['commandsRun', 'toolCalls', 'compactions'];
+
+// #549 Q1 A to Q3 A, over the objects on the way to a count: every one in the success recording, left out, null or a
+// string, leaves each count the whole recording gives as it was or null, never missing from the read. An edit that
+// empties modelUsage is Q1 A's exception: it names no model, so the Session keeps its earlier total.
+test('every object holding a count, left out, null or a string, leaves each count as it was or null', () => {
+  const before = countsOf(SUCCESS_READ);
+  const broken: string[] = [];
+  SUCCESS.forEach((line, index) => {
+    const sent: unknown = JSON.parse(line);
+    for (const path of containerPaths(sent))
+      for (const [how, change] of [
+        ['left out', () => undefined],
+        ['null', () => null],
+        ['a string', () => 'x'],
+      ] as const) {
+        const edited = changedAt(sent, path, change) as { modelUsage?: unknown };
+        if (JSON.stringify(edited.modelUsage) === '{}') continue;
+        const after = countsOf(claudeStream.read(SUCCESS.with(index, JSON.stringify(edited))));
+        for (const [count, was] of Object.entries(before))
+          if (!LINE_COUNTS.includes(count) && after[count] !== was && after[count] !== null)
+            broken.push(`line ${index} ${path.join('.')} ${how}: ${count} ${String(was)} -> ${String(after[count])}`);
+      }
+  });
   assert.deepEqual(broken, []);
 });
 

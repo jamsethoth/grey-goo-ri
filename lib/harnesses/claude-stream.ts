@@ -101,9 +101,11 @@ const initFailed = (sessionInit: SessionInit | null) =>
 
 // The result line's per-model totals, summed; none when it names no model.
 function totalsOf(modelUsage: unknown): Totals | null {
-  const models = Object.values(referencePaths.isRecord(modelUsage) ? modelUsage : {}).filter(referencePaths.isRecord);
+  // An empty modelUsage names no model; one left out or unreadable, or a model's entry unreadable, reports no count.
+  const models = referencePaths.isRecord(modelUsage) ? Object.values(modelUsage) : [null];
   if (!models.length) return null;
-  const sum = (key: string) => sumOf(models.map((usage) => numberOf(usage[key])));
+  const sum = (key: string) =>
+    sumOf(models.map((usage) => numberOf(referencePaths.isRecord(usage) ? usage[key] : undefined)));
   return {
     inputTokens: sum('inputTokens'),
     cacheReadTokens: sum('cacheReadInputTokens'),
@@ -155,8 +157,9 @@ const contextsOf = (stream: Line[]) =>
   stream.flatMap((line) => {
     // The synthetic line Claude writes for a failed call was never sent, so its zero usage measures nothing.
     const message = referencePaths.isRecord(line.message) ? line.message : undefined;
-    const usage = message?.model === '<synthetic>' ? undefined : message?.usage;
-    if (line.type !== 'assistant' || !referencePaths.isRecord(usage)) return [];
+    if (line.type !== 'assistant' || message?.model === '<synthetic>') return [];
+    // A request whose usage Claude left out or sent unreadable measured no context.
+    const usage = referencePaths.isRecord(message?.usage) ? message.usage : {};
     return [
       sumOf(
         ['input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'].map((key) => numberOf(usage[key])),
@@ -190,6 +193,6 @@ export function read(lines: string[]): ClaudeStream {
     compactions: stream.filter((line) => line.type === 'system' && line.subtype === 'compact_boundary').length,
     peakContextTokens: measured.length ? Math.max(...measured) : null,
     startContextTokens: contexts[0] ?? null,
-    totals: totalsOf(result?.modelUsage),
+    totals: result ? totalsOf(result.modelUsage) : null,
   };
 }

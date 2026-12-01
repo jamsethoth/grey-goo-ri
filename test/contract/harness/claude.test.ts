@@ -323,12 +323,12 @@ const UNREPORTED = Object.fromEntries([...RESULT_LINE_COUNTS, 'costBasis'].map((
 // total, and no cost basis (request section 2, #487); the counts the stream's own lines give keep their values.
 test('a call past wallMs with no result line reports null tokens and cost', CASE, async (t) => {
   const ended: Record<string, unknown> = {};
-  for (const [name, previousUsage] of [
-    ['fresh', null],
-    ['resumed', AFTER_SUCCESS],
+  for (const [name, resume, previousUsage] of [
+    ['fresh', null, null],
+    ['resumed', SUCCESS_SESSION, AFTER_SUCCESS],
   ] as const) {
     const fake = fakeCli(t, { scenario: 'success', mode: 'hang' });
-    const call = claudeCall(fake, { timeouts: { wallMs: 500 }, previousUsage });
+    const call = claudeCall(fake, { timeouts: { wallMs: 500 }, resume, previousUsage });
     const { result } = await fake.harness.run(call, hooksOf());
     const { cumulative, delta } = result.usage;
     ended[name] = {
@@ -407,12 +407,12 @@ test(
 // the Session's earlier peak as its total.
 test('a call that sent no request saves a null peak context, and a resumed one the earlier peak', CASE, async (t) => {
   const peaks: Record<string, unknown> = {};
-  for (const [name, previousUsage] of [
-    ['fresh', null],
-    ['resumed', AFTER_SUCCESS],
+  for (const [name, resume, previousUsage] of [
+    ['fresh', null, null],
+    ['resumed', SUCCESS_SESSION, AFTER_SUCCESS],
   ] as const) {
     const fake = fakeCli(t, { scenario: 'auth-failure' });
-    const { result } = await fake.harness.run(claudeCall(fake, { previousUsage }), hooksOf());
+    const { result } = await fake.harness.run(claudeCall(fake, { resume, previousUsage }), hooksOf());
     peaks[name] = {
       cumulative: result.usage.cumulative.peakContextTokens,
       delta: result.usage.delta.peakContextTokens,
@@ -562,7 +562,10 @@ test(
       const fake = fakeCli(t, cli);
       const controller = new AbortController();
       const hooks = hooksOf({ started: () => cancels && controller.abort(), signal: controller.signal });
-      const { result } = await fake.harness.run(claudeCall(fake, { ...changes, previousUsage: AFTER_SUCCESS }), hooks);
+      const { result } = await fake.harness.run(
+        claudeCall(fake, { ...changes, resume: SUCCESS_SESSION, previousUsage: AFTER_SUCCESS }),
+        hooks,
+      );
       // The row's column holds to the stream it names: the Harness reports the result line's subtype when there is one.
       if ((typeof result.finalEventSubtype === 'string') !== resultLine)
         broken.push(`${name}: finalEventSubtype ${result.finalEventSubtype} with resultLine ${resultLine}`);
