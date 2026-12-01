@@ -273,7 +273,7 @@ test(
     // its child 300
     const linked: commandCleanup.Linked = new Map([[201, heldOf(201, ROOT, 30n)]]);
     const exited = (pid: number) => pid === 201;
-    const entries = [entryOf(ROOT, 1), entryOf(201, 1), entryOf(300, 201)];
+    const entries = [entryOf(ROOT, 1), entryOf(201, 1, 50n), entryOf(300, 201, 60n)];
     const starts = startsOf({ 1: 1n, [ROOT]: 20n, 201: 50n, 300: 60n });
     assert.deepEqual(
       commandCleanup.newlyLinked(linked, [ROOT], entries, { selfPid: SELF, startOf: starts, exited }),
