@@ -209,3 +209,41 @@ test('cleanup ends a process its last poll held that a periodic poll saw closed'
   assert.equal(watcher.linked.get(closedPid)?.held, true);
   assert.ok(ended.includes(closedPid));
 });
+
+// As above, but the last poll's fresh read fails: the held process no longer waits for it, so no read is needed and
+// none is recorded as a cleanup error, which would leave the cleanup unconfirmed for nothing (#583 D9 A).
+test(
+  'cleanup needs no fresh read for a process its last poll held that a periodic poll saw closed',
+  options.WIN_CASE,
+  async (t) => {
+    const closedPid = await outside(t, 'closed');
+    const real = kernel32Doubles.realKernel32!;
+    let [snapshots, denied] = [0, false];
+    const kernel32 = kernel32Doubles.withKernel32({
+      CreateToolhelp32Snapshot: (...args) => (snapshots++, real.CreateToolhelp32Snapshot(...args)),
+      NtQuerySystemInformation: (...args) =>
+        snapshots >= 2 ? STATUS_UNSUCCESSFUL : real.NtQuerySystemInformation(...args),
+      OpenProcess: (access, inherit, pid) => {
+        denied = pid === closedPid && snapshots === 0;
+        return denied ? 0n : real.OpenProcess(access, inherit, pid);
+      },
+      GetLastError: () => (denied ? ERROR_ACCESS_DENIED : real.GetLastError()),
+    });
+    let watcher: jobWatcher.JobWatcher | undefined;
+    let stopped: Promise<void> | undefined;
+    const ended: number[] = [];
+    const job: containment.Job = {
+      ...standIn(),
+      members: () => ((stopped ??= watcher!.stop()), [process.pid]),
+      endHeld: async (pids) => void ended.push(...pids),
+    };
+    watcher = jobWatcher.watch(job, kernel32, 50);
+    await processProbe.waitFor(() => stopped !== undefined, t.signal);
+    await stopped;
+    const cleanup = await jobWatcher.terminate(job, process.pid, kernel32, watcher);
+    assert.deepEqual(cleanup.cleanupErrors, []);
+    assert.equal(watcher.unconfirmed, false);
+    assert.equal(watcher.linked.get(closedPid)?.held, true);
+    assert.ok(ended.includes(closedPid));
+  },
+);
