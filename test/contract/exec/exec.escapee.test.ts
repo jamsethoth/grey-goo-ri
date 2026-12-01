@@ -255,10 +255,10 @@ const SNAPSHOT_CALLS = ['CreateToolhelp32Snapshot', 'Process32FirstW', 'Process3
 type SnapshotCall = (typeof SNAPSHOT_CALLS)[number];
 const SLOW_MS = 1500;
 
-// A kernel32 whose call slow blocks the thread that makes it for SLOW_MS once in each snapshot walk, as a snapshot on a
-// loaded machine does, and made(), the count of those it has slowed.
-function slowSnapshot(slow: SnapshotCall) {
-  const real = kernel32Doubles.realKernel32!;
+// A copy of base whose call slow blocks the thread that makes it for SLOW_MS once in each snapshot walk, as a snapshot
+// on a loaded machine does, and made(), the count of those it has slowed.
+function slowSnapshot(slow: SnapshotCall, base = kernel32Doubles.realKernel32!) {
+  const real = base;
   let made = 0;
   let walking = false; // Process32NextW is called per entry, and blocks on the first of each walk only
   const blockIf = (call: SnapshotCall) => {
@@ -266,7 +266,8 @@ function slowSnapshot(slow: SnapshotCall) {
     made++;
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, SLOW_MS);
   };
-  const kernel32 = kernel32Doubles.withKernel32({
+  const kernel32 = {
+    ...base,
     CreateToolhelp32Snapshot: (...args) => {
       blockIf('CreateToolhelp32Snapshot');
       return real.CreateToolhelp32Snapshot(...args);
@@ -281,33 +282,60 @@ function slowSnapshot(slow: SnapshotCall) {
       walking = true;
       return real.Process32NextW(...args);
     },
-  });
+  } as Kernel32;
   return { kernel32, made: () => made };
 }
 
 // The watcher's periodic snapshot must not block gg's thread, where the stall, wall and heartbeat clocks that judge the
 // command run (#531 D1). Periodic snapshots run on a thread of their own with its own kernel32, so the slowed calls of
 // the kernel32 the case passes reach only gg's thread. The case counts them once the snapshot thread has answered
-// twice, and the command waits on a go file written after that count, so cleanup's last poll, on gg's thread, comes
-// after it. The case reads no real time (#531 D4 B): a slowed call on gg's thread is what would block its timers.
+// enough times after the command's escapee, if any, has started, and the command waits on a go file written after that
+// count, so cleanup's last poll, on gg's thread, comes after it. The case reads no real time (#531 D4 B): a slowed call
+// on gg's thread is what would block its timers. An escapee closed to gg is confirmed at its listed start by a fresh
+// read of the system's list (#583 D2 A), which a periodic poll takes from that thread too.
+const WATCHED_COMMANDS = [
+  { name: '', escapee: false },
+  { name: ' and an escapee closed to gg', escapee: true },
+];
 for (const site of SITES)
   for (const call of SNAPSHOT_CALLS)
-    test(`${site.name}'s watcher keeps its snapshots off gg's thread while ${call} is slow`, WIN_CASE, async () => {
-      const go = join(scratch, `timers-${site.name}-${call}.go`).split(sep).join('/');
-      let answered = () => {};
-      const answeredTwice = new Promise<void>((resolve) => (answered = resolve));
-      let answers = 0;
-      const onWorker = (worker: Worker) => worker.on('message', () => ++answers === 2 && answered());
-      process.on('worker', onWorker);
-      const slowed = slowSnapshot(call);
-      const ran = site.finishes(slowed.kernel32, `until [ -e ${go} ]; do sleep 0.1; done`);
-      await answeredTwice;
-      const madeOnGgThread = slowed.made();
-      writeFileSync(go, '');
-      await ran;
-      process.off('worker', onWorker);
-      assert.deepEqual({ madeOnGgThread }, { madeOnGgThread: 0 });
-    });
+    for (const command of WATCHED_COMMANDS)
+      test(
+        `${site.name}'s watcher keeps its snapshots off gg's thread while ${call} is slow${command.name}`,
+        WIN_CASE,
+        async (t) => {
+          const named = `timers-${site.name}-${call}${command.escapee ? '-closed' : ''}`;
+          const go = join(scratch, `${named}.go`).split(sep).join('/');
+          const pidFile = join(scratch, `${named}.pid`);
+          t.after(() => processProbe.endProcessIn(pidFile));
+          // the answer after the escapee's start lists it, and the one after that is the fresh read its poll asks for
+          const [counted, started] = command.escapee ? [3, () => pidIn(pidFile) > 0] : [2, () => true];
+          let answered = () => {};
+          const answeredEnough = new Promise<void>((resolve) => (answered = resolve));
+          let answers = 0;
+          const onWorker = (worker: Worker) =>
+            worker.on('message', () => started() && ++answers === counted && answered());
+          process.on('worker', onWorker);
+          const base = command.escapee
+            ? kernel32Doubles.breakawayJobs([], { closedOutside: true }).kernel32
+            : undefined;
+          const slowed = slowSnapshot(call, base);
+          const escapes = command.escapee ? `${gitBash.backgroundNode(pidFile)}; ` : '';
+          const ran = site.finishes(slowed.kernel32, `${escapes}until [ -e ${go} ]; do sleep 0.1; done`);
+          await answeredEnough;
+          const madeOnGgThread = slowed.made();
+          writeFileSync(go, '');
+          const { cleanup } = await ran;
+          t.after(() => cleanup.closeJob?.());
+          process.off('worker', onWorker);
+          assert.deepEqual({ madeOnGgThread }, { madeOnGgThread: 0 });
+          if (command.escapee)
+            assert.ok(
+              cleanup.survivors.some(({ pid }) => pid === pidIn(pidFile)),
+              `the escapee is not named: ${JSON.stringify(cleanup.survivors)}`,
+            );
+        },
+      );
 
 // A cleanup that saw an escapee and could not confirm it gone reports containment none (#532 Q3 A), so a later Run
 // holds the Ticket for a person rather than take a job as proof (confirmedUnder); a confirmed one keeps job, as the

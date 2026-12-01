@@ -44,15 +44,15 @@ export function startedReports(
   return { started, escapee };
 }
 
-// A command's Command Cleanup report, none when its watcher linked an escapee and it is unconfirmed (#532 Q3 A). An
-// unconfirmed job keeps gg's handle, for the Run to close (closeJob).
+// A command's Command Cleanup report, none when its watcher linked an escapee, or left one unconfirmed, and it is
+// unconfirmed (#532 Q3 A, #583 D5 A). An unconfirmed job keeps gg's handle, for the Run to close (closeJob).
 export function reportOf(
   started: containment.Started,
   cleanupContainment: commandCleanup.CleanupContainment,
   cleanup: commandCleanup.Cleanup,
   watcher: ReturnType<typeof processTree.watch>,
 ) {
-  const escaped = watcher !== null && 'linked' in watcher && watcher.linked.size > 0;
+  const escaped = watcher !== null && 'linked' in watcher && (watcher.linked.size > 0 || watcher.unconfirmed);
   const report = commandCleanup.cleanupReport(cleanupContainment, cleanup, { escaped });
   if (started.job && !report.confirmed)
     Object.defineProperty(report, 'closeJob', { value: () => (started.job as containment.Job).close() });

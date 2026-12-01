@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -84,6 +85,71 @@ test('describe of a pid that is gone, or with no kernel32, names only the pid', 
   assert.deepEqual(containment.describe(null, 7), { pid: 7, created: null, commandLine: null });
 });
 
+// A process closed to gg, as csrss.exe is to a user who is not elevated, refuses OpenProcess, yet the system's process
+// list gives its start (#583). Every process is closed here, since a runner may hold no process closed to its user.
+test('the snapshot gives the start of a process gg cannot open, read without opening it', options.WIN_CASE, () => {
+  const real = kernel32Doubles.realKernel32 as containment.Kernel32;
+  const closed = kernel32Doubles.withKernel32({ OpenProcess: () => 0n, GetLastError: () => 5 });
+  assert.equal(containment.startOf(closed, process.pid), 'closed');
+  const entry = containment.processes(closed).find(({ pid }) => pid === process.pid);
+  assert.equal(entry?.started, containment.startOf(real, process.pid));
+});
+
+// The system's process list is refused when its room is too small, so a snapshot that started small every time would
+// read it twice. Here it needs 2 MiB, forced on any machine.
+test('a snapshot starts the process list at the room the last one fitted in', options.WIN_CASE, () => {
+  const real = kernel32Doubles.realKernel32 as containment.Kernel32;
+  const twoMiB = 2 << 20;
+  let calls = 0;
+  const kernel32 = kernel32Doubles.withKernel32({
+    NtQuerySystemInformation: (kind, list, room, needed) => {
+      calls++;
+      if (room >= twoMiB) return real.NtQuerySystemInformation(kind, list, room, needed);
+      (needed as Buffer).writeUInt32LE(twoMiB);
+      return 0xc0000004 | 0;
+    },
+  });
+  containment.processes(kernel32);
+  calls = 0;
+  containment.processes(kernel32);
+  assert.equal(calls, 1);
+});
+
+// Between the two reads of a snapshot, a process's pid can be reused: the system's process list then gives the
+// newcomer's start under another parent pid, which the snapshot must not give the process Toolhelp listed (#583).
+test('a snapshot gives no start read with another parent pid than the one it listed', options.WIN_CASE, () => {
+  const real = kernel32Doubles.realKernel32 as containment.Kernel32;
+  const reused = kernel32Doubles.withKernel32({
+    NtQuerySystemInformation: (kind, list, room, needed) => {
+      const status = real.NtQuerySystemInformation(kind, list, room, needed);
+      const entries = list as Buffer;
+      for (let base = 0, next = 1; status === 0 && next; base += next) {
+        next = entries.readUInt32LE(base);
+        if (Number(entries.readBigUInt64LE(base + 80)) === process.pid)
+          entries.writeBigUInt64LE(entries.readBigUInt64LE(base + 88) + 4n, base + 88);
+      }
+      return status;
+    },
+  });
+  const entry = containment.processes(reused).find(({ pid }) => pid === process.pid);
+  assert.equal(entry?.parentPid, process.ppid);
+  assert.equal(entry?.started, undefined);
+});
+
+// A process list that never fits its room is not read forever.
+test('a snapshot gives up on a process list that keeps outgrowing its room', options.WIN_CASE, () => {
+  let calls = 0;
+  const growing = kernel32Doubles.withKernel32({
+    NtQuerySystemInformation: (_kind, _list, room, needed) => {
+      calls++;
+      (needed as Buffer).writeUInt32LE(room + 1);
+      return 0xc0000004 | 0;
+    },
+  });
+  assert.throws(() => containment.processes(growing), /kept growing past its room/);
+  assert.ok(calls <= 6, `${calls} reads`);
+});
+
 // The watcher linked a pid at one start; by the hold its pid names a process with another start, which is not the
 // watcher's to adopt or end (#531). The same process at its own start is held and adopted into the job.
 test('a job holds a process only at the start it was linked at', options.WIN_CASE, async (t) => {
@@ -103,6 +169,51 @@ test('a job holds a process only at the start it was linked at', options.WIN_CAS
   assert.equal(job.hold(entry, started)?.held, true);
   assert.ok(job.members().includes(entry.pid), 'adopted into the job');
 });
+
+// Each way a job's hold meets a pid the watcher linked: gg opens it with the held rights, or it refuses them, as a
+// process of another account does, and grants only the limited query. Either way a pid that has ended, or that names a
+// process at another start, is not linked; one running at its linked start is, held or named (#531, #583).
+const PROCESS_QUERY_LIMITED = 0x1000;
+const HOLD_ENTRANCES = { opens: false, 'is refused': true };
+for (const [entrance, refuses] of Object.entries(HOLD_ENTRANCES))
+  test(
+    `a job's hold of a pid gg ${entrance} links it only while it runs at its linked start`,
+    options.WIN_CASE,
+    async (t) => {
+      const refused = new Set<number>();
+      const kernel32 = kernel32Doubles.withKernel32({
+        OpenProcess: (access, inherit, pid) =>
+          refused.has(pid) && access !== PROCESS_QUERY_LIMITED
+            ? 0n
+            : kernel32Doubles.realKernel32!.OpenProcess(access, inherit, pid),
+      });
+      const { job } = await shellWithSleeper(t, kernel32);
+      const ended = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], { stdio: 'ignore' });
+      const endedEntry = { pid: ended.pid ?? 0, parentPid: process.pid, exe: 'node.exe' };
+      if (refuses) refused.add(endedEntry.pid);
+      const endedStart = containment.startOf(kernel32, endedEntry.pid) as bigint;
+      ended.kill();
+      await once(ended, 'exit');
+      const directory = mkdtempSync(join(tmpdir(), 'gg-hold-'));
+      const pidFile = join(directory, 'outside.pid');
+      spawn(process.execPath, [childScripts.LONG_LIVED, pidFile], { stdio: 'ignore' }).unref();
+      t.after(() => processProbe.endProcessIn(pidFile));
+      t.after(() => rmSync(directory, { recursive: true, force: true }));
+      await processProbe.waitFor(() => pidIn(pidFile) > 0, t.signal);
+      const entry = { pid: pidIn(pidFile), parentPid: process.pid, exe: 'node.exe' };
+      if (refuses) refused.add(entry.pid);
+      const started = containment.startOf(kernel32, entry.pid) as bigint;
+      const linked = job.hold(entry, started);
+      assert.deepEqual(
+        {
+          ended: job.hold(endedEntry, endedStart),
+          anotherStart: job.hold(entry, started - 1n),
+          ownStart: linked && { held: linked.held, named: linked.created !== null },
+        },
+        { ended: null, anotherStart: null, ownStart: { held: !refuses, named: true } },
+      );
+    },
+  );
 
 // Each fate of a job's hold takes its own step on the held process and no other's, by the kernel32 calls it makes: the
 // process's state after it cannot tell them apart, since an ended process is no job member either (#532 F7).
@@ -202,4 +313,17 @@ test('every job gg creates sets kill-on-close alone, with no breakaway', options
       'the suite launcher': [killOnJobClose],
     },
   );
+});
+
+test('a job says a process is outside it only at its linked start', options.WIN_CASE, async (t) => {
+  const kernel32 = containment.openKernel32() as containment.Kernel32;
+  const { job, held } = await shellWithSleeper(t, kernel32);
+  const outsider = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], { stdio: 'ignore' });
+  t.after(() => outsider.kill());
+  const pid = outsider.pid ?? 0;
+  const started = containment.startOf(kernel32, pid) as bigint;
+  assert.equal(job.outside(pid, started), true);
+  assert.equal(job.outside(pid, started + 1n), false);
+  const member = held[1]!;
+  assert.equal(job.outside(member, containment.startOf(kernel32, member) as bigint), false);
 });
