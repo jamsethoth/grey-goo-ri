@@ -229,8 +229,9 @@ would give it under 2%.
 
 The cost is time on a busy machine. At the idle class a stage's thread runs only when no thread at normal priority
 wants its core, or once Windows' starvation boost runs it after about 4 s of waiting. A wait bounded by its case's
-timeout absorbs that, and no fixed clock depends on prompt scheduling (#594): the launch stall clock's cases move
-their own clock, and the census settles at normal priority.
+timeout absorbs that. Two fixed 5 s clocks no longer depend on prompt scheduling (#594): the launch stall clock's
+cases move their own clock, and the census settles at normal priority. The real-time cases rule 1 lists still can,
+and #593 tracks one, the save that waits out another process's write lock.
 
 ### The census
 
