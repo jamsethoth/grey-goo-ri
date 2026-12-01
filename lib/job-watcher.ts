@@ -29,7 +29,8 @@ export function watch(job: containment.Job, kernel32: containment.Kernel32, gapM
       fate = 'end';
     }
   };
-  // It links no closed process: each waits for confirm, a later read of the system's list; it gives whether one waits.
+  // It links no closed process: each waits for confirm, a later read of the system's list; it gives whether one not
+  // linked since waits, so a process a later poll held needs no read (#583 D9 A).
   const link = (entries: commandCleanup.ProcessEntry[]) => {
     const starts = new Map<number, bigint | 'closed' | null>();
     const startOf = (pid: number) => {
@@ -53,7 +54,7 @@ export function watch(job: containment.Job, kernel32: containment.Kernel32, gapM
         if (held) linked.set(entry.pid, held);
       }
     } catch {} // a job that cannot be read links nothing this time; the job's termination says the rest
-    return waiting.size > 0;
+    return [...waiting.keys()].some((pid) => !linked.has(pid));
   };
   const confirm = (fresh: () => Starts) => confirmWaiting(waiting, linked, sight, fresh());
   const cancel = new AbortController();
