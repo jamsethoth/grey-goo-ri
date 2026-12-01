@@ -314,3 +314,16 @@ test('every job gg creates sets kill-on-close alone, with no breakaway', options
     },
   );
 });
+
+test('a job says a process is outside it only at its linked start', options.WIN_CASE, async (t) => {
+  const kernel32 = containment.openKernel32() as containment.Kernel32;
+  const { job, held } = await shellWithSleeper(t, kernel32);
+  const outsider = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], { stdio: 'ignore' });
+  t.after(() => outsider.kill());
+  const pid = outsider.pid ?? 0;
+  const started = containment.startOf(kernel32, pid) as bigint;
+  assert.equal(job.outside(pid, started), true);
+  assert.equal(job.outside(pid, started + 1n), false);
+  const member = held[1]!;
+  assert.equal(job.outside(member, containment.startOf(kernel32, member) as bigint), false);
+});
