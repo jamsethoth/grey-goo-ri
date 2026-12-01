@@ -214,13 +214,26 @@ stage does.
 
 ### Priority
 
-The launcher sets itself to the lowest priority class before any step starts (`PRIORITY_LOW`: Windows' idle class, nice
-19 elsewhere), and every step it spawns inherits it. At normal priority a stage's twelve test processes ran as background
-work on Windows, which on a hybrid CPU keeps such work on the efficient cores: they filled those cores while the
-performant ones sat idle, and a low-priority background thread of another app, which the desktop compositor was waiting
-on, sat ready for seconds behind them, freezing the whole screen until Windows' starvation boost ran it. At the lowest
-class the stage shares those cores with such threads and gives way to the user's foreground work. A stage on a busy
-machine runs slower; its cases' timeouts are the margin.
+The launcher lowers its priority before any step starts, and every step it spawns inherits it: Windows' idle class
+(`PRIORITY_LOW`), nice 10 elsewhere (`PRIORITY_BELOW_NORMAL`). It only ever lowers, so a launcher started lower stays
+there, and one the system refuses runs at its caller's priority and says so. `test/e2e/run-suite.test.ts` checks the
+class on Windows alone: elsewhere a case cannot raise itself back to normal to start the launcher from there.
+
+At normal priority a stage's test processes, up to twelve, ran as background work on Windows, which on a hybrid CPU
+keeps such work on the efficient cores: they filled those cores while the performance cores sat idle, and another app's
+background thread at priority 4, which the desktop compositor was waiting on, sat ready for seconds behind them,
+freezing the whole screen until Windows' starvation boost ran it. The idle class runs a stage's threads at that same
+priority 4, so they take turns with such threads. The below-normal class would run them at 6, still ahead, and leave
+the freeze. That evidence is Windows' alone, so elsewhere the milder nice 10 keeps a stage about a tenth of a core a
+normal process is busy on, where nice 19 would leave it under 2%.
+
+The cost is time on a busy machine. At the idle class a stage's thread runs only when no thread at normal priority
+wants its core, or once Windows' starvation boost runs it after about 4 s of waiting. A wait bounded by its case's
+timeout absorbs that, but two fixed clocks do not: the 5 s stall clock of `test/contract/exec/launch.test.ts`'s
+`output resets the stall clock` cases, against 100 ms between lines, and the census's 5 s settling window
+(`SETTLING_MS`, `scripts/run-suite.ts`). On a machine kept busy at normal priority either can fail a stage; rule 1
+classifies that failure as the environment's only with the evidence, such as the same stage passing on a quieter
+machine.
 
 ### The census
 
