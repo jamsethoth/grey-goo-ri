@@ -229,11 +229,8 @@ normal process is busy on, where nice 19 would leave it under 2%.
 
 The cost is time on a busy machine. At the idle class a stage's thread runs only when no thread at normal priority
 wants its core, or once Windows' starvation boost runs it after about 4 s of waiting. A wait bounded by its case's
-timeout absorbs that, but two fixed clocks do not: the 5 s stall clock of `test/contract/exec/launch.test.ts`'s
-`output resets the stall clock` cases, against 100 ms between lines, and the census's 5 s settling window
-(`SETTLING_MS`, `scripts/run-suite.ts`). On a machine kept busy at normal priority either can fail a stage; rule 1
-classifies that failure as the environment's only with the evidence, such as the same stage passing on a quieter
-machine.
+timeout absorbs that; two fixed 5 s clocks, the launch stall clock and the census's settling window, do not yet, and
+grey-goo-ri issue #594 removes their dependence on prompt scheduling.
 
 ### The census
 
