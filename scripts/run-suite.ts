@@ -1,7 +1,7 @@
 // The one command Codex may run outside its sandbox (ADR 0010). It takes a stage from a closed set (ADR 0016) and drops
-// every environment variable that could make node load other code, and gives git no global or system config. The full
-// and fast stages run in a job it holds, and fail when a test leaves a process in it, and every stage that runs tests
-// fails when one leaves something in its temp directory (docs/testing.md).
+// every environment variable that could make node load other code, and gives its steps' git no global or system
+// config. The full, fast and changed stages run in a job it holds, and fail when a test leaves a process in it, and
+// every stage that runs tests fails when one leaves something in its temp directory (docs/testing.md).
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
@@ -15,10 +15,12 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const USAGE = `usage: node scripts/run-suite.ts [fast [boundary ...]]
        node scripts/run-suite.ts check
        node scripts/run-suite.ts coverage
+       node scripts/run-suite.ts changed
   no arguments: the full suite
   fast: test/unit/, plus test/contract/<boundary>/ for each boundary named
   check: the format check, lint and the type check, no tests
-  coverage: test/unit/ with line and function coverage of lib/, held at or above a fixed floor`;
+  coverage: test/unit/ with line and function coverage of lib/, held at or above a fixed floor
+  changed: test/unit/, plus each test file the branch changed since its merge base with origin/<baseBranch>`;
 // ADR 0018: each runs as node plus the package's own bin script, never through a shell or an npm .cmd shim. The format
 // check runs first, so lint judges formatted code.
 const CHECKS = [
@@ -27,6 +29,7 @@ const CHECKS = [
   ['node_modules/typescript/bin/tsc', '-p', 'tsconfig.json'],
 ];
 const UNIT = 'test/unit/**/*.test.{mjs,ts}';
+const TEST_FILE = /^test\/(unit|contract|e2e)\/.+\.test\.ts$/;
 const LCOV = 'coverage/lcov.info';
 // The least line and function coverage of lib/ the coverage stage accepts, in percent. A fixed floor, raised by hand:
 // a figure recorded per change made every two open PRs conflict on it (ADR 0016, amended 2026-11-11).
@@ -78,13 +81,57 @@ export interface SuiteCommand {
   tempCensus?: true;
 }
 
+// The changed stage cannot work out its paths, from gg.json or git, so it runs nothing. Its message names the file or
+// the command, and so the base ref.
+class ChangedStageError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ChangedStageError';
+  }
+}
+
+// git's stdout, under the caller's own git config, unlike the steps: the config that checked the worktree out decides
+// what reads as changed, and without a system core.autocrlf=true every file git rewrote with CRLF would.
+function gitOutput(args: string[]): string {
+  const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  if (result.status !== 0)
+    throw new ChangedStageError(`changed: git ${args.join(' ')} failed: ${result.stderr || result.error?.message}`);
+  return result.stdout;
+}
+
+// Every path the branch changed since its merge base with origin/<baseBranch>: committed, staged and unstaged from one
+// diff against it, untracked from ls-files. With no renames, a moved file reads as its new path and its old one.
+function changedPaths(): string[] {
+  const settings = join(root, '.agents', 'gg', 'gg.json');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(existsSync(settings) ? readFileSync(settings, 'utf8') : '{}');
+  } catch (err) {
+    throw new ChangedStageError(`changed: ${settings} is not JSON: ${(err as Error).message}`);
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
+    throw new ChangedStageError(`changed: ${settings}: a gg.json must be a JSON object`);
+  // main only when the key is missing: a mistyped one would compare with the wrong base and say nothing.
+  const baseBranch = 'baseBranch' in parsed ? parsed.baseBranch : 'main';
+  if (typeof baseBranch !== 'string') throw new ChangedStageError(`changed: ${settings}: baseBranch must be a string`);
+  return [
+    gitOutput(['diff', '--name-only', '--no-renames', '-z', '--merge-base', `origin/${baseBranch}`]),
+    gitOutput(['ls-files', '--others', '--exclude-standard', '-z']),
+  ].flatMap((paths) => paths.split('\0').filter(Boolean));
+}
+
 // No arguments is the full stage. `fast` is test/unit/ plus the named contract suites, whose paths are built from the
-// directory names on disk, never from the argument text. `check` runs no tests, so it gives null.
+// directory names on disk, never from the argument text. `changed` is test/unit/ plus the test files git names, each
+// under test/, so none reads as a node flag. `check` runs no tests, so it gives null.
 function stage(argv: string[]): string[] | null {
   if (argv.length === 0) return [];
   if (argv[0] === 'check') {
     if (argv.length > 1) throw new SuiteUsageError();
     return null;
+  }
+  if (argv[0] === 'changed') {
+    if (argv.length > 1) throw new SuiteUsageError();
+    return changedTests(changedPaths(), (path) => existsSync(join(root, path)));
   }
   if (argv[0] !== 'fast') throw new SuiteUsageError();
   const boundaries = readdirSync(join(root, 'test', 'contract'), { withFileTypes: true })
@@ -98,6 +145,12 @@ function stage(argv: string[]): string[] | null {
       return `test/contract/${name}/**/*.test.{mjs,ts}`;
     }),
   ];
+}
+
+// The files the changed stage hands node: test/unit/, then each changed path that is a test file under test/unit/,
+// test/contract/ or test/e2e/ and still `exists`. A deleted file is left out, and any other path selects nothing.
+export function changedTests(paths: string[], exists: (path: string) => boolean): string[] {
+  return [UNIT, ...paths.filter((path) => TEST_FILE.test(path) && exists(path))];
 }
 
 export function suiteCommand(env: Record<string, string | undefined>, argv: string[]): SuiteCommand {
@@ -284,9 +337,9 @@ if (entry && (process.platform === 'win32' ? entry.toLowerCase() === self.toLowe
   try {
     suite = suiteCommand(process.env, process.argv.slice(2));
   } catch (err) {
-    if (!(err instanceof SuiteUsageError)) throw err;
+    if (!(err instanceof SuiteUsageError || err instanceof ChangedStageError)) throw err;
     console.error(err.message);
-    process.exit(2);
+    process.exit(err instanceof SuiteUsageError ? 2 : 1);
   }
   const missing = CHECKS.map(([script]) => script).filter((script) => !existsSync(join(root, script)));
   if (missing.length && !suite.coverage) {

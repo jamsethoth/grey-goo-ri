@@ -142,6 +142,8 @@ export async function fault(context: TerminalContext, err: unknown): Promise<Ter
     flow.isEnd(vertex) && executionRecord.terminalReason
       ? { terminal: vertex, terminalReason: executionRecord.terminalReason }
       : null;
+  // The stop's detail (a hand-off note, a Check's detail) travels as the fault stop's own detail (#567).
+  const detail = interrupted ? (executionRecord.terminalStop?.detail ?? null) : null;
   executionRecord.cursor = record.terminalCursor(labels.NEEDS_HUMAN);
   const where = action ? actionText({ action, recovery }) : vertex;
   executionRecord.terminalReason = {
@@ -150,7 +152,7 @@ export async function fault(context: TerminalContext, err: unknown): Promise<Ter
     rule: null,
     text: faultText(err, where),
   };
-  return terminal(context, labels.NEEDS_HUMAN, { outcome: 'fault', detail: error, error, interrupted });
+  return terminal(context, labels.NEEDS_HUMAN, { outcome: 'fault', detail, error, interrupted });
 }
 
 // Another Execution's run stop ends this one at needs-human before it starts another Action or Attempt (request 3.4).
