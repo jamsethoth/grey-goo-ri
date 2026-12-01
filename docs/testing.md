@@ -212,8 +212,9 @@ stage does.
 ### Priority
 
 The launcher lowers its priority before any step starts, and every step it spawns inherits it: Windows' idle class
-(`PRIORITY_LOW`), nice 10 elsewhere (`PRIORITY_BELOW_NORMAL`). It only ever lowers, so a launcher started lower stays
-there, and one the system refuses runs at its caller's priority and says so. `test/e2e/run-suite.test.ts` checks the
+(`PRIORITY_LOW`), nice 10 elsewhere (`PRIORITY_BELOW_NORMAL`). It never raises a stage's steps, so a launcher started
+lower runs them there, and one the system refuses runs them at its caller's priority and says so. Its census alone runs
+at normal priority, whatever the launcher started at (The census, below). `test/e2e/run-suite.test.ts` checks the
 class on Windows alone: elsewhere a case cannot raise itself back to normal to start the launcher from there.
 
 At normal priority a stage's test processes, up to twelve, ran as background work, and on the machine a WPR trace
@@ -228,15 +229,17 @@ would give it under 2%.
 
 The cost is time on a busy machine. At the idle class a stage's thread runs only when no thread at normal priority
 wants its core, or once Windows' starvation boost runs it after about 4 s of waiting. A wait bounded by its case's
-timeout absorbs that; two fixed 5 s clocks, the launch stall clock and the census's settling window, do not yet, and
-grey-goo-ri issue #594 removes their dependence on prompt scheduling.
+timeout absorbs that, and no fixed clock depends on prompt scheduling (#594): the launch stall clock's cases move
+their own clock, and the census settles at normal priority.
 
 ### The census
 
 A case passing does not show its processes ended, and a leftover that holds no pipe delays nothing, so a mistake in a
 case's cleanup shows only if someone goes looking (#290). So the launcher runs the full, fast and changed stages inside a job
 object it holds around itself (ADR 0016, amended), and when the tests end it looks in that job. A process still there has
-5 s to go, since one a file's exit ended takes a moment to leave the listing. What remains is named with its command line
+5 s to go, since one a file's exit ended takes a moment to leave the listing. For those 5 s the launcher raises itself
+and each process it lists to normal priority (node's `os.setPriority`, a refusal ignored): at the idle class, beside
+normal-priority work, an ending process waited 56 s for the CPU its exit needs (#594). What remains is named with its command line
 and ended, and the stage fails. A clean stage prints `census: no process left`. A stage with no job, on macOS and on
 Linux until #289, or where `node:ffi` or the job is refused, prints `census did not run: <why>` and stands on its tests.
 
