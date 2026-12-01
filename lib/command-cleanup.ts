@@ -161,8 +161,9 @@ export function growTree(
 // The pids linked to rootPid through parent pids in a Windows snapshot, for the fallback that has no job to list. A
 // Windows parent pid is not cleared when the parent ends and can be reused, so a process joins only if it started no
 // earlier than the parent it names (#297), and only if it still opens at the start the snapshot lists for it, else its
-// pid was reused since (#583). One whose start cannot be read, gone or closed to gg, is left out, with what it started.
-// startOf gives a process's start as a FILETIME.
+// pid was reused since (#583). One the snapshot lists with no start had ended before its start was read, so a start
+// read at its pid now is another process's (#583 D11 A). One whose start cannot be read, gone or closed to gg, is left
+// out, with what it started. startOf gives a process's start as a FILETIME.
 export const linkedPids = (rootPid: number, entries: ProcessEntry[], selfPid: number, startOf: StartOf): number[] =>
   linkedFrom([rootPid], entries, selfPid, startOf);
 
@@ -178,7 +179,7 @@ function linkedFrom(seeds: number[], entries: ProcessEntry[], selfPid: number, s
   const listed = new Map(entries.map(({ pid, started: listedStart }) => [pid, listedStart]));
   const startedAfterParent = ([pid, parentPid]: ProcessRow) => {
     const [child, parent, listedStart] = [started(pid), started(parentPid), listed.get(pid)];
-    const sameAsListed = listedStart === undefined || child === listedStart;
+    const sameAsListed = child === listedStart;
     return typeof child === 'bigint' && typeof parent === 'bigint' && child >= parent && sameAsListed;
   };
   const rows = entries.map(({ pid, parentPid }): ProcessRow => [pid, parentPid, '']);
