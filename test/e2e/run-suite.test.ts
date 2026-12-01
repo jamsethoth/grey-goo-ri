@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { constants, getPriority, setPriority } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as runSuite from '../../scripts/run-suite.ts';
@@ -255,6 +256,24 @@ writeFileSync('git-config.log', execFileSync('git', ['config', '--list', '--show
   const result = copy.run(['fast'], [], { GIT_CONFIG_GLOBAL: developerConfig });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(readFileSync(join(copy.root, 'git-config.log'), 'utf8'), '');
+});
+
+// The suite running this case is already at the idle class, which the copy would inherit, so the copy starts from
+// normal priority: only a launcher that sets the class passes. Windows lets a process raise itself back to normal;
+// elsewhere that takes privilege.
+test("a stage's tests run at the idle class, whatever the caller's priority", options.WIN_CASE, (t) => {
+  const copy = launcherCopy(t);
+  writeFileSync(
+    join(copy.root, 'test', 'unit', 'priority.test.mjs'),
+    "import { writeFileSync } from 'node:fs';\nimport { getPriority } from 'node:os';\n" +
+      "writeFileSync('priority.log', String(getPriority()));\n",
+  );
+  const caller = getPriority();
+  t.after(() => setPriority(caller));
+  setPriority(constants.priority.PRIORITY_NORMAL);
+  const result = copy.run(['fast']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readFileSync(join(copy.root, 'priority.log'), 'utf8'), String(constants.priority.PRIORITY_LOW));
 });
 
 // Run with node:ffi off, so it says the same on every platform: off Windows there is no boundary at all.

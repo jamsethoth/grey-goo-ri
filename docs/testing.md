@@ -212,6 +212,28 @@ as its null device and refuses node's `os.devNull`.
 A focused `node --test` run is not a stage, so its git reads the developer's config; set the two variables to run it as a
 stage does.
 
+### Priority
+
+The launcher lowers its priority before any step starts, and every step it spawns inherits it: Windows' idle class
+(`PRIORITY_LOW`), nice 10 elsewhere (`PRIORITY_BELOW_NORMAL`). It only ever lowers, so a launcher started lower stays
+there, and one the system refuses runs at its caller's priority and says so. `test/e2e/run-suite.test.ts` checks the
+class on Windows alone: elsewhere a case cannot raise itself back to normal to start the launcher from there.
+
+At normal priority a stage's test processes, up to twelve, ran as background work, and on the machine a WPR trace
+recorded (a hybrid i7-12700K on Windows 11) Windows kept them on the efficient cores: they filled those cores while the
+performance cores sat idle, and another app's background thread at priority 4, which the desktop compositor was waiting
+on, sat ready for seconds behind them, freezing the whole screen until Windows' starvation boost ran it. Which cores
+background work gets depends on the power plan and QoS, so another machine may not show it. A normal thread of the idle
+class has base priority 4, the same, so a stage's threads take turns with such threads; below-normal would give them
+base priority 6, still ahead, and leave the freeze. That evidence is Windows' alone, so elsewhere the launcher takes the
+milder nice 10: on Linux a nice-10 thread gets about a tenth of a core it shares with a nice-0 thread, where nice 19
+would give it under 2%.
+
+The cost is time on a busy machine. At the idle class a stage's thread runs only when no thread at normal priority
+wants its core, or once Windows' starvation boost runs it after about 4 s of waiting. A wait bounded by its case's
+timeout absorbs that; two fixed 5 s clocks, the launch stall clock and the census's settling window, do not yet, and
+grey-goo-ri issue #594 removes their dependence on prompt scheduling.
+
 ### The census
 
 A case passing does not show its processes ended, and a leftover that holds no pipe delays nothing, so a mistake in a

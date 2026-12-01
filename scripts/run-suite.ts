@@ -4,7 +4,7 @@
 // every stage that runs tests fails when one leaves something in its temp directory (docs/testing.md).
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
-import { availableParallelism, tmpdir } from 'node:os';
+import { availableParallelism, constants, getPriority, setPriority, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -333,6 +333,14 @@ export function tempCensus(directory: string): { failed: boolean; report: string
 const self = fileURLToPath(import.meta.url);
 const entry = process.argv[1] && resolve(process.argv[1]);
 if (entry && (process.platform === 'win32' ? entry.toLowerCase() === self.toLowerCase() : entry === self)) {
+  // Its steps inherit the class, so a stage yields the machine; it only ever lowers (docs/testing.md, Priority).
+  const { priority } = constants;
+  const yielding = process.platform === 'win32' ? priority.PRIORITY_LOW : priority.PRIORITY_BELOW_NORMAL;
+  try {
+    if (getPriority() < yielding) setPriority(yielding);
+  } catch (err) {
+    console.error(`priority not lowered, so the stage runs at its caller's: ${(err as Error).message}`);
+  }
   let suite: SuiteCommand;
   try {
     suite = suiteCommand(process.env, process.argv.slice(2));
