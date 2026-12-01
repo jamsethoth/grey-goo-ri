@@ -16,15 +16,21 @@ import * as options from '../../support/shell-case-options.ts';
 const { pidIn } = processProbe;
 const ascending = (left: number, right: number) => left - right;
 
-// A shell in a job, with a sleeper it started: the job, and the two pids in ascending order.
-async function shellWithSleeper(t: TestContext, kernel32: containment.Kernel32 | null) {
+// Each way gg starts a Windows command behind a gate in a new job, here a sleeper that writes pidFile: through cmd.exe,
+// or through the node gate.
+type Starter = (t: TestContext, kernel32: containment.Kernel32 | null, pidFile: string) => containment.Started;
+const STARTERS: Record<'start' | 'startArgv', Starter> = {
+  start: (t, kernel32, pidFile) =>
+    containment.start(kernel32, childScripts.nodeCommand(t, childScripts.LONG_LIVED, pidFile), undefined),
+  startArgv: (_t, kernel32, pidFile) =>
+    containment.startArgv(kernel32, { command: process.execPath, args: [childScripts.LONG_LIVED, pidFile] }, {}),
+};
+
+// A shell (or the node gate) in a job, with a sleeper it started: the job, and the two pids in ascending order.
+async function shellWithSleeper(t: TestContext, kernel32: containment.Kernel32 | null, starter = STARTERS.start) {
   const directory = mkdtempSync(join(tmpdir(), 'gg-containment-'));
   const pidFile = join(directory, 'sleeper.pid');
-  const { child, job } = containment.start(
-    kernel32,
-    childScripts.nodeCommand(t, childScripts.LONG_LIVED, pidFile),
-    undefined,
-  );
+  const { child, job } = starter(t, kernel32, pidFile);
   assert.ok(job, 'the job was not set up');
   // first in, first out: the processes are gone before their directory is removed
   t.after(async () => {
@@ -49,23 +55,32 @@ test('a job names the processes it holds, leaving out the console host of its sh
   assert.deepEqual(job.leftovers(shellPid).sort(ascending), held);
 });
 
-// The console host starts as cmd.exe does, so it can beat the job to it: 4 of 150 starts on a loaded machine (#285).
-// The wait is bounded because node:test cannot time out a case that never yields; running out fails the members assert.
-test('a console host that started before the job was set up stays outside it', options.WIN_CASE, async (t) => {
-  const real = kernel32Doubles.realKernel32;
-  assert.ok(real, 'node:ffi is unavailable');
-  const pause = new Int32Array(new SharedArrayBuffer(4));
-  const afterConsoleHost = kernel32Doubles.withKernel32({
-    OpenProcess(access, inherit, pid) {
-      for (let tries = 0; tries < 6000 && !containment.linkedDescendants(real, pid).length; tries++)
-        Atomics.wait(pause, 0, 0, 10);
-      return real.OpenProcess(access, inherit, pid);
+// The console host CREATE_NO_WINDOW gives a gated root starts as the root does, so it can beat the job to it: 4 of 150
+// starts on a loaded machine (#285), 4 of 840 (#564). Each starter puts the root's own processes in its job before it
+// opens the gate, so nothing the root started is outside the job once the command runs (#564 Q1 A); cleanup's
+// leftovers still leave the host out.
+for (const [name, starter] of Object.entries(STARTERS))
+  test(
+    `${name}: a console host that started before the job was set up is put in the job`,
+    options.WIN_CASE,
+    async (t) => {
+      const real = kernel32Doubles.realKernel32 as containment.Kernel32;
+      const { job, shellPid, held } = await shellWithSleeper(t, kernel32Doubles.afterConsoleHost(), starter);
+      const rootStart = containment.startOf(real, shellPid) as bigint;
+      const own = containment
+        .processes(real)
+        .filter(({ parentPid, started }) => parentPid === shellPid && started !== undefined && started >= rootStart);
+      const members = job.members();
+      assert.deepEqual(
+        {
+          hosts: own.filter(({ exe }) => exe.toLowerCase() === 'conhost.exe').length,
+          outside: own.filter(({ pid }) => !members.includes(pid)).map(({ pid, exe }) => `${exe} ${pid}`),
+        },
+        { hosts: 1, outside: [] },
+      );
+      assert.deepEqual(job.leftovers(shellPid).sort(ascending), held);
     },
-  });
-  const { job, shellPid, held } = await shellWithSleeper(t, afterConsoleHost);
-  assert.deepEqual(job.members().sort(ascending), held);
-  assert.deepEqual(job.leftovers(shellPid).sort(ascending), held);
-});
+  );
 
 test('describe names a running process by its start time and command line', options.WIN_CASE, async (t) => {
   const kernel32 = containment.openKernel32();

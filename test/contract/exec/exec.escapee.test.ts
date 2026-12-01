@@ -367,6 +367,20 @@ for (const site of SITES)
       },
     );
 
+// The console host CREATE_NO_WINDOW gives the launch gate can start before the gate is in its job, as on a loaded
+// machine (#564). It is the gate's own, put in the job with it, so the launch reports job alone and never a false none.
+// The command outlives the watcher's first periodic snapshot, which would see a host left outside.
+test("launch: its gate's console host, started before the job was set up, is never reported", WIN_CASE, async () => {
+  const kinds: string[] = [];
+  const { cleanup } = await exec.createExec({ kernel32: kernel32Doubles.afterConsoleHost() }).launch({
+    command: process.execPath,
+    args: ['-e', 'setTimeout(() => {}, 2500)'],
+    wallMs: 60_000,
+    onStarted: ({ kind }) => void kinds.push(kind),
+  });
+  assert.deepEqual({ kinds, cleanup }, { kinds: ['job'], cleanup: CONTAINED });
+});
+
 // A launch's started reports, each with how many processes gg had tried to adopt or end when it came.
 type Report = { kind: string; triedBefore: number };
 type Launched = (script: string, extra?: Partial<exec.LaunchOptions>) => Promise<exec.LaunchResult>;

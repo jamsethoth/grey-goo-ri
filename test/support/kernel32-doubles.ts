@@ -12,6 +12,23 @@ type Replaced = {
 
 export const withKernel32 = (replaced: Replaced) => ({ ...realKernel32, ...replaced }) as containment.Kernel32;
 
+// A kernel32 whose first OpenProcess, the one that puts a command's root in its new job, waits until the root's console
+// host has started, as a loaded machine lets it start first (#285, #564). The wait is bounded because node:test cannot
+// time out a case that never yields; running out fails the case's assert that the host started.
+export function afterConsoleHost() {
+  const real = realKernel32!;
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  let first = true;
+  return withKernel32({
+    OpenProcess(access, inherit, pid) {
+      for (let tries = 0; first && tries < 6000 && !containment.linkedDescendants(real, pid).length; tries++)
+        Atomics.wait(pause, 0, 0, 10);
+      first = false;
+      return real.OpenProcess(access, inherit, pid);
+    },
+  });
+}
+
 // A kernel32 that cannot create a job, as when the job object is refused.
 export const noJob = () => withKernel32({ CreateJobObjectW: () => 0n });
 
