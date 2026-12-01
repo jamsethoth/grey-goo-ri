@@ -212,6 +212,16 @@ as its null device and refuses node's `os.devNull`.
 A focused `node --test` run is not a stage, so its git reads the developer's config; set the two variables to run it as a
 stage does.
 
+### Priority
+
+The launcher sets itself to the lowest priority class before any step starts (`PRIORITY_LOW`: Windows' idle class, nice
+19 elsewhere), and every step it spawns inherits it. At normal priority a stage's twelve test processes ran as background
+work on Windows, which on a hybrid CPU keeps such work on the efficient cores: they filled those cores while the
+performant ones sat idle, and a low-priority background thread of another app, which the desktop compositor was waiting
+on, sat ready for seconds behind them, freezing the whole screen until Windows' starvation boost ran it. At the lowest
+class the stage shares those cores with such threads and gives way to the user's foreground work. A stage on a busy
+machine runs slower; its cases' timeouts are the margin.
+
 ### The census
 
 A case passing does not show its processes ended, and a leftover that holds no pipe delays nothing, so a mistake in a

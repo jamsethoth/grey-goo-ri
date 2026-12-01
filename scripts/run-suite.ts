@@ -4,7 +4,7 @@
 // every stage that runs tests fails when one leaves something in its temp directory (docs/testing.md).
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
-import { availableParallelism, tmpdir } from 'node:os';
+import { availableParallelism, constants, setPriority, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -333,6 +333,9 @@ export function tempCensus(directory: string): { failed: boolean; report: string
 const self = fileURLToPath(import.meta.url);
 const entry = process.argv[1] && resolve(process.argv[1]);
 if (entry && (process.platform === 'win32' ? entry.toLowerCase() === self.toLowerCase() : entry === self)) {
+  // The suite yields the machine to whatever else runs: its steps inherit the lowest priority class (docs/testing.md,
+  // Priority).
+  setPriority(constants.priority.PRIORITY_LOW);
   let suite: SuiteCommand;
   try {
     suite = suiteCommand(process.env, process.argv.slice(2));
