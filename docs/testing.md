@@ -269,8 +269,8 @@ What it sees, on Windows (probes on #290):
   in the suite was seen starting a process that way.
 - **A detached process holding the test file's stdout:** not seen, because the runner waits for the pipe, so it has ended
   by the time the census looks. It too shows only as a slow file.
-- **A console host:** never named, since it ends with the last process attached to it. It is in the job only sometimes
-  (#285), and whatever keeps it alive is named.
+- **A console host:** never named, since it ends with the last process attached to it. A gated root's own is put in the
+  job with it (#285, #564), and whatever keeps it alive is named.
 
 The stages do not take `--test-force-exit`. It does not make a held file report anything on Windows: libuv's job ends
 what held it when the file exits, so the census finds nothing there either. It takes the slow file away, which is the

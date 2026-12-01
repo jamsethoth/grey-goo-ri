@@ -46,8 +46,8 @@ async function shellWithSleeper(t: TestContext, kernel32: containment.Kernel32 |
   return { job, shellPid: child.pid ?? 0, held: [child.pid ?? 0, pidIn(pidFile)].sort(ascending) };
 }
 
-// While the shell runs, its job holds the shell and the sleeper, and the console host CREATE_NO_WINDOW gave it unless
-// that host started before the job was set up. All are alive, so only the console host's name and parent tell it apart.
+// While the shell runs, its job holds the shell and the sleeper, and the console host CREATE_NO_WINDOW gave it, put in
+// the job with the shell when it started first (#564). All are alive, so only the host's name and parent tell it apart.
 test('a job names the processes it holds, leaving out the console host of its shell', options.WIN_CASE, async (t) => {
   const { job, shellPid, held } = await shellWithSleeper(t, kernel32Doubles.realKernel32);
   const others = job.members().filter((pid) => !held.includes(pid));
