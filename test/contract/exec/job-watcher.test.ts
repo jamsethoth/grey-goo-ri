@@ -53,6 +53,7 @@ const standIn = (holds = true): containment.Job => ({
   emptied: async () => {},
   hold: ({ pid, parentPid }, started) =>
     holds ? { pid, created: null, commandLine: null, parentPid, started, held: true } : null,
+  outside: () => true,
   exited: () => false,
   endHeld: async () => {},
   close: () => {},
@@ -247,3 +248,32 @@ test(
     assert.ok(ended.includes(closedPid));
   },
 );
+
+// A member's child listed running and ended before the job's members are read, gone from them but still open to gg, is
+// in the job, not an escapee (#564, #583 D10 D).
+test('the last poll sights no ended child of a member, which is still in the job', options.WIN_CASE, async (t) => {
+  const real = kernel32Doubles.realKernel32!;
+  // on a line of stdin, starts a child that ends after 700 ms, prints its pid, and stays running
+  const parentScript =
+    "process.stdin.once('data',()=>{const c=require('child_process').spawn(process.execPath,['-e'," +
+    "'setTimeout(()=>{},700)']);console.log(c.pid);setTimeout(()=>{},30000)})";
+  const parent = spawn(process.execPath, ['-e', parentScript], { stdio: ['pipe', 'pipe', 'ignore'] });
+  t.after(() => parent.kill());
+  await new Promise((started) => parent.on('spawn', started));
+  const realJob = containment.createJob(real, parent.pid!);
+  t.after(() => realJob.close());
+  const childPid: number = await new Promise((answer) => {
+    parent.stdout!.once('data', (line) => answer(Number(String(line).trim())));
+    parent.stdin!.write('go\n');
+  });
+  const handle = real.OpenProcess(0x1000 | 0x10_0000, 0, childPid); // keeps the ended child open, as its parent may
+  t.after(() => real.CloseHandle(handle));
+  // the members are read once the child, listed running, has ended
+  const job = { ...realJob, members: () => (real.WaitForSingleObject(handle, 10_000), realJob.members()) };
+  let sightings = 0;
+  const watcher = jobWatcher.watch(job, real, 60_000, () => void sightings++);
+  watcher.poll();
+  await watcher.stop();
+  assert.equal(sightings, 0);
+  assert.equal(watcher.linked.has(childPid), false);
+});
