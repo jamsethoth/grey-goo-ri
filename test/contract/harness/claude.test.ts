@@ -96,7 +96,7 @@ test('the brief goes to the CLI on stdin, never in its argv', CASE, async (t) =>
   );
 });
 
-// Decision 5 (G16): the persona is written from the pinned bytes into the Run directory, and stays there.
+// The persona is written from the pinned bytes into the Run directory, and stays there (decision 5, G16).
 test('the persona file is written into the run directory and kept', CASE, async (t) => {
   const fake = fakeCli(t, { scenario: 'success' });
   await fake.harness.run(claudeCall(fake), hooksOf());
@@ -369,8 +369,8 @@ const withoutCount = (key: string) => (recorded: string) =>
     })
     .join('\n');
 
-// Decision 3 of #482 and #549 Q1 A, Q2 A: a count the result line leaves out is saved null in both halves, fresh and
-// resumed, never 0 or the earlier total; a cost left out leaves no cost basis; each other count keeps its value.
+// A count the result line leaves out is saved null in both halves, fresh and resumed, never 0 or the earlier total; a
+// cost left out leaves no cost basis; each other count keeps its value (decision 3 of #482, #549 Q1 A and Q2 A).
 test(
   'each count the result line leaves out is saved null, fresh and resumed, and every other count as the line gives it',
   { timeout: 300_000 },
@@ -403,8 +403,8 @@ test(
   },
 );
 
-// #549 Q2 A: a call that sent no request, as an authentication failure, measures no peak context; a resumed one keeps
-// the Session's earlier peak as its total.
+// A call that sent no request, as an authentication failure, measures no peak context; a resumed one keeps the
+// Session's earlier peak as its total (#549 Q2 A).
 test('a call that sent no request saves a null peak context, and a resumed one the earlier peak', CASE, async (t) => {
   const peaks: Record<string, unknown> = {};
   for (const [name, resume, previousUsage] of [
@@ -421,7 +421,7 @@ test('a call that sent no request saves a null peak context, and a resumed one t
   assert.deepEqual(peaks, { fresh: { cumulative: null, delta: null }, resumed: { cumulative: 10035, delta: null } });
 });
 
-// Decision 3 (G4 A): the Harness applies the defaults, keeping the configured object as passed.
+// The Harness applies the defaults, keeping the configured object as passed (decision 3, G4 A).
 test('a call that sets no timeouts runs under the 900000 ms stall and 7200000 ms wall defaults', CASE, async (t) => {
   const fake = fakeCli(t, { scenario: 'success' });
   const timeouts = {};
@@ -433,7 +433,7 @@ test('a call that sets no timeouts runs under the 900000 ms stall and 7200000 ms
   );
 });
 
-// Decision 3: a stall is the stream and the transcript both still. The stream re-arms launch's stall clock itself,
+// A stall is the stream and the transcript both still (decision 3). The stream re-arms launch's stall clock itself,
 // and the Harness's onIdle answers the transcript's last write, from which launch re-arms it (#423 Q2 A), so a tool
 // that runs silent while the transcript grows keeps the call alive.
 test("the stall clock's idle check answers the transcript's last write", CASE, async (t) => {

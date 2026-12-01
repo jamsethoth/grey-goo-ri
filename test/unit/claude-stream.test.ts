@@ -262,7 +262,7 @@ test('an empty modelUsage gives null totals', () => {
   assert.deepEqual({ totals: read.totals, turns: read.turns }, { totals: null, turns: 1 });
 });
 
-// Q3 A (#549): a partial sum is not the Session's total, so a count one model leaves out is unknown for all of them.
+// A partial sum is not the Session's total, so a count one model leaves out is unknown for all of them (#549 Q3 A).
 test("a count one model leaves out makes the Session's total null, and every other count is summed over all", () => {
   const recorded = lines('resume');
   const result = lineOf(recorded, 'result/success');
@@ -279,13 +279,13 @@ test("a count one model leaves out makes the Session's total null, and every oth
   });
 });
 
-// Q2 A (#549): the peak is the maximum over the requests sent, which has no value over none.
+// The peak is the maximum over the requests sent, which has no value over none (#549 Q2 A).
 test('a call that sent no request measures no peak context', () => {
   const peaks = ['auth-failure', 'api-retry'].map((name) => claudeStream.read(lines(name)).peakContextTokens);
   assert.deepEqual(peaks, [null, null]);
 });
 
-// Q2 A (#549): a request's context is its three parts summed, so with one left out it is unknown, not undercounted.
+// A request's context is its three parts summed, so with one left out it is unknown, not undercounted (#549 Q2 A).
 test("a request that leaves out a part of its usage measures no context, and the peak is over the others'", () => {
   const firstMessage = (JSON.parse(only(SUCCESS, 'assistant')[0] ?? '{}') as { message: { id: string } }).message.id;
   const recorded = SUCCESS.map((line) => {
@@ -309,8 +309,8 @@ const NULL_TOTALS = {
   costUsd: null,
 };
 
-// Q1 A (#549): a result line that sends no readable modelUsage reports no count, unlike an empty one, which names no
-// model.
+// A result line that sends no readable modelUsage reports no count, unlike an empty one, which names no model
+// (#549 Q1 A).
 test('a result line with modelUsage left out or null gives a null for each total', () => {
   const result = lineOf(SUCCESS, 'result/success');
   const totals = [undefined, null].map(
@@ -319,7 +319,7 @@ test('a result line with modelUsage left out or null gives a null for each total
   assert.deepEqual(totals, [NULL_TOTALS, NULL_TOTALS]);
 });
 
-// Q3 A (#549): a model whose entry cannot be read leaves out every count, so no total is the Session's.
+// A model whose entry cannot be read leaves out every count, so no total is the Session's (#549 Q3 A).
 test("a model entry that is null or a string makes each of the Session's totals null", () => {
   const result = lineOf(SUCCESS, 'result/success');
   const { modelUsage } = JSON.parse(result) as { modelUsage: Record<string, unknown> };
@@ -333,7 +333,7 @@ test("a model entry that is null or a string makes each of the Session's totals 
   assert.deepEqual(totals, [NULL_TOTALS, NULL_TOTALS]);
 });
 
-// Q2 A (#549): a request whose usage is left out or null measured no context, so it is still the first request.
+// A request whose usage is left out or null measured no context, so it is still the first request (#549 Q2 A).
 test('a request with its usage left out or null measures no starting context, and the peak is over the others', () => {
   const firstMessage = (JSON.parse(only(SUCCESS, 'assistant')[0] ?? '{}') as { message: { id: string } }).message.id;
   const reads = [undefined, null].map((usage) =>
@@ -400,7 +400,7 @@ const COUNT_KEYS = [
   'cache_creation_input_tokens',
 ];
 
-// Decision 3 of #482, #549 Q1 A to Q3 A: a count Claude never sent is null, never 0 or a partial figure. Every number
+// A count Claude never sent is null, never 0 or a partial figure (decision 3 of #482, #549 Q1 A to Q3 A). Every number
 // in the success recording, left out or sent as a string, leaves each count as the whole recording gives it or null.
 test('every number the stream sends, left out or not a number, leaves each count as it was or null', () => {
   const before = countsOf(SUCCESS_READ);
@@ -440,7 +440,7 @@ const containerPaths = (value: unknown, path: string[] = []): string[][] => {
 // The counts the reader makes of lines and blocks, not of a number Claude sends.
 const LINE_COUNTS = ['commandsRun', 'toolCalls', 'compactions'];
 
-// #549 Q1 A to Q3 A, over the objects on the way to a count: every one in the success recording, left out, null or a
+// Over the objects on the way to a count (#549 Q1 A to Q3 A): every one in the success recording, left out, null or a
 // string, leaves each count the whole recording gives as it was or null, never missing from the read. An edit that
 // empties modelUsage is Q1 A's exception: it names no model, so the Session keeps its earlier total.
 test('every object holding a count, left out, null or a string, leaves each count as it was or null', () => {
