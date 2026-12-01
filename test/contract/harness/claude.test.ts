@@ -172,7 +172,7 @@ test("a resumed call adds its tool calls and compactions to the earlier total's"
   );
 });
 
-// Owner, #424 D12 A: compaction stays on and must be evident, so the margin can be tuned.
+// Compaction stays on and must be evident, so the margin can be tuned (owner, #424 D12 A).
 test('a compaction in the stream is counted', CASE, async (t) => {
   const fake = fakeCli(t, { scenario: 'compaction' });
   const { result } = await fake.harness.run(claudeCall(fake), hooksOf());

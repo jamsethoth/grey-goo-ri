@@ -131,7 +131,7 @@ test("the synthetic assistant line's error classifies the failure over the last 
   assert.equal(read.failure?.failureClass, 'rate-limited');
 });
 
-// Issue decision 4: a rate-limited failure waits the rate_limit retry's delay; a retry for another error sent none.
+// A rate-limited failure waits the rate_limit retry's delay; a retry for another error sent none (issue decision 4).
 test('a rate-limited failure waits the last rate_limit retry delay, or none when no rate_limit retry was sent', () => {
   const orders: [string, [string, number][]][] = [
     [
@@ -524,7 +524,7 @@ test('each line kind the reader skips changes nothing it reports', () => {
   assert.deepEqual(claudeStream.read(without(SUCCESS, 'user', 'rate_limit_event')), SUCCESS_READ);
 });
 
-// Issue decision 4 and plan A3: each error value Claude sends maps to one Failure Class.
+// Each error value Claude sends maps to one Failure Class (issue decision 4 and plan A3).
 const ERROR_CLASSES: Record<string, string> = {
   authentication_failed: 'auth',
   oauth_org_not_allowed: 'auth',
