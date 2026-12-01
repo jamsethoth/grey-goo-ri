@@ -84,7 +84,7 @@ const listedStartsOf = (entries: commandCleanup.ProcessEntry[]) => (pid: number)
   entries.find((entry) => entry.pid === pid)?.started;
 
 test("linkedPids leaves out an older process whose parent pid is the shell's, reused", () => {
-  const entries = [entryOf(77, ROOT), entryOf(101, ROOT), entryOf(102, 101)];
+  const entries = [entryOf(77, ROOT, 10n), entryOf(101, ROOT, 20n), entryOf(102, 101, 30n)];
   // 101 started in the shell's own tick, which a FILETIME read at tick granularity gives; 77 started before the shell
   const starts = startsOf({ 77: 10n, [ROOT]: 20n, 101: 20n, 102: 30n });
   assert.deepEqual(commandCleanup.linkedPids(ROOT, entries, SELF, starts), [101, 102]);
@@ -92,19 +92,19 @@ test("linkedPids leaves out an older process whose parent pid is the shell's, re
 
 test('linkedPids leaves out an older process under a reused descendant pid, and what that one started', () => {
   // 55 started before 101 took its parent's pid; 56 is 55's own child, younger than both
-  const entries = [entryOf(101, ROOT), entryOf(55, 101), entryOf(56, 55)];
+  const entries = [entryOf(101, ROOT, 30n), entryOf(55, 101, 25n), entryOf(56, 55, 40n)];
   const starts = startsOf({ [ROOT]: 20n, 55: 25n, 101: 30n, 56: 40n });
   assert.deepEqual(commandCleanup.linkedPids(ROOT, entries, SELF, starts), [101]);
 });
 
 test('linkedPids leaves out a process whose start cannot be read, and what it started', () => {
-  const entries = [entryOf(101, ROOT), entryOf(103, ROOT), entryOf(104, 103)];
+  const entries = [entryOf(101, ROOT, 30n), entryOf(103, ROOT, 35n), entryOf(104, 103, 40n)];
   const starts = startsOf({ [ROOT]: 20n, 101: 30n, 104: 40n });
   assert.deepEqual(commandCleanup.linkedPids(ROOT, entries, SELF, starts), [101]);
 });
 
 test('linkedPids never adds selfPid, nor what it starts', () => {
-  const entries = [entryOf(SELF, ROOT), entryOf(9001, SELF), entryOf(101, ROOT)];
+  const entries = [entryOf(SELF, ROOT, 30n), entryOf(9001, SELF, 40n), entryOf(101, ROOT, 30n)];
   const starts = startsOf({ [ROOT]: 20n, [SELF]: 30n, 9001: 40n, 101: 30n });
   assert.deepEqual(commandCleanup.linkedPids(ROOT, entries, SELF, starts), [101]);
 });
@@ -121,7 +121,13 @@ const heldOf = (pid: number, parentPid: number, started: bigint): commandCleanup
 
 test("a linked process outside the job's members is ended and its cleanup is confirmed only once it is gone", () => {
   // the job holds the shell (ROOT) and its child 101; the packaged pwsh 201 it started is outside, as is its child 202
-  const entries = [entryOf(ROOT, 1), entryOf(101, ROOT), entryOf(201, ROOT), entryOf(202, 201), entryOf(7, 1)];
+  const entries = [
+    entryOf(ROOT, 1),
+    entryOf(101, ROOT),
+    entryOf(201, ROOT, 30n),
+    entryOf(202, 201, 40n),
+    entryOf(7, 1),
+  ];
   const starts = startsOf({ 1: 1n, 7: 5n, [ROOT]: 20n, 101: 30n, 201: 30n, 202: 40n });
   const linked: commandCleanup.Linked = new Map();
   const noneExited = () => false;
@@ -234,9 +240,25 @@ test('no linking function links a pid whose start at link time differs from the 
   assert.deepEqual(linking(50n), { linkedPids: [], newlyLinked: [], closedLinked: [] }, 'a newcomer at its pid');
 });
 
+// A snapshot entry has no start when its process ended between the listing and the read of its start, so a start
+// read at its pid later is a newcomer's (#583 D11 A).
+test('no linking function links a pid whose snapshot listed no start, though a later process opens at it', () => {
+  // the snapshot listed 201, the member ROOT's child, with no start; an unrelated process now holds 201, started at 50
+  const entries = [entryOf(ROOT, 1, 20n), entryOf(201, ROOT)];
+  const starts = startsOf({ 1: 1n, [ROOT]: 20n, 201: 50n });
+  const watch = { selfPid: SELF, startOf: starts, exited: () => false };
+  assert.deepEqual(
+    {
+      linkedPids: commandCleanup.linkedPids(ROOT, entries, SELF, starts),
+      newlyLinked: commandCleanup.newlyLinked(new Map(), [ROOT], entries, watch),
+    },
+    { linkedPids: [], newlyLinked: [] },
+  );
+});
+
 test("a held process's start is the one it was linked at, so its child links though its start is now closed", () => {
   const linked: commandCleanup.Linked = new Map([[201, heldOf(201, ROOT, 30n)]]);
-  const entries = [entryOf(ROOT, 1), entryOf(201, ROOT), entryOf(202, 201)];
+  const entries = [entryOf(ROOT, 1), entryOf(201, ROOT), entryOf(202, 201, 40n)];
   const startOf: commandCleanup.StartOf = (pid) =>
     pid === 201 ? 'closed' : startsOf({ 1: 1n, [ROOT]: 20n, 202: 40n })(pid);
   const watch = { selfPid: SELF, startOf, exited: () => false };
@@ -630,7 +652,7 @@ test('no containment is never confirmed, and a report that names none reads as n
 test('a process started by a linked process is linked once the shell between them and the job has exited', () => {
   // the job holds ROOT; the shell 150 that started the packaged pwsh 201 has exited, and 201 has since started 202
   const linked: commandCleanup.Linked = new Map([[201, heldOf(201, 150, 30n)]]);
-  const entries = [entryOf(ROOT, 1), entryOf(201, 150), entryOf(202, 201)];
+  const entries = [entryOf(ROOT, 1), entryOf(201, 150), entryOf(202, 201, 40n)];
   const starts = startsOf({ 1: 1n, [ROOT]: 20n, 201: 30n, 202: 40n });
   assert.deepEqual(
     commandCleanup.newlyLinked(linked, [ROOT], entries, { selfPid: SELF, startOf: starts, exited: () => false }),
