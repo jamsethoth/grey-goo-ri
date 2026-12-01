@@ -96,7 +96,7 @@ test('the brief goes to the CLI on stdin, never in its argv', CASE, async (t) =>
   );
 });
 
-// Decision 5 (G16): the persona is written from the pinned bytes into the Run directory, and stays there.
+// The persona is written from the pinned bytes into the Run directory, and stays there (decision 5, G16).
 test('the persona file is written into the run directory and kept', CASE, async (t) => {
   const fake = fakeCli(t, { scenario: 'success' });
   await fake.harness.run(claudeCall(fake), hooksOf());
@@ -172,7 +172,7 @@ test("a resumed call adds its tool calls and compactions to the earlier total's"
   );
 });
 
-// Owner, #424 D12 A: compaction stays on and must be evident, so the margin can be tuned.
+// Compaction stays on and must be evident, so the margin can be tuned (owner, #424 D12 A).
 test('a compaction in the stream is counted', CASE, async (t) => {
   const fake = fakeCli(t, { scenario: 'compaction' });
   const { result } = await fake.harness.run(claudeCall(fake), hooksOf());
@@ -323,12 +323,12 @@ const UNREPORTED = Object.fromEntries([...RESULT_LINE_COUNTS, 'costBasis'].map((
 // total, and no cost basis (request section 2, #487); the counts the stream's own lines give keep their values.
 test('a call past wallMs with no result line reports null tokens and cost', CASE, async (t) => {
   const ended: Record<string, unknown> = {};
-  for (const [name, previousUsage] of [
-    ['fresh', null],
-    ['resumed', AFTER_SUCCESS],
+  for (const [name, resume, previousUsage] of [
+    ['fresh', null, null],
+    ['resumed', SUCCESS_SESSION, AFTER_SUCCESS],
   ] as const) {
     const fake = fakeCli(t, { scenario: 'success', mode: 'hang' });
-    const call = claudeCall(fake, { timeouts: { wallMs: 500 }, previousUsage });
+    const call = claudeCall(fake, { timeouts: { wallMs: 500 }, resume, previousUsage });
     const { result } = await fake.harness.run(call, hooksOf());
     const { cumulative, delta } = result.usage;
     ended[name] = {
@@ -345,7 +345,83 @@ test('a call past wallMs with no result line reports null tokens and cost', CASE
   });
 });
 
-// Decision 3 (G4 A): the Harness applies the defaults, keeping the configured object as passed.
+// The key each result-line count is read from: one of each model's in the result's modelUsage, or the line's own.
+const RESULT_LINE_KEYS: Record<(typeof RESULT_LINE_COUNTS)[number], string> = {
+  inputTokens: 'inputTokens',
+  cacheReadTokens: 'cacheReadInputTokens',
+  cacheWriteTokens: 'cacheCreationInputTokens',
+  outputTokens: 'outputTokens',
+  costUsd: 'costUSD',
+  turns: 'num_turns',
+};
+
+// A recorded stream whose result line leaves `key` out, of its own and of each model's in its modelUsage.
+const leftOut = (record: Record<string, unknown>, key: string) =>
+  Object.fromEntries(Object.entries(record).filter(([name]) => name !== key));
+const withoutCount = (key: string) => (recorded: string) =>
+  recorded
+    .split('\n')
+    .map((line) => {
+      if (!line.includes('"type":"result"')) return line;
+      const result = JSON.parse(line) as Record<string, unknown> & { modelUsage: Record<string, HalfUsage> };
+      const models = Object.entries(result.modelUsage).map(([model, usage]) => [model, leftOut(usage, key)]);
+      return JSON.stringify({ ...leftOut(result, key), modelUsage: Object.fromEntries(models) });
+    })
+    .join('\n');
+
+// A count the result line leaves out is saved null in both halves, fresh and resumed, never 0 or the earlier total; a
+// cost left out leaves no cost basis; each other count keeps its value (decision 3 of #482, #549 Q1 A and Q2 A).
+test(
+  'each count the result line leaves out is saved null, fresh and resumed, and every other count as the line gives it',
+  { timeout: 300_000 },
+  async (t) => {
+    const got: Record<string, unknown> = {};
+    const expected: Record<string, unknown> = {};
+    for (const [name, scenario, resume, previousUsage] of [
+      ['fresh', 'success', null, null],
+      ['resumed', 'resume', SUCCESS_SESSION, AFTER_SUCCESS],
+    ] as const) {
+      const countsOf = async (stream?: (recorded: string) => string) => {
+        const fake = fakeCli(t, { scenario, ...(stream && { stream }) });
+        const { result } = await fake.harness.run(claudeCall(fake, { resume, previousUsage }), hooksOf());
+        return {
+          cumulative: resultLineCountsOf(result.usage.cumulative),
+          delta: resultLineCountsOf(result.usage.delta),
+        };
+      };
+      const whole = await countsOf();
+      for (const [field, key] of Object.entries(RESULT_LINE_KEYS)) {
+        got[`${name}, ${key} left out`] = await countsOf(withoutCount(key));
+        const unreported = { [field]: null, ...(field === 'costUsd' && { costBasis: null }) };
+        expected[`${name}, ${key} left out`] = {
+          cumulative: { ...whole.cumulative, ...unreported },
+          delta: { ...whole.delta, ...unreported },
+        };
+      }
+    }
+    assert.deepEqual(got, expected);
+  },
+);
+
+// A call that sent no request, as an authentication failure, measures no peak context; a resumed one keeps the
+// Session's earlier peak as its total (#549 Q2 A).
+test('a call that sent no request saves a null peak context, and a resumed one the earlier peak', CASE, async (t) => {
+  const peaks: Record<string, unknown> = {};
+  for (const [name, resume, previousUsage] of [
+    ['fresh', null, null],
+    ['resumed', SUCCESS_SESSION, AFTER_SUCCESS],
+  ] as const) {
+    const fake = fakeCli(t, { scenario: 'auth-failure' });
+    const { result } = await fake.harness.run(claudeCall(fake, { resume, previousUsage }), hooksOf());
+    peaks[name] = {
+      cumulative: result.usage.cumulative.peakContextTokens,
+      delta: result.usage.delta.peakContextTokens,
+    };
+  }
+  assert.deepEqual(peaks, { fresh: { cumulative: null, delta: null }, resumed: { cumulative: 10035, delta: null } });
+});
+
+// The Harness applies the defaults, keeping the configured object as passed (decision 3, G4 A).
 test('a call that sets no timeouts runs under the 900000 ms stall and 7200000 ms wall defaults', CASE, async (t) => {
   const fake = fakeCli(t, { scenario: 'success' });
   const timeouts = {};
@@ -357,7 +433,7 @@ test('a call that sets no timeouts runs under the 900000 ms stall and 7200000 ms
   );
 });
 
-// Decision 3: a stall is the stream and the transcript both still. The stream re-arms launch's stall clock itself,
+// A stall is the stream and the transcript both still (decision 3). The stream re-arms launch's stall clock itself,
 // and the Harness's onIdle answers the transcript's last write, from which launch re-arms it (#423 Q2 A), so a tool
 // that runs silent while the transcript grows keeps the call alive.
 test("the stall clock's idle check answers the transcript's last write", CASE, async (t) => {
@@ -486,7 +562,10 @@ test(
       const fake = fakeCli(t, cli);
       const controller = new AbortController();
       const hooks = hooksOf({ started: () => cancels && controller.abort(), signal: controller.signal });
-      const { result } = await fake.harness.run(claudeCall(fake, { ...changes, previousUsage: AFTER_SUCCESS }), hooks);
+      const { result } = await fake.harness.run(
+        claudeCall(fake, { ...changes, resume: SUCCESS_SESSION, previousUsage: AFTER_SUCCESS }),
+        hooks,
+      );
       // The row's column holds to the stream it names: the Harness reports the result line's subtype when there is one.
       if ((typeof result.finalEventSubtype === 'string') !== resultLine)
         broken.push(`${name}: finalEventSubtype ${result.finalEventSubtype} with resultLine ${resultLine}`);

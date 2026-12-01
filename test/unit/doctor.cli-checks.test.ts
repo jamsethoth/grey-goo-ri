@@ -483,12 +483,17 @@ test('the profile probe fails when its answer holds the CLAUDE.md word in any ca
 });
 
 // Q5 A of #430: the profile probe's own call runs with the hand-off hook at a tiny budget and asks for hook events, so
-// gg doctor --probe shows whether the hook runs under the real CLI.
-test("gg doctor --probe checks the hand-off hook on the profile probe's call", async () => {
-  const { handoff, launches } = await probeChecks({});
+// gg doctor --probe shows whether the hook runs under the real CLI. The hook states the budget in thousands, so the
+// budget is the 1,000 tokens Codex's probe runs at (#485 Q2 A), which the model reads as 1k, not 0k (#560).
+test("gg doctor --probe checks the hand-off hook, at a 1,000-token budget, on the profile probe's call", async () => {
+  const { handoff, launches, settings } = await probeChecks({});
   const profile = launches.filter(isProfileCall);
   assert.equal(profile.length, 1, JSON.stringify(launches.map(({ args }) => args)));
   assert.ok(profile[0]!.args.includes('--include-hook-events'), JSON.stringify(profile[0]!.args));
+  const hooks = settings[launches.indexOf(profile[0]!)]?.hooks as { PostToolUse: { hooks: { command: string }[] }[] };
+  const command = hooks.PostToolUse[0]?.hooks[0]?.command;
+  assert.ok(command?.includes('claude-handoff-hook'), `the hand-off hook: ${command}`);
+  assert.ok(command.includes(' 1000 '), `at the 1,000-token budget #485 Q2 A names: ${command}`);
   assert.equal(handoff?.ok, true, handoff?.message ?? 'no handoff-probe check');
 });
 

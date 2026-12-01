@@ -27,13 +27,13 @@ const SIGNATURES = {
   Process32NextW: { arguments: ['pointer', 'buffer'], return: 'int32' },
   GetProcessTimes: { arguments: ['pointer', 'buffer', 'buffer', 'buffer', 'buffer'], return: 'int32' },
 } as const;
-// kernel32 gives no other process's command line.
+// kernel32 gives no other process's command line, nor the start of a process gg cannot open.
 const NTDLL = {
   NtQueryInformationProcess: { arguments: ['pointer', 'int32', 'buffer', 'uint32', 'pointer'], return: 'int32' },
+  NtQuerySystemInformation: { arguments: ['int32', 'buffer', 'uint32', 'buffer'], return: 'int32' },
 } as const;
 
-// The kernel32 functions gg calls. bin/gg.ts opens them once and passes them down; a test passes null or a copy with
-// some replaced.
+// The kernel32 functions gg calls, opened once in bin/gg.ts and passed down; a test passes null or a patched copy.
 export type Kernel32 = ffi.DynamicLibraryResult<typeof SIGNATURES & typeof NTDLL>['functions'];
 
 // A bare cmd.exe or taskkill.exe is looked up in the child's working directory before PATH (libuv's search_path), and
@@ -59,6 +59,8 @@ const ERROR_ACCESS_DENIED = 5; // a gone pid gives ERROR_INVALID_PARAMETER inste
 const SNAPSHOT_PROCESSES = 0x2;
 const PROCESS_ENTRY_SIZE = 568; // PROCESSENTRY32W: pid at byte 8, parent pid at 32, exe name (260 UTF-16 units) at 44
 const INVALID_HANDLE = 0xffff_ffff_ffff_ffffn;
+const SYSTEM_PROCESS_INFORMATION = 5; // entries chained by the offset at byte 0: start at 32, pid at 80, parent at 88
+const STATUS_INFO_LENGTH_MISMATCH = 0xc000_0004;
 
 const failure = (kernel32: Kernel32, call: string) => new Error(`${call}: win32 error ${kernel32.GetLastError()}`);
 
@@ -91,7 +93,36 @@ export function processes(kernel32: Kernel32): commandCleanup.ProcessEntry[] {
     found.push({ pid: entry.readUInt32LE(8), parentPid: entry.readUInt32LE(32), exe: exe.slice(0, exe.indexOf('\0')) });
   }
   kernel32.CloseHandle(snapshot);
-  return found;
+  const starts = systemStarts(kernel32);
+  // a start read with another parent pid is another process's, its pid reused between the two reads
+  return found.map((listed) => {
+    const system = starts.get(listed.pid);
+    return system?.parentPid === listed.parentPid ? { ...listed, started: system.started } : listed;
+  });
+}
+
+// Each kernel32's (one a thread) last room that fitted: the list's size changes little between snapshots.
+const systemRooms = new WeakMap<Kernel32, number>();
+
+// Each process's start as a FILETIME and its parent pid, from the system's process list, which opens no process (#583).
+function systemStarts(kernel32: Kernel32): Map<number, { parentPid: number; started: bigint }> {
+  for (let room = systemRooms.get(kernel32) ?? 1 << 20, attempt = 0; attempt < 6; attempt++) {
+    const [list, needed] = [Buffer.alloc(room), Buffer.alloc(4)];
+    const status = kernel32.NtQuerySystemInformation(SYSTEM_PROCESS_INFORMATION, list, room, needed) >>> 0;
+    if (status === STATUS_INFO_LENGTH_MISMATCH) room = Math.max(2 * room, needed.readUInt32LE() + 65_536);
+    else if (status !== 0) throw new Error(`NtQuerySystemInformation: status 0x${status.toString(16)}`);
+    else {
+      systemRooms.set(kernel32, room);
+      const starts = new Map<number, { parentPid: number; started: bigint }>();
+      for (let base = 0, next = 1; next; base += next) {
+        next = list.readUInt32LE(base);
+        const parentPid = Number(list.readBigUInt64LE(base + 88));
+        starts.set(Number(list.readBigUInt64LE(base + 80)), { parentPid, started: list.readBigUInt64LE(base + 32) });
+      }
+      return starts;
+    }
+  }
+  throw new Error('NtQuerySystemInformation: the process list kept growing past its room');
 }
 
 // The pids still linked to rootPid through parent pids, each started no earlier than its parent, for the fallback that
@@ -114,12 +145,7 @@ export function startOf(kernel32: Kernel32, pid: number): bigint | 'closed' | nu
 
 // A process's start as a FILETIME.
 function creationTime(kernel32: Kernel32, handle: bigint): bigint | null {
-  const [creation, exit, inKernel, inUser] = [0, 1, 2, 3].map(() => Buffer.alloc(8)) as [
-    Buffer,
-    Buffer,
-    Buffer,
-    Buffer,
-  ];
+  const [creation, exit, inKernel, inUser] = [Buffer.alloc(8), Buffer.alloc(8), Buffer.alloc(8), Buffer.alloc(8)];
   if (!kernel32.GetProcessTimes(handle, creation, exit, inKernel, inUser)) return null;
   return creation.readBigUInt64LE();
 }
@@ -156,14 +182,17 @@ export type Job = {
   emptied(): Promise<void>;
   // A process the watcher linked outside the job's members, held by a handle gg keeps open, so its pid names no other
   // process while it is, and adopted through it: into this job, else a new kill-on-close job, else ended (ADR 0030
-  // decision 3). One gg cannot open is not held, and named as far as the system will say; one whose start is not the
-  // start it was linked at is another process under a reused pid, so null, and left alone. With 'end', it is ended
+  // decision 3). One gg cannot open is not held, and named as far as the system will say, only while it runs at its
+  // linked start; one ended, or whose start is not the start it was linked at, another process under a reused pid, is
+  // null, and left alone. With 'end', it is ended
   // through its handle, never adopted, as after a failed save of its call's containment (#532 Q2 A).
   hold(
     entry: commandCleanup.ProcessEntry,
     started: bigint,
     fate?: 'adopt' | 'end',
   ): commandCleanup.LinkedProcess | null;
+  // whether pid is still at started and outside this job, where an ended process stays, though gone from members (#564)
+  outside(pid: number, started: bigint): boolean;
   // whether a held process's handle has signalled; never for one gg does not hold, which it cannot see end
   exited(pid: number): boolean;
   // ends each held pid through its adopted job and its handle, and resolves once each whose end was accepted has exited
@@ -172,17 +201,13 @@ export type Job = {
   close(): void;
 };
 
-function setLimits(kernel32: Kernel32, handle: bigint, flags: number) {
-  const limits = Buffer.alloc(144);
-  limits.writeUInt32LE(flags, 16);
-  return kernel32.SetInformationJobObject(handle, EXTENDED_LIMIT_INFORMATION, limits, limits.length);
-}
-
 // A new job with kill-on-close: gg holds its only handle, so the job's processes die with gg too.
 function killOnCloseJob(kernel32: Kernel32): bigint {
   const handle = kernel32.CreateJobObjectW(0n, 0n);
   if (!handle) throw failure(kernel32, 'CreateJobObjectW');
-  if (setLimits(kernel32, handle, KILL_ON_JOB_CLOSE)) return handle;
+  const limits = Buffer.alloc(144);
+  limits.writeUInt32LE(KILL_ON_JOB_CLOSE, 16);
+  if (kernel32.SetInformationJobObject(handle, EXTENDED_LIMIT_INFORMATION, limits, limits.length)) return handle;
   const error = failure(kernel32, 'SetInformationJobObject');
   kernel32.CloseHandle(handle);
   throw error;
@@ -215,12 +240,12 @@ function linkedHoldings(kernel32: Kernel32, ggJob: bigint) {
     fate: 'adopt' | 'end' = 'adopt',
   ): commandCleanup.LinkedProcess | null => {
     const handle = kernel32.OpenProcess(PROCESS_HELD, 0, pid);
-    if (!handle) return { ...describe(kernel32, pid), parentPid, started: null, held: false };
-    // Its pid named another process when it was linked, reused since: not the watcher's to adopt or end (#531).
-    if (creationTime(kernel32, handle) !== started) {
-      kernel32.CloseHandle(handle);
+    // Ended, or its pid named another process when it was linked, reused since: not the watcher's (#531, #583).
+    if (handle ? creationTime(kernel32, handle) !== started : startOf(kernel32, pid) !== started) {
+      if (handle) kernel32.CloseHandle(handle);
       return null;
     }
+    if (!handle) return { ...describe(kernel32, pid), parentPid, started: null, held: false };
     const named = { pid, created: createdAt(kernel32, handle), commandLine: commandLineOf(kernel32, handle) };
     if (fate === 'end') kernel32.TerminateProcess(handle, 1); // refused, it stays held, and its cleanup names it
     held.set(pid, { handle, job: fate === 'adopt' ? adopt(handle) : null });
@@ -280,6 +305,7 @@ export function createJob(kernel32: Kernel32, pid: number): Job {
     throw new Error('QueryInformationJobObject: the job kept growing past its list');
   };
   return {
+    ...holdings,
     members,
     leftovers(commandPid) {
       const left = members();
@@ -291,9 +317,13 @@ export function createJob(kernel32: Kernel32, pid: number): Job {
     async emptied() {
       while (members().length) await sleep(20);
     },
-    hold: holdings.hold,
-    exited: holdings.exited,
-    endHeld: holdings.endHeld,
+    outside(pid, started) {
+      const [target, inJob] = [kernel32.OpenProcess(PROCESS_QUERY_LIMITED, 0, pid), Buffer.alloc(4)];
+      const ownStart = !!target && creationTime(kernel32, target) === started;
+      const isOutside = ownStart && kernel32.IsProcessInJob(target, handle, inJob) !== 0 && !inJob.readInt32LE();
+      if (target) kernel32.CloseHandle(target);
+      return isOutside;
+    },
     close() {
       if (open) kernel32.CloseHandle(handle);
       open = false;
@@ -343,9 +373,8 @@ const GATE = fileURLToPath(new URL('./containment-gate.ts', import.meta.url));
 
 // An argv started with no shell: the node gate (lib/containment-gate.ts) starts first, is put in a new job, and only
 // then is sent the argv, which it starts on its own stdio, so the argv starts inside the job, as start's command does.
-// spawned
-// settles once the gate has answered: null when the argv started, else the error that stopped it. Uncontained as start
-// is.
+// spawned settles once the gate has answered: null when the argv started, else the error that stopped it. Uncontained
+// as start is.
 export function startArgv(
   kernel32: Kernel32 | null,
   argv: { command: string; args: string[] },
