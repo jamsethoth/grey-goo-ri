@@ -262,6 +262,121 @@ test('an empty modelUsage gives null totals', () => {
   assert.deepEqual({ totals: read.totals, turns: read.turns }, { totals: null, turns: 1 });
 });
 
+// Q3 A (#549): a partial sum is not the Session's total, so a count one model leaves out is unknown for all of them.
+test("a count one model leaves out makes the Session's total null, and every other count is summed over all", () => {
+  const recorded = lines('resume');
+  const result = lineOf(recorded, 'result/success');
+  const { modelUsage } = JSON.parse(result) as { modelUsage: Record<string, Record<string, unknown>> };
+  const [usage = {}] = Object.values(modelUsage);
+  const partial = Object.fromEntries(Object.entries(usage).filter(([key]) => key !== 'cacheReadInputTokens'));
+  const twoModels = withField(result, 'modelUsage', { ...modelUsage, 'claude-other': partial });
+  assert.deepEqual(claudeStream.read([...recorded.slice(0, -1), twoModels]).totals, {
+    inputTokens: 20,
+    cacheReadTokens: null,
+    cacheWriteTokens: 20494,
+    outputTokens: 724,
+    costUsd: 0.005061540000000001,
+  });
+});
+
+// Q2 A (#549): the peak is the maximum over the requests sent, which has no value over none.
+test('a call that sent no request measures no peak context', () => {
+  const peaks = ['auth-failure', 'api-retry'].map((name) => claudeStream.read(lines(name)).peakContextTokens);
+  assert.deepEqual(peaks, [null, null]);
+});
+
+// Q2 A (#549): a request's context is its three parts summed, so with one left out it is unknown, not undercounted.
+test("a request that leaves out a part of its usage measures no context, and the peak is over the others'", () => {
+  const firstMessage = (JSON.parse(only(SUCCESS, 'assistant')[0] ?? '{}') as { message: { id: string } }).message.id;
+  const recorded = SUCCESS.map((line) => {
+    const sent = JSON.parse(line) as { message?: { id?: string; usage?: Record<string, unknown> } };
+    if (sent.message?.id !== firstMessage || !sent.message.usage) return line;
+    const usage = Object.entries(sent.message.usage).filter(([key]) => key !== 'cache_creation_input_tokens');
+    return JSON.stringify({ ...sent, message: { ...sent.message, usage: Object.fromEntries(usage) } });
+  });
+  const read = claudeStream.read(recorded);
+  assert.deepEqual(
+    { startContextTokens: read.startContextTokens, peakContextTokens: read.peakContextTokens },
+    { startContextTokens: null, peakContextTokens: 10035 },
+  );
+});
+
+// The path of each number in a parsed line.
+const numberPaths = (value: unknown, path: string[] = []): string[][] => {
+  if (typeof value === 'number') return [path];
+  if (value === null || typeof value !== 'object') return [];
+  return Object.entries(value).flatMap(([key, child]) => numberPaths(child, [...path, key]));
+};
+
+// `value` with the number at `path` changed, or left out where `change` gives undefined (null in an array).
+function changedAt(value: unknown, path: string[], change: (sent: unknown) => unknown): unknown {
+  const [key, ...rest] = path;
+  if (key === undefined) return change(value);
+  if (Array.isArray(value))
+    return value.map((child, index) => (String(index) === key ? changedAt(child, rest, change) : child));
+  const entries = Object.entries(value as Record<string, unknown>).map(([name, child]) => [
+    name,
+    name === key ? changedAt(child, rest, change) : child,
+  ]);
+  return Object.fromEntries(entries.filter(([, child]) => child !== undefined));
+}
+
+// Each count the reader reports, by name: every number field of a stream read and of its totals. The peak is left
+// out: a maximum over the requests that reported their context drops to the next when its own request leaves a part
+// out, which the case above holds.
+const countsOf = (read: claudeStream.ClaudeStream): Record<string, unknown> => ({
+  ...Object.fromEntries(
+    Object.entries(read).filter(
+      ([name]) =>
+        name !== 'peakContextTokens' && typeof SUCCESS_READ[name as keyof claudeStream.ClaudeStream] === 'number',
+    ),
+  ),
+  ...Object.fromEntries(Object.entries(read.totals ?? {}).map(([name, value]) => [`totals.${name}`, value])),
+});
+
+// The keys the reader reads its counts from: the result's modelUsage per model and its turns, and each request's usage.
+const COUNT_KEYS = [
+  'inputTokens',
+  'cacheReadInputTokens',
+  'cacheCreationInputTokens',
+  'outputTokens',
+  'costUSD',
+  'num_turns',
+  'input_tokens',
+  'cache_read_input_tokens',
+  'cache_creation_input_tokens',
+];
+
+// Decision 3 of #482, #549 Q1 A to Q3 A: a count Claude never sent is null, never 0 or a partial figure. Every number
+// in the success recording, left out or sent as a string, leaves each count as the whole recording gives it or null.
+test('every number the stream sends, left out or not a number, leaves each count as it was or null', () => {
+  const before = countsOf(SUCCESS_READ);
+  const broken: string[] = [];
+  const changedKeys = new Set<string>();
+  SUCCESS.forEach((line, index) => {
+    const sent: unknown = JSON.parse(line);
+    for (const path of numberPaths(sent))
+      for (const [how, change] of [
+        ['left out', () => undefined],
+        ['as a string', String],
+      ] as const) {
+        changedKeys.add(path.at(-1) ?? '');
+        const after = countsOf(claudeStream.read(SUCCESS.with(index, JSON.stringify(changedAt(sent, path, change)))));
+        for (const [count, value] of Object.entries(after))
+          if (value !== before[count] && value !== null)
+            broken.push(
+              `line ${index} ${path.join('.')} ${how}: ${count} ${String(before[count])} -> ${String(value)}`,
+            );
+      }
+  });
+  assert.deepEqual(
+    COUNT_KEYS.filter((key) => !changedKeys.has(key)),
+    [],
+    'the recording sends every key a count is read from',
+  );
+  assert.deepEqual(broken, []);
+});
+
 // The status comes from is_error, never the subtype, which says success on an API failure.
 test('a result that is an error with no error line before it is unknown', () => {
   const result = withField(lineOf(SUCCESS, 'result/success'), 'is_error', true);
