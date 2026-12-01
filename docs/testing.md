@@ -219,13 +219,15 @@ The launcher lowers its priority before any step starts, and every step it spawn
 there, and one the system refuses runs at its caller's priority and says so. `test/e2e/run-suite.test.ts` checks the
 class on Windows alone: elsewhere a case cannot raise itself back to normal to start the launcher from there.
 
-At normal priority a stage's test processes, up to twelve, ran as background work on Windows, which on a hybrid CPU
-keeps such work on the efficient cores: they filled those cores while the performance cores sat idle, and another app's
-background thread at priority 4, which the desktop compositor was waiting on, sat ready for seconds behind them,
-freezing the whole screen until Windows' starvation boost ran it. The idle class runs a stage's threads at that same
-priority 4, so they take turns with such threads. The below-normal class would run them at 6, still ahead, and leave
-the freeze. That evidence is Windows' alone, so elsewhere the milder nice 10 keeps a stage about a tenth of a core a
-normal process is busy on, where nice 19 would leave it under 2%.
+At normal priority a stage's test processes, up to twelve, ran as background work, and on the machine a WPR trace
+recorded (a hybrid i7-12700K on Windows 11) Windows kept them on the efficient cores: they filled those cores while the
+performance cores sat idle, and another app's background thread at priority 4, which the desktop compositor was waiting
+on, sat ready for seconds behind them, freezing the whole screen until Windows' starvation boost ran it. Which cores
+background work gets depends on the power plan and QoS, so another machine may not show it. A normal thread of the idle
+class has base priority 4, the same, so a stage's threads take turns with such threads; below-normal would give them
+base priority 6, still ahead, and leave the freeze. That evidence is Windows' alone, so elsewhere the launcher takes the
+milder nice 10: on Linux a nice-10 thread gets about a tenth of a core it shares with a nice-0 thread, where nice 19
+would give it under 2%.
 
 The cost is time on a busy machine. At the idle class a stage's thread runs only when no thread at normal priority
 wants its core, or once Windows' starvation boost runs it after about 4 s of waiting. A wait bounded by its case's
