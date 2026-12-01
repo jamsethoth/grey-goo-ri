@@ -36,7 +36,10 @@ export function startClocks(options: exec.LaunchOptions, stop: (why: Stop) => vo
         .catch(() => null);
       lastActivity = Math.max(lastOutput, seen ?? 0);
     }
-    const left = stall - (clock.now() - lastActivity);
+    // A stall timer fires before the loop's poll phase reads output waiting in a pipe, so a parent paused past stallMs
+    // looks once more after it before it stops the launch (#594).
+    if (clock.now() - lastActivity >= stall) await new Promise((polled) => setImmediate(polled));
+    const left = stall - (clock.now() - Math.max(lastActivity, lastOutput));
     if (!running) return;
     if (left > 0) stallTimer = clock.setTimeout(() => void checkStall(stall), left);
     else stop('stall');
