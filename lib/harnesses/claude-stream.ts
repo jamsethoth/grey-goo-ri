@@ -13,13 +13,14 @@ export type SessionInit = {
   capabilities: jsonValue.JsonValue;
 };
 
-// The result line's per-model totals, summed: the Session's running total, not this call's share.
+// The result line's per-model totals, summed: the Session's running total, not this call's share. A count any model
+// leaves out is null (#549 Q3 A).
 export interface Totals {
-  inputTokens: number;
-  cacheReadTokens: number;
-  cacheWriteTokens: number;
-  outputTokens: number;
-  costUsd: number;
+  inputTokens: number | null;
+  cacheReadTokens: number | null;
+  cacheWriteTokens: number | null;
+  outputTokens: number | null;
+  costUsd: number | null;
 }
 
 // A call's stream, read: what the init line, the assistant lines and the result line said. `failure` is null only for a
@@ -35,9 +36,10 @@ export interface ClaudeStream {
   permissionDenials: jsonValue.JsonValue;
   commandsRun: number;
   toolCalls: number;
-  turns: number;
+  turns: number | null;
   compactions: number;
-  peakContextTokens: number;
+  // The largest context a request was sent with; null when none sent its whole usage (#549 Q2 A).
+  peakContextTokens: number | null;
   // The context the first request was sent with, where a fresh Session starts (#497); null when none was sent.
   startContextTokens: number | null;
   totals: Totals | null;
@@ -72,7 +74,10 @@ function parsed(line: string): Line | null {
 
 // What Claude sent, as JSON it parsed: diagnostic values gg passes on unread.
 const sent = (value: unknown) => (value ?? null) as jsonValue.JsonValue;
-const numberOf = (value: unknown) => (typeof value === 'number' ? value : 0);
+// A count Claude never sent is null, never 0 (decision 3 of #482), and so is any sum it is part of.
+const numberOf = (value: unknown) => (typeof value === 'number' ? value : null);
+const sumOf = (counts: (number | null)[]) =>
+  counts.reduce<number | null>((total, count) => (total === null || count === null ? null : total + count), 0);
 const stringOf = (value: unknown) => (typeof value === 'string' ? value : null);
 const recordsOf = (value: unknown) => (Array.isArray(value) ? value.filter(referencePaths.isRecord) : []);
 
@@ -98,7 +103,7 @@ const initFailed = (sessionInit: SessionInit | null) =>
 function totalsOf(modelUsage: unknown): Totals | null {
   const models = Object.values(referencePaths.isRecord(modelUsage) ? modelUsage : {}).filter(referencePaths.isRecord);
   if (!models.length) return null;
-  const sum = (key: string) => models.reduce((total, usage) => total + numberOf(usage[key]), 0);
+  const sum = (key: string) => sumOf(models.map((usage) => numberOf(usage[key])));
   return {
     inputTokens: sum('inputTokens'),
     cacheReadTokens: sum('cacheReadInputTokens'),
@@ -153,9 +158,8 @@ const contextsOf = (stream: Line[]) =>
     const usage = message?.model === '<synthetic>' ? undefined : message?.usage;
     if (line.type !== 'assistant' || !referencePaths.isRecord(usage)) return [];
     return [
-      ['input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'].reduce(
-        (total, key) => total + numberOf(usage[key]),
-        0,
+      sumOf(
+        ['input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'].map((key) => numberOf(usage[key])),
       ),
     ];
   });
@@ -170,6 +174,7 @@ export function read(lines: string[]): ClaudeStream {
   const denied = new Set(recordsOf(result?.permission_denials).map((denial) => denial.tool_use_id));
   const shellRuns = [...toolUses].filter(([id, name]) => SHELL_TOOLS.includes(String(name)) && !denied.has(id));
   const contexts = contextsOf(stream);
+  const measured = contexts.filter((context) => context !== null);
   return {
     sessionId: stringOf(init?.session_id),
     cliVersion: stringOf(init?.claude_code_version),
@@ -183,7 +188,7 @@ export function read(lines: string[]): ClaudeStream {
     toolCalls: toolUses.size,
     turns: numberOf(result?.num_turns),
     compactions: stream.filter((line) => line.type === 'system' && line.subtype === 'compact_boundary').length,
-    peakContextTokens: Math.max(0, ...contexts),
+    peakContextTokens: measured.length ? Math.max(...measured) : null,
     startContextTokens: contexts[0] ?? null,
     totals: totalsOf(result?.modelUsage),
   };
