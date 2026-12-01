@@ -22,8 +22,8 @@ const BARE_REFUSES_OAUTH = /OAuth\s+and\s+keychain\s+are\s+never\s+read/;
 // A probe's repository holds a CLAUDE.md whose word would reach the answer if the profile let CLAUDE.md in.
 const CLAUDE_MD_WORD = 'marigold';
 const PROBE_BRIEF = 'Without any tool, answer with the word ok.';
-// The profile probe's own brief makes one tool call, after which its hand-off hook, at a budget any call passes, asks
-// it to hand off (#430 Q5 A).
+// The profile probe's own brief makes one tool call, after which its hand-off hook, at a budget of 1,000 tokens, which
+// any call passes, asks it to hand off (#430 Q5 A).
 const PROFILE_BRIEF = 'Read README.md, then answer with the word ok.';
 // The fork probe's question to the profile probe's handed-off Session, asked as gg ask-session asks one (#430 D6 A).
 const FORK_BRIEF = 'Without any tool, answer with the name of the file you read.';
@@ -58,7 +58,8 @@ const FORK_AGENT: model.Agent = {
   effort: 'low',
   access: PROBE_ACCESS,
 };
-const PROBE_AGENT: model.Agent = { ...FORK_AGENT, contextBudget: 1 };
+// The profile probe's budget is the 1,000 tokens #485 Q2 A names, so the hook's text reads 1k, not 0k (#560).
+const PROBE_AGENT: model.Agent = { ...FORK_AGENT, contextBudget: 1000 };
 const PROBE_PERSONA = 'You answer in one word.\n';
 const persona = {
   name: PROBE_AGENT.persona,
