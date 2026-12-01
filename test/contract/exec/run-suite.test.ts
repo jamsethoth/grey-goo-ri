@@ -11,6 +11,9 @@ import * as processProbe from '../../support/process-probe.ts';
 import * as options from '../../support/shell-case-options.ts';
 
 const stray = { pid: 201, parentPid: 200, exe: 'node.exe' };
+// A census raises this process to normal (#594 Q3 A): each case leaves it at the priority the file started at.
+const entering = getPriority();
+test.afterEach(() => setPriority(entering));
 
 test('a stage whose job cannot be set up has no hold, and gives the reason', options.WIN_CASE, async () => {
   assert.match(String(await runSuite.holdStage(kernel32Doubles.noJob())), /CreateJobObjectW: win32 error/);

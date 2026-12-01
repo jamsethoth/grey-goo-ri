@@ -105,6 +105,7 @@ test('an onIdle that throws counts as no activity, and the stall stops the proce
 });
 
 // A launch's clock the case moves: tick(ms) moves the time on and fires each timer then due (#531 D2 B).
+// A launch on this clock passes the case's signal, since nothing else ends it once the case stops moving the clock.
 function manualClock() {
   type Timer = { run: () => void; due: number };
   let now = 0;
@@ -176,6 +177,7 @@ test('output resets the stall clock', CASE, async (t) => {
     command: process.execPath,
     args: ['-e', LINE_ON_GO, 'stdout', files.ack, files.go],
     stallMs: 5000,
+    signal: t.signal,
     testHooks: { clock },
     onLine: (line) => lines.push(line),
   });
@@ -195,6 +197,7 @@ test('stderr output resets the stall clock too', CASE, async (t) => {
     command: process.execPath,
     args: ['-e', LINE_ON_GO, 'stderr', files.ack, files.go],
     stallMs: 5000,
+    signal: t.signal,
     testHooks: { clock },
     onLine: (line) => lines.push(line),
   });
@@ -207,7 +210,7 @@ test('stderr output resets the stall clock too', CASE, async (t) => {
 // clock reads it before it decides, so the launch is not stopped (#594 To fix 1). The hold sits in a timer, as a paused
 // parent's stall timer fires in node's timers phase, before the poll phase reads the pipe; inside it the child writes
 // second once go is written, the case waits until second is in the pipe, and moves the clock past stallMs.
-test('a parent held past stallMs while the child writes is not stopped as stalled', CASE, async () => {
+test('a parent held past stallMs while the child writes is not stopped as stalled', CASE, async (t) => {
   const clock = manualClock();
   const go = join(scratch, 'held-parent.go');
   const ack = join(scratch, 'held-parent.ack');
@@ -233,6 +236,7 @@ test('a parent held past stallMs while the child writes is not stopped as stalle
     command: process.execPath,
     args: ['-e', printsSecondOnGo, go, ack],
     stallMs: 2000,
+    signal: t.signal,
     testHooks: { clock },
     onLine: (line) => (lines.push(line), line === 'first' && setTimeout(holdUntilSecondWaits, 0)),
   });
@@ -279,7 +283,7 @@ for (const { waited, rest, expected } of [
   test(
     `output that arrives while onIdle is pending re-arms the stall clock, less the ${waited} ms onIdle took after it`,
     CASE,
-    async () => {
+    async (t) => {
       const clock = manualClock();
       let sawA = () => {};
       const seenA = new Promise<void>((resolve) => (sawA = resolve));
@@ -310,6 +314,7 @@ for (const { waited, rest, expected } of [
         command: process.execPath,
         args: ['-e', printsBOnGo, go],
         stallMs: 2000,
+        signal: t.signal,
         testHooks: { clock },
         onLine: (line) => (line === 'a' ? sawA() : line === 'b' && sawB()),
         onIdle: () => answers[asks.push(clock.now()) - 1]!(),
