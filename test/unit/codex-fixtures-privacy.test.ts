@@ -245,3 +245,13 @@ test('a prompt-input output keeps its items trimmed', () => {
   assert.deepEqual(redaction.promptInputFacts(JSON.stringify([PLANTED_TRIM])).items, [redaction.trimmed(PLANTED_TRIM)]);
   assert.notDeepEqual(redaction.trimmed(PLANTED_TRIM), PLANTED_TRIM);
 });
+
+// A call's files reach the fixtures through the Codex trimmed saves (#534): only the command fixture, which nothing
+// trims, takes the shared line writer.
+test("the Codex recorder saves a call's files through its own trimmed saves", () => {
+  const source = readFileSync(new URL('../../scripts/record-codex.ts', import.meta.url), 'utf8');
+  assert.equal(source.match(/\bcliRecording\.save\(/g), null);
+  assert.equal(source.match(/\bcliRecording\.writeLines\(/g)?.length, 1);
+  for (const call of [/\bredaction\.save\(OUTPUT\b/, /\bredaction\.writeLines\(/, /\bredaction\.promptInputFacts\(/])
+    assert.match(source, call);
+});
