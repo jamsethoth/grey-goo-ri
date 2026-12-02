@@ -8,8 +8,8 @@
 // the example's first-visit pass through gg (scripts/record-codex-example.ts, #482), alone.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as commandShim from '../lib/command-shim.ts';
@@ -246,15 +246,11 @@ async function record(scenario: Scenario, cliVersion: string, base: string, from
   return { directories, threadId, home };
 }
 
-function writeLines(file: string, redact: (text: string) => string, lines: string[]) {
-  const text = lines.map((line) => redaction.committedLine(line, redact)).join('\n');
-  writeFileSync(join(OUTPUT, file), text && `${text}\n`);
-}
-
-function save(name: string, redact: (text: string) => string, lines: string[], meta: object) {
-  writeLines(`${name}.jsonl`, redact, lines);
-  writeFileSync(join(OUTPUT, `${name}.json`), `${redact(JSON.stringify(redaction.trimmed(meta), null, 2))}\n`);
-}
+// The shared saves, each line and the meta trimmed before the shared redaction.
+const writeLines = (file: string, redact: (text: string) => string, lines: string[]) =>
+  cliRecording.writeLines(join(OUTPUT, file), redact, lines.map(redaction.trimmedLine));
+const save = (name: string, redact: (text: string) => string, lines: string[], meta: object) =>
+  cliRecording.save(OUTPUT, name, { redact, lines: lines.map(redaction.trimmedLine), meta: redaction.trimmed(meta) });
 
 const INHERITED = /^(?:CLAUDE|ANTHROPIC|CODEX|OPENAI)/;
 function codexSync(argv: string[], options: { cwd?: string; env: Record<string, string> }) {
@@ -328,38 +324,32 @@ function profileFor(command: CliCommand, repo: string) {
   return ['-c', `projects={${JSON.stringify(repo)}={trust_level="trusted"}}`];
 }
 
-// Why a chosen scenario cannot continue its thread, found before any call: the scenario it continues is not chosen,
-// or the kept thread it forks is gone from gg's CODEX_HOME.
-function unreachableOf({ name, start }: Scenario, scenarios: Scenario[]): string[] {
-  if (start === undefined) return [];
-  if ('thread' in start)
-    return rolloutOf(GG_CODEX_HOME, start.thread) === null
-      ? [`${name} forks ${start.thread}, gone from ${GG_CODEX_HOME}`]
-      : [];
-  return scenarios.some((other) => other.name === start.from) ? [] : [`${name} continues ${start.from}`];
-}
-
 // The thread a call continues: one this run recorded, or a kept one in gg's CODEX_HOME, which gets a fresh repository.
 function fromOf(start: Scenario['start'], recorded: Map<string, Recorded>): Recorded | undefined {
   if (start === undefined) return undefined;
   return 'thread' in start ? { threadId: start.thread, home: GG_CODEX_HOME } : recorded.get(start.from);
 }
 
+// The shared choice, with Codex's own rules around it: a kept thread's fork runs only by name, since a re-record of a
+// new version has no such thread, and only while that thread is still in gg's CODEX_HOME; and the model-call cap.
 function chosenOf(names: string[]) {
-  const named = [...SCENARIOS, ...COMMANDS].map((recorded) => recorded.name);
-  const unknown = names.filter((name) => name !== '--help' && !named.includes(name));
-  if (unknown.length || names.includes('--help'))
-    return { error: unknown.length ? `unknown name: ${unknown.join(', ')}\n${USAGE}` : USAGE };
-  // A kept thread's fork runs only by name: a re-record of a new version has no such thread.
-  const scenarios = SCENARIOS.filter((scenario) =>
-    names.length ? names.includes(scenario.name) : !(scenario.start && 'thread' in scenario.start),
+  const kept = ({ start }: Scenario) => start !== undefined && 'thread' in start;
+  const chosen = cliRecording.chosenOf(names, {
+    scenarios: names.length ? SCENARIOS : SCENARIOS.filter((scenario) => !kept(scenario)),
+    commands: COMMANDS,
+    continuesOf: ({ start }) => (start && 'from' in start ? start.from : undefined),
+    usage: USAGE,
+  });
+  if ('error' in chosen) return chosen;
+  const gone = chosen.scenarios.flatMap(({ name, start }) =>
+    start && 'thread' in start && rolloutOf(GG_CODEX_HOME, start.thread) === null
+      ? [`${name} forks ${start.thread}, gone from ${GG_CODEX_HOME}`]
+      : [],
   );
-  const unreachable = scenarios.flatMap((scenario) => unreachableOf(scenario, scenarios));
-  if (unreachable.length) return { error: unreachable.join('; ') };
-  const calls = scenarios.filter((scenario) => scenario.modelCall ?? true).length;
+  if (gone.length) return { error: gone.join('; ') };
+  const calls = chosen.scenarios.filter((scenario) => scenario.modelCall ?? true).length;
   if (calls > MODEL_CALL_CAP) return { error: `${calls} model calls is over the cap of ${MODEL_CALL_CAP}` };
-  const commands = COMMANDS.filter((cliCommand) => !names.length || names.includes(cliCommand.name));
-  return { scenarios, commands, calls };
+  return { ...chosen, calls };
 }
 
 async function main(names: string[]) {
@@ -379,7 +369,7 @@ async function main(names: string[]) {
   if (containment.openKernel32() === null) console.error('node:ffi is unavailable: calls run with no job');
   const { command, args } = commandShim.argvOf('codex', ['--version']);
   const cliVersion = execFileSync(command, args, { encoding: 'utf8' }).trim();
-  const temporary = realpathSync.native(mkdtempSync(join(tmpdir(), 'gg-codex-')));
+  const temporary = cliRecording.temporary('gg-codex-');
   mkdirSync(OUTPUT, { recursive: true });
   const recorded = new Map<string, Recorded>();
   for (const scenario of chosen.scenarios) {
