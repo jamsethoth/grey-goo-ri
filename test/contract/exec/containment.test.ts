@@ -31,14 +31,14 @@ async function shellWithSleeper(t: TestContext, kernel32: containment.Kernel32 |
   const directory = mkdtempSync(join(tmpdir(), 'gg-containment-'));
   const pidFile = join(directory, 'sleeper.pid');
   const { child, job } = starter(t, kernel32, pidFile);
-  assert.ok(job, 'the job was not set up');
-  // first in, first out: the processes are gone before their directory is removed
+  // first in, first out: the processes are gone before their directory is removed, which a job not set up leaves too
   t.after(async () => {
-    job.terminate();
-    await job.emptied();
-    job.close();
+    job?.terminate();
+    await job?.emptied();
+    job?.close();
   });
   t.after(() => rmSync(directory, { recursive: true, force: true }));
+  assert.ok(job, 'the job was not set up');
   child.stdout?.resume();
   child.stderr?.resume();
   // a sleeper that never starts fails at the case timeout

@@ -40,8 +40,14 @@ export function afterConsoleHost(base: containment.Kernel32 = realKernel32!) {
         return isOutside;
       });
       rootPid = 0;
-      if (!outside.length) throw new Error('afterConsoleHost: no console host outside the job, no race');
-      return assigned;
+      if (outside.length) return assigned;
+      // createJob catches this throw and runs the command uncontained, so it is thrown again outside gg, as the case's
+      // own failure
+      const missed = new Error('afterConsoleHost: no console host outside the job, no race');
+      process.nextTick(() => {
+        throw missed;
+      });
+      throw missed;
     },
   } as containment.Kernel32;
 }
