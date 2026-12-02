@@ -58,12 +58,13 @@ export function environmentOf(inherited: RegExp, env: Record<string, string>): R
 // more, as Git Bash writes it and as a directory name made of it, by its label; each of `patterns`, a recorder's own
 // keys and tokens, and then email addresses, each before the name, so a name inside a key or an address cannot break
 // its match, an address's part before `@` taking the whole name even when it holds a space; and the user's name
-// wherever it appears, or nowhere when it is null or empty. `labels` are the recorder's own, written before redaction.
+// wherever it appears, or nowhere when it is null or empty. `labels` are the recorder's own, written before redaction;
+// one written with a count or other varying text is a pattern, so its fixed words are kept only where it matches.
 export function redactorOf(redacted: {
   paths: [string, string][];
   username: string | null;
   patterns?: [RegExp, string][];
-  labels?: string[];
+  labels?: (string | RegExp)[];
 }): (text: string) => string {
   const username = redacted.username ?? '';
   const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -94,11 +95,16 @@ export function redactorOf(redacted: {
   const labels = [
     ...new Set([
       ...pairs.flatMap(([, replacement]) => replacement.match(/<[^<>]+>/g) ?? []),
-      ...(redacted.labels ?? []),
+      // matchAll throws on a pattern without the `g` flag.
+      ...(redacted.labels ?? []).map((label) =>
+        typeof label === 'string' || label.global ? label : new RegExp(label.source, `${label.flags}g`),
+      ),
     ]),
   ];
   const inLabel = (text: string, start: number, end: number) =>
     labels.some((label) => {
+      if (typeof label !== 'string')
+        return [...text.matchAll(label)].some((found) => found.index <= start && end <= found.index + found[0].length);
       for (let found = text.indexOf(label); found !== -1; found = text.indexOf(label, found + 1))
         if (found <= start && end <= found + label.length) return true;
       return false;

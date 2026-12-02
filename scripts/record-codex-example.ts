@@ -139,8 +139,8 @@ export async function recordExample(names: string[], recorder: ExampleRecorder):
     return 2;
   }
   // gg's launch passes on the environment, so the session's own variables go first.
-  for (const key of Object.keys(process.env))
-    if (recorder.inherited.test(key)) Reflect.deleteProperty(process.env, key);
+  const kept = cliRecording.environmentOf(recorder.inherited, {});
+  for (const key of Object.keys(process.env)) if (!(key in kept)) Reflect.deleteProperty(process.env, key);
   const { command, args } = commandShim.argvOf('codex', ['--version']);
   const cliVersion = execFileSync(command, args, { encoding: 'utf8' }).trim();
   if (containment.openKernel32() === null) console.error('node:ffi is unavailable: calls run with no job');

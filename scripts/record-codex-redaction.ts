@@ -12,17 +12,19 @@ export const ACCOUNT_KEYS = /account_id|user_id|^email$|repository_url|installat
 // The gg checkout the recorder runs from, which the job listing names (lib/containment-gate.ts).
 const CHECKOUT = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '');
 const TRIMMED_KEYS = new Set(['base_instructions', 'encrypted_content']);
-// The placeholders the trim writes, before redaction: a developer message's text between the fixed words of its
-// label, which the redaction keeps whole while it redacts the text between them (owner Q1 A of #534).
+// The placeholders the trim writes, before redaction: a developer message's label as one pattern with its count, so
+// the redaction keeps its fixed words whole where the trim wrote them and redacts the quoted text after them, those
+// same words there included (owner Q1 A and D1 A of #534).
 const TRIMMED = '<trimmed>';
 const REDACTED = '<redacted>';
 const DEVELOPER_TEXT = '<trimmed developer text, ';
 const CHARACTERS = ' characters: ';
-export const TRIM_LABELS = [TRIMMED, REDACTED, DEVELOPER_TEXT, CHARACTERS];
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export const TRIM_LABELS = [TRIMMED, REDACTED, new RegExp(`${escape(DEVELOPER_TEXT)}\\d+${escape(CHARACTERS)}`, 'g')];
 
 // The user's name only where it is not joined to letters, digits, `_` or `-`.
 const wholeNameRule = (name: string): [RegExp, string] => [
-  new RegExp(`(?<![\\w-])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'gi'),
+  new RegExp(`(?<![\\w-])${escape(name)}(?![\\w-])`, 'gi'),
   '<user>',
 ];
 

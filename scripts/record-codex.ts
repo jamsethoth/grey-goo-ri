@@ -252,12 +252,11 @@ const writeLines = (file: string, redact: (text: string) => string, lines: strin
 const save = (name: string, redact: (text: string) => string, lines: string[], meta: object) =>
   cliRecording.save(OUTPUT, name, { redact, lines: lines.map(redaction.trimmedLine), meta: redaction.trimmed(meta) });
 
-const INHERITED = /^(?:CLAUDE|ANTHROPIC|CODEX|OPENAI)/;
 function codexSync(argv: string[], options: { cwd?: string; env: Record<string, string> }) {
   const { command, args } = commandShim.argvOf('codex', argv);
   return spawnSync(command, args, {
     ...options,
-    env: cliRecording.environmentOf(INHERITED, options.env),
+    env: cliRecording.environmentOf(contained.INHERITED, options.env),
     encoding: 'utf8',
     timeout: 120_000,
   });
@@ -315,7 +314,7 @@ function recordCommand(command: CliCommand, cliVersion: string, base: string) {
     stderr: ran.stderr,
   };
   const redact = redaction.redactorOf(directories.base);
-  writeFileSync(join(OUTPUT, `${command.name}.json`), `${redact(JSON.stringify(meta, null, 2))}\n`);
+  cliRecording.writeLines(join(OUTPUT, `${command.name}.json`), redact, [JSON.stringify(meta, null, 2)]);
   console.log(`${command.name}: exit ${ran.status}`);
 }
 
@@ -356,7 +355,7 @@ async function main(names: string[]) {
   if (names.includes('example'))
     return recordCodexExample.recordExample(names, {
       usage: USAGE,
-      inherited: INHERITED,
+      inherited: contained.INHERITED,
       output: OUTPUT,
       save,
       writeLines,

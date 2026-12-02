@@ -6,13 +6,14 @@
 import { createInterface } from 'node:readline';
 import * as commandShim from '../lib/command-shim.ts';
 import * as containment from '../lib/containment.ts';
+import * as cliRecording from './cli-recording.ts';
 
 // A call that runs past this is killed, and its lines kept.
 const CALL_LIMIT_MS = 600_000;
 // How long a marked command runs before the job is listed: long enough for the sandbox to have started it.
 const SETTLE_MS = 4_000;
 // The session's own variables, which a nested codex would read as its parent's, and any API key of the user's.
-const INHERITED = /^(?:CLAUDE|ANTHROPIC|CODEX|OPENAI)/;
+export const INHERITED = /^(?:CLAUDE|ANTHROPIC|CODEX|OPENAI)/;
 
 export interface Call {
   argv: string[];
@@ -59,10 +60,7 @@ const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function run(call: Call): Promise<Output> {
   const kernel32 = containment.openKernel32();
-  const env = {
-    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !INHERITED.test(key))),
-    ...call.env,
-  };
+  const env = cliRecording.environmentOf(INHERITED, call.env);
   const started = containment.startArgv(kernel32, commandShim.argvOf('codex', call.argv), { cwd: call.cwd, env });
   const { child, job } = started;
   const { stdout, stderr, stdin } = child;

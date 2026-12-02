@@ -116,47 +116,62 @@ test('no planted account id, token, email, path or user name survives the commit
   assert.deepEqual(left, [], committed);
 });
 
-// A value that takes each of the trim's replacements: a trimmed key, an account key and a developer message's text.
+// A value that takes each of the trim's replacements: a trimmed key, an account key and a developer message's text,
+// whose quoted first line holds the label's own words.
 const PLANTED_TRIM = {
   base_instructions: 'b',
   encrypted_content: 'e',
   creator_user_id: 'u',
-  item: { type: 'message', role: 'developer', content: [{ text: 'first 1\nsecond 2' }] },
+  item: { type: 'message', role: 'developer', content: [{ text: 'These characters: allowed\nsecond' }] },
 };
-const stringsOf = (value: unknown): string[] => {
-  if (typeof value === 'string') return [value];
-  if (typeof value !== 'object' || value === null) return [];
-  return Object.values(value).flatMap(stringsOf);
-};
+const DEVELOPER_PREFIX = '<trimmed developer text, 32 characters: ';
 
 // Owner Q1 A of #534: the guard keeps whole every placeholder the trim writes, which it can only when the trim's
 // exported labels name each, so a placeholder the trim writes outside them fails here.
 test('every placeholder the Codex trim writes is built from the labels it exports', () => {
-  const unlabelled = stringsOf(redaction.trimmed(PLANTED_TRIM)).filter((text) =>
-    redaction.TRIM_LABELS.reduce((left, label) => left.replaceAll(label, ''), text).includes('<'),
+  assert.deepEqual(redaction.trimmed(PLANTED_TRIM), {
+    base_instructions: '<trimmed>',
+    encrypted_content: '<trimmed>',
+    creator_user_id: '<redacted>',
+    item: {
+      type: 'message',
+      role: 'developer',
+      content: [{ text: `${DEVELOPER_PREFIX}These characters: allowed>` }],
+    },
+  });
+  const unlabelled = ['<trimmed>', '<redacted>', DEVELOPER_PREFIX].filter(
+    (placeholder) =>
+      !redaction.TRIM_LABELS.some((label) =>
+        typeof label === 'string' ? label === placeholder : new RegExp(`^(?:${label.source})$`).test(placeholder),
+      ),
   );
   assert.deepEqual(unlabelled, []);
 });
 
+// Each word of the labels, and parts of them, as a username: the placeholders stay whole, and the name is still
+// redacted in the quoted first line, the label's own words there included (owner Q1 A of #534).
 test('every placeholder the Codex trim writes is kept whole when the username is a part of it', () => {
-  const trimmedText = JSON.stringify(redaction.trimmed(PLANTED_TRIM));
-  const count = (text: string, label: string) => text.split(label).length - 1;
-  // Each word of each label, and each run of three letters or more inside it, as a username.
-  const usernames = new Set(
-    redaction.TRIM_LABELS.flatMap((label) => label.match(/[a-z]+/gi) ?? []).flatMap((word) =>
-      [...word].flatMap((_letter, start) =>
-        Array.from({ length: word.length - start - 2 }, (_unused, extra) => word.slice(start, start + 3 + extra)),
-      ),
-    ),
-  );
-  const broken = [...usernames].flatMap((username) => {
+  const usernames = [
+    'trim',
+    'trimmed',
+    'developer',
+    'dev',
+    'text',
+    'characters',
+    'char',
+    'redacted',
+    'These',
+    'allowed',
+  ];
+  const broken = usernames.flatMap((username) => {
     const committed = redaction.committedLine(
       JSON.stringify(PLANTED_TRIM),
       redaction.redactorOf('Z:/no-such-recording-base', { username }),
     );
-    return redaction.TRIM_LABELS.filter((label) => count(committed, label) !== count(trimmedText, label)).map(
-      (label) => `${username}: ${label} -> ${committed}`,
-    );
+    const quoted = 'These characters: allowed'.replace(new RegExp(username, 'gi'), '<user>');
+    return ['"<trimmed>"', '"<redacted>"', `${DEVELOPER_PREFIX}${quoted}>`]
+      .filter((wanted) => !committed.includes(wanted))
+      .map((wanted) => `${username}: ${wanted} missing from ${committed}`);
   });
   assert.deepEqual(broken, []);
 });
@@ -180,6 +195,30 @@ test('every Codex recorder file that builds a redactor builds it on the shared o
       return replacesByTable || (declares && !source.includes('cliRecording.redactorOf('));
     });
   assert.deepEqual(own, []);
+});
+
+// A save fix lands once (#534): no Codex recorder file writes a fixture into its output by hand.
+test('every Codex recorder file saves a fixture through the shared save', () => {
+  const scripts = new URL('../../scripts/', import.meta.url);
+  const own = readdirSync(scripts)
+    .filter((file) => file.startsWith('record-codex'))
+    .filter((file) => /writeFileSync\([^)]*\bOUTPUT\b/.test(readFileSync(new URL(file, scripts), 'utf8')));
+  assert.deepEqual(own, []);
+});
+
+// Which variables a nested CLI must not inherit is written once, and applied by scripts/cli-recording.ts (#534).
+test("every Codex recorder file strips the session's variables through the shared builder", () => {
+  const scripts = new URL('../../scripts/', import.meta.url);
+  const sources = readdirSync(scripts)
+    .filter((file) => file.startsWith('record-codex'))
+    .map((file) => ({ file, source: readFileSync(new URL(file, scripts), 'utf8') }));
+  const filtering = sources.filter(({ source }) => /\b(?:INHERITED|inherited)\.test\(/.test(source));
+  const declaring = sources.filter(({ source }) => /\bconst INHERITED\b/.test(source));
+  assert.deepEqual(
+    filtering.map(({ file }) => file),
+    [],
+  );
+  assert.equal(declaring.length, 1);
 });
 
 // The recorder's own calls keep the substring rule: only this test reads the name standing whole (owner D6 A).

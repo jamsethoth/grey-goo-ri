@@ -137,17 +137,20 @@ test("a recorder's own label passed to the guard is kept whole when the username
 
 // Owner Q1 A of #534: a label with the user's text between its fixed words keeps those words, not that text.
 test("a recorder's own label in fixed words keeps them whole and redacts the name between them", () => {
-  const labels = ['<trimmed developer text, ', ' characters: '];
+  // A pattern without the `g` flag, which the guard adds.
+  const labels = [/<trimmed developer text, \d+ characters: /];
   const usernames = ['trim', 'developer', 'text', 'characters'];
   const redacted = usernames.map((username) =>
     cliRecording.redactorOf({ paths: [], username, labels })(
-      `<trimmed developer text, 271 characters: hi ${username}>`,
+      `<trimmed developer text, 271 characters: These characters: allowed, hi ${username}>`,
     ),
   );
-  assert.deepEqual(
-    redacted,
-    usernames.map(() => '<trimmed developer text, 271 characters: hi <user>>'),
-  );
+  assert.deepEqual(redacted, [
+    '<trimmed developer text, 271 characters: These characters: allowed, hi <user>>',
+    '<trimmed developer text, 271 characters: These characters: allowed, hi <user>>',
+    '<trimmed developer text, 271 characters: These characters: allowed, hi <user>>',
+    '<trimmed developer text, 271 characters: These <user>: allowed, hi <user>>',
+  ]);
 });
 
 test("email addresses and the recorder's own patterns are redacted", () => {
