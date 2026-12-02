@@ -21,11 +21,22 @@ export interface ConfiguredServer {
   unexpected: string | null;
 }
 
-// What Codex lists of its home: the installed plugins and the configured MCP servers.
+// The plugin listing's command, what it printed on stderr, and whether it ran again alone, which an error naming a
+// plugin it left out gives (#602 Q1 A).
+export interface PluginListing {
+  command: string;
+  stderr: string;
+  again: boolean;
+}
+
+// What Codex lists of its home: the installed plugins, the configured MCP servers, and the plugin listing's own report.
 export interface Listings {
   plugins: InstalledPlugin[];
   mcp: ConfiguredServer[];
+  pluginListing: PluginListing;
 }
+
+const PLUGIN_LIST = ['plugin', 'list', '--json'];
 
 export type Runner = Pick<exec.Exec, 'launch' | 'childInJob'>;
 
@@ -44,7 +55,7 @@ async function listed(runner: Runner, home: string, args: string[], signal?: Abo
   const reason = cliDoctor.reasonOf(ran);
   if (reason !== null) throw new Error(`${command} failed: ${reason}`);
   try {
-    return { command, data: JSON.parse(ran.lines.join('\n')) };
+    return { command, data: JSON.parse(ran.lines.join('\n')), stderr: ran.stderr };
   } catch {
     throw new Error(`${command} printed no JSON`);
   }
@@ -105,14 +116,52 @@ function configuredServer(name: string, transport: unknown): ConfiguredServer {
 // which Q3 C refuses and whose launch entry failed Codex's configuration load in feature-flow (#481 D9 B).
 export async function list(runner: Runner, home: string, signal?: AbortSignal): Promise<Listings> {
   const [plugins, servers] = await Promise.all([
-    listed(runner, home, ['plugin', 'list', '--json'], signal),
+    listed(runner, home, PLUGIN_LIST, signal),
     listed(runner, home, ['mcp', 'list', '--json', '-c', 'features.plugins=false'], signal),
   ]);
+  const installed = installedOf(plugins, false);
+  if (!Array.isArray(servers.data) || !servers.data.every((entry) => filled(entry, ['name'])))
+    throw new Error(`${servers.command} printed an unexpected listing: expected servers, each named`);
+  return {
+    ...installed,
+    mcp: (servers.data as { name: string; transport?: unknown }[]).map((server) =>
+      configuredServer(server.name, server.transport),
+    ),
+  };
+}
+
+// Whether an installed plugin is the one an Agent asks for: a qualified name its id exactly, a bare one each id it
+// starts (ported, feature-flow 89e1d67 lib/toolkit.mjs:123-136).
+export const isAsked =
+  (asked: string) =>
+  ({ pluginId }: InstalledPlugin): boolean =>
+    asked.includes('@') ? pluginId === asked : pluginId.split('@')[0] === asked;
+
+// `listings` when it holds every plugin `asked` names, else with the plugin listing run once more, alone: a listing
+// beside the server listing once left out a plugin the next one held (#602 Q3 B).
+export async function holding(
+  runner: Runner,
+  listings: Listings,
+  asked: string[],
+  { home, signal }: { home: string; signal?: AbortSignal },
+): Promise<Listings> {
+  if (asked.every((plugin) => listings.plugins.some(isAsked(plugin)))) return listings;
+  return { ...listings, ...installedOf(await listed(runner, home, PLUGIN_LIST, signal), true) };
+}
+
+// What the plugin listing held and printed on stderr, which an error naming a plugin it left out gives, so the next one
+// is diagnosed from the error (#602 Q1 A).
+export function described({ plugins, pluginListing: { command, stderr, again } }: Listings): string {
+  const ids = plugins.map(({ pluginId }) => pluginId).join(', ') || 'no plugin';
+  const printed = stderr.trim() === '' ? 'nothing on stderr' : `on stderr: ${stderr.trim()}`;
+  return `${command}${again ? ', run again alone,' : ''} listed ${ids}, and printed ${printed}`;
+}
+
+// The installed plugins a plugin listing printed, and its report.
+function installedOf(plugins: Awaited<ReturnType<typeof listed>>, again: boolean) {
   const installed = referencePaths.isRecord(plugins.data) ? plugins.data.installed : undefined;
   if (!Array.isArray(installed) || !installed.every((entry) => filled(entry, PLUGIN_KEYS)))
     throw new Error(`${plugins.command} printed an unexpected listing: expected installed plugins, each named`);
-  if (!Array.isArray(servers.data) || !servers.data.every((entry) => filled(entry, ['name'])))
-    throw new Error(`${servers.command} printed an unexpected listing: expected servers, each named`);
   return {
     plugins: (installed as InstalledPlugin[]).map(({ pluginId, name: plugin, marketplaceName, version }) => ({
       pluginId,
@@ -120,8 +169,6 @@ export async function list(runner: Runner, home: string, signal?: AbortSignal): 
       marketplaceName,
       version,
     })),
-    mcp: (servers.data as { name: string; transport?: unknown }[]).map((server) =>
-      configuredServer(server.name, server.transport),
-    ),
+    pluginListing: { command: plugins.command, stderr: plugins.stderr, again },
   };
 }

@@ -155,12 +155,14 @@ function matched(home: string, tools: CodexTools, listings: Listings) {
   const plugins: InstalledPlugin[] = [];
   const appsOff: string[] = [];
   for (const asked of tools.plugins) {
-    const found = listings.plugins.filter(({ pluginId }) =>
-      asked.includes('@') ? pluginId === asked : pluginId.split('@')[0] === asked,
-    );
+    const found = listings.plugins.filter(codexListings.isAsked(asked));
     if (found.length !== 1) {
       const ids = found.map(({ pluginId }) => pluginId).join(', ');
-      errors.push(found.length ? `plugin ${asked} ambiguous: ${ids}` : `plugin ${asked} is not installed`);
+      errors.push(
+        found.length
+          ? `plugin ${asked} ambiguous: ${ids}`
+          : `plugin ${asked} is not installed: ${codexListings.described(listings)}`,
+      );
       continue;
     }
     const plugin = found[0]!;
@@ -315,7 +317,11 @@ export function createCodex({
 // An Agent Codex cannot run as asked fails at preflight: a plugin or server it lists that Codex lacks or refuses, a
 // skill it declares that the user's skills folder lacks, or a contextBudget beside a hook file in gg's Codex home (Q3
 // A), and a listed server holding a token (#517). The listings run once, and only for an Agent that lists one (Q2 A).
-async function validateIn(listOnce: () => Promise<Listings>, homes: Homes, agent: unknown): Promise<Validated> {
+async function validateIn(
+  listFor: (tools: CodexTools) => Promise<Listings>,
+  homes: Homes,
+  agent: unknown,
+): Promise<Validated> {
   const fields = (agent ?? {}) as Record<string, unknown>;
   const errors = (['plugins', 'mcp', 'skills'] as const).flatMap((field) =>
     fields[field] === undefined || isStrings(fields[field]) ? [] : [`${field} must be a list of names`],
@@ -334,7 +340,7 @@ async function validateIn(listOnce: () => Promise<Listings>, homes: Homes, agent
   const refusedServers: runContext.RefusedServer[] = [];
   if (!errors.length && (tools.plugins.length || tools.mcp.length)) {
     try {
-      const found = matched(homes.codexHome, tools, await listOnce());
+      const found = matched(homes.codexHome, tools, await listFor(tools));
       errors.push(...found.errors);
       refusedServers.push(...found.refusedServers);
     } catch (err) {
@@ -351,7 +357,8 @@ const notImplemented = (): never => {
 // The members built from the exec shipped.ts is given: run (#482, lib/harnesses/codex-run.ts), validate, which lists
 // what Codex has installed once per preflight, and doctor (#484); interactiveArgs and metrics throw "not implemented"
 // until their slices. Each call's launch lists afresh, so a plugin gone since preflight fails that call before it
-// spawns, and a failed listing fails only its own call (ADR 0031 point 7, #481 Q2 A).
+// spawns, and a failed listing fails only its own call (ADR 0031 point 7, #481 Q2 A); a declared plugin a listing
+// leaves out is listed once more first, at preflight too (#602 Q3 B).
 export const createCli = (
   runner: Runner,
   { codexHome: home = codexHome(), skillsHome: skills = skillsHome() }: Partial<Homes> = {},
@@ -359,14 +366,22 @@ export const createCli = (
   let listing: Promise<Listings> | undefined;
   const listOnce = () => (listing ??= codexListings.list(runner, home));
   const homes = { codexHome: home, skillsHome: skills };
-  const launch = async (call: codexRun.RunCall, signal: AbortSignal) =>
-    launchArgsIn(homes, call, call.tools, await codexListings.list(runner, home, signal));
+  const launch = async (call: codexRun.RunCall, signal: AbortSignal) => {
+    const listings = await codexListings.list(runner, home, signal);
+    const held = await codexListings.holding(runner, listings, call.tools.plugins, { home, signal });
+    return launchArgsIn(homes, call, call.tools, held);
+  };
   return {
     run: (call: Record<string, unknown>, hooks: runContext.HarnessHooks) =>
       codexRun.run(runner, { codexHome: home, launch }, call as unknown as codexRun.RunCall, hooks),
     interactiveArgs: notImplemented as (agent: unknown, opening: string, options?: unknown) => string[],
     metrics: notImplemented as (session: string) => null,
-    validate: (agent: unknown) => validateIn(listOnce, homes, agent),
+    validate: (agent: unknown) =>
+      validateIn(
+        async (tools) => codexListings.holding(runner, await listOnce(), tools.plugins, { home }),
+        homes,
+        agent,
+      ),
     // The probes launch over a listing like the one each Run's call takes, so a server the probe Agent does not list
     // is off (D17 A).
     doctor: (options: runContext.DoctorOptions) =>

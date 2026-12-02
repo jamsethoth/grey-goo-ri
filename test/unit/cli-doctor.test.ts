@@ -89,14 +89,20 @@ test('each part of a version compares as a number, so 2.10.0 meets the minimum 2
 
 test('a command running past the cheap wall limit is said timed out', async () => {
   const ran = await cliDoctor.said(printing({ runsMs: 61_000 }), { command: 'stand-in', args: ['--version'] });
-  assert.deepEqual(ran, { started: true, lines: [], failure: 'stand-in --version timed out', exited: null });
+  assert.deepEqual(ran, {
+    started: true,
+    lines: [],
+    stderr: '',
+    failure: 'stand-in --version timed out',
+    exited: null,
+  });
   assert.equal(cliDoctor.reasonOf(ran), 'stand-in --version timed out');
 });
 
 test('a command that cannot start is said not started, with why', async () => {
   const runner = { launch: () => Promise.reject(new Error('spawn stand-in ENOENT')) };
   const ran = await cliDoctor.said(runner, { command: 'stand-in', args: ['--version'] });
-  assert.deepEqual(ran, { started: false, lines: [], failure: 'spawn stand-in ENOENT', exited: null });
+  assert.deepEqual(ran, { started: false, lines: [], stderr: '', failure: 'spawn stand-in ENOENT', exited: null });
 });
 
 test('an error exit is said with its code, under the name the command is given', async () => {
@@ -109,6 +115,7 @@ test('an error exit is said with its code, under the name the command is given',
   assert.deepEqual(ran, {
     started: true,
     lines: ['{"event":"said"}'],
+    stderr: '',
     failure: null,
     exited: 'stand-in exec exited 3',
   });
