@@ -59,7 +59,7 @@ function launcherCopy(t: TestContext, { prettier = 0, eslint = 0, tsc = 0, insta
   mkdirSync(join(root, 'lib'));
   copyFileSync(launcher, join(root, 'scripts', 'run-suite.ts'));
   copyFileSync(join(dirname(launcher), 'temp-census.ts'), join(root, 'scripts', 'temp-census.ts'));
-  for (const name of ['containment.ts', 'command-cleanup.ts'])
+  for (const name of ['containment.ts', 'command-cleanup.ts', 'process-list.ts'])
     copyFileSync(fileURLToPath(new URL(`../../lib/${name}`, import.meta.url)), join(root, 'lib', name));
   const step = (name: string, code: number) =>
     `require('node:fs').appendFileSync('steps.log', '${name}\\n'); process.exit(${code});\n`;
