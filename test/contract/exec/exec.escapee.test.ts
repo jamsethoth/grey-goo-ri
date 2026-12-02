@@ -10,7 +10,7 @@ import { join, sep } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { Worker } from 'node:worker_threads';
 import type * as commandCleanup from '../../../lib/command-cleanup.ts';
-import type * as containment from '../../../lib/containment.ts';
+import * as containment from '../../../lib/containment.ts';
 import * as exec from '../../../lib/exec.ts';
 import * as childScripts from '../../support/child-scripts.ts';
 import * as gitBash from '../../support/git-bash.ts';
@@ -193,6 +193,25 @@ for (const site of SITES) {
     assert.deepEqual(cleanup, CONTAINED);
   });
 
+  // The command's console host, started before the command joins gg's job, is put in it, never adopted (#564).
+  test(`${site.escapee} that no job takes is terminated, its console host started first`, WIN_CASE, async (t) => {
+    const pidFile = join(scratch, `${site.name}-host-first.pid`);
+    t.after(() => processProbe.endProcessIn(pidFile));
+    const { kernel32, attempts } = kernel32Doubles.breakawayJobs(['gg-job', 'new-job']);
+    const { cleanup } = await site.finishes(
+      kernel32Doubles.afterConsoleHost(kernel32),
+      gitBash.backgroundNode(pidFile),
+    );
+    assert.ok(attempts.size > 0, 'no adoption was tried');
+    for (const [escapee, order] of attempts)
+      assert.deepEqual(
+        order.slice(0, 3),
+        ['gg-job', 'new-job', 'terminate'],
+        `${escapee}: ${JSON.stringify([...attempts])}`,
+      );
+    assert.deepEqual(cleanup, CONTAINED);
+  });
+
   test(`${site.name}: an escapee gg cannot end is a survivor with confirmed false`, WIN_CASE, async (t) => {
     const pidFile = join(scratch, `${site.name}-survivor.pid`);
     t.after(() => processProbe.endProcessIn(pidFile));
@@ -366,6 +385,47 @@ for (const site of SITES)
         );
       },
     );
+
+// The console host CREATE_NO_WINDOW gives the launch gate can start before the gate is in its job, as on a loaded
+// machine (#564). It is the gate's own, put in the job with it, so the launch reports job alone and never a false none.
+// The command waits on a go file until the watcher's snapshot thread has answered once with the host running, so a
+// periodic snapshot would see a host left outside; cleanup's last poll comes after.
+test("launch: its gate's console host, started before the job was set up, is never reported", WIN_CASE, async (t) => {
+  const go = join(scratch, 'console-host.go');
+  const forced = kernel32Doubles.afterConsoleHost();
+  let gatePid = 0; // the double's first OpenProcess is the gate's, put in its job
+  const kernel32 = {
+    ...forced,
+    OpenProcess: (access: number, inherit: number, pid: number) => (
+      (gatePid ||= pid),
+      forced.OpenProcess(access, inherit, pid)
+    ),
+  } as Kernel32;
+  let answered = () => {};
+  const snapshotAnswered = new Promise<void>((resolve) => (answered = resolve));
+  const onWorker = (worker: Worker) => worker.once('message', () => answered());
+  process.on('worker', onWorker);
+  t.after(() => process.off('worker', onWorker));
+  const kinds: string[] = [];
+  const ran = exec.createExec({ kernel32 }).launch({
+    command: process.execPath,
+    // The go file's path is an argument, never spliced into the script.
+    args: [
+      '-e',
+      "const i = setInterval(() => require('node:fs').existsSync(process.argv[1]) && clearInterval(i), 50)",
+      go,
+    ],
+    wallMs: 60_000,
+    onStarted: ({ kind }) => void kinds.push(kind),
+  });
+  await snapshotAnswered;
+  const hosts = containment
+    .processes(kernel32Doubles.realKernel32 as Kernel32)
+    .filter(({ parentPid, exe }) => parentPid === gatePid && exe.toLowerCase() === 'conhost.exe').length;
+  writeFileSync(go, '');
+  const { cleanup } = await ran;
+  assert.deepEqual({ hosts, kinds, cleanup }, { hosts: 1, kinds: ['job'], cleanup: CONTAINED });
+});
 
 // A launch's started reports, each with how many processes gg had tried to adopt or end when it came.
 type Report = { kind: string; triedBefore: number };
