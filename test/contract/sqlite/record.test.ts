@@ -70,16 +70,9 @@ test('two processes save different records concurrently without loss', CASE, asy
 
 // SQLite's busy handler is not fair, so on a loaded Windows runner another process's burst of writes held a save off
 // past the old 5 s busy_timeout and it failed with `database is locked` (grey-goo-ri issue #136, ADR 0015). The save
-// runs in this process, so the time it blocks is the time it waited for the other process's lock.
+// runs in this process, so it returns only once the other process's lock is gone.
 test('a save waits out another process that holds the write lock for longer than 5 s', CASE, async (t) => {
   const commonDir = tempDirectory.stateDatabaseDirectory(t, 'gg-record-');
-  const holder = spawn(process.execPath, [holderScript, commonDir, '8000'], { stdio: ['ignore', 'pipe', 'inherit'] });
-  t.after(() => {
-    if (holder.exitCode === null) holder.kill();
-  });
-  // At the case's timeout too, before the after hooks: removing the directory throws while the holder holds its lock.
-  t.signal.addEventListener('abort', () => holder.kill());
-  await new Promise((resolve) => holder.stdout.once('data', resolve));
   const executionRecord = record.createExecutionRecord({
     commonDir,
     repository: 'o/r',
@@ -92,7 +85,16 @@ test('a save waits out another process that holds the write lock for longer than
     branch: 'ticket/1',
     base: 'main',
   });
+  // The clock starts before the holder takes its 8 s lock, so the whole hold falls inside it however long this process
+  // takes to see the holder's output on a loaded machine (#593).
   const started = Date.now();
+  const holder = spawn(process.execPath, [holderScript, commonDir, '8000'], { stdio: ['ignore', 'pipe', 'inherit'] });
+  t.after(() => {
+    if (holder.exitCode === null) holder.kill();
+  });
+  // At the case's timeout too, before the after hooks: removing the directory throws while the holder holds its lock.
+  t.signal.addEventListener('abort', () => holder.kill());
+  await new Promise((resolve) => holder.stdout.once('data', resolve));
   record.save(executionRecord);
   assert.ok(Date.now() - started > 5000, `the save did not wait past 5 s: ${Date.now() - started} ms`);
   assert.deepEqual(
