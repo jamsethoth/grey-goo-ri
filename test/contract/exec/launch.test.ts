@@ -2,7 +2,7 @@
 // cancel signal, its whole tree taken down when it stops (#423). The .cmd shim cases are Windows', where shims exist.
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -104,44 +104,8 @@ test('an onIdle that throws counts as no activity, and the stall stops the proce
   assert.deepEqual(stopOf(result, pidFile), { timedOut: 'stall', cancelled: false, ...GONE });
 });
 
-// 60 lines 100 ms apart take at least 5.9 s, past stallMs, while no gap between them, nor the start of node behind the
-// Windows gate, comes near it.
-test('output resets the stall clock', CASE, async () => {
-  const lines: string[] = [];
-  const result = await launch({
-    command: process.execPath,
-    args: [
-      '-e',
-      "let n = 0; const t = setInterval(() => { console.log('tick'); if (++n === 60) clearInterval(t); }, 100)",
-    ],
-    stallMs: 5000,
-    onLine: (line) => lines.push(line),
-  });
-  assert.deepEqual(
-    { code: result.code, timedOut: result.timedOut, lines: lines.length },
-    {
-      code: 0,
-      timedOut: null,
-      lines: 60,
-    },
-  );
-});
-
-test('stderr output resets the stall clock too', CASE, async () => {
-  const lines: string[] = [];
-  const result = await launch({
-    command: process.execPath,
-    args: [
-      '-e',
-      "let n = 0; const t = setInterval(() => { console.error('tick'); if (++n === 60) clearInterval(t); }, 100)",
-    ],
-    stallMs: 5000,
-    onLine: (line) => lines.push(line),
-  });
-  assert.deepEqual({ code: result.code, timedOut: result.timedOut, lines }, { code: 0, timedOut: null, lines: [] });
-});
-
 // A launch's clock the case moves: tick(ms) moves the time on and fires each timer then due (#531 D2 B).
+// A launch on this clock passes the case's signal, since nothing else ends it once the case stops moving the clock.
 function manualClock() {
   type Timer = { run: () => void; due: number };
   let now = 0;
@@ -166,6 +130,121 @@ function manualClock() {
 
 // The microtasks a tick starts (onIdle's ask and the clock's re-arm after it) all run before setImmediate's callback.
 const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+// A child that writes a line to the stream its first argument names, then, once the line is in the pipe, how many it
+// has written to the ack file, and writes the next once the go file holds that count, ending after the sixth: each
+// line waits on an event, not a time (docs/testing.md rule 1, #594 Q2 A).
+const LINE_ON_GO = [
+  "const fs = require('fs');",
+  'const [stream, ack, go] = process.argv.slice(1);',
+  'let n = 0;',
+  "const next = () => process[stream].write('tick\\n', () => {",
+  '  fs.writeFileSync(ack, String(++n));',
+  '  if (n === 6) return;',
+  '  const poll = setInterval(() => {',
+  "    if (!fs.existsSync(go) || fs.readFileSync(go, 'utf8') !== String(n)) return;",
+  '    clearInterval(poll); next();',
+  '  }, 20);',
+  '});',
+  'next();',
+].join('\n');
+
+// The case's side of LINE_ON_GO: once the child has acked each line, the case moves the clock 1000 ms and says go, six
+// times, so the clock passes a 5000 ms stallMs only if no output re-arms it. A launch stopped first ends the wait.
+async function tickPerLine(
+  clock: ReturnType<typeof manualClock>,
+  files: { ack: string; go: string },
+  running: Promise<unknown>,
+  signal: AbortSignal,
+) {
+  let ended = false;
+  void running.finally(() => (ended = true)).catch(() => {});
+  const acked = () => (existsSync(files.ack) ? Number(readFileSync(files.ack, 'utf8')) : 0);
+  for (let line = 1; line <= 6; line++) {
+    await processProbe.waitFor(() => ended || acked() >= line, signal);
+    if (ended) return;
+    clock.tick(1000);
+    writeFileSync(files.go, String(line));
+  }
+}
+
+// Six lines 1000 ms apart on the case's clock take it to 6000 ms, past stallMs; no gap between them comes near it.
+test('output resets the stall clock', CASE, async (t) => {
+  const clock = manualClock();
+  const files = { ack: join(scratch, 'stdout-lines.ack'), go: join(scratch, 'stdout-lines.go') };
+  const lines: string[] = [];
+  const running = launch({
+    command: process.execPath,
+    args: ['-e', LINE_ON_GO, 'stdout', files.ack, files.go],
+    stallMs: 5000,
+    signal: t.signal,
+    testHooks: { clock },
+    onLine: (line) => lines.push(line),
+  });
+  await tickPerLine(clock, files, running, t.signal);
+  const result = await running;
+  assert.deepEqual(
+    { code: result.code, timedOut: result.timedOut, lines },
+    { code: 0, timedOut: null, lines: ['tick', 'tick', 'tick', 'tick', 'tick', 'tick'] },
+  );
+});
+
+test('stderr output resets the stall clock too', CASE, async (t) => {
+  const clock = manualClock();
+  const files = { ack: join(scratch, 'stderr-lines.ack'), go: join(scratch, 'stderr-lines.go') };
+  const lines: string[] = [];
+  const running = launch({
+    command: process.execPath,
+    args: ['-e', LINE_ON_GO, 'stderr', files.ack, files.go],
+    stallMs: 5000,
+    signal: t.signal,
+    testHooks: { clock },
+    onLine: (line) => lines.push(line),
+  });
+  await tickPerLine(clock, files, running, t.signal);
+  const result = await running;
+  assert.deepEqual({ code: result.code, timedOut: result.timedOut, lines }, { code: 0, timedOut: null, lines: [] });
+});
+
+// A parent whose loop is held past stallMs while the child writes wakes with that output waiting in the pipe: the stall
+// clock reads it before it decides, so the launch is not stopped (#594 To fix 1). The hold sits in a timer, as a paused
+// parent's stall timer fires in node's timers phase, before the poll phase reads the pipe; inside it the child writes
+// second once go is written, the case waits until second is in the pipe, and moves the clock past stallMs.
+test('a parent held past stallMs while the child writes is not stopped as stalled', CASE, async (t) => {
+  const clock = manualClock();
+  const go = join(scratch, 'held-parent.go');
+  const ack = join(scratch, 'held-parent.ack');
+  // go and ack reach the child as its arguments, data rather than code
+  const printsSecondOnGo = [
+    "const fs = require('fs');",
+    'const [go, ack] = process.argv.slice(1);',
+    "console.log('first');",
+    'const poll = setInterval(() => {',
+    '  if (!fs.existsSync(go)) return;',
+    "  clearInterval(poll); process.stdout.write('second\\n', () => fs.writeFileSync(ack, ''));",
+    '}, 20);',
+  ].join('\n');
+  // A synchronous wait holds the loop, so the case's timeout cannot end it: it gives up at that timeout instead.
+  const holdUntilSecondWaits = () => {
+    const deadline = Date.now() + CASE.timeout;
+    writeFileSync(go, '');
+    while (!existsSync(ack) && Date.now() < deadline) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    clock.tick(2000);
+  };
+  const lines: string[] = [];
+  const result = await launch({
+    command: process.execPath,
+    args: ['-e', printsSecondOnGo, go, ack],
+    stallMs: 2000,
+    signal: t.signal,
+    testHooks: { clock },
+    onLine: (line) => (lines.push(line), line === 'first' && setTimeout(holdUntilSecondWaits, 0)),
+  });
+  assert.deepEqual(
+    { code: result.code, timedOut: result.timedOut, lines },
+    { code: 0, timedOut: null, lines: ['first', 'second'] },
+  );
+});
 
 // Asked at the first stall, at 3000 ms on the case's clock, onIdle says the last activity was 2800 ms before it, so the
 // clock re-arms for the 200 ms left of stallMs and asks again at 3200, where a full stallMs from the ask would wait to
@@ -204,7 +283,7 @@ for (const { waited, rest, expected } of [
   test(
     `output that arrives while onIdle is pending re-arms the stall clock, less the ${waited} ms onIdle took after it`,
     CASE,
-    async () => {
+    async (t) => {
       const clock = manualClock();
       let sawA = () => {};
       const seenA = new Promise<void>((resolve) => (sawA = resolve));
@@ -235,6 +314,7 @@ for (const { waited, rest, expected } of [
         command: process.execPath,
         args: ['-e', printsBOnGo, go],
         stallMs: 2000,
+        signal: t.signal,
         testHooks: { clock },
         onLine: (line) => (line === 'a' ? sawA() : line === 'b' && sawB()),
         onIdle: () => answers[asks.push(clock.now()) - 1]!(),
