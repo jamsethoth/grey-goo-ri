@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { constants, getPriority, setPriority } from 'node:os';
 import type * as containment from '../../../lib/containment.ts';
 import * as runSuite from '../../../scripts/run-suite.ts';
 import * as kernel32Doubles from '../../support/kernel32-doubles.ts';
@@ -10,6 +11,9 @@ import * as processProbe from '../../support/process-probe.ts';
 import * as options from '../../support/shell-case-options.ts';
 
 const stray = { pid: 201, parentPid: 200, exe: 'node.exe' };
+// A census raises this process to normal (#594 Q3 A): each case leaves it at the priority the file started at.
+const entering = getPriority();
+test.afterEach(() => setPriority(entering));
 
 test('a stage whose job cannot be set up has no hold, and gives the reason', options.WIN_CASE, async () => {
   assert.match(String(await runSuite.holdStage(kernel32Doubles.noJob())), /CreateJobObjectW: win32 error/);
@@ -62,6 +66,33 @@ test('the census has ended what it names by the time it answers', options.WIN_CA
   assert.equal(failed, true);
   assert.match(report, /named-by-census/);
   assert.equal(processProbe.alive(pid), false);
+});
+
+// At the idle class beside normal-priority work, an ending process can wait past the settling window for the CPU its
+// exit needs, so the census settles at normal, whatever the launcher started at (#594 Q1 A, Q3 A). Raising back to
+// normal needs no privilege on Windows alone.
+test('the census raises itself and each process it lists to normal priority', options.WIN_CASE, async (t) => {
+  const { priority } = constants;
+  const caller = getPriority();
+  t.after(() => setPriority(caller));
+  setPriority(priority.PRIORITY_LOW);
+  const pids = [1, 2, 3].map(() => {
+    const pid = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)'], { stdio: 'ignore' }).pid as number;
+    processProbe.remember(pid);
+    t.after(() => processProbe.endProcess(pid));
+    setPriority(pid, priority.PRIORITY_LOW);
+    return pid;
+  });
+  // The second listing is the settling window's next look, so what it sees was raised while the census waited.
+  let listings = 0;
+  let seen = {};
+  const { failed } = await runSuite.census(() => {
+    if (++listings === 1) return pids.map((pid) => ({ pid, parentPid: process.pid, exe: 'node.exe' }));
+    seen = { launcher: getPriority(), listed: pids.map((pid) => getPriority(pid)) };
+    return [];
+  });
+  assert.equal(failed, false);
+  assert.deepEqual(seen, { launcher: priority.PRIORITY_NORMAL, listed: pids.map(() => priority.PRIORITY_NORMAL) });
 });
 
 // A pid past the 32 bits a Windows pid has is no process, and process.kill refuses it, so nothing real can be hit: its
