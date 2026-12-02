@@ -14,19 +14,34 @@ export const withKernel32 = (replaced: Replaced) => ({ ...realKernel32, ...repla
 
 // A kernel32 over base, the real one unless given, whose first OpenProcess, the one that puts a command's root in its
 // new job, waits until the root's console host has started, as a loaded machine lets it start first (#285, #564). The
-// wait is bounded because node:test cannot time out a case that never yields; running out lets the root go first, which
-// the cases that count the host then fail on.
+// wait is bounded because node:test cannot time out a case that never yields. Its first AssignProcessToJobObject, the
+// root's, throws unless the root's console host is then outside the job, so no case through it passes without the race.
 export function afterConsoleHost(base: containment.Kernel32 = realKernel32!) {
   const real = realKernel32!;
   const pause = new Int32Array(new SharedArrayBuffer(4));
-  let first = true;
+  let [first, rootPid] = [true, 0];
   return {
     ...base,
     OpenProcess(access, inherit, pid) {
       for (let tries = 0; first && tries < 6000 && !containment.linkedDescendants(real, pid).length; tries++)
         Atomics.wait(pause, 0, 0, 10);
+      if (first) rootPid = pid;
       first = false;
       return base.OpenProcess(access, inherit, pid);
+    },
+    AssignProcessToJobObject(job, handle) {
+      const assigned = base.AssignProcessToJobObject(job, handle);
+      if (!rootPid) return assigned;
+      const outside = containment.linkedDescendants(real, rootPid).filter((pid) => {
+        const host = real.OpenProcess(PROCESS_QUERY_LIMITED, 0, pid);
+        const inJob = Buffer.alloc(4);
+        const isOutside = host !== 0n && real.IsProcessInJob(host, job, inJob) !== 0 && !inJob.readInt32LE();
+        if (host) real.CloseHandle(host);
+        return isOutside;
+      });
+      rootPid = 0;
+      if (!outside.length) throw new Error('afterConsoleHost: no console host outside the job, no race');
+      return assigned;
     },
   } as containment.Kernel32;
 }
