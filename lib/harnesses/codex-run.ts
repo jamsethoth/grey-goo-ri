@@ -160,6 +160,12 @@ function endedResult(
   return { response, result, failure: discarded ?? failure };
 }
 
+// When the call's rollout last recorded, which the stall clock reads while the stream is silent (#553 Q2 A).
+const lastRecord = (runs: Runs, call: RunCall) => (lines: string[]) => {
+  const read = rolloutOf(runs.codexHome, codexStream.read(lines).threadId ?? call.resume);
+  return read instanceof Error ? null : (read?.lastRecordAt ?? null);
+};
+
 // One Attempt: a launch that could not be built or started is a typed failure, never a throw (request section 4).
 export async function run(
   runner: Pick<exec.Exec, 'launch'>,
@@ -184,6 +190,7 @@ export async function run(
       wallMs: call.timeouts.wallMs ?? DEFAULT_TIMEOUTS.wallMs,
     },
     read: codexStream.read,
+    lastActivity: lastRecord(runs, call),
   });
   const { ended } = called;
   if (ended === null) return unstarted(called.failure, called.stream, call);
