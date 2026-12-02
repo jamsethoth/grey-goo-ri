@@ -193,6 +193,25 @@ for (const site of SITES) {
     assert.deepEqual(cleanup, CONTAINED);
   });
 
+  // The command's console host, started before the command joins gg's job, is put in it, never adopted (#564).
+  test(`${site.escapee} that no job takes is terminated, its console host started first`, WIN_CASE, async (t) => {
+    const pidFile = join(scratch, `${site.name}-host-first.pid`);
+    t.after(() => processProbe.endProcessIn(pidFile));
+    const { kernel32, attempts } = kernel32Doubles.breakawayJobs(['gg-job', 'new-job']);
+    const { cleanup } = await site.finishes(
+      kernel32Doubles.afterConsoleHost(kernel32),
+      gitBash.backgroundNode(pidFile),
+    );
+    assert.ok(attempts.size > 0, 'no adoption was tried');
+    for (const [escapee, order] of attempts)
+      assert.deepEqual(
+        order.slice(0, 3),
+        ['gg-job', 'new-job', 'terminate'],
+        `${escapee}: ${JSON.stringify([...attempts])}`,
+      );
+    assert.deepEqual(cleanup, CONTAINED);
+  });
+
   test(`${site.name}: an escapee gg cannot end is a survivor with confirmed false`, WIN_CASE, async (t) => {
     const pidFile = join(scratch, `${site.name}-survivor.pid`);
     t.after(() => processProbe.endProcessIn(pidFile));
