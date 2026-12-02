@@ -11,6 +11,8 @@ export const ACCOUNT_KEYS = /account_id|user_id|^email$|repository_url|installat
 // The gg checkout the recorder runs from, which the job listing names (lib/containment-gate.ts).
 const CHECKOUT = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '');
 const TRIMMED_KEYS = new Set(['base_instructions', 'encrypted_content']);
+// Stub until #534's Green: the fixed text of every placeholder the trim writes.
+export const TRIM_LABELS: string[] = ['<trimmed>'];
 
 // The user's name as a pattern: anywhere, or with `wholeName` only where it is not joined to a word.
 const nameRule = (name: string, wholeName: boolean): [RegExp, string] => [

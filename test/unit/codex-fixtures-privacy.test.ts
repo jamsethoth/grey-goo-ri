@@ -116,6 +116,72 @@ test('no planted account id, token, email, path or user name survives the commit
   assert.deepEqual(left, [], committed);
 });
 
+// A value that takes each of the trim's replacements: a trimmed key, an account key and a developer message's text.
+const PLANTED_TRIM = {
+  base_instructions: 'b',
+  encrypted_content: 'e',
+  creator_user_id: 'u',
+  item: { type: 'message', role: 'developer', content: [{ text: 'first 1\nsecond 2' }] },
+};
+const stringsOf = (value: unknown): string[] => {
+  if (typeof value === 'string') return [value];
+  if (typeof value !== 'object' || value === null) return [];
+  return Object.values(value).flatMap(stringsOf);
+};
+
+// Owner Q1 A of #534: the guard keeps whole every placeholder the trim writes, which it can only when the trim's
+// exported labels name each, so a placeholder the trim writes outside them fails here.
+test('every placeholder the Codex trim writes is built from the labels it exports', () => {
+  const unlabelled = stringsOf(redaction.trimmed(PLANTED_TRIM)).filter((text) =>
+    redaction.TRIM_LABELS.reduce((left, label) => left.replaceAll(label, ''), text).includes('<'),
+  );
+  assert.deepEqual(unlabelled, []);
+});
+
+test('every placeholder the Codex trim writes is kept whole when the username is a part of it', () => {
+  const trimmedText = JSON.stringify(redaction.trimmed(PLANTED_TRIM));
+  const count = (text: string, label: string) => text.split(label).length - 1;
+  // Each word of each label, and each run of three letters or more inside it, as a username.
+  const usernames = new Set(
+    redaction.TRIM_LABELS.flatMap((label) => label.match(/[a-z]+/gi) ?? []).flatMap((word) =>
+      [...word].flatMap((_letter, start) =>
+        Array.from({ length: word.length - start - 2 }, (_unused, extra) => word.slice(start, start + 3 + extra)),
+      ),
+    ),
+  );
+  const broken = [...usernames].flatMap((username) => {
+    const committed = redaction.committedLine(
+      JSON.stringify(PLANTED_TRIM),
+      redaction.redactorOf('Z:/no-such-recording-base', { username }),
+    );
+    return redaction.TRIM_LABELS.filter((label) => count(committed, label) !== count(trimmedText, label)).map(
+      (label) => `${username}: ${label} -> ${committed}`,
+    );
+  });
+  assert.deepEqual(broken, []);
+});
+
+// The shared redaction replaces an address before the name, which the Codex recorder's own did after it (#534).
+test("the recorder redacts an email address holding the user's name whole", () => {
+  const redact = redaction.redactorOf('Z:/no-such-recording-base', { username: 'jo.smith' });
+  assert.equal(redact('mail jo.smith@example.com'), 'mail <email>');
+});
+
+// A redaction fix lands once (#534): no Codex recorder file replaces text by a table of its own, and the one that
+// builds its redactor builds it on scripts/cli-recording.ts's.
+test('every Codex recorder file that builds a redactor builds it on the shared one', () => {
+  const scripts = new URL('../../scripts/', import.meta.url);
+  const own = readdirSync(scripts)
+    .filter((file) => file.startsWith('record-codex'))
+    .filter((file) => {
+      const source = readFileSync(new URL(file, scripts), 'utf8');
+      const declares = /function redactorOf\b|\bredactorOf\s*=/.test(source);
+      const replacesByTable = /\.reduce\(\s*\([^)]*\)\s*=>\s*\w+\.replace\(/.test(source);
+      return replacesByTable || (declares && !source.includes('cliRecording.redactorOf('));
+    });
+  assert.deepEqual(own, []);
+});
+
 // The recorder's own calls keep the substring rule: only this test reads the name standing whole (owner D6 A).
 test('the recorder never asks for the whole-name rule', () => {
   const scripts = new URL('../../scripts/', import.meta.url);

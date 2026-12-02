@@ -129,6 +129,27 @@ test('a username equal to a label or a part of a key leaves no name or key reada
   assert.deepEqual(broken, []);
 });
 
+// A label a recorder writes before redaction is in no replacement, so only `labels` tells the guard of it (#534).
+test("a recorder's own label passed to the guard is kept whole when the username is part of it", () => {
+  const redactTrim = cliRecording.redactorOf({ paths: [], username: 'trim', labels: ['<trimmed>'] });
+  assert.equal(redactTrim('{"base":"<trimmed>","by":"trim"}'), '{"base":"<trimmed>","by":"<user>"}');
+});
+
+// Owner Q1 A of #534: a label with the user's text between its fixed words keeps those words, not that text.
+test("a recorder's own label in fixed words keeps them whole and redacts the name between them", () => {
+  const labels = ['<trimmed developer text, ', ' characters: '];
+  const usernames = ['trim', 'developer', 'text', 'characters'];
+  const redacted = usernames.map((username) =>
+    cliRecording.redactorOf({ paths: [], username, labels })(
+      `<trimmed developer text, 271 characters: hi ${username}>`,
+    ),
+  );
+  assert.deepEqual(
+    redacted,
+    usernames.map(() => '<trimmed developer text, 271 characters: hi <user>>'),
+  );
+});
+
 test("email addresses and the recorder's own patterns are redacted", () => {
   assert.equal(redact('mail a.b+c@example.co.uk with tok-abc123'), 'mail <email> with tok-<redacted>');
 });

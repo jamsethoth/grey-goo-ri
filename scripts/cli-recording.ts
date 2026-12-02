@@ -63,6 +63,7 @@ export function redactorOf(redacted: {
   paths: [string, string][];
   username: string;
   patterns?: [RegExp, string][];
+  labels?: string[];
 }): (text: string) => string {
   const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   // A path's separators as any run of slashes or backslashes, since a tool result's JSON nested in a stream line
