@@ -2,6 +2,7 @@
 // that is neither Claude's nor Codex's.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import * as cliCall from '../../lib/harnesses/cli-call.ts';
 
 // The launch the module is handed, as a small test may name it without importing lib/exec.ts.
@@ -141,5 +142,37 @@ test('a launch that cannot start is an unknown failure, never a throw', async ()
   assert.deepEqual(
     { status: ended.status, failure: ended.failure, ended: ended.ended },
     { status: 'failed', failure: { failureClass: 'unknown', message: 'spawn stand-in ENOENT' }, ended: null },
+  );
+});
+
+// The argument text of each cliCall.run call in `source`, up to its closing parenthesis.
+const runCallsIn = (source: string) =>
+  source
+    .split('cliCall.run(')
+    .slice(1)
+    .map((after) => {
+      let [depth, end] = [1, 0];
+      while (depth > 0 && end < after.length) {
+        const character = after[end++];
+        if (character === '(') depth++;
+        else if (character === ')') depth--;
+      }
+      return after.slice(0, end);
+    });
+
+// Each Harness's stall clock re-arms from its CLI's own last write as well as its stream (decision 3 of #425, #553), so
+// every cliCall.run in lib passes lastActivity; the calls are found in the code, so a new Harness's is checked too.
+test('every cliCall.run in lib passes a lastActivity hook', () => {
+  const lib = new URL('../../lib/', import.meta.url);
+  const calls = readdirSync(lib, { recursive: true, encoding: 'utf8' })
+    .filter((file) => file.endsWith('.ts'))
+    .flatMap((file) =>
+      runCallsIn(readFileSync(new URL(file, lib), 'utf8')).map((call) => ({ file: file.replaceAll('\\', '/'), call })),
+    );
+  assert.ok(calls.length >= 2, `found ${calls.length} cliCall.run calls in lib, not the Claude and Codex Harnesses'`);
+  assert.deepEqual(
+    calls.filter(({ call }) => !/\blastActivity\b/.test(call)).map(({ file }) => file),
+    [],
+    'these cliCall.run calls pass no lastActivity',
   );
 });
