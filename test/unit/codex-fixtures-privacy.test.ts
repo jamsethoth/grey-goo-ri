@@ -1,9 +1,19 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import * as redaction from '../../scripts/record-codex-redaction.ts';
+import * as tempDirectory from '../support/temp-directory.ts';
+
+// A value saved by the Codex recorder's own saves, as a call's line, its meta and a session line: each file committed.
+function committedOf(t: TestContext, value: unknown, redact: (text: string) => string): string[] {
+  const output = tempDirectory.tempDirectory(t, 'gg codex-save-');
+  redaction.save(output, 'call', { redact, lines: [JSON.stringify(value)], meta: value });
+  redaction.writeLines(join(output, 'call.rollout.jsonl'), redact, [JSON.stringify(value)]);
+  return ['call.jsonl', 'call.json', 'call.rollout.jsonl'].map((file) => readFileSync(join(output, file), 'utf8'));
+}
 
 // The scan's redactor. It reads the name only standing whole: Ubuntu CI runs as `runner`, a word inside Codex's own
 // executable names in cli-doctor.json (CI run 45056354195), which the recorder itself would redact. Under CI it reads
@@ -84,7 +94,7 @@ test('the recorder redacts the account ids and repository URL by key, at any dep
 // The cases above check the rules against themselves or today's fixtures, so a narrowed rule passes them (owner D22
 // D): this one plants each value a recording must never commit, by key and in text, sends it through the recorder's
 // own commit step, and finds none of them left, whatever the rules say.
-test('no planted account id, token, email, path or user name survives the commit step', () => {
+test('no planted account id, token, email, path or user name survives the commit step', (t) => {
   const checkout = fileURLToPath(new URL('../../', import.meta.url)).replace(/[\\/]$/, '');
   const planted = {
     type: 'session_meta',
@@ -104,10 +114,11 @@ test('no planted account id, token, email, path or user name survives the commit
       ].join(' '),
     },
   };
-  const committed = redaction.committedLine(
-    JSON.stringify(planted),
+  const committed = committedOf(
+    t,
+    planted,
     redaction.redactorOf('Z:/no-such-recording-base', { username: 'canaryuser' }),
-  );
+  ).join('');
   // A path as written and as JSON escapes it inside the line.
   const paths = [homedir(), checkout].flatMap((path) => [path, JSON.stringify(path).slice(1, -1)]);
   const left = ['cnry', 'canaryuser', ...paths].filter((value) =>
@@ -150,7 +161,7 @@ test('every placeholder the Codex trim writes is built from the labels it export
 
 // Each word of the labels, and parts of them, as a username: the placeholders stay whole, and the name is still
 // redacted in the quoted first line, the label's own words there included (owner Q1 A of #534).
-test('every placeholder the Codex trim writes is kept whole when the username is a part of it', () => {
+test('every placeholder the Codex trim writes is kept whole when the username is a part of it', (t) => {
   const usernames = [
     'trim',
     'trimmed',
@@ -164,14 +175,13 @@ test('every placeholder the Codex trim writes is kept whole when the username is
     'allowed',
   ];
   const broken = usernames.flatMap((username) => {
-    const committed = redaction.committedLine(
-      JSON.stringify(PLANTED_TRIM),
-      redaction.redactorOf('Z:/no-such-recording-base', { username }),
-    );
+    const files = committedOf(t, PLANTED_TRIM, redaction.redactorOf('Z:/no-such-recording-base', { username }));
     const quoted = 'These characters: allowed'.replace(new RegExp(username, 'gi'), '<user>');
-    return ['"<trimmed>"', '"<redacted>"', `${DEVELOPER_PREFIX}${quoted}>`]
-      .filter((wanted) => !committed.includes(wanted))
-      .map((wanted) => `${username}: ${wanted} missing from ${committed}`);
+    return files.flatMap((committed) =>
+      ['"<trimmed>"', '"<redacted>"', `${DEVELOPER_PREFIX}${quoted}>`]
+        .filter((wanted) => !committed.includes(wanted))
+        .map((wanted) => `${username}: ${wanted} missing from ${committed}`),
+    );
   });
   assert.deepEqual(broken, []);
 });
@@ -228,4 +238,10 @@ test('the recorder never asks for the whole-name rule', () => {
     .filter((file) => file.startsWith('record-codex') && file !== 'record-codex-redaction.ts')
     .filter((file) => readFileSync(new URL(file, scripts), 'utf8').includes('wholeName'));
   assert.deepEqual(asking, []);
+});
+
+// A debug prompt-input output is saved with its items trimmed, as a call's session lines are (#534).
+test('a prompt-input output keeps its items trimmed', () => {
+  assert.deepEqual(redaction.promptInputFacts(JSON.stringify([PLANTED_TRIM])).items, [redaction.trimmed(PLANTED_TRIM)]);
+  assert.notDeepEqual(redaction.trimmed(PLANTED_TRIM), PLANTED_TRIM);
 });

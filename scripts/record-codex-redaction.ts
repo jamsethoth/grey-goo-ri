@@ -94,7 +94,7 @@ export function trimmed(value: unknown): unknown {
 }
 
 // A JSON line trimmed, or a line that is not JSON as it came.
-export function trimmedLine(line: string): string {
+function trimmedLine(line: string): string {
   try {
     const parsed: unknown = JSON.parse(line);
     return JSON.stringify(trimmed(parsed));
@@ -103,5 +103,20 @@ export function trimmedLine(line: string): string {
   }
 }
 
-// A line as it is committed: trimmed, then redacted.
-export const committedLine = (line: string, redact: (text: string) => string): string => redact(trimmedLine(line));
+// The Codex saves: each line and the meta trimmed, then saved and redacted by scripts/cli-recording.ts's (#534).
+type Redact = (text: string) => string;
+export const writeLines = (path: string, redact: Redact, lines: string[]) =>
+  cliRecording.writeLines(path, redact, lines.map(trimmedLine));
+export const save = (output: string, name: string, { redact, lines, meta }: Parameters<typeof cliRecording.save>[2]) =>
+  cliRecording.save(output, name, { redact, lines: lines.map(trimmedLine), meta: trimmed(meta) });
+
+// What a debug prompt-input output shows before its trim: the sentinels, the skill roots and the tools.
+export function promptInputFacts(stdout: string) {
+  const parsed: unknown = JSON.parse(stdout);
+  const items = Array.isArray(parsed) ? parsed : [];
+  return {
+    sentinels: [...new Set(stdout.match(/SENTINEL-[A-Z-]+[A-Z]/g) ?? [])].toSorted(),
+    skillRoots: [...stdout.matchAll(/`(r\d+)` = `([^`]*)`/g)].map((found) => `${found[1]} = ${found[2]}`),
+    items: items.map((item: unknown) => trimmed(item)),
+  };
+}

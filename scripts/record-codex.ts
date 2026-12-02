@@ -246,11 +246,10 @@ async function record(scenario: Scenario, cliVersion: string, base: string, from
   return { directories, threadId, home };
 }
 
-// The shared saves, each line and the meta trimmed before the shared redaction.
 const writeLines = (file: string, redact: (text: string) => string, lines: string[]) =>
-  cliRecording.writeLines(join(OUTPUT, file), redact, lines.map(redaction.trimmedLine));
+  redaction.writeLines(join(OUTPUT, file), redact, lines);
 const save = (name: string, redact: (text: string) => string, lines: string[], meta: object) =>
-  cliRecording.save(OUTPUT, name, { redact, lines: lines.map(redaction.trimmedLine), meta: redaction.trimmed(meta) });
+  redaction.save(OUTPUT, name, { redact, lines, meta });
 
 function codexSync(argv: string[], options: { cwd?: string; env: Record<string, string> }) {
   const { command, args } = commandShim.argvOf('codex', argv);
@@ -273,17 +272,6 @@ function pluginHome(base: string, enabled: boolean) {
   const config = join(home, 'config.toml');
   if (!enabled) writeFileSync(config, readFileSync(config, 'utf8').replace('enabled = true', 'enabled = false'));
   return home;
-}
-
-// What a debug prompt-input output shows before its trim: the sentinels, the skill roots and the tools.
-function promptInputFacts(stdout: string) {
-  const parsed: unknown = JSON.parse(stdout);
-  const items = Array.isArray(parsed) ? parsed : [];
-  return {
-    sentinels: [...new Set(stdout.match(/SENTINEL-[A-Z-]+[A-Z]/g) ?? [])].toSorted(),
-    skillRoots: [...stdout.matchAll(/`(r\d+)` = `([^`]*)`/g)].map((found) => `${found[1]} = ${found[2]}`),
-    items: items.map((item: unknown) => redaction.trimmed(item)),
-  };
 }
 
 // One command that is no model call, in a directory of its own.
@@ -310,7 +298,7 @@ function recordCommand(command: CliCommand, cliVersion: string, base: string) {
     repository: command.repository ?? 'plain',
     exitCode: ran.status,
     stdout: isPromptInput ? null : ran.stdout,
-    promptInput: isPromptInput ? promptInputFacts(ran.stdout) : null,
+    promptInput: isPromptInput ? redaction.promptInputFacts(ran.stdout) : null,
     stderr: ran.stderr,
   };
   const redact = redaction.redactorOf(directories.base);
