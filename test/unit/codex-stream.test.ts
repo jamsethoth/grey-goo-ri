@@ -249,5 +249,31 @@ test("the rollout gives the CLI version, the last turn's model, effort and sandb
     effort: 'low',
     sandbox: 'workspace-write',
     startContextTokens: 13_016,
+    lastRecordAt: Date.parse('2026-11-22T17:25:08.442Z'),
   });
+});
+
+// Codex leaves a rollout's mtime at its creation, so the time of its last write is its last record's own timestamp
+// (#553 Q2 A); a line Codex is still writing is no record yet.
+test("the rollout's last record time is the last whole record's timestamp, or null when no record has one", (t) => {
+  const home = tempDirectory.tempDirectory(t, 'gg-codexhome-');
+  const directory = join(home, 'sessions', '2026', '12', '02');
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(
+    join(directory, 'rollout-2026-12-02T15-00-31-stamped.jsonl'),
+    '{"timestamp":"2026-12-02T15:00:31.552Z","type":"session_meta","payload":{}}\n' +
+      '{"timestamp":"2026-12-02T15:02:39.370Z","type":"event_msg","payload":{"type":"token_count"}}\n' +
+      '{"timestamp":"2026-12-02T15:03:10.001Z","type":"event_m',
+  );
+  writeFileSync(
+    join(directory, 'rollout-2026-12-02T15-00-31-unstamped.jsonl'),
+    '{"type":"turn_context","payload":{"sandbox_policy":{"type":"read-only"}}}\n',
+  );
+  assert.deepEqual(
+    {
+      stamped: codexStream.rollout(home, 'stamped')?.lastRecordAt,
+      unstamped: codexStream.rollout(home, 'unstamped')?.lastRecordAt,
+    },
+    { stamped: Date.parse('2026-12-02T15:02:39.370Z'), unstamped: null },
+  );
 });

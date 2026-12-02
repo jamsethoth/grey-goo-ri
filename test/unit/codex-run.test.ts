@@ -3,10 +3,11 @@
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as codexRun from '../../lib/harnesses/codex-run.ts';
 import * as codexStream from '../../lib/harnesses/codex-stream.ts';
+import * as launchClock from '../../lib/launch-clock.ts';
 import * as cliReplay from '../support/cli-replay.ts';
 import * as tempDirectory from '../support/temp-directory.ts';
 
@@ -240,4 +241,63 @@ test("a completed call whose CLI wrote no final message never returns an earlier
   const replay = cliReplay.replayLaunch(() => ({ stdout: recorded('start.jsonl'), exitCode: 0 }));
   const { response, result } = await codexRun.run(replay, codex.runs, call(), hooks);
   assert.deepEqual({ response, status: result.status }, { response: null, status: 'completed' });
+});
+
+// When the recorded stream's last line comes on the case's clock: after every record of start.rollout.jsonl.
+const STREAM_ENDS = Date.parse('2026-11-22T17:25:10.000Z');
+
+// A launch whose stream goes silent after the recorded call's lines, under lib/launch-clock.ts's stall clock on the
+// case's clock (#531 D2 B): `whileSilent` runs in the silence, then the clock moves to the stall check. The launch ends
+// timed-out when that check stops it, else as the recorded call does once the check re-arms.
+function silentLaunch(lastMessage: string, whileSilent: () => void) {
+  return async (options: Parameters<Launch>[0]): Promise<LaunchResult> => {
+    writeFileSync(lastMessage, '{"answer":"heliotrope"}');
+    options.onStarted?.({ kind: 'none' });
+    let now = STREAM_ENDS;
+    const armed: { due: number; run: () => void }[] = [];
+    let checked = () => {};
+    const clock = {
+      now: () => now,
+      setTimeout: (run: () => void, ms: number) => (armed.push({ due: now + ms, run }), checked()),
+      clearTimeout: () => undefined,
+    };
+    let stopped: launchClock.Stop | null = null;
+    const clocks = launchClock.startClocks({ ...options, testHooks: { clock } }, (why) => {
+      stopped = why;
+      checked();
+    });
+    for (const line of recorded('start.jsonl').split('\n').filter(Boolean)) {
+      options.onLine?.(line);
+      clocks.touch();
+    }
+    whileSilent();
+    const [stall] = armed.splice(0);
+    now = stall?.due ?? now;
+    await new Promise<void>((resolve) => {
+      checked = resolve;
+      stall?.run();
+    });
+    clocks.stop();
+    const cleanup = { confirmed: true, survivors: [], reason: null, containment: { kind: 'none' as const } };
+    const ended = { signal: null, cancelled: false, stderrTail: '', cleanup };
+    return stopped === 'stall' ? { ...ended, code: null, timedOut: 'stall' } : { ...ended, code: 0, timedOut: null };
+  };
+}
+
+// Codex writes its rollout while a command runs and the --json stream is silent, so the stall clock re-arms from the
+// rollout's last record, a stamp Codex writes itself, since it leaves the file's mtime at its creation (#553 Q2 A). A
+// call whose rollout is silent too is stopped as before.
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test("the stall clock re-arms from a rollout record written in the stream's silence, and stops a call with none", async (t) => {
+  const statuses: Record<string, string> = {};
+  for (const [name, written] of Object.entries({ grown: true, still: false })) {
+    const codex = codexHome(t);
+    const path = writeRollout(codex.home);
+    const record = '{"timestamp":"2026-11-22T17:25:50.000Z","type":"event_msg","payload":{"type":"token_count"}}\n';
+    const whileSilent = () => written && appendFileSync(path, record);
+    const runner = { launch: silentLaunch(join(codex.home, 'last-message.json'), whileSilent) };
+    const { result } = await codexRun.run(runner, codex.runs, { ...call(), timeouts: { stallMs: 60_000 } }, hooks);
+    statuses[name] = result.status;
+  }
+  assert.deepEqual(statuses, { grown: 'completed', still: 'timed-out' });
 });

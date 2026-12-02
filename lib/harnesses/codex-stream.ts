@@ -26,7 +26,8 @@ export interface CodexStream {
 
 // What a thread's rollout records: its path, the CLI version that wrote it, and the model, effort and sandbox of its
 // last turn, and the context its first request sent: the first token_count's input tokens, cached ones among them,
-// where a fresh Session starts (#497).
+// where a fresh Session starts (#497); and when its last record was written, by that record's own timestamp, since
+// Codex leaves the file's mtime at its creation (#553 Q2 A).
 export interface Rollout {
   path: string;
   cliVersion: string | null;
@@ -34,6 +35,7 @@ export interface Rollout {
   effort: string | null;
   sandbox: string | null;
   startContextTokens: number | null;
+  lastRecordAt: number | null;
 }
 
 type Line = Record<string, unknown>;
@@ -156,5 +158,7 @@ export function rollout(codexHome: string, threadId: string): Rollout | null {
     effort: stringOf(turn.effort),
     sandbox: stringOf(recordOf(turn.sandbox_policy).type),
     startContextTokens: starts.find((tokens) => tokens !== null) ?? null,
+    lastRecordAt:
+      lines.map((line) => Date.parse(String(line.timestamp))).findLast((time) => !Number.isNaN(time)) ?? null,
   };
 }

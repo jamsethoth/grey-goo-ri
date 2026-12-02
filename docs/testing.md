@@ -25,7 +25,8 @@ entry point since #199 (ADR 0019).
    process's clock with another's: two processes' `Date.now()` can disagree by a millisecond on Windows, so an order
    between processes is shown causally, by what one saw of the other's writes (#260):
    - `test/contract/sqlite/record.test.ts`, `a save waits out another process that holds the write lock for longer
-     than 5 s`: a save waiting past the 5 s busy timeout ADR 0015 replaced is the behaviour.
+     than 5 s`: a save waiting past the 5 s busy timeout ADR 0015 replaced is the behaviour. Its clock starts before
+     the holder is spawned, so the holder's whole 8 s lock falls inside it however late the case sees the lock taken.
    - `test/contract/exec/exec.job.test.ts`, `runShell: when the job cannot be set up, a slow taskkill still takes down
      the process tree`: its taskkill takes 31 s, longer than the 30 s ceiling `runShell` once had, to show no ceiling
      is left.
@@ -230,8 +231,8 @@ would give it under 2%.
 The cost is time on a busy machine. At the idle class a stage's thread runs only when no thread at normal priority
 wants its core, or once Windows' starvation boost runs it after about 4 s of waiting. A wait bounded by its case's
 timeout absorbs that. Two fixed 5 s clocks no longer depend on prompt scheduling (#594): the launch stall clock's
-cases move their own clock, and the census settles at normal priority. The real-time cases rule 1 lists still can,
-and #593 tracks one, the save that waits out another process's write lock.
+cases move their own clock, and the census settles at normal priority. The other real-time cases rule 1 lists still
+can.
 
 ### The census
 
