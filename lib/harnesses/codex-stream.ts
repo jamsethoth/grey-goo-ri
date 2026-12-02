@@ -158,6 +158,7 @@ export function rollout(codexHome: string, threadId: string): Rollout | null {
     effort: stringOf(turn.effort),
     sandbox: stringOf(recordOf(turn.sandbox_policy).type),
     startContextTokens: starts.find((tokens) => tokens !== null) ?? null,
-    lastRecordAt: 0,
+    lastRecordAt:
+      lines.map((line) => Date.parse(String(line.timestamp))).findLast((time) => !Number.isNaN(time)) ?? null,
   };
 }
