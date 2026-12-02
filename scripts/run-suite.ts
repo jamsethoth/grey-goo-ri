@@ -38,11 +38,9 @@ const LCOV = 'coverage/lcov.info';
 // The least line and function coverage of lib/ the coverage stage accepts, in percent. A fixed floor, raised by hand:
 // a figure recorded per change made every two open PRs conflict on it (ADR 0016, amended 2026-11-11).
 export const COVERAGE_FLOOR = { lines: 99, functions: 98.5 };
-// test/unit/ may not reach the process boundaries (test/unit/layout.test.ts), so their lines are not unit-testable;
-// lib/process-tree.ts, lib/containment.ts and its gate are reached only through lib/exec.ts and this launcher's census,
-// lib/command-shim.ts, lib/launch-clock.ts, lib/job-watcher.ts and lib/containment-probe.ts only through lib/exec.ts,
-// and lib/git-temp-index.ts and lib/git-default-branch.ts only through lib/git.ts. Their contract suites cover them;
-// the decisions are in lib/command-cleanup.ts, which is measured.
+// test/unit/ may not reach the process boundaries (test/unit/layout.test.ts), so these lines are not unit-testable:
+// each is lib/exec.ts or lib/git.ts, or reached only through one of them or this launcher's census, and its contract
+// suite covers it. The decisions are in lib/command-cleanup.ts, which is measured.
 const NOT_UNIT = [
   'lib/exec.ts',
   'lib/git.ts',
@@ -52,6 +50,7 @@ const NOT_UNIT = [
   'lib/job-watcher.ts',
   'lib/snapshot-worker.ts',
   'lib/containment.ts',
+  'lib/process-list.ts',
   'lib/containment-gate.ts',
   'lib/command-shim.ts',
   'lib/launch-clock.ts',
@@ -63,7 +62,7 @@ const NOT_UNIT = [
 const GIT_CONFIG = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
 
 // Its message is the whole usage text. lib/options.ts has its own UsageError, which this launcher does not load: of
-// lib/ it loads only the job calls and their one import (ADR 0010, ADR 0016).
+// lib/ it loads only the job calls and their two imports (ADR 0010, ADR 0016).
 export class SuiteUsageError extends Error {
   constructor() {
     super(USAGE);

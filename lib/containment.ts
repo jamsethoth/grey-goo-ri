@@ -7,6 +7,9 @@ import type * as ffi from 'node:ffi';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import * as commandCleanup from './command-cleanup.ts';
+import * as processList from './process-list.ts';
+
+export { processes } from './process-list.ts';
 
 // The struct offsets below are 64-bit Windows', the only Windows Node 26 is built for (x64 and arm64).
 const SIGNATURES = {
@@ -56,11 +59,6 @@ const COMMAND_LINE_ROOM = 16 + 65_536;
 const FILETIME_TO_UNIX_MS = 11_644_473_600_000n; // a FILETIME counts 100 ns from 1601
 const ERROR_MORE_DATA = 234;
 const ERROR_ACCESS_DENIED = 5; // a gone pid gives ERROR_INVALID_PARAMETER instead
-const SNAPSHOT_PROCESSES = 0x2;
-const PROCESS_ENTRY_SIZE = 568; // PROCESSENTRY32W: pid at byte 8, parent pid at 32, exe name (260 UTF-16 units) at 44
-const INVALID_HANDLE = 0xffff_ffff_ffff_ffffn;
-const SYSTEM_PROCESS_INFORMATION = 5; // entries chained by the offset at byte 0: start at 32, pid at 80, parent at 88
-const STATUS_INFO_LENGTH_MISMATCH = 0xc000_0004;
 
 const failure = (kernel32: Kernel32, call: string) => new Error(`${call}: win32 error ${kernel32.GetLastError()}`);
 
@@ -82,54 +80,12 @@ export function openKernel32(): Kernel32 | null {
   }
 }
 
-export function processes(kernel32: Kernel32): commandCleanup.ProcessEntry[] {
-  const snapshot = kernel32.CreateToolhelp32Snapshot(SNAPSHOT_PROCESSES, 0);
-  if (BigInt.asUintN(64, snapshot) === INVALID_HANDLE) throw failure(kernel32, 'CreateToolhelp32Snapshot');
-  const entry = Buffer.alloc(PROCESS_ENTRY_SIZE);
-  entry.writeUInt32LE(PROCESS_ENTRY_SIZE, 0);
-  const found: commandCleanup.ProcessEntry[] = [];
-  for (let more = kernel32.Process32FirstW(snapshot, entry); more; more = kernel32.Process32NextW(snapshot, entry)) {
-    const exe = entry.toString('utf16le', 44, 44 + 520);
-    found.push({ pid: entry.readUInt32LE(8), parentPid: entry.readUInt32LE(32), exe: exe.slice(0, exe.indexOf('\0')) });
-  }
-  kernel32.CloseHandle(snapshot);
-  const starts = systemStarts(kernel32);
-  // a start read with another parent pid is another process's, its pid reused between the two reads
-  return found.map((listed) => {
-    const system = starts.get(listed.pid);
-    return system?.parentPid === listed.parentPid ? { ...listed, started: system.started } : listed;
-  });
-}
-
-// Each kernel32's (one a thread) last room that fitted: the list's size changes little between snapshots.
-const systemRooms = new WeakMap<Kernel32, number>();
-
-// Each process's start as a FILETIME and its parent pid, from the system's process list, which opens no process (#583).
-function systemStarts(kernel32: Kernel32): Map<number, { parentPid: number; started: bigint }> {
-  for (let room = systemRooms.get(kernel32) ?? 1 << 20, attempt = 0; attempt < 6; attempt++) {
-    const [list, needed] = [Buffer.alloc(room), Buffer.alloc(4)];
-    const status = kernel32.NtQuerySystemInformation(SYSTEM_PROCESS_INFORMATION, list, room, needed) >>> 0;
-    if (status === STATUS_INFO_LENGTH_MISMATCH) room = Math.max(2 * room, needed.readUInt32LE() + 65_536);
-    else if (status !== 0) throw new Error(`NtQuerySystemInformation: status 0x${status.toString(16)}`);
-    else {
-      systemRooms.set(kernel32, room);
-      const starts = new Map<number, { parentPid: number; started: bigint }>();
-      for (let base = 0, next = 1; next; base += next) {
-        next = list.readUInt32LE(base);
-        const parentPid = Number(list.readBigUInt64LE(base + 88));
-        starts.set(Number(list.readBigUInt64LE(base + 80)), { parentPid, started: list.readBigUInt64LE(base + 32) });
-      }
-      return starts;
-    }
-  }
-  throw new Error('NtQuerySystemInformation: the process list kept growing past its room');
-}
-
 // The pids still linked to rootPid through parent pids, each started no earlier than its parent, for the fallback that
 // has no job to list. Throws when the command's own start cannot be read, since no link to it can then be checked.
 export function linkedDescendants(kernel32: Kernel32, rootPid: number): number[] {
   if (typeof startOf(kernel32, rootPid) !== 'bigint') throw failure(kernel32, `the start of command pid ${rootPid}`);
-  return commandCleanup.linkedPids(rootPid, processes(kernel32), process.pid, (pid) => startOf(kernel32, pid));
+  const entries = processList.processes(kernel32);
+  return commandCleanup.linkedPids(rootPid, entries, process.pid, (pid) => startOf(kernel32, pid));
 }
 
 // A process's start as a FILETIME; 'closed' for one running that gg may not open, null for one gone.
@@ -273,6 +229,33 @@ function linkedHoldings(kernel32: Kernel32, ggJob: bigint) {
   return { hold, exited, endHeld, close };
 }
 
+// Puts in the job each process pid started before it joined: the console host CREATE_NO_WINDOW gives a gated root
+// starts with it, outside the job when it beats the assignment, and the watcher would report it (#564 Q1 A). It reads
+// the system's list, not a snapshot, which only the watcher's thread takes (#531). A list that cannot be read leaves
+// the host where it is.
+function assignOwnProcesses(kernel32: Kernel32, job: bigint, pid: number) {
+  let starts: ReturnType<typeof processList.systemStarts>;
+  try {
+    starts = processList.systemStarts(kernel32);
+  } catch {
+    return;
+  }
+  const rootStart = starts.get(pid)?.started;
+  if (rootStart === undefined) return;
+  // one started before its parent names a reused parent pid, another process's
+  for (const [ownPid, { parentPid, started }] of starts) {
+    if (parentPid !== pid || started < rootStart) continue;
+    const handle = kernel32.OpenProcess(PROCESS_SET_QUOTA_AND_TERMINATE | PROCESS_QUERY_LIMITED, 0, ownPid);
+    if (!handle) continue;
+    // one already in the job, as most are, or whose pid names another process since the list was read, is left alone
+    const inJob = Buffer.alloc(4);
+    const ownStart = creationTime(kernel32, handle) === started;
+    if (ownStart && kernel32.IsProcessInJob(handle, job, inJob) && !inJob.readInt32LE())
+      kernel32.AssignProcessToJobObject(job, handle);
+    kernel32.CloseHandle(handle);
+  }
+}
+
 // A job holding pid, with kill-on-close. The suite launcher holds one around itself (scripts/run-suite.ts).
 export function createJob(kernel32: Kernel32, pid: number): Job {
   const handle = killOnCloseJob(kernel32);
@@ -289,6 +272,7 @@ export function createJob(kernel32: Kernel32, pid: number): Job {
     kernel32.CloseHandle(handle);
     throw err;
   }
+  assignOwnProcesses(kernel32, handle, pid);
   const holdings = linkedHoldings(kernel32, handle);
   // Closed once: a handle's number can come to name another object, so a second close could close that.
   let open = true;
@@ -309,7 +293,7 @@ export function createJob(kernel32: Kernel32, pid: number): Job {
     members,
     leftovers(commandPid) {
       const left = members();
-      return left.length ? commandCleanup.leftoverPids(left, processes(kernel32), commandPid) : left;
+      return left.length ? commandCleanup.leftoverPids(left, processList.processes(kernel32), commandPid) : left;
     },
     terminate() {
       if (!kernel32.TerminateJobObject(handle, 1)) throw failure(kernel32, 'TerminateJobObject');

@@ -12,6 +12,46 @@ type Replaced = {
 
 export const withKernel32 = (replaced: Replaced) => ({ ...realKernel32, ...replaced }) as containment.Kernel32;
 
+// A kernel32 over base, the real one unless given, whose first OpenProcess, the one that puts a command's root in its
+// new job, waits until the root's console host has started, as a loaded machine lets it start first (#285, #564). The
+// wait is bounded because node:test cannot time out a case that never yields. Its first AssignProcessToJobObject, the
+// root's, throws unless the root's console host is then outside the job, so no case through it passes without the race.
+export function afterConsoleHost(base: containment.Kernel32 = realKernel32!) {
+  const real = realKernel32!;
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  let [first, rootPid] = [true, 0];
+  return {
+    ...base,
+    OpenProcess(access, inherit, pid) {
+      for (let tries = 0; first && tries < 6000 && !containment.linkedDescendants(real, pid).length; tries++)
+        Atomics.wait(pause, 0, 0, 10);
+      if (first) rootPid = pid;
+      first = false;
+      return base.OpenProcess(access, inherit, pid);
+    },
+    AssignProcessToJobObject(job, handle) {
+      const assigned = base.AssignProcessToJobObject(job, handle);
+      if (!rootPid) return assigned;
+      const outside = containment.linkedDescendants(real, rootPid).filter((pid) => {
+        const host = real.OpenProcess(PROCESS_QUERY_LIMITED, 0, pid);
+        const inJob = Buffer.alloc(4);
+        const isOutside = host !== 0n && real.IsProcessInJob(host, job, inJob) !== 0 && !inJob.readInt32LE();
+        if (host) real.CloseHandle(host);
+        return isOutside;
+      });
+      rootPid = 0;
+      if (outside.length) return assigned;
+      // createJob catches this throw and runs the command uncontained, so it is thrown again outside gg, as the case's
+      // own failure
+      const missed = new Error('afterConsoleHost: no console host outside the job, no race');
+      process.nextTick(() => {
+        throw missed;
+      });
+      throw missed;
+    },
+  } as containment.Kernel32;
+}
+
 // A kernel32 that cannot create a job, as when the job object is refused.
 export const noJob = () => withKernel32({ CreateJobObjectW: () => 0n });
 
@@ -26,11 +66,19 @@ const ERROR_ACCESS_DENIED = 5;
 // A handle as kernel32's functions take one.
 type Handle = Parameters<containment.Kernel32['CloseHandle']>[0];
 
+// Whether pid is the console host Windows started with gg's root, which createJob puts in gg's job as part of gg's own
+// start (#564), so never an escapee: a conhost.exe whose parent is the root, as leftoverPids tells the command's own.
+const rootsHost = (rootPid: number, pid: number) =>
+  containment
+    .processes(realKernel32!)
+    .some((listed) => listed.pid === pid && listed.parentPid === rootPid && listed.exe.toLowerCase() === 'conhost.exe');
+
 // A kernel32 whose jobs let a child break away, as gg's did before #530, so Git Bash's node leaves gg's job as a
 // packaged app's child does (ADR 0021's replaced-function seam, #531). attempts records by pid each Adoption gg tries
 // for a process outside gg's own start, and each Adoption in refused fails for it; refused 'terminate' fails every
-// job's termination but gg's too. gg's job is the first job made, and its own start the first process put in one. With
-// closedOutside, once gg's start is in its job, every process outside that job but the test's own is closed to gg, as
+// job's termination but gg's too. gg's job is the first job made, and its own start the first process put in one with
+// that process's console host, which createJob puts in gg's job too when it started first (#564). With closedOutside,
+// once gg's start is in its job, every process outside that job but the test's own and that host is closed to gg, as
 // one run under another account is: its OpenProcess fails with access denied.
 export function breakawayJobs(refused: Adoption[] = [], { closedOutside = false } = {}) {
   const real = realKernel32!;
@@ -38,6 +86,7 @@ export function breakawayJobs(refused: Adoption[] = [], { closedOutside = false 
   const pids = new Map<Handle, number>();
   let ggJob: Handle | undefined;
   let started = false;
+  let rootPid = 0;
   let denied = false;
   const outsideGgJob = (pid: number) => {
     const probe = real.OpenProcess(PROCESS_QUERY_LIMITED, 0, pid);
@@ -65,7 +114,7 @@ export function breakawayJobs(refused: Adoption[] = [], { closedOutside = false 
       return real.SetInformationJobObject(job, kind, limits, length);
     },
     OpenProcess: (access, inherit, pid) => {
-      denied = closedOutside && started && pid !== process.pid && outsideGgJob(pid);
+      denied = closedOutside && started && pid !== process.pid && outsideGgJob(pid) && !rootsHost(rootPid, pid);
       if (denied) return 0n;
       const handle = real.OpenProcess(access, inherit, pid);
       if (handle) pids.set(handle, pid);
@@ -77,7 +126,8 @@ export function breakawayJobs(refused: Adoption[] = [], { closedOutside = false 
       return real.CloseHandle(handle);
     },
     AssignProcessToJobObject: (job, handle) => {
-      const ggStart = !started;
+      if (!started) rootPid = pids.get(handle) ?? 0;
+      const ggStart = !started || (job === ggJob && rootsHost(rootPid, pids.get(handle) ?? 0));
       started = true;
       if (ggStart || tried(handle, job === ggJob ? 'gg-job' : 'new-job'))
         return real.AssignProcessToJobObject(job, handle);
