@@ -55,6 +55,23 @@ export function afterConsoleHost(base: containment.Kernel32 = realKernel32!) {
 // A kernel32 that cannot create a job, as when the job object is refused.
 export const noJob = () => withKernel32({ CreateJobObjectW: () => 0n });
 
+// A kernel32 over the real one that, while calls.on, records each function called by name, and answers the one named
+// calls.failing with 0, a failed BOOL call's answer, so a case can fail each read a job's call makes in turn.
+export function recordedCalls() {
+  const calls = { on: false, names: [] as string[], failing: undefined as string | undefined };
+  const real = realKernel32 as unknown as Record<string, (...args: unknown[]) => unknown>;
+  const kernel32 = Object.fromEntries(
+    Object.entries(real).map(([name, call]) => [
+      name,
+      (...args: unknown[]) => {
+        if (calls.on) calls.names.push(name);
+        return calls.on && name === calls.failing ? 0 : call(...args);
+      },
+    ]),
+  );
+  return { kernel32: kernel32 as unknown as containment.Kernel32, calls };
+}
+
 // What gg may do with a process outside its job, in the order it tries them (ADR 0030 decision 3): put it in gg's job,
 // in a new job of its own, or terminate it.
 export type Adoption = 'gg-job' | 'new-job' | 'terminate';

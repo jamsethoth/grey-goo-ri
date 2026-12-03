@@ -342,3 +342,37 @@ test('a job says a process is outside it only at its linked start', options.WIN_
   const member = held[1]!;
   assert.equal(job.outside(member, containment.startOf(kernel32, member) as bigint), false);
 });
+
+// Each read a job's outside makes of the process it opened, failed in turn, as its read of whether the process is in
+// the job (IsProcessInJob) may fail: the process counts outside, member or not, as the hold's adoption counts it when
+// that read fails, so an escapee a read fails on is still held, adopted and reported (#588 Q2 A). The handle's open and
+// close are not reads of it: a process gg cannot open is closed to it or gone, which outside is never asked of.
+test(
+  "a job counts a process outside it when a read of it fails, as its hold's adoption does",
+  options.WIN_CASE,
+  async (t) => {
+    const { kernel32, calls } = kernel32Doubles.recordedCalls();
+    const { job, held } = await shellWithSleeper(t, kernel32);
+    const outsider = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], { stdio: 'ignore' });
+    t.after(() => outsider.kill());
+    const [member, pid] = [held[1]!, outsider.pid ?? 0];
+    const [memberStart, started] = [member, pid].map((each) => containment.startOf(kernel32, each) as bigint);
+    calls.on = true;
+    job.outside(pid, started!);
+    const reads = calls.names.filter((name) => name !== 'OpenProcess' && name !== 'CloseHandle');
+    assert.ok(reads.includes('IsProcessInJob'), `outside's reads: ${reads}`);
+    const counted = reads.map((failing) => {
+      calls.failing = failing;
+      return { failing, member: job.outside(member, memberStart!), outsider: job.outside(pid, started!) };
+    });
+    assert.deepEqual(
+      counted,
+      reads.map((failing) => ({ failing, member: true, outsider: true })),
+    );
+    calls.failing = 'IsProcessInJob';
+    const entry = { pid, parentPid: process.pid, exe: 'node.exe' };
+    assert.equal(job.hold(entry, started!)?.held, true);
+    calls.on = false;
+    assert.ok(job.members().includes(pid), 'adopted into the job');
+  },
+);

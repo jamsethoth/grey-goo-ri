@@ -249,6 +249,141 @@ test(
   },
 );
 
+const INVALID_HANDLE = 0xffff_ffff_ffff_ffffn;
+const ERROR_NO_SYSTEM_RESOURCES = 1450;
+// What each read the last poll makes throws when it fails: a snapshot of the system's processes, or the job's members.
+const READ_FAILURES = {
+  'process list': `CreateToolhelp32Snapshot: win32 error ${ERROR_NO_SYSTEM_RESOURCES}`,
+  'job members': 'QueryInformationJobObject: win32 error 6',
+};
+type LastPollRead = keyof typeof READ_FAILURES;
+
+// Cleanup over a job that holds nothing, with an opened and a closed process outside it: each read of the system's
+// process list and of the job's members its last poll makes, in order, with the one at failing failed, and the cleanup
+// errors and the report's containment under a job.
+async function lastPollReads(t: TestContext, failing = -1) {
+  await outside(t, 'opened');
+  const closedPid = await outside(t, 'closed');
+  const real = kernel32Doubles.realKernel32!;
+  const reads: LastPollRead[] = [];
+  let [polled, denied, failed] = [false, false, false];
+  const fails = (read: LastPollRead) => !polled && reads.push(read) - 1 === failing;
+  const kernel32 = kernel32Doubles.withKernel32({
+    CreateToolhelp32Snapshot: (...args) =>
+      (failed = fails('process list')) ? INVALID_HANDLE : real.CreateToolhelp32Snapshot(...args),
+    OpenProcess: (access, inherit, pid) => ((denied = pid === closedPid) ? 0n : real.OpenProcess(access, inherit, pid)),
+    GetLastError: () => {
+      if (failed) return ((failed = false), ERROR_NO_SYSTEM_RESOURCES);
+      return denied ? ERROR_ACCESS_DENIED : real.GetLastError();
+    },
+  });
+  const job: containment.Job = {
+    ...standIn(false),
+    members: () => {
+      if (fails('job members')) throw new Error(READ_FAILURES['job members']);
+      return [process.pid];
+    },
+    terminate: () => void (polled = true),
+  };
+  const watcher = jobWatcher.watch(job, kernel32, 3_600_000);
+  const cleanup = await jobWatcher.terminate(job, process.pid, kernel32, watcher);
+  const started = { job: null } as unknown as containment.Started;
+  const report = containmentReport.reportOf(started, { kind: 'job' }, cleanup, watcher);
+  return { reads, errors: cleanup.cleanupErrors, confirmed: report.confirmed, containment: report.containment.kind };
+}
+
+// Each read the last poll makes, failed in turn: an escapee it would have seen may still run outside the job, so the
+// cleanup records the failed read as a cleanup error and is not confirmed, and reports containment none, as a failed
+// fresh read already does (#588 Q1 A, #583 D3 A and D5 A).
+test(
+  'each read the last poll makes that fails leaves cleanup unconfirmed under containment none',
+  options.WIN_CASE,
+  async (t) => {
+    const { reads, errors } = await lastPollReads(t);
+    assert.deepEqual(errors, []);
+    assert.deepEqual([...new Set(reads)].sort(), Object.keys(READ_FAILURES).sort(), `the last poll's reads: ${reads}`);
+    const outcomes = [];
+    for (const [failing, read] of reads.entries()) {
+      const cleanup = await lastPollReads(t, failing);
+      const recorded = cleanup.errors.some((error) => error.includes(READ_FAILURES[read]));
+      outcomes.push({ failing, read, recorded, confirmed: cleanup.confirmed, containment: cleanup.containment });
+    }
+    const unconfirmed = { recorded: true, confirmed: false, containment: 'none' };
+    assert.deepEqual(
+      outcomes,
+      reads.map((read, failing) => ({ failing, read, ...unconfirmed })),
+    );
+  },
+);
+
+// A periodic poll runs before a process leaves the job, which holds nothing; the last poll's own snapshot then fails,
+// so no poll saw the process. Cleanup is not confirmed, gives the snapshot's failure, and reports containment none
+// (#588 Q1 A).
+test(
+  "cleanup is not confirmed when the last poll's snapshot fails after a periodic poll",
+  options.WIN_CASE,
+  async (t) => {
+    let [reads, failed] = [0, false];
+    const kernel32 = kernel32Doubles.withKernel32({
+      CreateToolhelp32Snapshot: () => ((failed = true), INVALID_HANDLE),
+      GetLastError: () => (failed ? ERROR_NO_SYSTEM_RESOURCES : kernel32Doubles.realKernel32!.GetLastError()),
+    });
+    const job = { ...standIn(false), members: () => (reads++, [process.pid]) };
+    const watcher = jobWatcher.watch(job, kernel32, 50);
+    await processProbe.waitFor(() => reads >= 1, t.signal);
+    await watcher.stop();
+    await outside(t, 'escapee');
+    const cleanup = await jobWatcher.terminate(job, process.pid, kernel32, watcher);
+    const report = containmentReport.reportOf(
+      { job: null } as unknown as containment.Started,
+      { kind: 'job' },
+      cleanup,
+      watcher,
+    );
+    assert.deepEqual(
+      {
+        recorded: cleanup.cleanupErrors.some((error) => error.includes(READ_FAILURES['process list'])),
+        confirmed: report.confirmed,
+        containment: report.containment.kind,
+      },
+      { recorded: true, confirmed: false, containment: 'none' },
+    );
+  },
+);
+
+// An escapee the last poll first holds has started a child closed to gg: the poll's holds make the escapee a seed, so
+// the child is linked through it, confirmed by the poll's fresh read and named a survivor, though no later poll runs
+// (#588, closedLinked after the holds).
+test('the last poll names a closed child of an escapee it first holds a survivor', options.WIN_CASE, async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'gg-watcher-'));
+  const pidFile = join(directory, 'child.pid');
+  const starter = spawn(process.execPath, [childScripts.CHILD_STARTER, childScripts.LONG_LIVED, pidFile], {
+    stdio: 'ignore',
+  });
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  t.after(() => starter.kill());
+  t.after(() => processProbe.endProcessIn(pidFile));
+  await processProbe.waitFor(() => processProbe.pidIn(pidFile) > 0, t.signal);
+  const [escapee, child] = [starter.pid ?? 0, processProbe.pidIn(pidFile)];
+  const real = kernel32Doubles.realKernel32!;
+  let denied = false;
+  const kernel32 = kernel32Doubles.withKernel32({
+    OpenProcess: (access, inherit, pid) => ((denied = pid === child) ? 0n : real.OpenProcess(access, inherit, pid)),
+    GetLastError: () => (denied ? ERROR_ACCESS_DENIED : real.GetLastError()),
+  });
+  const job = standIn();
+  const watcher = jobWatcher.watch(job, kernel32, 3_600_000);
+  const cleanup = await jobWatcher.terminate(job, process.pid, kernel32, watcher);
+  assert.deepEqual(
+    {
+      escapee: watcher.linked.get(escapee)?.held,
+      child: watcher.linked.get(child)?.held,
+      survivor: cleanup.survivors.find(({ pid }) => pid === child)?.error,
+    },
+    { escapee: true, child: false, survivor: 'gg could not open it, so it is not verified gone' },
+  );
+});
+
 // A member's child listed running and ended before the job's members are read, gone from them but still open to gg, is
 // in the job, not an escapee (#564, #583 D10 D).
 test('the last poll sights no ended child of a member, which is still in the job', options.WIN_CASE, async (t) => {
