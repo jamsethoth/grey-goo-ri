@@ -10,6 +10,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import type * as commandCleanup from '../lib/command-cleanup.ts';
 import type * as containment from '../lib/containment.ts';
+import { CASE_TIMEOUT_MS } from '../test/support/case-timeout.ts';
 import { tempCensus } from './temp-census.ts';
 
 // Its cases call it through the launcher, which runs it.
@@ -32,6 +33,8 @@ const CHECKS = [
   ['node_modules/eslint/bin/eslint.js', '.'],
   ['node_modules/typescript/bin/tsc', '-p', 'tsconfig.json'],
 ];
+// Every case of a test step gets the one case timeout; a case may not set its own (#600, eslint.config.mjs).
+const CASE_LIMIT = [`--test-timeout=${CASE_TIMEOUT_MS}`];
 const UNIT = 'test/unit/**/*.test.{mjs,ts}';
 const TEST_FILE = /^test\/(unit|contract|e2e)\/.+\.test\.ts$/;
 const LCOV = 'coverage/lcov.info';
@@ -173,7 +176,7 @@ export function suiteCommand(env: Record<string, string | undefined>, argv: stri
     if (argv.length > 1) throw new SuiteUsageError();
     // One process, so no merge: node merges each process's coverage in directory order, and a line's count can depend
     // on that order, so the same tree could pass or fail (grey-goo-ri issue #285, ADR 0016).
-    const test = ['--test', '--test-isolation=none', '--experimental-test-coverage'];
+    const test = [...CASE_LIMIT, '--test', '--test-isolation=none', '--experimental-test-coverage'];
     // include-all counts a module no test loads, so a new untested file lowers the figures instead of hiding.
     const scope = ['--test-coverage-include-all', '--test-coverage-include=lib/**'];
     const reporters = ['--test-reporter=spec', '--test-reporter-destination=stdout', '--test-reporter=lcov'];
@@ -191,7 +194,7 @@ export function suiteCommand(env: Record<string, string | undefined>, argv: stri
   }
   const files = stage(argv);
   if (!files) return { ...base, steps: CHECKS };
-  const steps = [...CHECKS, ['--test', `--test-concurrency=${concurrency}`, ...files]];
+  const steps = [...CHECKS, [...CASE_LIMIT, '--test', `--test-concurrency=${concurrency}`, ...files]];
   return { ...base, steps, census: true, tempCensus: true };
 }
 

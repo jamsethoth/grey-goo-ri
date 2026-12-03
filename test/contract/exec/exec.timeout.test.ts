@@ -18,7 +18,7 @@ import * as timedOutShell from '../../support/timed-out-shell.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'gg-exec-'));
 test.after(() => rmSync(scratch, { recursive: true, force: true }));
-const { CASE, POSIX_CASE } = options;
+const { POSIX_CASE } = options;
 const { alive, pidIn, waitFor } = processProbe;
 
 test(
@@ -47,7 +47,7 @@ test(
 );
 
 // The clock starts with the chain's grandchild running and its middle never told to exit.
-test('an orphan case fails when its clock starts while the middle process still runs', CASE, async (t) => {
+test('an orphan case fails when its clock starts while the middle process still runs', async (t) => {
   const pidFile = join(scratch, 'middle-runs.pid'); // the grandchild's, as orphanChain names it
   await assert.rejects(
     timedOutShell.timedOutOrphan(t, scratch, 'middle-runs', { timeoutMs: 1, ready: () => pidIn(pidFile) > 0 }),
@@ -122,7 +122,7 @@ test(
 
 // The command's clock starts when the case ends, so its cleanup comes later. A case that ended first would leave that
 // cleanup reading the next case's environment: a stand-in ps it finds there can stop it before its kill.
-test('a case that ends while its command runs does not end before the command is timed out', CASE, async (t) => {
+test('a case that ends while its command runs does not end before the command is timed out', async (t) => {
   const pidFile = join(scratch, 'taken-down.pid');
   t.after(() => processProbe.endProcessIn(pidFile));
   let timedOut = false;
@@ -153,7 +153,7 @@ test('a case that ends while its command runs does not end before the command is
   assert.ok(timedOut, 'the case ended with its command not yet taken down');
 });
 
-test('runShell reports surviving PIDs and the kill error when termination fails', CASE, async (t) => {
+test('runShell reports surviving PIDs and the kill error when termination fails', async (t) => {
   const { result, pid } = await timedOutShell.timedOutOrphan(t, scratch, 'refused', {
     killPid: () => {
       throw new Error('EPERM refused');
@@ -171,7 +171,7 @@ test('runShell reports surviving PIDs and the kill error when termination fails'
 
 test(
   'runShell with a failed process snapshot reports known descendants as unverified, not as cleaned up',
-  { ...CASE, skip: process.platform === 'win32' && 'Windows contains descendants with a job object, no snapshot' },
+  { skip: process.platform === 'win32' && 'Windows contains descendants with a job object, no snapshot' },
   async (t) => {
     const { result, pid } = await timedOutShell.timedOutOrphan(t, scratch, 'nosnap', {
       killPid: () => {
@@ -388,7 +388,7 @@ test(
   },
 );
 
-test('runShell timeout leaves an unrelated orphan alone', CASE, async (t) => {
+test('runShell timeout leaves an unrelated orphan alone', async (t) => {
   const pidFile = join(scratch, 'unrelated.pid');
   t.after(() => processProbe.endProcessIn(pidFile));
   // the sleeper's parent exits once it has started it: an orphan unrelated to the shell below

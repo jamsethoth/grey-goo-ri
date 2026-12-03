@@ -19,7 +19,7 @@ entry point since #199 (ADR 0019).
    environment, with the evidence. A re-run gathers evidence, and its pass does not clear the failure (#285). A test
    waits on the event it
    asserts on (a PID file written, a lock taken, a run settled), never on a fixed duration; a wait may be bounded
-   only by the case's own timeout (#143). Time-dependent logic takes the injected clock (`{ now, sleep }`), not the
+   only by the case timeout (#143, #600). Time-dependent logic takes the injected clock (`{ now, sleep }`), not the
    wall clock. Five cases measure real time, recorded as exceptions because their subject is real time across
    processes, or in two a regular expression's own running time, which no injected clock reaches. None compares one
    process's clock with another's: two processes' `Date.now()` can disagree by a millisecond on Windows, so an order
@@ -228,11 +228,29 @@ base priority 6, still ahead, and leave the freeze. That evidence is Windows' al
 milder nice 10: on Linux a nice-10 thread gets about a tenth of a core it shares with a nice-0 thread, where nice 19
 would give it under 2%.
 
-The cost is time on a busy machine. At the idle class a stage's thread runs only when no thread at normal priority
-wants its core, or once Windows' starvation boost runs it after about 4 s of waiting. A wait bounded by its case's
-timeout absorbs that. Two fixed 5 s clocks no longer depend on prompt scheduling (#594): the launch stall clock's
-cases move their own clock, and the census settles at normal priority. The other real-time cases rule 1 lists still
-can.
+The cost is time on a busy machine. At the idle class a stage's thread runs only when no thread at normal priority wants
+its core, or once Windows' starvation boost runs it after about 4 s of waiting. Two fixed 5 s clocks no longer depend on
+prompt scheduling (#594): the launch stall clock's cases move their own clock, and the census settles at normal
+priority. The other real-time cases rule 1 lists still can.
+
+The suite must survive normal-priority work on up to three quarters of the cores while it runs at the idle class, and
+every case takes the one 15-minute case timeout, `CASE_TIMEOUT_MS` in `test/support/case-timeout.ts`, which every suite
+stage that runs tests passes to node as `--test-timeout` (#600). Lint fails a `timeout` written in the call of a case
+or hook named test, it, describe, suite, before, after, beforeEach or afterEach, or `t.test`, `.skip`, `.todo`, `.only`;
+a limit held in a variable, a spread or a built key, or a case function imported under another name, passes lint and
+is left to review. A run the suite command does not start, such as a direct `node --test`, CI's diagnostic exec re-run
+or a `node --test` a test starts itself, gives its cases no timeout. With 15 normal-priority busy loops on a 20-core
+Windows 11 machine and six of the slowest contract files run at once at the idle class, none of the 15 cases measured
+was cancelled, among them the Harness tests that start a process per call and the cases that wait on another process's
+lock: the slowest took 30 s (19 s in an earlier run), a thirtieth of the limit, where the Harness tests take 2 to 7 s
+idle. The limit stays under Windows CI's 30-minute suite job, so CI names a hung case there; the Linux suite job ends at
+10 minutes, before the case timeout, so a hang that shows only on Linux ends that job without naming the test.
+
+With every core busy, or all but one, the wait is not bounded, likely since each process a case starts or ends waits on
+the starvation boost: 19 busy loops of 20 cancelled all 8 Harness tests measured at 15 minutes, one of them a case of
+2.4 s idle run alone, and with 20 one concurrent save took 739 s. So a suite run beside work that fills every core can
+cancel such cases without a hang. 16 to 18 busy loops, a whole stage (up to twelve files at once) at 15, and other core
+counts are unmeasured.
 
 ### The census
 

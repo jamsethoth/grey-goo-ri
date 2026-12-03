@@ -18,11 +18,8 @@ const ADAPTERS: [string, (t: TestContext) => stateDatabase.StateDatabase][] = [
   ['the failing wrapper', (t) => caseDatabase.caseDatabase(t)],
 ];
 
-// A case that waits for another process to exit: one that never does fails at this bound.
-const CASE = { timeout: 120_000 };
-
 for (const [name, databaseOf] of ADAPTERS)
-  test(`readActivity reads a record another process saved, through ${name}`, CASE, async (t) => {
+  test(`readActivity reads a record another process saved, through ${name}`, async (t) => {
     const root = tempDirectory.tempDirectory(t, 'gg-integrity-', (directory) => join(directory, 'own', '.git'));
     const commonDir = join(root, 'own', '.git');
     stateDatabase.create(commonDir);

@@ -88,13 +88,10 @@ test(
       }),
     );
     // the job is listed only as the run takes it down, so the members are ended once the run has answered
-    t.after(
-      async () => {
-        await running.catch(() => {});
-        members.forEach(processProbe.endProcess);
-      },
-      { timeout: options.CASE.timeout },
-    );
+    t.after(async () => {
+      await running.catch(() => {});
+      members.forEach(processProbe.endProcess);
+    });
     const result = await running;
     t.after(() => result.cleanup.closeJob?.());
     assert.equal(result.code, 0, result.output);

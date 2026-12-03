@@ -12,17 +12,18 @@ import * as childScripts from '../../support/child-scripts.ts';
 import * as kernel32Doubles from '../../support/kernel32-doubles.ts';
 import * as processProbe from '../../support/process-probe.ts';
 import * as options from '../../support/shell-case-options.ts';
+import * as caseTimeout from '../../support/case-timeout.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'gg-launch-'));
 test.after(() => rmSync(scratch, { recursive: true, force: true }));
-const { CASE, WIN_CASE, UNSANDBOXED_CASE } = options;
+const { WIN_CASE, UNSANDBOXED_CASE } = options;
 const { launch } = exec.createExec();
 const SHIM = fileURLToPath(new URL('../../fixtures/cmd-shim/argv-printer.cmd', import.meta.url));
 
 // A process that prints its arguments, one JSON line.
 const PRINT_ARGS = ['-e', 'console.log(JSON.stringify(process.argv.slice(1)))'];
 
-test('launch passes its input on stdin and closes it', CASE, async () => {
+test('launch passes its input on stdin and closes it', async () => {
   const lines: string[] = [];
   const result = await launch({
     command: process.execPath,
@@ -41,7 +42,7 @@ test('launch passes its input on stdin and closes it', CASE, async () => {
   );
 });
 
-test('launch runs an argv with spaces and quotes unchanged, with no shell', CASE, async () => {
+test('launch runs an argv with spaces and quotes unchanged, with no shell', async () => {
   const lines: string[] = [];
   const args = ['two words', 'say "hi"', 'a\\"b', 'C:\\a dir\\', '', '%PATH%', '$HOME', 'a^b', 'x & y', '|', "it's"];
   const result = await launch({
@@ -169,7 +170,7 @@ async function tickPerLine(
 }
 
 // Six lines 1000 ms apart on the case's clock take it to 6000 ms, past stallMs; no gap between them comes near it.
-test('output resets the stall clock', CASE, async (t) => {
+test('output resets the stall clock', async (t) => {
   const clock = manualClock();
   const files = { ack: join(scratch, 'stdout-lines.ack'), go: join(scratch, 'stdout-lines.go') };
   const lines: string[] = [];
@@ -189,7 +190,7 @@ test('output resets the stall clock', CASE, async (t) => {
   );
 });
 
-test('stderr output resets the stall clock too', CASE, async (t) => {
+test('stderr output resets the stall clock too', async (t) => {
   const clock = manualClock();
   const files = { ack: join(scratch, 'stderr-lines.ack'), go: join(scratch, 'stderr-lines.go') };
   const lines: string[] = [];
@@ -210,7 +211,7 @@ test('stderr output resets the stall clock too', CASE, async (t) => {
 // clock reads it before it decides, so the launch is not stopped (#594 To fix 1). The hold sits in a timer, as a paused
 // parent's stall timer fires in node's timers phase, before the poll phase reads the pipe; inside it the child writes
 // second once go is written, the case waits until second is in the pipe, and moves the clock past stallMs.
-test('a parent held past stallMs while the child writes is not stopped as stalled', CASE, async (t) => {
+test('a parent held past stallMs while the child writes is not stopped as stalled', async (t) => {
   const clock = manualClock();
   const go = join(scratch, 'held-parent.go');
   const ack = join(scratch, 'held-parent.ack');
@@ -226,7 +227,7 @@ test('a parent held past stallMs while the child writes is not stopped as stalle
   ].join('\n');
   // A synchronous wait holds the loop, so the case's timeout cannot end it: it gives up at that timeout instead.
   const holdUntilSecondWaits = () => {
-    const deadline = Date.now() + CASE.timeout;
+    const deadline = Date.now() + caseTimeout.CASE_TIMEOUT_MS;
     writeFileSync(go, '');
     while (!existsSync(ack) && Date.now() < deadline) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
     clock.tick(2000);
@@ -281,8 +282,8 @@ for (const { waited, rest, expected } of [
   { waited: 2100, rest: 0, expected: { timedOut: 'stall', asks: [2000] } },
 ])
   test(
-    `output that arrives while onIdle is pending re-arms the stall clock, less the ${waited} ms onIdle took after it`,
-    CASE,
+    `output that arrives while onIdle is pending re-arms the ` +
+      `stall clock, less the ${waited} ms onIdle took after it`,
     async (t) => {
       const clock = manualClock();
       let sawA = () => {};
@@ -347,7 +348,7 @@ test('launch stops a process past wallMs and says wall', UNSANDBOXED_CASE, async
 const PAST_TIMER_CAP = 2_147_483_648;
 const SHORT_RUN = ['-e', "setTimeout(() => console.log('done'), 500)"];
 
-test('a wallMs past the timer cap does not stop the process at once', CASE, async () => {
+test('a wallMs past the timer cap does not stop the process at once', async () => {
   const lines: string[] = [];
   const result = await launch({
     command: process.execPath,
@@ -361,7 +362,7 @@ test('a wallMs past the timer cap does not stop the process at once', CASE, asyn
   );
 });
 
-test('a stallMs past the timer cap arms its clock with no overflow warning', CASE, async (t) => {
+test('a stallMs past the timer cap arms its clock with no overflow warning', async (t) => {
   const warnings: string[] = [];
   const onWarning = (warning: Error) => warnings.push(warning.name);
   process.on('warning', onWarning);
@@ -419,21 +420,21 @@ test('a grandchild started before the first output line is killed with its tree'
   );
 });
 
-test('launch reports the exit code and the signal', CASE, async () => {
+test('launch reports the exit code and the signal', async () => {
   const result = await launch({ command: process.execPath, args: ['-e', 'process.exit(7)'] });
   assert.deepEqual({ code: result.code, signal: result.signal }, { code: 7, signal: null });
 });
 
 test(
   'launch reports the signal that ended the process',
-  { ...CASE, skip: process.platform === 'win32' && 'POSIX signals only' },
+  { skip: process.platform === 'win32' && 'POSIX signals only' },
   async () => {
     const result = await launch({ command: process.execPath, args: ['-e', "process.kill(process.pid, 'SIGTERM')"] });
     assert.deepEqual({ code: result.code, signal: result.signal }, { code: null, signal: 'SIGTERM' });
   },
 );
 
-test('launch keeps the stderr tail', CASE, async () => {
+test('launch keeps the stderr tail', async () => {
   const result = await launch({
     command: process.execPath,
     args: ['-e', "process.stderr.write('x'.repeat(1_000_000) + 'the end'); process.exitCode = 1"],
@@ -444,7 +445,7 @@ test('launch keeps the stderr tail', CASE, async () => {
   );
 });
 
-test('launch reports the containment kind before it resolves', CASE, async () => {
+test('launch reports the containment kind before it resolves', async () => {
   const seen: string[] = [];
   const reported: unknown[] = [];
   const result = await launch({
@@ -462,7 +463,7 @@ test('launch reports the containment kind before it resolves', CASE, async () =>
 });
 
 // A failed save of the first started report takes the call down too, as the cancel does (#532 Q2 A).
-test('a launch whose first started report throws takes the call down', CASE, async () => {
+test('a launch whose first started report throws takes the call down', async () => {
   const result = await launch({
     command: process.execPath,
     args: ['-e', 'setTimeout(() => {}, 60_000)'],
@@ -474,7 +475,7 @@ test('a launch whose first started report throws takes the call down', CASE, asy
   assert.deepEqual({ code: result.code, cancelled: result.cancelled }, { code: null, cancelled: true });
 });
 
-test("launch merges env over gg's environment", CASE, async () => {
+test("launch merges env over gg's environment", async () => {
   const lines: string[] = [];
   await launch({
     command: process.execPath,
@@ -485,7 +486,7 @@ test("launch merges env over gg's environment", CASE, async () => {
   assert.deepEqual(lines, ['given string']);
 });
 
-test('a launch whose executable cannot start rejects', CASE, async () => {
+test('a launch whose executable cannot start rejects', async () => {
   await assert.rejects(launch({ command: join(scratch, 'no-such-program'), args: [] }), /ENOENT/);
 });
 

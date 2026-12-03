@@ -11,7 +11,6 @@ import * as storeAlias from '../../support/store-alias.ts';
 
 const { claudeCall, hooksOf } = claudeOverFakeCli;
 const fakeCli = claudeOverFakeCli.claudeOverFakeCli;
-const CASE = { timeout: 120_000 };
 
 // The session the success recording opened, which the resume recording resumed.
 const SUCCESS_SESSION = '56850773-3aa4-4cf7-ad6f-7a881aab76db';
@@ -36,7 +35,7 @@ test('assertHarness accepts the Claude Harness built over the fake CLI', (t) => 
   contract.assertHarness(harness);
 });
 
-test('a completed call returns the structured output, session id and transcript path', CASE, async (t) => {
+test('a completed call returns the structured output, session id and transcript path', async (t) => {
   const fake = fakeCli(t, { scenario: 'success' });
   const { response, result } = await fake.harness.run(claudeCall(fake), hooksOf());
   assert.equal(result.status, 'completed');
@@ -48,7 +47,7 @@ test('a completed call returns the structured output, session id and transcript 
   assert.ok(existsSync(transcriptPath), `the transcript the CLI wrote: ${transcriptPath}`);
 });
 
-test('a completed call reports the CLI version, the model, its exit and its counts', CASE, async (t) => {
+test('a completed call reports the CLI version, the model, its exit and its counts', async (t) => {
   const fake = fakeCli(t, { scenario: 'success' });
   const { result, failure } = await fake.harness.run(claudeCall(fake), hooksOf());
   assert.deepEqual(
@@ -79,13 +78,13 @@ test('a completed call reports the CLI version, the model, its exit and its coun
   );
 });
 
-test('a run without structured output is completed with a null response', CASE, async (t) => {
+test('a run without structured output is completed with a null response', async (t) => {
   const fake = fakeCli(t, { scenario: 'no-schema' });
   const { response, result } = await fake.harness.run(claudeCall(fake), hooksOf());
   assert.deepEqual({ status: result.status, response }, { status: 'completed', response: null });
 });
 
-test('the brief goes to the CLI on stdin, never in its argv', CASE, async (t) => {
+test('the brief goes to the CLI on stdin, never in its argv', async (t) => {
   const fake = fakeCli(t, { scenario: 'success' });
   await fake.harness.run(claudeCall(fake, { brief: 'the brief, on stdin' }), hooksOf());
   const { argv, stdin } = fake.received();
@@ -97,7 +96,7 @@ test('the brief goes to the CLI on stdin, never in its argv', CASE, async (t) =>
 });
 
 // The persona is written from the pinned bytes into the Run directory, and stays there (decision 5, G16).
-test('the persona file is written into the run directory and kept', CASE, async (t) => {
+test('the persona file is written into the run directory and kept', async (t) => {
   const fake = fakeCli(t, { scenario: 'success' });
   await fake.harness.run(claudeCall(fake), hooksOf());
   const persona = join(fake.runDirectory, `persona-${'a'.repeat(64)}.md`);
@@ -108,7 +107,7 @@ test('the persona file is written into the run directory and kept', CASE, async 
 // The Session's total with earlier compactions and a peak above the resumed call's, so the sum and the maximum show.
 const EARLIER = { ...AFTER_SUCCESS, toolCalls: 5, compactions: 2, peakContextTokens: 20_000 };
 
-test("a resumed call's delta is its cumulative less the earlier total", CASE, async (t) => {
+test("a resumed call's delta is its cumulative less the earlier total", async (t) => {
   const fake = fakeCli(t, { scenario: 'resume' });
   const { result } = await fake.harness.run(
     claudeCall(fake, { resume: SUCCESS_SESSION, previousUsage: EARLIER }),
@@ -144,7 +143,7 @@ test("a resumed call's delta is its cumulative less the earlier total", CASE, as
   });
 });
 
-test('input tokens exclude cache reads and writes', CASE, async (t) => {
+test('input tokens exclude cache reads and writes', async (t) => {
   const fake = fakeCli(t, { scenario: 'success' });
   const { result } = await fake.harness.run(claudeCall(fake), hooksOf());
   const { inputTokens, cacheReadTokens, cacheWriteTokens, outputTokens } = result.usage.delta;
@@ -155,7 +154,7 @@ test('input tokens exclude cache reads and writes', CASE, async (t) => {
 });
 
 // The resume recording makes no tool call and no compaction, so a call that makes both shows they add, not take a max.
-test("a resumed call adds its tool calls and compactions to the earlier total's", CASE, async (t) => {
+test("a resumed call adds its tool calls and compactions to the earlier total's", async (t) => {
   const fake = fakeCli(t, { scenario: 'compaction' });
   const { result } = await fake.harness.run(
     claudeCall(fake, { resume: SUCCESS_SESSION, previousUsage: EARLIER }),
@@ -173,7 +172,7 @@ test("a resumed call adds its tool calls and compactions to the earlier total's"
 });
 
 // Compaction stays on and must be evident, so the margin can be tuned (owner, #424 D12 A).
-test('a compaction in the stream is counted', CASE, async (t) => {
+test('a compaction in the stream is counted', async (t) => {
   const fake = fakeCli(t, { scenario: 'compaction' });
   const { result } = await fake.harness.run(claudeCall(fake), hooksOf());
   assert.deepEqual(
@@ -182,7 +181,7 @@ test('a compaction in the stream is counted', CASE, async (t) => {
   );
 });
 
-test('a rate_limit retry before failure is rate-limited with its delay', CASE, async (t) => {
+test('a rate_limit retry before failure is rate-limited with its delay', async (t) => {
   const fake = fakeCli(t, { scenario: 'api-retry' });
   const { result, failure } = await fake.harness.run(claudeCall(fake), hooksOf());
   assert.deepEqual(
@@ -192,7 +191,7 @@ test('a rate_limit retry before failure is rate-limited with its delay', CASE, a
 });
 
 // The result says `success` on an API failure: the status comes from its is_error, the subtype is reported as sent.
-test('an authentication failure is auth', CASE, async (t) => {
+test('an authentication failure is auth', async (t) => {
   const fake = fakeCli(t, { scenario: 'auth-failure' });
   const { result, failure } = await fake.harness.run(claudeCall(fake), hooksOf());
   assert.deepEqual(
@@ -202,7 +201,7 @@ test('an authentication failure is auth', CASE, async (t) => {
 });
 
 // Claude carries on past a plugin it could not load and a failed MCP server, and completes; gg fails the call.
-test('a plugin error in the init event fails the call', CASE, async (t) => {
+test('a plugin error in the init event fails the call', async (t) => {
   const fake = fakeCli(t, { scenario: 'init-error' });
   const { result, failure } = await fake.harness.run(claudeCall(fake), hooksOf());
   assert.deepEqual(
@@ -219,7 +218,7 @@ test('a plugin error in the init event fails the call', CASE, async (t) => {
   );
 });
 
-test('permission denials are reported', CASE, async (t) => {
+test('permission denials are reported', async (t) => {
   const fake = fakeCli(t, { scenario: 'denial-powershell' });
   const { result } = await fake.harness.run(claudeCall(fake), hooksOf());
   assert.ok(Array.isArray(result.permissionDenials), `denials: ${JSON.stringify(result.permissionDenials)}`);
@@ -242,7 +241,7 @@ test('permission denials are reported', CASE, async (t) => {
 });
 
 // The recording showed --resume keeps the session id (no fork); the Harness reports the Session's first id.
-test('a resumed call keeps the first session id', CASE, async (t) => {
+test('a resumed call keeps the first session id', async (t) => {
   const fake = fakeCli(t, { scenario: 'resume' });
   const { result } = await fake.harness.run(
     claudeCall(fake, { resume: SUCCESS_SESSION, previousUsage: AFTER_SUCCESS }),
@@ -251,7 +250,7 @@ test('a resumed call keeps the first session id', CASE, async (t) => {
   assert.equal(result.sessionId, SUCCESS_SESSION);
 });
 
-test('the repository digest changes when .claude/skills changes', CASE, async (t) => {
+test('the repository digest changes when .claude/skills changes', async (t) => {
   const fake = fakeCli(t, { scenario: 'success' });
   const skill = join(fake.cwd, '.claude', 'skills', 'probe');
   mkdirSync(skill, { recursive: true });
@@ -265,7 +264,7 @@ test('the repository digest changes when .claude/skills changes', CASE, async (t
 });
 
 // Clarify round 1: the digest is over the files' bytes, so two assets that decode to the same text still differ.
-test('the repository digest tells apart binary assets that are not UTF-8', CASE, async (t) => {
+test('the repository digest tells apart binary assets that are not UTF-8', async (t) => {
   const fake = fakeCli(t, { scenario: 'success' });
   const asset = join(fake.cwd, '.claude', 'skills', 'probe', 'asset.bin');
   mkdirSync(join(asset, '..'), { recursive: true });
@@ -277,7 +276,7 @@ test('the repository digest tells apart binary assets that are not UTF-8', CASE,
 });
 
 // A Harness returns only once its processes are gone, or reports that it could not confirm it (L6, L11).
-test("a Claude call's result reports its Command Cleanup", CASE, async (t) => {
+test("a Claude call's result reports its Command Cleanup", async (t) => {
   const fake = fakeCli(t, { scenario: 'success' });
   const { result } = await fake.harness.run(claudeCall(fake), hooksOf());
   assert.deepEqual(
@@ -286,20 +285,20 @@ test("a Claude call's result reports its Command Cleanup", CASE, async (t) => {
   );
 });
 
-test('a Claude call reports it has started before it resolves', CASE, async (t) => {
+test('a Claude call reports it has started before it resolves', async (t) => {
   const fake = fakeCli(t, { scenario: 'success' });
   const reports: unknown[] = [];
   await fake.harness.run(claudeCall(fake), hooksOf({ started: (report) => reports.push(report) }));
   assert.equal(reports.length, 1, JSON.stringify(reports));
 });
 
-test('a call silent past stallMs is timed-out', CASE, async (t) => {
+test('a call silent past stallMs is timed-out', async (t) => {
   const fake = fakeCli(t, { scenario: 'success', mode: 'hang' });
   const { result, failure } = await fake.harness.run(claudeCall(fake, { timeouts: { stallMs: 500 } }), hooksOf());
   assert.deepEqual({ status: result.status, failure }, { status: 'timed-out', failure: null });
 });
 
-test('a call past wallMs is timed-out', CASE, async (t) => {
+test('a call past wallMs is timed-out', async (t) => {
   const fake = fakeCli(t, { scenario: 'success', mode: 'hang' });
   const { result, failure } = await fake.harness.run(claudeCall(fake, { timeouts: { wallMs: 500 } }), hooksOf());
   assert.deepEqual({ status: result.status, failure }, { status: 'timed-out', failure: null });
@@ -321,7 +320,7 @@ const UNREPORTED = Object.fromEntries([...RESULT_LINE_COUNTS, 'costBasis'].map((
 
 // A call stopped before Claude's result line reports none of its counts, so each is null, never 0 or the earlier
 // total, and no cost basis (request section 2, #487); the counts the stream's own lines give keep their values.
-test('a call past wallMs with no result line reports null tokens and cost', CASE, async (t) => {
+test('a call past wallMs with no result line reports null tokens and cost', async (t) => {
   const ended: Record<string, unknown> = {};
   for (const [name, resume, previousUsage] of [
     ['fresh', null, null],
@@ -372,8 +371,8 @@ const withoutCount = (key: string) => (recorded: string) =>
 // A count the result line leaves out is saved null in both halves, fresh and resumed, never 0 or the earlier total; a
 // cost left out leaves no cost basis; each other count keeps its value (decision 3 of #482, #549 Q1 A and Q2 A).
 test(
-  'each count the result line leaves out is saved null, fresh and resumed, and every other count as the line gives it',
-  { timeout: 300_000 },
+  'each count the result line leaves out is saved null, fresh ' +
+    'and resumed, and every other count as the line gives it',
   async (t) => {
     const got: Record<string, unknown> = {};
     const expected: Record<string, unknown> = {};
@@ -405,7 +404,7 @@ test(
 
 // A call that sent no request, as an authentication failure, measures no peak context; a resumed one keeps the
 // Session's earlier peak as its total (#549 Q2 A).
-test('a call that sent no request saves a null peak context, and a resumed one the earlier peak', CASE, async (t) => {
+test('a call that sent no request saves a null peak context, and a resumed one the earlier peak', async (t) => {
   const peaks: Record<string, unknown> = {};
   for (const [name, resume, previousUsage] of [
     ['fresh', null, null],
@@ -422,7 +421,7 @@ test('a call that sent no request saves a null peak context, and a resumed one t
 });
 
 // The Harness applies the defaults, keeping the configured object as passed (decision 3, G4 A).
-test('a call that sets no timeouts runs under the 900000 ms stall and 7200000 ms wall defaults', CASE, async (t) => {
+test('a call that sets no timeouts runs under the 900000 ms stall and 7200000 ms wall defaults', async (t) => {
   const fake = fakeCli(t, { scenario: 'success' });
   const timeouts = {};
   await fake.harness.run(claudeCall(fake, { timeouts }), hooksOf());
@@ -436,7 +435,7 @@ test('a call that sets no timeouts runs under the 900000 ms stall and 7200000 ms
 // A stall is the stream and the transcript both still (decision 3). The stream re-arms launch's stall clock itself,
 // and the Harness's onIdle answers the transcript's last write, from which launch re-arms it (#423 Q2 A), so a tool
 // that runs silent while the transcript grows keeps the call alive.
-test("the stall clock's idle check answers the transcript's last write", CASE, async (t) => {
+test("the stall clock's idle check answers the transcript's last write", async (t) => {
   const fake = fakeCli(t, { scenario: 'success' });
   const { result } = await fake.harness.run(claudeCall(fake), hooksOf());
   const onIdle = fake.launches[0]?.onIdle;
@@ -446,7 +445,7 @@ test("the stall clock's idle check answers the transcript's last write", CASE, a
   assert.equal(await onIdle?.(), written.getTime());
 });
 
-test('a call whose signal aborts is killed', CASE, async (t) => {
+test('a call whose signal aborts is killed', async (t) => {
   const fake = fakeCli(t, { scenario: 'success', mode: 'hang' });
   const controller = new AbortController();
   const hooks = hooksOf({ started: () => controller.abort(), signal: controller.signal });
@@ -473,7 +472,7 @@ const failedChecks = async (t: TestContext, fake: claudeOverFakeCli.ClaudeOverFa
     .map(({ name, severity }) => ({ name, severity }));
 };
 
-test('doctor passes every cheap check of the recorded CLI', CASE, async (t) => {
+test('doctor passes every cheap check of the recorded CLI', async (t) => {
   storeAlias.unpackagedShellFirst(t);
   const { checks, ok } = await fakeCli(t, { scenario: 'success' }).harness.doctor({ probe: false, agents: {} });
   assert.deepEqual(
@@ -484,17 +483,17 @@ test('doctor passes every cheap check of the recorded CLI', CASE, async (t) => {
   assert.equal(ok, true);
 });
 
-test('doctor fails the executable check when the CLI cannot start', CASE, async (t) => {
+test('doctor fails the executable check when the CLI cannot start', async (t) => {
   const fake = fakeCli(t, { scenario: 'success', command: 'gg-no-such-claude' });
   assert.deepEqual(await failedChecks(t, fake), [{ name: 'executable', severity: 'error' }]);
 });
 
-test('doctor fails the version check on a CLI older than the minimum', CASE, async (t) => {
+test('doctor fails the version check on a CLI older than the minimum', async (t) => {
   const fake = fakeCli(t, { scenario: 'success', mode: 'old-version' });
   assert.deepEqual(await failedChecks(t, fake), [{ name: 'version', severity: 'error' }]);
 });
 
-test('doctor fails the login check on a logged-out CLI', CASE, async (t) => {
+test('doctor fails the login check on a logged-out CLI', async (t) => {
   const fake = fakeCli(t, { scenario: 'success', mode: 'logged-out' });
   assert.deepEqual(await failedChecks(t, fake), [{ name: 'login', severity: 'error' }]);
 });
@@ -522,7 +521,7 @@ const FAILURE_PATHS: [string, claudeOverFakeCli.FakeCli, Record<string, unknown>
   ['a cancel', { scenario: 'success', mode: 'hang' }, {}, true, false],
 ];
 
-test('every failure path resolves a typed result, never a rejection', { timeout: 300_000 }, async (t) => {
+test('every failure path resolves a typed result, never a rejection', async (t) => {
   const ended: Record<string, unknown> = {};
   for (const [name, cli, changes, cancels] of FAILURE_PATHS) {
     const fake = fakeCli(t, cli);
@@ -554,8 +553,8 @@ test('every failure path resolves a typed result, never a rejection', { timeout:
 // gives only there, in both halves, with no cost basis, never the earlier total; one with a result line keeps reading
 // it as reported, the authentication failure's and the rate-limit stop's $0 among them (#487 Q2 A).
 test(
-  "every failure path with no result line reports null tokens, cost and turns, and one with it keeps the result line's",
-  { timeout: 300_000 },
+  'every failure path with no result line reports null tokens, ' +
+    "cost and turns, and one with it keeps the result line's",
   async (t) => {
     const broken: string[] = [];
     for (const [name, cli, changes, cancels, resultLine] of FAILURE_PATHS) {
@@ -594,8 +593,7 @@ const USAGE_CAPABILITY: Record<string, string> = {
 // Every Usage field, in both halves: null where its Capability is absent and a number otherwise, and every summed
 // field's delta is its cumulative less the earlier total (peakContextTokens is a maximum, not a sum).
 test(
-  'every Usage field follows its Capability, and a summed field is its cumulative less the earlier total',
-  CASE,
+  'every Usage field follows its Capability, and a summed ' + 'field is its cumulative less the earlier total',
   async (t) => {
     const fake = fakeCli(t, { scenario: 'resume' });
     const { result } = await fake.harness.run(

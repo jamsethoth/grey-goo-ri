@@ -9,7 +9,6 @@ import * as contract from '../../../lib/harnesses/contract.ts';
 import * as claudeOverFakeCli from '../../support/claude-over-fake-cli.ts';
 import type * as fakeHarnessModule from '../../support/fake-harness.ts';
 
-const CASE = { timeout: 120_000 };
 const dirs: string[] = [];
 
 // The modules in lib/harnesses/ that are no Harness: the contract, the shipped list, the modules a Harness splits
@@ -117,7 +116,7 @@ test('every Harness declares the paths that configure it', async () => {
 // A Harness starts its CLI only through the exec bin/gg.ts builds and passes down (ADR 0019, #423), so shipped builds
 // every Harness module from the exec it is given, each keeping every contract member it declares and holding no other.
 // The sentinel launch shows the built Claude run starts its CLI through that exec (#423 D8).
-test('shipped builds every Harness module from the exec it is given', CASE, async (t) => {
+test('shipped builds every Harness module from the exec it is given', async (t) => {
   const shipped = await import('../../../lib/harnesses/shipped.ts');
   const modules = readdirSync(new URL('../../../lib/harnesses/', import.meta.url))
     .filter((file) => !NOT_HARNESSES.includes(file))

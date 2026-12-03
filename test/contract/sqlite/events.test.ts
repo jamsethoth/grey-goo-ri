@@ -24,10 +24,7 @@ function rows(commonDir: string) {
   }
 }
 
-// A case that waits for another process to exit: one that never does fails at this bound.
-const CASE = { timeout: 120_000 };
-
-test('two processes append to the same table without loss', CASE, async (t) => {
+test('two processes append to the same table without loss', async (t) => {
   const directory = tempDirectory.stateDatabaseDirectory(t, 'gg-events-');
   const exits = await Promise.all(
     ['a', 'b'].map((run) => {

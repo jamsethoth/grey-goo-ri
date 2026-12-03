@@ -11,8 +11,6 @@ import * as processProbe from '../../support/process-probe.ts';
 
 const { codexCall, hooksOf } = codexOverFakeCli;
 const fakeCli = codexOverFakeCli.codexOverFakeCli;
-const CASE = { timeout: 120_000 };
-const TABLE = { timeout: 300_000 };
 
 // A stop's clock. The fixture holds the stall and wall clocks until the fake's descendant has written its pid, so the
 // stop always comes after the descendant and the case can see it go, however slowly the machine starts it (#475).
@@ -103,7 +101,7 @@ const goneTree = (status: string) => ({
   reports: REPORTS,
 });
 
-test('the prompt arrives on stdin', CASE, async (t) => {
+test('the prompt arrives on stdin', async (t) => {
   const fake = fakeCli(t, { scenario: 'start' });
   await fake.harness.run(codexCall(fake, { brief: 'the prompt, on stdin' }), hooksOf());
   const { argv, stdin } = fake.received();
@@ -116,21 +114,21 @@ test('the prompt arrives on stdin', CASE, async (t) => {
   );
 });
 
-test('a call silent past stallMs is timed-out', CASE, async (t) => {
+test('a call silent past stallMs is timed-out', async (t) => {
   assert.deepEqual(await endedTree(t, ENDINGS['a stall'] as Ending), goneTree('timed-out'));
 });
 
-test('a call past wallMs is timed-out', CASE, async (t) => {
+test('a call past wallMs is timed-out', async (t) => {
   assert.deepEqual(await endedTree(t, ENDINGS['the wall clock'] as Ending), goneTree('timed-out'));
 });
 
-test('a cancel ends killed', CASE, async (t) => {
+test('a cancel ends killed', async (t) => {
   assert.deepEqual(await endedTree(t, ENDINGS['a cancel'] as Ending), goneTree('killed'));
 });
 
 // Every way a call ends, at once: the sandbox helper and the command it started are gone by the time the Harness
 // resolves, held in gg's job on Windows, with the cleanup confirmed (ADR 0030 decision 6).
-test('a descendant left running is killed with the tree', TABLE, async (t) => {
+test('a descendant left running is killed with the tree', async (t) => {
   const names = Object.keys(ENDINGS);
   const trees = await Promise.all(names.map((name) => endedTree(t, ENDINGS[name] as Ending)));
   const left = names.flatMap((name, index) => {
@@ -146,7 +144,7 @@ test('a descendant left running is killed with the tree', TABLE, async (t) => {
 
 // Codex 0.171 keeps no call log (#482 Q3 A): a failed call's stderr tail joins the stream's error in its failure
 // message, which the Execution Record saves, and its thread's rollout, the session's own log, is kept.
-test('stderr and the log tail are kept on failure', CASE, async (t) => {
+test('stderr and the log tail are kept on failure', async (t) => {
   const fake = fakeCli(t, { scenario: 'auth-invalid', stderr: STDERR });
   const { result, failure } = await fake.harness.run(codexCall(fake), hooksOf());
   const message = failure?.message ?? '';
@@ -163,7 +161,7 @@ test('stderr and the log tail are kept on failure', CASE, async (t) => {
 });
 
 // A Windows process has no signal to report, so the signal half runs on POSIX only, as launch's own case does.
-test('the exit code and signal are recorded', CASE, async (t) => {
+test('the exit code and signal are recorded', async (t) => {
   const exited = fakeCli(t, { scenario: 'auth-invalid' });
   const { result } = await exited.harness.run(codexCall(exited), hooksOf());
   const recorded: Record<string, unknown> = { exit: { exitCode: result.exitCode, exitSignal: result.exitSignal } };

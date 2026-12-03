@@ -59,18 +59,15 @@ export async function timeOutWhen(
     .finally(() => {
       settled = true;
     });
-  t.after(
-    async () => {
-      clock.abort();
-      await running.then(
-        ({ survivors = [] }) => {
-          for (const survivor of survivors) processProbe.endProcess(survivor.pid);
-        },
-        () => {},
-      );
-    },
-    { timeout: shellCaseOptions.CASE.timeout },
-  );
+  t.after(async () => {
+    clock.abort();
+    await running.then(
+      ({ survivors = [] }) => {
+        for (const survivor of survivors) processProbe.endProcess(survivor.pid);
+      },
+      () => {},
+    );
+  });
   try {
     while (!settled && !signal.aborted && !ready()) await sleep(50);
     wasReady = !signal.aborted && ready();
