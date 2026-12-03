@@ -192,12 +192,16 @@ test("the recorder redacts an email address holding the user's name whole", () =
   assert.equal(redact('mail jo.smith@example.com'), 'mail <email>');
 });
 
-// A redaction fix lands once (#534): no Codex recorder file replaces text by a table of its own, and the one that
-// builds its redactor builds it on scripts/cli-recording.ts's.
-test('every Codex recorder file that builds a redactor builds it on the shared one', () => {
+// The recorders whose files the source rules below read: each Agent CLI's (#534, #601).
+const RECORDERS = ['record-codex', 'record-claude'];
+const isRecorderFile = (file: string) => RECORDERS.some((recorder) => file.startsWith(recorder));
+
+// A redaction fix lands once (#534): no Codex or Claude recorder file replaces text by a table of its own, and each
+// that builds its redactor builds it on scripts/cli-recording.ts's.
+test('every Codex or Claude recorder file that builds a redactor builds it on the shared one', () => {
   const scripts = new URL('../../scripts/', import.meta.url);
   const own = readdirSync(scripts)
-    .filter((file) => file.startsWith('record-codex'))
+    .filter(isRecorderFile)
     .filter((file) => {
       const source = readFileSync(new URL(file, scripts), 'utf8');
       const declares = /function redactorOf\b|\bredactorOf\s*=/.test(source);
@@ -207,28 +211,33 @@ test('every Codex recorder file that builds a redactor builds it on the shared o
   assert.deepEqual(own, []);
 });
 
-// A save fix lands once (#534): no Codex recorder file writes a fixture into its output by hand.
-test('every Codex recorder file saves a fixture through the shared save', () => {
+// A save fix lands once (#534, #601): no Codex or Claude recorder file writes a fixture into its output by hand.
+test('every Codex or Claude recorder file saves a fixture through the shared save', () => {
   const scripts = new URL('../../scripts/', import.meta.url);
   const own = readdirSync(scripts)
-    .filter((file) => file.startsWith('record-codex'))
+    .filter(isRecorderFile)
     .filter((file) => /writeFileSync\([^)]*\bOUTPUT\b/.test(readFileSync(new URL(file, scripts), 'utf8')));
   assert.deepEqual(own, []);
 });
 
-// Which variables a nested CLI must not inherit is written once, and applied by scripts/cli-recording.ts (#534).
-test("every Codex recorder file strips the session's variables through the shared builder", () => {
+// Which variables a nested CLI must not inherit is written once per recorder, each CLI's own list, and applied by
+// scripts/cli-recording.ts (#534, #601).
+test("every Codex or Claude recorder file strips the session's variables through the shared builder", () => {
   const scripts = new URL('../../scripts/', import.meta.url);
   const sources = readdirSync(scripts)
-    .filter((file) => file.startsWith('record-codex'))
+    .filter(isRecorderFile)
     .map((file) => ({ file, source: readFileSync(new URL(file, scripts), 'utf8') }));
   const filtering = sources.filter(({ source }) => /\b(?:INHERITED|inherited)\.test\(/.test(source));
-  const declaring = sources.filter(({ source }) => /\bconst INHERITED\b/.test(source));
   assert.deepEqual(
     filtering.map(({ file }) => file),
     [],
   );
-  assert.equal(declaring.length, 1);
+  for (const recorder of RECORDERS) {
+    const declaring = sources.filter(
+      ({ file, source }) => file.startsWith(recorder) && /\bconst INHERITED\b/.test(source),
+    );
+    assert.equal(declaring.length, 1, recorder);
+  }
 });
 
 // The recorder's own calls keep the substring rule: only this test reads the name standing whole (owner D6 A).

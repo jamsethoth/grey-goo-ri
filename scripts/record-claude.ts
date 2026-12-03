@@ -314,14 +314,15 @@ function recordCommand(command: CliCommand, cliVersion: string, base: string) {
     stdout: redactAccount(ran.stdout),
     stderr: ran.stderr,
   };
-  writeFileSync(join(OUTPUT, `${command.name}.json`), `${redactorOf(base)(JSON.stringify(meta, null, 2))}\n`);
+  cliRecording.writeLines(join(OUTPUT, `${command.name}.json`), redactorOf(base), [JSON.stringify(meta, null, 2)]);
   console.log(`${command.name}: exit ${ran.status}`);
 }
 
 // The example's first-visit pass through gg, its calls on the real CLI in gg's own launch, which passes on the
 // environment, so the session's own variables go first.
 async function recordExample(cliVersion: string) {
-  for (const key of Object.keys(process.env)) if (INHERITED.test(key)) Reflect.deleteProperty(process.env, key);
+  const kept = cliRecording.environmentOf(INHERITED, {});
+  for (const key of Object.keys(process.env)) if (!(key in kept)) Reflect.deleteProperty(process.env, key);
   mkdirSync(OUTPUT, { recursive: true });
   const { launch } = exec.createExec();
   const passed = await recordClaudeExample.recordExample({ cliVersion, launch, save, redactorOf });
