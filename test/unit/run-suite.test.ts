@@ -18,31 +18,31 @@ const checks = [
   ['node_modules/eslint/bin/eslint.js', '.'],
   ['node_modules/typescript/bin/tsc', '-p', 'tsconfig.json'],
 ];
-// Each test step loads the case timeout guard before node --test (#600, D3 B).
-const guard = ['--import', './test/support/case-timeout-guard.ts'];
+// Each test step gives every case the one case timeout (#600, D5 A).
+const caseLimit = ['--test-timeout=900000'];
 
 test('the full stage runs node --test over the whole suite in the repo root, at most twelve files at once', () => {
   const suite = runSuite.suiteCommand({}, []);
   assert.equal(suite.command, process.execPath);
-  assert.deepEqual(suite.steps.at(-1), [...guard, '--test', concurrency]);
+  assert.deepEqual(suite.steps.at(-1), [...caseLimit, '--test', concurrency]);
   assert.equal(resolve(suite.cwd), resolve(root));
 });
 
 test('the full stage runs the format check, lint and the type check before the tests', () => {
-  assert.deepEqual(runSuite.suiteCommand({}, []).steps, [...checks, [...guard, '--test', concurrency]]);
+  assert.deepEqual(runSuite.suiteCommand({}, []).steps, [...checks, [...caseLimit, '--test', concurrency]]);
 });
 
 test('the fast stage runs the format check, lint and the type check before the tests', () => {
   assert.deepEqual(runSuite.suiteCommand({}, ['fast']).steps, [
     ...checks,
-    [...guard, '--test', concurrency, 'test/unit/**/*.test.{mjs,ts}'],
+    [...caseLimit, '--test', concurrency, 'test/unit/**/*.test.{mjs,ts}'],
   ]);
 });
 
 test('the fast stage runs only test/unit and the contract suites it is given', () => {
   const suite = runSuite.suiteCommand({}, ['fast', 'sqlite', 'git']);
   assert.deepEqual(suite.steps.at(-1), [
-    ...guard,
+    ...caseLimit,
     '--test',
     concurrency,
     'test/unit/**/*.test.{mjs,ts}',
@@ -54,7 +54,7 @@ test('the fast stage runs only test/unit and the contract suites it is given', (
 
 test('the fast stage with no boundary runs only test/unit', () => {
   assert.deepEqual(runSuite.suiteCommand({}, ['fast']).steps.at(-1), [
-    ...guard,
+    ...caseLimit,
     '--test',
     concurrency,
     'test/unit/**/*.test.{mjs,ts}',
@@ -153,7 +153,7 @@ test('the coverage stage runs test/unit in one process over lib/ outside its bou
   const suite = runSuite.suiteCommand({}, ['coverage']);
   assert.deepEqual(suite.steps, [
     [
-      ...guard,
+      ...caseLimit,
       '--test',
       '--test-isolation=none',
       '--experimental-test-coverage',
