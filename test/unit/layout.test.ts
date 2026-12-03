@@ -494,7 +494,7 @@ test("the read-side rules hold exactly lib/event-read.ts's importers and the rec
   assert.ok(importers.includes('lib/record-read-visit.ts'), importers.join());
   const ruled: string[] = [];
   for (const file of libFiles) {
-    const { rules } = await configured.calculateConfigForFile(file);
+    const rules = (await configured.calculateConfigForFile(file))?.rules;
     const severities = READ_SIDE_RULES.map((rule) => [rule, rules?.[rule]?.[0] ?? 0]);
     if (severities.some(([, severity]) => severity !== 0)) {
       assert.deepEqual(
