@@ -238,9 +238,11 @@ test("a case's environment variables are restored after the case even when it fa
   caseEnv.caseEnv(t, { GG_TEST_ENV_PROBE: 'before' });
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
-  // The inner case times out while its body still runs, as a hung runShell case would.
-  await t.test('a case that times out', { timeout: 50, todo: 'times out on purpose' }, (inner) => {
+  // The inner case is cancelled while its body still runs, as a timeout ends a hung runShell case.
+  const cancel = new AbortController();
+  await t.test('a case that is cancelled', { signal: cancel.signal, todo: 'cancelled on purpose' }, (inner) => {
     caseEnv.caseEnv(inner, { GG_TEST_ENV_PROBE: 'during' });
+    cancel.abort();
     return held;
   });
   const after = process.env.GG_TEST_ENV_PROBE;

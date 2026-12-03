@@ -12,43 +12,61 @@ const TEST_FUNCTIONS = new Set(['test', 'it', 'describe', 'suite', 'before', 'af
 // node:test's option keys: an object of these alone, declared on its own, is a case's options (a file's CASE).
 const OPTION_KEYS = new Set(['timeout', 'skip', 'todo', 'only', 'concurrency', 'signal', 'plan']);
 
-const keyOf = (property: ts.ObjectLiteralElementLike) =>
-  ts.isSpreadAssignment(property) ? undefined : property.name.getText();
-
-const calleeName = (call: ts.CallExpression) => {
-  const callee = call.expression;
-  if (ts.isIdentifier(callee)) return callee.text;
-  return ts.isPropertyAccessExpression(callee) ? callee.name.text : undefined;
+// A property's key as the object holds it, in any form a test can write: `timeout`, `'timeout'`, `['timeout']`.
+const keyOf = (property: ts.ObjectLiteralElementLike) => {
+  if (ts.isSpreadAssignment(property)) return undefined;
+  const name = ts.isComputedPropertyName(property.name) ? property.name.expression : property.name;
+  return ts.isIdentifier(name) || ts.isStringLiteralLike(name) ? name.text : name.getText();
 };
 
-// Where a case's options go: a node:test call's argument, or a declaration of options alone that a case later takes.
+// test(...), t.test(...), test.skip(...): a call whose callee, or the root it is reached from, is node:test's.
+const isTestCall = (call: ts.CallExpression) => {
+  let callee = call.expression;
+  while (ts.isPropertyAccessExpression(callee)) {
+    if (TEST_FUNCTIONS.has(callee.name.text)) return true;
+    callee = callee.expression;
+  }
+  return ts.isIdentifier(callee) && TEST_FUNCTIONS.has(callee.text);
+};
+
+// Where a case's options go: a node:test call's argument, whatever its keys, or options alone declared or assigned
+// for a case to take.
 const isCaseOptions = (object: ts.ObjectLiteralExpression) => {
-  if (!object.properties.every((property) => OPTION_KEYS.has(keyOf(property) ?? 'timeout'))) return false;
   let parent = object.parent;
-  while (ts.isAsExpression(parent) || ts.isSatisfiesExpression(parent) || ts.isParenthesizedExpression(parent))
+  while (
+    ts.isAsExpression(parent) ||
+    ts.isSatisfiesExpression(parent) ||
+    ts.isParenthesizedExpression(parent) ||
+    ts.isConditionalExpression(parent)
+  )
     parent = parent.parent;
-  if (ts.isCallExpression(parent)) return TEST_FUNCTIONS.has(calleeName(parent) ?? '');
-  return ts.isVariableDeclaration(parent);
+  if (ts.isCallExpression(parent)) return isTestCall(parent);
+  if (!object.properties.every((property) => OPTION_KEYS.has(keyOf(property) ?? 'timeout'))) return false;
+  return (
+    ts.isVariableDeclaration(parent) ||
+    (ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.EqualsToken)
+  );
 };
 
-// Each case timeout in `text` that is not the shared one, as `<path>:<line>: <value>`. A todo case is expected not to
-// pass, such as an inner case timed out on purpose, whose timeout is its subject rather than its bound.
+// The shared timeout, named exactly: `CASE_TIMEOUT_MS` or `<module>.CASE_TIMEOUT_MS`, nothing computed from it.
+const isSharedTimeout = (value: ts.Expression) =>
+  (ts.isIdentifier(value) && value.text === 'CASE_TIMEOUT_MS') ||
+  (ts.isPropertyAccessExpression(value) && value.name.text === 'CASE_TIMEOUT_MS');
+
+// Each case timeout in `text` that is not the shared one, as `<path>:<line>: <value>`.
 const literalCaseTimeouts = (path: string, text: string) => {
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const found: string[] = [];
   const visit = (node: ts.Node) => {
-    if (ts.isObjectLiteralExpression(node) && isCaseOptions(node)) {
-      const keys = node.properties.map(keyOf);
-      const timeout = node.properties.find(
-        (property): property is ts.PropertyAssignment =>
-          ts.isPropertyAssignment(property) && keyOf(property) === 'timeout',
-      );
-      const value = timeout?.initializer.getText() ?? '';
-      if (timeout !== undefined && !keys.includes('todo') && !/\bCASE_TIMEOUT_MS$/.test(value)) {
-        const line = source.getLineAndCharacterOfPosition(timeout.getStart()).line + 1;
-        found.push(`${path}:${line}: ${value}`);
+    if (ts.isObjectLiteralExpression(node) && isCaseOptions(node))
+      for (const property of node.properties) {
+        if (ts.isSpreadAssignment(property) || keyOf(property) !== 'timeout') continue;
+        // `{ timeout }` takes a variable named timeout, never the shared constant by its name.
+        const value = ts.isPropertyAssignment(property) ? property.initializer : undefined;
+        if (value !== undefined && isSharedTimeout(value)) continue;
+        const line = source.getLineAndCharacterOfPosition(property.getStart()).line + 1;
+        found.push(`${path}:${line}: ${value?.getText() ?? property.getText()}`);
       }
-    }
     ts.forEachChild(node, visit);
   };
   visit(source);
@@ -64,6 +82,15 @@ test("the case timeout scan flags a timeout other than the shared one in a case'
     "describe('a', { timeout: 2 * 60_000 }, () => {});",
     'before(() => {}, { timeout: LIMIT });',
     "it('a', {\n  timeout: 5,\n}, () => {});",
+    "const timeout = 120_000; test('a', { timeout }, () => {});",
+    "test('a', { 'timeout': 1 }, () => {});",
+    "test('a', { ['timeout']: 2 }, () => {});",
+    "test('a', { timeout: 0.01 * caseTimeout.CASE_TIMEOUT_MS }, () => {});",
+    "await t.test('a', { timeout: 50, todo: 'times out on purpose' }, () => {});",
+    "test.skip('a', { timeout: 3 }, () => {});",
+    'CASE = { timeout: 4 };',
+    "it('a', slow ? { timeout: 6 } : CASE, () => {});",
+    "test('a', { timeout: 7, label: 'x' }, () => {});",
   ];
   assert.deepEqual(literalCaseTimeouts('sample.ts', samples.join('\n')), [
     'sample.ts:1: 120_000',
@@ -73,15 +100,25 @@ test("the case timeout scan flags a timeout other than the shared one in a case'
     'sample.ts:5: 2 * 60_000',
     'sample.ts:6: LIMIT',
     'sample.ts:8: 5',
+    'sample.ts:10: timeout',
+    'sample.ts:11: 1',
+    'sample.ts:12: 2',
+    'sample.ts:13: 0.01 * caseTimeout.CASE_TIMEOUT_MS',
+    'sample.ts:14: 50',
+    'sample.ts:15: 3',
+    'sample.ts:16: 4',
+    'sample.ts:17: 6',
+    'sample.ts:18: 7',
   ]);
 });
 
-test("the case timeout scan passes the shared timeout, a todo case's own, and a timeout that is not a case's", () => {
+test("the case timeout scan passes the shared timeout, and a timeout that is not a case's", () => {
   const samples = [
     'const CASE = { timeout: caseTimeout.CASE_TIMEOUT_MS };',
     "test('a', { ...CASE, skip: 'x' }, () => {});",
     "test('a', { timeout: caseTimeout.CASE_TIMEOUT_MS }, () => {});",
-    "await t.test('a', { timeout: 50, todo: 'times out on purpose' }, () => {});",
+    "test('a', { timeout: CASE_TIMEOUT_MS }, () => {});",
+    "await t.test('a', { signal: cancel.signal, todo: 'cancelled on purpose' }, () => {});",
     "spawnSync(command, args, { encoding: 'utf8', timeout: 30_000 });",
     'spawnSync(command, args, { timeout: 30_000 });',
     'assert.deepEqual(row, { timeout: 60_000 });',
