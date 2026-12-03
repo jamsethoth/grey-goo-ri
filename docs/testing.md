@@ -235,9 +235,9 @@ priority. The other real-time cases rule 1 lists still can.
 
 The suite must survive normal-priority work on up to three quarters of the cores while it runs at the idle class, and
 every timed case takes the one 15-minute case timeout, `CASE_TIMEOUT_MS` in `test/support/case-timeout.ts`, which
-`test/unit/case-timeout.test.ts` holds every case's options to (#600). With 15 normal-priority busy loops on a 20-core
-Windows 11 machine and six of the slowest contract files run at once at the idle class, none of the 15 cases measured
-was cancelled, among them the Harness tests that start a process per call and the cases that wait on another process's
+the guard `test/support/case-timeout-guard.ts`, loaded by every suite stage that runs tests, holds every case to
+(#600). With 15 normal-priority busy loops on a 20-core Windows 11 machine and six of the slowest contract files run at
+once at the idle class, none of the 15 cases measured was cancelled, among them the Harness tests that start a process per call and the cases that wait on another process's
 lock: the slowest took 30 s (19 s in an earlier run), a thirtieth of the limit, where the Harness tests take 2 to 7 s
 idle. The limit stays under Windows CI's 30-minute suite job, so CI names a hung case there; the Linux suite job ends at
 10 minutes, before the case timeout, so a hang that shows only on Linux ends that job without naming the test.

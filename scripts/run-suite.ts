@@ -32,6 +32,8 @@ const CHECKS = [
   ['node_modules/eslint/bin/eslint.js', '.'],
   ['node_modules/typescript/bin/tsc', '-p', 'tsconfig.json'],
 ];
+// Each test step loads the guard that stands in for node:test and holds each case to the one case timeout (#600, D3 B).
+const GUARD = ['--import', './test/support/case-timeout-guard.ts'];
 const UNIT = 'test/unit/**/*.test.{mjs,ts}';
 const TEST_FILE = /^test\/(unit|contract|e2e)\/.+\.test\.ts$/;
 const LCOV = 'coverage/lcov.info';
@@ -173,7 +175,7 @@ export function suiteCommand(env: Record<string, string | undefined>, argv: stri
     if (argv.length > 1) throw new SuiteUsageError();
     // One process, so no merge: node merges each process's coverage in directory order, and a line's count can depend
     // on that order, so the same tree could pass or fail (grey-goo-ri issue #285, ADR 0016).
-    const test = ['--test', '--test-isolation=none', '--experimental-test-coverage'];
+    const test = [...GUARD, '--test', '--test-isolation=none', '--experimental-test-coverage'];
     // include-all counts a module no test loads, so a new untested file lowers the figures instead of hiding.
     const scope = ['--test-coverage-include-all', '--test-coverage-include=lib/**'];
     const reporters = ['--test-reporter=spec', '--test-reporter-destination=stdout', '--test-reporter=lcov'];
@@ -191,7 +193,7 @@ export function suiteCommand(env: Record<string, string | undefined>, argv: stri
   }
   const files = stage(argv);
   if (!files) return { ...base, steps: CHECKS };
-  const steps = [...CHECKS, ['--test', `--test-concurrency=${concurrency}`, ...files]];
+  const steps = [...CHECKS, [...GUARD, '--test', `--test-concurrency=${concurrency}`, ...files]];
   return { ...base, steps, census: true, tempCensus: true };
 }
 

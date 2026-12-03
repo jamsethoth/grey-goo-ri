@@ -56,11 +56,15 @@ function launcherCopy(t: TestContext, { prettier = 0, eslint = 0, tsc = 0, insta
   mkdirSync(join(root, 'scripts'));
   mkdirSync(join(root, 'test', 'contract'), { recursive: true });
   mkdirSync(join(root, 'test', 'unit'));
+  mkdirSync(join(root, 'test', 'support'));
   mkdirSync(join(root, 'lib'));
   copyFileSync(launcher, join(root, 'scripts', 'run-suite.ts'));
   copyFileSync(join(dirname(launcher), 'temp-census.ts'), join(root, 'scripts', 'temp-census.ts'));
   for (const name of ['containment.ts', 'command-cleanup.ts', 'process-list.ts'])
     copyFileSync(fileURLToPath(new URL(`../../lib/${name}`, import.meta.url)), join(root, 'lib', name));
+  // Each test step loads the case timeout guard, which reads the shared timeout.
+  for (const name of ['case-timeout-guard.ts', 'case-timeout.ts'])
+    copyFileSync(fileURLToPath(new URL(`../support/${name}`, import.meta.url)), join(root, 'test', 'support', name));
   const step = (name: string, code: number) =>
     `require('node:fs').appendFileSync('steps.log', '${name}\\n'); process.exit(${code});\n`;
   if (installed) {
