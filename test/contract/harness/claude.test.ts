@@ -8,10 +8,11 @@ import { basename, join } from 'node:path';
 import * as contract from '../../../lib/harnesses/contract.ts';
 import * as claudeOverFakeCli from '../../support/claude-over-fake-cli.ts';
 import * as storeAlias from '../../support/store-alias.ts';
+import * as caseTimeout from '../../support/case-timeout.ts';
 
 const { claudeCall, hooksOf } = claudeOverFakeCli;
 const fakeCli = claudeOverFakeCli.claudeOverFakeCli;
-const CASE = { timeout: 120_000 };
+const CASE = { timeout: caseTimeout.CASE_TIMEOUT_MS };
 
 // The session the success recording opened, which the resume recording resumed.
 const SUCCESS_SESSION = '56850773-3aa4-4cf7-ad6f-7a881aab76db';
@@ -373,7 +374,7 @@ const withoutCount = (key: string) => (recorded: string) =>
 // cost left out leaves no cost basis; each other count keeps its value (decision 3 of #482, #549 Q1 A and Q2 A).
 test(
   'each count the result line leaves out is saved null, fresh and resumed, and every other count as the line gives it',
-  { timeout: 300_000 },
+  CASE,
   async (t) => {
     const got: Record<string, unknown> = {};
     const expected: Record<string, unknown> = {};
@@ -522,7 +523,7 @@ const FAILURE_PATHS: [string, claudeOverFakeCli.FakeCli, Record<string, unknown>
   ['a cancel', { scenario: 'success', mode: 'hang' }, {}, true, false],
 ];
 
-test('every failure path resolves a typed result, never a rejection', { timeout: 300_000 }, async (t) => {
+test('every failure path resolves a typed result, never a rejection', CASE, async (t) => {
   const ended: Record<string, unknown> = {};
   for (const [name, cli, changes, cancels] of FAILURE_PATHS) {
     const fake = fakeCli(t, cli);
@@ -555,7 +556,7 @@ test('every failure path resolves a typed result, never a rejection', { timeout:
 // it as reported, the authentication failure's and the rate-limit stop's $0 among them (#487 Q2 A).
 test(
   "every failure path with no result line reports null tokens, cost and turns, and one with it keeps the result line's",
-  { timeout: 300_000 },
+  CASE,
   async (t) => {
     const broken: string[] = [];
     for (const [name, cli, changes, cancels, resultLine] of FAILURE_PATHS) {

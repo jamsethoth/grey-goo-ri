@@ -20,6 +20,9 @@ import * as processProbe from '../support/process-probe.ts';
 import * as rescueFlow from '../support/rescue-flow.ts';
 import * as reviewFlow from '../support/review-flow.ts';
 import * as tempDirectory from '../support/temp-directory.ts';
+import * as caseTimeout from '../support/case-timeout.ts';
+
+const CASE = { timeout: caseTimeout.CASE_TIMEOUT_MS };
 
 // Rescue Refs: a failed Vertex's work leaves the worktree when its route goes on to a Vertex (#118; R5, U5, W3, N4).
 // green fails its Check in the recovery pass, so its rescue is an Action of recovery 1.
@@ -239,7 +242,7 @@ const WRITER_START = process.platform === 'win32' ? 'detached' : 'ignore';
 
 // Waits on a real command under a 60 s run timeout, so one that never ends fails the case and leaves nothing running,
 // not lib's 30-minute Check timeout.
-test('a background writer left by a returned call is killed before the rescue', { timeout: 120_000 }, async (t) => {
+test('a background writer left by a returned call is killed before the rescue', CASE, async (t) => {
   const directory = tempDirectory.tempDirectory(t, 'gg-writer-');
   const pidFile = join(directory, 'writer.pid');
   t.after(() => processProbe.endProcessIn(pidFile));

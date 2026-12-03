@@ -15,6 +15,7 @@ import * as manualTimers from '../../support/manual-timers.ts';
 import * as processProbe from '../../support/process-probe.ts';
 import * as options from '../../support/shell-case-options.ts';
 import * as timedOutShell from '../../support/timed-out-shell.ts';
+import * as caseTimeout from '../../support/case-timeout.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'gg-exec-'));
 test.after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -93,7 +94,7 @@ test(
         await running.catch(() => {});
         members.forEach(processProbe.endProcess);
       },
-      { timeout: options.CASE.timeout },
+      { timeout: caseTimeout.CASE_TIMEOUT_MS },
     );
     const result = await running;
     t.after(() => result.cleanup.closeJob?.());

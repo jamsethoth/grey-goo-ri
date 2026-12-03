@@ -14,6 +14,9 @@ import * as latch from '../support/latch.ts';
 import * as runFixture from '../support/run-fixture.ts';
 import * as fakeGh from '../support/fake-gh.ts';
 import * as fakeGit from '../support/fake-git.ts';
+import * as caseTimeout from '../support/case-timeout.ts';
+
+const CASE = { timeout: caseTimeout.CASE_TIMEOUT_MS };
 
 const { TICKET } = runFixture;
 const { EPIC } = epicRun;
@@ -135,7 +138,7 @@ test('epicProblem explains an epic with no sub-issues or nothing ready', () => {
   assert.equal(run.epicProblem([issue(3)], [issue(3)]), null);
 });
 
-test('runTarget admits only ready tickets of an epic', { timeout: 120_000 }, async (t) => {
+test('runTarget admits only ready tickets of an epic', CASE, async (t) => {
   const fixture = runFixture.fixture(t, {
     issues: epicRun.epicOf([21, 22, 23], { 23: { blockedBy: [{ number: 21, state: 'OPEN' }] } }),
   });
@@ -206,7 +209,7 @@ test('mapConcurrently never exceeds its limit and keeps result order', async () 
   assert.equal(workers.peak, 2);
 });
 
-test('an auth failure stops every active ticket and records the class on run_end', { timeout: 120_000 }, async (t) => {
+test('an auth failure stops every active ticket and records the class on run_end', CASE, async (t) => {
   const fixture = runFixture.fixture(t, { issues: epicRun.epicOf([21, 22]) });
   fixture.options.target = EPIC;
   const bInCall = latch.latch();
@@ -266,60 +269,56 @@ test('an auth failure stops every active ticket and records the class on run_end
   );
 });
 
-test(
-  "a ticket lock failure is that ticket's fault and run_end waits for every worker",
-  { timeout: 120_000 },
-  async (t) => {
-    const fixture = runFixture.fixture(t, { issues: epicRun.epicOf([21, 22]) });
-    fixture.options.target = EPIC;
-    // A directory where B's ticket-lock database belongs cannot be opened, so taking B's lock throws.
-    mkdirSync(join(fixture.commonDir, 'gg', 'locks', 'ticket-22.db'), { recursive: true });
-    const bFailed = latch.latch();
-    const aEnded = latch.latch();
-    fixture.options.log = (line) => {
-      fixture.logs.push(line);
-      if (line.startsWith('[o/r] #22 ERROR')) bFailed.open();
-    };
-    runFixture.hookGh(fixture, async (args) => {
-      if (epicRun.addsLabel(args, 21, 'gg:state:ready-for-qa')) aEnded.open();
-    });
-    // A is inside its red call when B's lock fails, and finishes only after.
-    epicRun.ticketHarnesses(fixture, [21, 22], {
-      before: async (ticket, call) => {
-        if (ticket === 21 && call.phase === 'red') await bFailed.wait();
-      },
-    });
+test("a ticket lock failure is that ticket's fault and run_end waits for every worker", CASE, async (t) => {
+  const fixture = runFixture.fixture(t, { issues: epicRun.epicOf([21, 22]) });
+  fixture.options.target = EPIC;
+  // A directory where B's ticket-lock database belongs cannot be opened, so taking B's lock throws.
+  mkdirSync(join(fixture.commonDir, 'gg', 'locks', 'ticket-22.db'), { recursive: true });
+  const bFailed = latch.latch();
+  const aEnded = latch.latch();
+  fixture.options.log = (line) => {
+    fixture.logs.push(line);
+    if (line.startsWith('[o/r] #22 ERROR')) bFailed.open();
+  };
+  runFixture.hookGh(fixture, async (args) => {
+    if (epicRun.addsLabel(args, 21, 'gg:state:ready-for-qa')) aEnded.open();
+  });
+  // A is inside its red call when B's lock fails, and finishes only after.
+  epicRun.ticketHarnesses(fixture, [21, 22], {
+    before: async (ticket, call) => {
+      if (ticket === 21 && call.phase === 'red') await bFailed.wait();
+    },
+  });
 
-    const running = run.runTarget(fixture.options).then(
-      (settled) => settled,
-      (err: unknown) => err,
-    );
-    running.then(bFailed.open);
-    const results = await running;
-    await aEnded.wait();
-    assert.ok(Array.isArray(results), `the Run settles with every Ticket's result: ${results}`);
-    assert.deepEqual(outcomes(results), [
-      [21, 'ready-for-qa'],
-      [22, 'fault'],
-    ]);
-    assert.match(results[1]?.error as string, /unable to open database file/, 'the result keeps the acquisition error');
-    assert.equal(run.runExitCode(results), 1);
-    const runEvents = fixture.readEvents();
-    const ends = runEvents.filter((event): event is events.RunEndEvent => event.type === 'run_end');
-    assert.equal(ends.length, 1);
-    assert.deepEqual(ends[0]?.tickets, [
-      { ticket: 21, outcome: 'ready-for-qa' },
-      { ticket: 22, outcome: 'fault' },
-    ]);
-    assert.ok(
-      runEvents.indexOf(ends[0] as events.Event) >
-        runEvents.findIndex((event) => event.type === 'ticket_end' && event.ticket === 21),
-      'run_end follows the ending of A',
-    );
-  },
-);
+  const running = run.runTarget(fixture.options).then(
+    (settled) => settled,
+    (err: unknown) => err,
+  );
+  running.then(bFailed.open);
+  const results = await running;
+  await aEnded.wait();
+  assert.ok(Array.isArray(results), `the Run settles with every Ticket's result: ${results}`);
+  assert.deepEqual(outcomes(results), [
+    [21, 'ready-for-qa'],
+    [22, 'fault'],
+  ]);
+  assert.match(results[1]?.error as string, /unable to open database file/, 'the result keeps the acquisition error');
+  assert.equal(run.runExitCode(results), 1);
+  const runEvents = fixture.readEvents();
+  const ends = runEvents.filter((event): event is events.RunEndEvent => event.type === 'run_end');
+  assert.equal(ends.length, 1);
+  assert.deepEqual(ends[0]?.tickets, [
+    { ticket: 21, outcome: 'ready-for-qa' },
+    { ticket: 22, outcome: 'fault' },
+  ]);
+  assert.ok(
+    runEvents.indexOf(ends[0] as events.Event) >
+      runEvents.findIndex((event) => event.type === 'ticket_end' && event.ticket === 21),
+    'run_end follows the ending of A',
+  );
+});
 
-test('a run stop skips queued tickets without admitting them', { timeout: 120_000 }, async (t) => {
+test('a run stop skips queued tickets without admitting them', CASE, async (t) => {
   const fixture = runFixture.fixture(t, { issues: epicRun.epicOf([21, 22]) });
   fixture.options.target = EPIC;
   fixture.options.config.user.maxParallel = 1;
@@ -345,7 +344,7 @@ test('a run stop skips queued tickets without admitting them', { timeout: 120_00
 });
 
 // #66: one cooldown for every Ticket of the Run.
-test('a rate limit on one Ticket delays the next GitHub write of the other', { timeout: 120_000 }, async (t) => {
+test('a rate limit on one Ticket delays the next GitHub write of the other', CASE, async (t) => {
   const fixture = runFixture.fixture(t, { issues: epicRun.epicOf([21, 22]) });
   fixture.options.target = EPIC;
   fixture.gh.fail({

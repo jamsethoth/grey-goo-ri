@@ -8,8 +8,9 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as cliReplay from '../../support/cli-replay.ts';
 import * as processProbe from '../../support/process-probe.ts';
+import * as caseTimeout from '../../support/case-timeout.ts';
 
-const CASE = { timeout: 120_000 };
+const CASE = { timeout: caseTimeout.CASE_TIMEOUT_MS };
 const RECORDINGS = fileURLToPath(new URL('../../fixtures/stand-in-cli', import.meta.url));
 const STAND_IN = { recordings: RECORDINGS, resultType: 'done' };
 const SAID = [

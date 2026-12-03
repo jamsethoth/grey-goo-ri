@@ -12,11 +12,11 @@ import * as codexDoctor from '../../../lib/harnesses/codex-doctor.ts';
 import * as contract from '../../../lib/harnesses/contract.ts';
 import * as codexHookHandlers from '../../support/codex-hook-handlers.ts';
 import * as codexOverFakeCli from '../../support/codex-over-fake-cli.ts';
+import * as caseTimeout from '../../support/case-timeout.ts';
 
 const { codexCall, hooksOf } = codexOverFakeCli;
 const fakeCli = codexOverFakeCli.codexOverFakeCli;
-const CASE = { timeout: 120_000 };
-const TABLE = { timeout: 300_000 };
+const CASE = { timeout: caseTimeout.CASE_TIMEOUT_MS };
 
 // The thread the start recording opened, which resume-flags-before and resume-config-after resumed, and its rollout.
 const START_THREAD = '01a2044a-1251-7180-8d49-dc1220e52393';
@@ -369,7 +369,7 @@ test('a resume whose rollout is missing fails closed', CASE, async (t) => {
 
 // Every resume passes -s and -C before resume, where a resumed turn takes them (ADR 0031 point 3), and is held to the
 // rollout's last sandbox: each access the call can ask, over a rollout whose last turn ran each sandbox.
-test("every resume passes -s and -C before resume and checks the rollout's last sandbox", TABLE, async (t) => {
+test("every resume passes -s and -C before resume and checks the rollout's last sandbox", CASE, async (t) => {
   const rows = [
     ['resume-config-after', 'read-only'],
     ['resume-config-after', 'workspace-write'],
@@ -422,7 +422,7 @@ test("a nonzero exit carries the stream's error and stderr", CASE, async (t) => 
 // Decision 4: the outcome comes from the final event, never the exit code. Each recorded stream whose exit was not 0,
 // found from the recordings, by the status its final event gives: unelevated-workspace-write completed its turn and
 // still exited 1.
-test('every recorded nonzero exit takes its outcome from the final event, never the exit code', TABLE, async (t) => {
+test('every recorded nonzero exit takes its outcome from the final event, never the exit code', CASE, async (t) => {
   const fixtures = new URL('../../fixtures/codex/', import.meta.url);
   const nonzero = readdirSync(fixtures)
     .filter((file) => file.endsWith('.jsonl') && !file.endsWith('.rollout.jsonl'))
@@ -482,7 +482,7 @@ const FAILURE_PATHS: [string, codexOverFakeCli.FakeCodex, Record<string, unknown
   ['a cancel', { scenario: 'start', mode: 'hang' }, {}, true, false],
 ];
 
-test('every failure path resolves a typed result, never a rejection', TABLE, async (t) => {
+test('every failure path resolves a typed result, never a rejection', CASE, async (t) => {
   const ended: Record<string, unknown> = {};
   for (const [name, cli, changes, cancels] of FAILURE_PATHS) {
     const fake = fakeCli(t, cli);
@@ -519,26 +519,22 @@ const TURN_COUNTS = ['inputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'outp
 
 // Every failure path: a stream with no turn.completed reports null for each token count in both halves, never 0 or the
 // earlier total; one with it reports each as a number.
-test(
-  'every failure path with no turn.completed reports null tokens, and one with it reports them',
-  TABLE,
-  async (t) => {
-    const broken: string[] = [];
-    for (const [name, cli, changes, cancels, turnCompleted] of FAILURE_PATHS) {
-      const fake = fakeCli(t, cli);
-      const controller = new AbortController();
-      const hooks = hooksOf({ started: () => cancels && controller.abort(), signal: controller.signal });
-      const { result } = await fake.harness.run(codexCall(fake, changes), hooks);
-      for (const half of ['cumulative', 'delta'] as const)
-        for (const field of TURN_COUNTS) {
-          const value = result.usage[half][field];
-          if (turnCompleted ? typeof value !== 'number' : value !== null)
-            broken.push(`${name}: ${half}.${field} is ${value}`);
-        }
-    }
-    assert.deepEqual(broken, []);
-  },
-);
+test('every failure path with no turn.completed reports null tokens, and one with it reports them', CASE, async (t) => {
+  const broken: string[] = [];
+  for (const [name, cli, changes, cancels, turnCompleted] of FAILURE_PATHS) {
+    const fake = fakeCli(t, cli);
+    const controller = new AbortController();
+    const hooks = hooksOf({ started: () => cancels && controller.abort(), signal: controller.signal });
+    const { result } = await fake.harness.run(codexCall(fake, changes), hooks);
+    for (const half of ['cumulative', 'delta'] as const)
+      for (const field of TURN_COUNTS) {
+        const value = result.usage[half][field];
+        if (turnCompleted ? typeof value !== 'number' : value !== null)
+          broken.push(`${name}: ${half}.${field} is ${value}`);
+      }
+  }
+  assert.deepEqual(broken, []);
+});
 
 // The reporting Capability each Usage field turns on (docs/interfaces/harness.md, Usage); the others always count but
 // compactions, which Codex's stream never reports (docs/research/codex-cli.md question 6).

@@ -8,11 +8,11 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import * as codexOverFakeCli from '../../support/codex-over-fake-cli.ts';
 import * as processProbe from '../../support/process-probe.ts';
+import * as caseTimeout from '../../support/case-timeout.ts';
 
 const { codexCall, hooksOf } = codexOverFakeCli;
 const fakeCli = codexOverFakeCli.codexOverFakeCli;
-const CASE = { timeout: 120_000 };
-const TABLE = { timeout: 300_000 };
+const CASE = { timeout: caseTimeout.CASE_TIMEOUT_MS };
 
 // A stop's clock. The fixture holds the stall and wall clocks until the fake's descendant has written its pid, so the
 // stop always comes after the descendant and the case can see it go, however slowly the machine starts it (#475).
@@ -130,7 +130,7 @@ test('a cancel ends killed', CASE, async (t) => {
 
 // Every way a call ends, at once: the sandbox helper and the command it started are gone by the time the Harness
 // resolves, held in gg's job on Windows, with the cleanup confirmed (ADR 0030 decision 6).
-test('a descendant left running is killed with the tree', TABLE, async (t) => {
+test('a descendant left running is killed with the tree', CASE, async (t) => {
   const names = Object.keys(ENDINGS);
   const trees = await Promise.all(names.map((name) => endedTree(t, ENDINGS[name] as Ending)));
   const left = names.flatMap((name, index) => {

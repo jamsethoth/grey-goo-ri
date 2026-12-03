@@ -10,6 +10,7 @@ import * as exec from '../../lib/exec.ts';
 import * as childScripts from './child-scripts.ts';
 import * as processProbe from './process-probe.ts';
 import * as shellCaseOptions from './shell-case-options.ts';
+import * as caseTimeout from './case-timeout.ts';
 
 // runShell's real inputs, cwd and timeoutMs, and its test hooks, with the FFI it runs on when one is given.
 export type ShellCaseOptions = {
@@ -69,7 +70,7 @@ export async function timeOutWhen(
         () => {},
       );
     },
-    { timeout: shellCaseOptions.CASE.timeout },
+    { timeout: caseTimeout.CASE_TIMEOUT_MS },
   );
   try {
     while (!settled && !signal.aborted && !ready()) await sleep(50);

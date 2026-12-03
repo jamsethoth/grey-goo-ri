@@ -7,10 +7,11 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as claudeOverFakeCli from '../../support/claude-over-fake-cli.ts';
 import * as processProbe from '../../support/process-probe.ts';
+import * as caseTimeout from '../../support/case-timeout.ts';
 
 const { claudeCall, hooksOf } = claudeOverFakeCli;
 const fakeCli = claudeOverFakeCli.claudeOverFakeCli;
-const CASE = { timeout: 120_000 };
+const CASE = { timeout: caseTimeout.CASE_TIMEOUT_MS };
 
 // A stop's clock. The fixture holds the stall and wall clocks until the fake's descendant has written its pid, so the
 // stop always comes after the descendant and the case can see it go, however slowly the machine starts it (#475).

@@ -8,8 +8,9 @@ import * as exec from '../../../lib/exec.ts';
 import * as contract from '../../../lib/harnesses/contract.ts';
 import * as claudeOverFakeCli from '../../support/claude-over-fake-cli.ts';
 import type * as fakeHarnessModule from '../../support/fake-harness.ts';
+import * as caseTimeout from '../../support/case-timeout.ts';
 
-const CASE = { timeout: 120_000 };
+const CASE = { timeout: caseTimeout.CASE_TIMEOUT_MS };
 const dirs: string[] = [];
 
 // The modules in lib/harnesses/ that are no Harness: the contract, the shipped list, the modules a Harness splits

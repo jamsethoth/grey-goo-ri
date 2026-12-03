@@ -10,6 +10,7 @@ import * as record from '../../../lib/record.ts';
 import * as stateDatabase from '../../../lib/state-database/index.ts';
 import * as childExit from '../../support/child-exit.ts';
 import * as tempDirectory from '../../support/temp-directory.ts';
+import * as caseTimeout from '../../support/case-timeout.ts';
 
 const saver = fileURLToPath(new URL('../../support/record-saver.ts', import.meta.url));
 const creatorScript = fileURLToPath(new URL('../../support/state-database-creator.ts', import.meta.url));
@@ -18,7 +19,7 @@ const holderScript = fileURLToPath(new URL('../../support/write-lock-holder.ts',
 const dbPath = (commonDir: string) => join(commonDir, 'gg', 'gg.db');
 
 // Cases that wait for another process to reach a lock or exit: one that never does fails at this bound.
-const CASE = { timeout: 120_000 };
+const CASE = { timeout: caseTimeout.CASE_TIMEOUT_MS };
 
 // Reads and writes rows directly, as another SQLite client would.
 function withDb<Result>(commonDir: string, read: (db: DatabaseSync) => Result) {

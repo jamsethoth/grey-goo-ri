@@ -18,6 +18,9 @@ import * as gitShell from '../support/git-shell.ts';
 import * as latch from '../support/latch.ts';
 import * as lockHolder from '../support/lock-holder.ts';
 import * as runFixture from '../support/run-fixture.ts';
+import * as caseTimeout from '../support/case-timeout.ts';
+
+const CASE = { timeout: caseTimeout.CASE_TIMEOUT_MS };
 
 const { IN_PROGRESS_LABEL, NEEDS_HUMAN_LABEL } = executionContext;
 type RunFixture = runFixture.RunFixture;
@@ -56,7 +59,7 @@ const LOCKED_VERBS = [
   'commitsAhead',
 ] as const;
 
-test('every orchestrator git write waits for the repo lock', { timeout: 120_000 }, async (t) => {
+test('every orchestrator git write waits for the repo lock', CASE, async (t) => {
   const fixture = runFixture.fixture(t);
   const holder = await lockHolder.holdLock(t, fixture.commonDir, 'repo');
   const called: string[] = [];
@@ -85,7 +88,7 @@ test('every orchestrator git write waits for the repo lock', { timeout: 120_000 
   assert.deepEqual(called.sort(), [...LOCKED_VERBS].sort(), 'every write runs after release');
 });
 
-test('an integrity snapshot waits for the repo lock', { timeout: 120_000 }, async (t) => {
+test('an integrity snapshot waits for the repo lock', CASE, async (t) => {
   const fixture = runFixture.fixture(t, { git: 'real' });
   const holder = await lockHolder.holdLock(t, fixture.commonDir, 'repo');
   const state = { settled: false };
@@ -151,7 +154,7 @@ function probedCommitPath(fixture: RunFixture) {
   return unlocked;
 }
 
-test('an orchestrator commit waits for the repo lock', { timeout: 120_000 }, async (t) => {
+test('an orchestrator commit waits for the repo lock', CASE, async (t) => {
   const fixture = runFixture.fixture(t, { integrity: 'real', git: 'fake' });
   const { held, holding, refused } = lockTakenDuringRed(t, fixture);
   // The snapshot after the call waits on the holder too, so each commit-path write must itself run inside the repo
@@ -192,7 +195,7 @@ const redOfTicket21 = (fixture: RunFixture) =>
         event.type === 'action' && event.ticket === 21 && event.action === 'red' && event.agent,
     );
 
-test('a stray write into an idle worktree is attributed to the running action', { timeout: 120_000 }, async (t) => {
+test('a stray write into an idle worktree is attributed to the running action', CASE, async (t) => {
   const fixture = runFixture.fixture(t, { issues: epicRun.epicOf([21, 22]), integrity: 'real', git: 'fake' });
   fixture.options.target = epicRun.EPIC;
   const aAdmitted = latch.latch();
@@ -242,7 +245,7 @@ test('a stray write into an idle worktree is attributed to the running action', 
   );
 });
 
-test("a busy worktree is never attributed to another ticket's action", { timeout: 120_000 }, async (t) => {
+test("a busy worktree is never attributed to another ticket's action", CASE, async (t) => {
   const fixture = runFixture.fixture(t, { issues: epicRun.epicOf([21, 22]), integrity: 'real', git: 'fake' });
   fixture.options.target = epicRun.EPIC;
   const bBusy = latch.latch();
@@ -324,7 +327,7 @@ function assertOneEventsTable(fixture: RunFixture) {
   assert.deepEqual(appended, rows);
 }
 
-test('two processes serialise orchestrator git writes on the repo lock', { timeout: 120_000 }, async (t) => {
+test('two processes serialise orchestrator git writes on the repo lock', CASE, async (t) => {
   const fixture = runFixture.fixture(t, { git: 'real' });
   const log = events.eventLog(fixture.commonDir, { run: 'parent' });
   log('run_start');
