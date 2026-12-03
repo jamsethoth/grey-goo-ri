@@ -7,45 +7,30 @@ import * as caseTimeout from '../support/case-timeout.ts';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 
-// node:test's functions and hooks, each of which takes an options object with a timeout.
-const TEST_FUNCTIONS = new Set(['test', 'it', 'describe', 'suite', 'before', 'after', 'beforeEach', 'afterEach']);
-// node:test's option keys: an object of these alone, declared on its own, is a case's options (a file's CASE).
-const OPTION_KEYS = new Set(['timeout', 'skip', 'todo', 'only', 'concurrency', 'signal', 'plan']);
+// The scan fails closed: every `timeout` under test/ is a case's unless it is shown not to be, so a form the scan was
+// not written against is flagged rather than passed.
+// Calls whose options carry a timeout that is not a case's: a child process's limit, or data an assertion compares.
+const NOT_CASE_CALLEE = /^(spawnSync|execFileSync|execSync|assert\.\w+)$/;
+// Retry-policy data, whose `timeout` key is a retry class, not a limit, as `<path>: <the property's first line>`.
+const NOT_CASE_SITES = new Set([
+  'test/unit/outcome.test.ts: timeout: 0',
+  'test/unit/outcome.test.ts: timeout: 1',
+  'test/unit/agent-action.test.ts: timeout: {',
+  "test/unit/validate.agents.test.ts: timeout: '1'",
+]);
 
-// A property's key as the object holds it, in any form a test can write: `timeout`, `'timeout'`, `['timeout']`.
-const keyOf = (property: ts.ObjectLiteralElementLike) => {
-  if (ts.isSpreadAssignment(property)) return undefined;
-  const name = ts.isComputedPropertyName(property.name) ? property.name.expression : property.name;
-  return ts.isIdentifier(name) || ts.isStringLiteralLike(name) ? name.text : name.getText();
+// A key as the object holds it, in any form a test can write: `timeout`, `'timeout'`, `['timeout']`.
+const keyOf = (name: ts.PropertyName) => {
+  const key = ts.isComputedPropertyName(name) ? name.expression : name;
+  return ts.isIdentifier(key) || ts.isStringLiteralLike(key) ? key.text : undefined;
 };
 
-// test(...), t.test(...), test.skip(...): a call whose callee, or the root it is reached from, is node:test's.
-const isTestCall = (call: ts.CallExpression) => {
-  let callee = call.expression;
-  while (ts.isPropertyAccessExpression(callee)) {
-    if (TEST_FUNCTIONS.has(callee.name.text)) return true;
-    callee = callee.expression;
-  }
-  return ts.isIdentifier(callee) && TEST_FUNCTIONS.has(callee.text);
-};
-
-// Where a case's options go: a node:test call's argument, whatever its keys, or options alone declared or assigned
-// for a case to take.
-const isCaseOptions = (object: ts.ObjectLiteralExpression) => {
-  let parent = object.parent;
-  while (
-    ts.isAsExpression(parent) ||
-    ts.isSatisfiesExpression(parent) ||
-    ts.isParenthesizedExpression(parent) ||
-    ts.isConditionalExpression(parent)
-  )
-    parent = parent.parent;
-  if (ts.isCallExpression(parent)) return isTestCall(parent);
-  if (!object.properties.every((property) => OPTION_KEYS.has(keyOf(property) ?? 'timeout'))) return false;
-  return (
-    ts.isVariableDeclaration(parent) ||
-    (ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.EqualsToken)
-  );
+// The key a property assignment writes: `x.timeout = v` or `x['timeout'] = v`.
+const assignedKey = (target: ts.Expression) => {
+  if (ts.isPropertyAccessExpression(target)) return target.name.text;
+  if (ts.isElementAccessExpression(target) && ts.isStringLiteralLike(target.argumentExpression))
+    return target.argumentExpression.text;
+  return undefined;
 };
 
 // The shared timeout, named exactly: `CASE_TIMEOUT_MS` or `<module>.CASE_TIMEOUT_MS`, nothing computed from it.
@@ -53,20 +38,37 @@ const isSharedTimeout = (value: ts.Expression) =>
   (ts.isIdentifier(value) && value.text === 'CASE_TIMEOUT_MS') ||
   (ts.isPropertyAccessExpression(value) && value.name.text === 'CASE_TIMEOUT_MS');
 
-// Each case timeout in `text` that is not the shared one, as `<path>:<line>: <value>`.
+// The node an object is handed to, past `as`, `satisfies` and parentheses.
+const holderOf = (object: ts.Node) => {
+  let parent = object.parent;
+  while (ts.isAsExpression(parent) || ts.isSatisfiesExpression(parent) || ts.isParenthesizedExpression(parent))
+    parent = parent.parent;
+  return parent;
+};
+
+// Each timeout in `text` that is not the shared one and not shown to be another kind, as `<path>:<line>: <value>`.
 const literalCaseTimeouts = (path: string, text: string) => {
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const found: string[] = [];
+  const report = (site: ts.Node, value: ts.Expression | undefined) => {
+    if (value !== undefined && isSharedTimeout(value)) return;
+    if (NOT_CASE_SITES.has(`${path}: ${site.getText().split('\n')[0]}`)) return;
+    const line = source.getLineAndCharacterOfPosition(site.getStart()).line + 1;
+    found.push(`${path}:${line}: ${value?.getText() ?? site.getText()}`);
+  };
   const visit = (node: ts.Node) => {
-    if (ts.isObjectLiteralExpression(node) && isCaseOptions(node))
-      for (const property of node.properties) {
-        if (ts.isSpreadAssignment(property) || keyOf(property) !== 'timeout') continue;
+    if ((ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) && keyOf(node.name) === 'timeout') {
+      const holder = holderOf(node.parent);
+      if (!(ts.isCallExpression(holder) && NOT_CASE_CALLEE.test(holder.expression.getText())))
         // `{ timeout }` takes a variable named timeout, never the shared constant by its name.
-        const value = ts.isPropertyAssignment(property) ? property.initializer : undefined;
-        if (value !== undefined && isSharedTimeout(value)) continue;
-        const line = source.getLineAndCharacterOfPosition(property.getStart()).line + 1;
-        found.push(`${path}:${line}: ${value?.getText() ?? property.getText()}`);
-      }
+        report(node, ts.isPropertyAssignment(node) ? node.initializer : undefined);
+    }
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      assignedKey(node.left) === 'timeout'
+    )
+      report(node, node.right);
     ts.forEachChild(node, visit);
   };
   visit(source);
