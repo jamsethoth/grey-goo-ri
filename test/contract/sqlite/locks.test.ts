@@ -11,8 +11,6 @@ import * as tempDirectory from '../../support/temp-directory.ts';
 import * as childExit from '../../support/child-exit.ts';
 
 const contender = lockHolder.CONTENDER;
-// Cases that wait for another process to report or exit: one that never does fails at this bound.
-const CASE = { timeout: 120_000 };
 const locksModule = new URL('../../../lib/locks.ts', import.meta.url);
 
 test('tryAcquire returns null while the lock is held', async (t) => {
@@ -29,7 +27,7 @@ test('tryAcquire returns null while the lock is held', async (t) => {
   await locks.release(again);
 });
 
-test('tryAcquire returns null while another process holds the lock', CASE, async (t) => {
+test('tryAcquire returns null while another process holds the lock', async (t) => {
   const commonDir = tempDirectory.tempDirectory(t, 'gg-locks-');
   const { child, exited, report } = await lockHolder.holdLock(t, commonDir, 'repo', 60_000);
   assert.ok(report.handle, 'the child holds the lock');
@@ -49,7 +47,7 @@ async function acquireWhenFreed(t: TestContext, commonDir: string) {
   }
 }
 
-test('a holder that exits without release frees the lock', { timeout: 120_000 }, async (t) => {
+test('a holder that exits without release frees the lock', async (t) => {
   const commonDir = tempDirectory.tempDirectory(t, 'gg-locks-');
   const script = `import * as locks from ${JSON.stringify(locksModule.href)};
 const handle = await locks.tryAcquire(${JSON.stringify(commonDir)}, 'repo');
@@ -63,7 +61,7 @@ process.stdout.write(JSON.stringify({ handle }), () => process.exit(0));`;
   await locks.release(handle);
 });
 
-test('a killed holder frees the lock', { timeout: 120_000 }, async (t) => {
+test('a killed holder frees the lock', async (t) => {
   const commonDir = tempDirectory.tempDirectory(t, 'gg-locks-');
   const { child, exited, report } = await lockHolder.holdLock(t, commonDir, 'repo', 60_000);
   assert.ok(report.handle, 'the child holds the lock');
@@ -86,7 +84,7 @@ function runScript(t: TestContext, flags: string[], script: string) {
 }
 
 // A lock whose connection only a local variable held would be freed by the first collection; gc() forces one now.
-test('a handle keeps the lock while it is referenced', CASE, async (t) => {
+test('a handle keeps the lock while it is referenced', async (t) => {
   const commonDir = tempDirectory.tempDirectory(t, 'gg-locks-');
   const script = `import * as locks from ${JSON.stringify(locksModule.href)};
 const handle = await locks.tryAcquire(${JSON.stringify(commonDir)}, 'repo');
@@ -104,7 +102,7 @@ await locks.release(handle);`;
   );
 });
 
-test('the lock module needs no experimental flag for node:sqlite', CASE, async (t) => {
+test('the lock module needs no experimental flag for node:sqlite', async (t) => {
   const pkg = JSON.parse(await readFile(new URL('../../../package.json', import.meta.url), 'utf8')) as {
     engines: { node: string };
   };
@@ -157,7 +155,7 @@ const timedLocks = (t: TestContext, during: () => unknown = () => {}) => {
 };
 
 // The lock-timing cases are bounded: an acquire that stops sleeping on the injected clock never reaches its deadline.
-test('acquire waits for release', { timeout: 10_000 }, async (t) => {
+test('acquire waits for release', async (t) => {
   let first: locks.LockHandle;
   const timed = timedLocks(t, () => locks.release(first));
   const commonDir = tempDirectory.tempDirectory(t, 'gg-locks-');
@@ -168,7 +166,7 @@ test('acquire waits for release', { timeout: 10_000 }, async (t) => {
   await locks.release(second);
 });
 
-test('acquire times out', { timeout: 10_000 }, async (t) => {
+test('acquire times out', async (t) => {
   const timed = timedLocks(t);
   const commonDir = tempDirectory.tempDirectory(t, 'gg-locks-');
   const first = timed.holding(await timed.locks.acquire(commonDir, 'repo'));
@@ -180,7 +178,7 @@ test('acquire times out', { timeout: 10_000 }, async (t) => {
   await locks.release(first);
 });
 
-test('withLock forwards its acquisition timeout without invoking the callback', { timeout: 10_000 }, async (t) => {
+test('withLock forwards its acquisition timeout without invoking the callback', async (t) => {
   const timed = timedLocks(t);
   const commonDir = tempDirectory.tempDirectory(t, 'gg-locks-');
   const first = timed.holding(await timed.locks.acquire(commonDir, 'repo'));
@@ -219,7 +217,7 @@ test('withLock releases on throw', async (t) => {
 
 // Simultaneous BEGIN EXCLUSIVE can hand every contender SQLITE_BUSY (ADR 0008), so no owner is a valid outcome; the
 // lock must then be free, not wedged. Repeating the race is lock-stress.ts's job, not the suite's.
-test('contending processes never throw and grant at most one owner', { timeout: 120_000 }, async (t) => {
+test('contending processes never throw and grant at most one owner', async (t) => {
   const commonDir = tempDirectory.tempDirectory(t, 'gg-locks-');
   const children = Array.from({ length: 6 }, () => {
     const child = spawn(process.execPath, [contender, commonDir, 'repo', 'barrier'], {

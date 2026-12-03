@@ -126,8 +126,8 @@ export const pidIn = (file: string) => {
   return pid;
 };
 
-// Waits for holds() to hold. A case that waits for an event that never comes fails at its own timeout, which aborts
-// signal and so ends the wait, letting the case's cleanup run.
+// Waits for holds() to hold. A case that waits for an event that never comes fails at the suite's case timeout, which
+// aborts signal and so ends the wait, letting the case's cleanup run.
 export async function waitFor(holds: () => boolean, signal: AbortSignal) {
   while (!holds()) {
     signal.throwIfAborted();

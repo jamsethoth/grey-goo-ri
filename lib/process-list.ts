@@ -8,6 +8,7 @@ const PROCESS_ENTRY_SIZE = 568; // PROCESSENTRY32W: pid at byte 8, parent pid at
 const INVALID_HANDLE = 0xffff_ffff_ffff_ffffn;
 const SYSTEM_PROCESS_INFORMATION = 5; // entries chained by the offset at byte 0: start at 32, pid at 80, parent at 88
 const STATUS_INFO_LENGTH_MISMATCH = 0xc000_0004;
+const ERROR_NO_MORE_FILES = 18;
 
 export function processes(kernel32: containment.Kernel32): commandCleanup.ProcessEntry[] {
   const snapshot = kernel32.CreateToolhelp32Snapshot(SNAPSHOT_PROCESSES, 0);
@@ -20,7 +21,10 @@ export function processes(kernel32: containment.Kernel32): commandCleanup.Proces
     const exe = entry.toString('utf16le', 44, 44 + 520);
     found.push({ pid: entry.readUInt32LE(8), parentPid: entry.readUInt32LE(32), exe: exe.slice(0, exe.indexOf('\0')) });
   }
+  const ended = kernel32.GetLastError();
   kernel32.CloseHandle(snapshot);
+  // a list a failed read cut short is not the whole list, which the last poll would take it for (#588)
+  if (ended !== ERROR_NO_MORE_FILES) throw new Error(`Process32FirstW/Process32NextW: win32 error ${ended}`);
   const starts = systemStarts(kernel32);
   // a start read with another parent pid is another process's, its pid reused between the two reads
   return found.map((listed) => {

@@ -17,9 +17,6 @@ const holderScript = fileURLToPath(new URL('../../support/write-lock-holder.ts',
 
 const dbPath = (commonDir: string) => join(commonDir, 'gg', 'gg.db');
 
-// Cases that wait for another process to reach a lock or exit: one that never does fails at this bound.
-const CASE = { timeout: 120_000 };
-
 // Reads and writes rows directly, as another SQLite client would.
 function withDb<Result>(commonDir: string, read: (db: DatabaseSync) => Result) {
   const db = new DatabaseSync(dbPath(commonDir));
@@ -30,7 +27,7 @@ function withDb<Result>(commonDir: string, read: (db: DatabaseSync) => Result) {
   }
 }
 
-test('two processes save different records concurrently without loss', CASE, async (t) => {
+test('two processes save different records concurrently without loss', async (t) => {
   const commonDir = tempDirectory.stateDatabaseDirectory(t, 'gg-record-');
   const exits = await Promise.all(
     [1, 2].map((ticket) => {
@@ -71,7 +68,7 @@ test('two processes save different records concurrently without loss', CASE, asy
 // SQLite's busy handler is not fair, so on a loaded Windows runner another process's burst of writes held a save off
 // past the old 5 s busy_timeout and it failed with `database is locked` (grey-goo-ri issue #136, ADR 0015). The save
 // runs in this process, so it returns only once the other process's lock is gone.
-test('a save waits out another process that holds the write lock for longer than 5 s', CASE, async (t) => {
+test('a save waits out another process that holds the write lock for longer than 5 s', async (t) => {
   const commonDir = tempDirectory.stateDatabaseDirectory(t, 'gg-record-');
   const executionRecord = record.createExecutionRecord({
     commonDir,
@@ -120,8 +117,7 @@ const creators = [1, 2, 3, 4, 5, 6, 7, 8];
 // Only gg init creates the State Database (#150), and two inits may run at once, so creation must not race: each builds
 // its own temp file and links it into place, and the link fails for all but one.
 test(
-  'concurrent creators make one State Database: one creates it, the rest keep it, and it is in WAL mode',
-  CASE,
+  'concurrent creators make one State Database: one creates ' + 'it, the rest keep it, and it is in WAL mode',
   async (t) => {
     // node:test runs after hooks in order and skips the rest once one throws, and removing the temp directory throws
     // while a creator holds its temp database open, so this hook comes first: it kills the creators and waits for them.

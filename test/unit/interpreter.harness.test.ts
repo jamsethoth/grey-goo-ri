@@ -196,7 +196,7 @@ test("an agent Action Event holds null for each diagnostic field the Harness's r
 
 // The Run's signal is aborted once the hung call has started. A call given no signal is released by cancel() instead,
 // so the case fails on its assertion, never hangs; a fake that ignored the signal would hang to the case timeout.
-test('an aborted signal resolves a hung call as killed', { timeout: 60_000 }, async (t) => {
+test('an aborted signal resolves a hung call as killed', async (t) => {
   const red = golden.firstVisitResponses[RED_CALL]!;
   const fixture = await golden.fixture(t, {
     responses: firstVisitWith({ [RED_CALL]: { ...red, hang: true }, [RED_RETRY]: red }),

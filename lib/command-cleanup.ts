@@ -246,8 +246,8 @@ export function closedLinked(linked: Linked, members: number[], entries: Process
 export const linkedToEnd = (linked: Linked, exited: (pid: number) => boolean): number[] =>
   [...linked.values()].filter(({ pid, held }) => held && !exited(pid)).map(({ pid }) => pid);
 
-// What a Windows cleanup could not confirm gone of what its watcher linked, once it has ended it: one still running,
-// and one gg could not open, which it can neither end nor see end (ADR 0030 decision 3).
+// What a Windows cleanup could not confirm gone of what its watcher linked, once it has ended it: one it never saw
+// exit, and one gg could not open, which it can neither end nor see end (ADR 0030 decision 3).
 export function linkedSurvivors(linked: Linked, exited: (pid: number) => boolean): Survivor[] {
   return [...linked.values()]
     .filter(({ pid, held }) => !held || !exited(pid))
@@ -255,9 +255,7 @@ export function linkedSurvivors(linked: Linked, exited: (pid: number) => boolean
       pid,
       created,
       commandLine,
-      error: held
-        ? 'not verified gone: it was still running once cleanup had ended it'
-        : 'gg could not open it, so it is not verified gone',
+      error: held ? 'not verified gone: cleanup never saw it exit' : 'gg could not open it, so it is not verified gone',
     }));
 }
 

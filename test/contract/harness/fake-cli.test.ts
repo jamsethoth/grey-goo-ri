@@ -9,7 +9,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as cliReplay from '../../support/cli-replay.ts';
 import * as processProbe from '../../support/process-probe.ts';
 
-const CASE = { timeout: 120_000 };
 const RECORDINGS = fileURLToPath(new URL('../../fixtures/stand-in-cli', import.meta.url));
 const STAND_IN = { recordings: RECORDINGS, resultType: 'done' };
 const SAID = [
@@ -33,46 +32,42 @@ async function launchOver(fake: cliReplay.FakeCli, changes: { args?: string[]; s
   return { ended, lines };
 }
 
-test(
-  "the fake replays each model call's recording in turn, with its exit code and the files it changed",
-  CASE,
-  async (t) => {
-    const fake = cliReplay.fakeCli(t, { ...STAND_IN, scenario: ['said', 'refused'] });
-    const first = await launchOver(fake);
-    const second = await launchOver(fake, { args: ['run', 'again'] });
-    assert.deepEqual(
-      {
-        first: { lines: first.lines, code: first.ended.code },
-        second: { code: second.ended.code, lastLine: second.lines.at(-1) },
-        made: existsSync(join(fake.cwd, 'made.txt')) ? readFileSync(join(fake.cwd, 'made.txt'), 'utf8') : null,
-        calls: fake.calls().map(({ recording, argv, stdin }) => ({ recording, argv, stdin })),
-      },
-      {
-        first: { lines: SAID, code: 0 },
-        second: { code: 3, lastLine: '{"type":"refused","reason":"no key"}' },
-        made: 'made by the stand-in\n',
-        calls: [
-          { recording: 'said', argv: ['run', '--json'], stdin: 'the prompt' },
-          { recording: 'refused', argv: ['run', 'again'], stdin: 'the prompt' },
-        ],
-      },
-    );
-  },
-);
+test("the fake replays each model call's recording in turn, with its exit code and the files it changed", async (t) => {
+  const fake = cliReplay.fakeCli(t, { ...STAND_IN, scenario: ['said', 'refused'] });
+  const first = await launchOver(fake);
+  const second = await launchOver(fake, { args: ['run', 'again'] });
+  assert.deepEqual(
+    {
+      first: { lines: first.lines, code: first.ended.code },
+      second: { code: second.ended.code, lastLine: second.lines.at(-1) },
+      made: existsSync(join(fake.cwd, 'made.txt')) ? readFileSync(join(fake.cwd, 'made.txt'), 'utf8') : null,
+      calls: fake.calls().map(({ recording, argv, stdin }) => ({ recording, argv, stdin })),
+    },
+    {
+      first: { lines: SAID, code: 0 },
+      second: { code: 3, lastLine: '{"type":"refused","reason":"no key"}' },
+      made: 'made by the stand-in\n',
+      calls: [
+        { recording: 'said', argv: ['run', '--json'], stdin: 'the prompt' },
+        { recording: 'refused', argv: ['run', 'again'], stdin: 'the prompt' },
+      ],
+    },
+  );
+});
 
-test('no-result leaves out the line of the result type', CASE, async (t) => {
+test('no-result leaves out the line of the result type', async (t) => {
   const fake = cliReplay.fakeCli(t, { ...STAND_IN, scenario: 'said', mode: 'no-result' });
   const { ended, lines } = await launchOver(fake);
   assert.deepEqual({ lines, code: ended.code }, { lines: SAID.slice(0, 2), code: 0 });
 });
 
-test('a hang leaves out the result line and is ended by the stall clock', CASE, async (t) => {
+test('a hang leaves out the result line and is ended by the stall clock', async (t) => {
   const fake = cliReplay.fakeCli(t, { ...STAND_IN, scenario: 'said', mode: 'hang' });
   const { ended, lines } = await launchOver(fake, { stallMs: 1_000 });
   assert.deepEqual({ lines, timedOut: ended.timedOut }, { lines: SAID.slice(0, 2), timedOut: 'stall' });
 });
 
-test("a hang's clocks count from its last line, however slowly the fake starts", CASE, async (t) => {
+test("a hang's clocks count from its last line, however slowly the fake starts", async (t) => {
   // Every mode of the fake that hangs (FakeCliOptions.mode).
   const hangs = ['hang', 'hang-no-transcript'];
   const ended = [];
@@ -87,7 +82,7 @@ test("a hang's clocks count from its last line, however slowly the fake starts",
   );
 });
 
-test('the fake writes the transcript where it is told, from the file it is told', CASE, async (t) => {
+test('the fake writes the transcript where it is told, from the file it is told', async (t) => {
   const fake = cliReplay.fakeCli(t, {
     ...STAND_IN,
     scenario: 'said',
@@ -101,7 +96,7 @@ test('the fake writes the transcript where it is told, from the file it is told'
   assert.equal(existsSync(transcript) ? readFileSync(transcript, 'utf8') : null, `${SAID.join('\n')}\n`);
 });
 
-test('a command that is no model call prints its recorded answer and replays nothing', CASE, async (t) => {
+test('a command that is no model call prints its recorded answer and replays nothing', async (t) => {
   const fake = cliReplay.fakeCli(t, {
     ...STAND_IN,
     scenario: 'said',
@@ -114,7 +109,7 @@ test('a command that is no model call prints its recorded answer and replays not
   );
 });
 
-test('garbage sends a line that is not JSON after the first line', CASE, async (t) => {
+test('garbage sends a line that is not JSON after the first line', async (t) => {
   const fake = cliReplay.fakeCli(t, { ...STAND_IN, scenario: 'said', mode: 'garbage' });
   const { ended, lines } = await launchOver(fake);
   assert.deepEqual({ lines, code: ended.code }, { lines: [SAID[0], 'not a JSON line', ...SAID.slice(1)], code: 0 });
@@ -130,7 +125,7 @@ const HELPER_ENDS = `if (process.env.FAKE_CLI_ROLE === 'helper') {
 
 // The Codex launcher cases read no exit file as the helper staying (#483 D3 A), so a helper that ends by itself must
 // write one, through the env the fixture passes and the path it returns; the call is cancelled once it has.
-test('a helper that ends by itself writes its exit file', CASE, async (t) => {
+test('a helper that ends by itself writes its exit file', async (t) => {
   let preload = '';
   const env = () => ({ NODE_OPTIONS: `--import=${pathToFileURL(preload).href}` });
   const fake = cliReplay.fakeCli(t, { ...STAND_IN, scenario: 'said', mode: 'hang', orphan: true, helper: [], env });
