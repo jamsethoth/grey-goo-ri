@@ -104,7 +104,11 @@ test('describe of a pid that is gone, or with no kernel32, names only the pid', 
 // list gives its start (#583). Every process is closed here, since a runner may hold no process closed to its user.
 test('the snapshot gives the start of a process gg cannot open, read without opening it', options.WIN_CASE, () => {
   const real = kernel32Doubles.realKernel32 as containment.Kernel32;
-  const closed = kernel32Doubles.withKernel32({ OpenProcess: () => 0n, GetLastError: () => 5 });
+  let denied = false;
+  const closed = kernel32Doubles.withKernel32({
+    OpenProcess: () => ((denied = true), 0n),
+    GetLastError: () => (denied ? ((denied = false), 5) : real.GetLastError()),
+  });
   assert.equal(containment.startOf(closed, process.pid), 'closed');
   const entry = containment.processes(closed).find(({ pid }) => pid === process.pid);
   assert.equal(entry?.started, containment.startOf(real, process.pid));

@@ -85,7 +85,7 @@ async function cleanupOf(
       denied = pid === closedPid && closed(snapshots);
       return denied ? 0n : real.OpenProcess(access, inherit, pid);
     },
-    GetLastError: () => (denied ? ERROR_ACCESS_DENIED : real.GetLastError()),
+    GetLastError: () => (denied ? ((denied = false), ERROR_ACCESS_DENIED) : real.GetLastError()),
   });
   let reads = 0;
   const job = { ...standIn(holds), members: () => (++reads <= memberReads ? [process.pid] : []) };
@@ -192,7 +192,7 @@ test('cleanup ends a process its last poll held that a periodic poll saw closed'
       denied = pid === closedPid && snapshots === 0;
       return denied ? 0n : real.OpenProcess(access, inherit, pid);
     },
-    GetLastError: () => (denied ? ERROR_ACCESS_DENIED : real.GetLastError()),
+    GetLastError: () => (denied ? ((denied = false), ERROR_ACCESS_DENIED) : real.GetLastError()),
   });
   let watcher: jobWatcher.JobWatcher | undefined;
   let stopped: Promise<void> | undefined;
@@ -228,7 +228,7 @@ test(
         denied = pid === closedPid && snapshots === 0;
         return denied ? 0n : real.OpenProcess(access, inherit, pid);
       },
-      GetLastError: () => (denied ? ERROR_ACCESS_DENIED : real.GetLastError()),
+      GetLastError: () => (denied ? ((denied = false), ERROR_ACCESS_DENIED) : real.GetLastError()),
     });
     let watcher: jobWatcher.JobWatcher | undefined;
     let stopped: Promise<void> | undefined;
@@ -251,9 +251,13 @@ test(
 
 const INVALID_HANDLE = 0xffff_ffff_ffff_ffffn;
 const ERROR_NO_SYSTEM_RESOURCES = 1450;
-// What each read the last poll makes throws when it fails: a snapshot of the system's processes, or the job's members.
+const [ERROR_INVALID_HANDLE, ERROR_GEN_FAILURE] = [6, 31];
+// What each read the last poll makes throws when it fails: a snapshot of the system's processes, its first entry or one
+// after the third, or the job's members.
 const READ_FAILURES = {
   'process list': `CreateToolhelp32Snapshot: win32 error ${ERROR_NO_SYSTEM_RESOURCES}`,
+  'first entry': `Process32FirstW/Process32NextW: win32 error ${ERROR_INVALID_HANDLE}`,
+  'fourth entry': `Process32FirstW/Process32NextW: win32 error ${ERROR_GEN_FAILURE}`,
   'job members': 'QueryInformationJobObject: win32 error 6',
 };
 type LastPollRead = keyof typeof READ_FAILURES;
@@ -266,15 +270,23 @@ async function lastPollReads(t: TestContext, failing = -1) {
   const closedPid = await outside(t, 'closed');
   const real = kernel32Doubles.realKernel32!;
   const reads: LastPollRead[] = [];
-  let [polled, denied, failed] = [false, false, false];
-  const fails = (read: LastPollRead) => !polled && reads.push(read) - 1 === failing;
+  let [polled, entries, lastError] = [false, 0, 0];
+  // A read failed or denied sets the error the next GetLastError answers, once, as the thread's own last error does.
+  const fails = (read: LastPollRead, error = 0) =>
+    !polled && reads.push(read) - 1 === failing && ((lastError = error), true);
   const kernel32 = kernel32Doubles.withKernel32({
     CreateToolhelp32Snapshot: (...args) =>
-      (failed = fails('process list')) ? INVALID_HANDLE : real.CreateToolhelp32Snapshot(...args),
-    OpenProcess: (access, inherit, pid) => ((denied = pid === closedPid) ? 0n : real.OpenProcess(access, inherit, pid)),
+      fails('process list', ERROR_NO_SYSTEM_RESOURCES) ? INVALID_HANDLE : real.CreateToolhelp32Snapshot(...args),
+    Process32FirstW: (...args) =>
+      ((entries = 1), fails('first entry', ERROR_INVALID_HANDLE)) ? 0 : real.Process32FirstW(...args),
+    Process32NextW: (...args) =>
+      ++entries === 4 && fails('fourth entry', ERROR_GEN_FAILURE) ? 0 : real.Process32NextW(...args),
+    OpenProcess: (access, inherit, pid) =>
+      pid === closedPid ? ((lastError = ERROR_ACCESS_DENIED), 0n) : real.OpenProcess(access, inherit, pid),
     GetLastError: () => {
-      if (failed) return ((failed = false), ERROR_NO_SYSTEM_RESOURCES);
-      return denied ? ERROR_ACCESS_DENIED : real.GetLastError();
+      const error = lastError;
+      lastError = 0;
+      return error || real.GetLastError();
     },
   });
   const job: containment.Job = {
@@ -326,7 +338,8 @@ test(
     let [reads, failed] = [0, false];
     const kernel32 = kernel32Doubles.withKernel32({
       CreateToolhelp32Snapshot: () => ((failed = true), INVALID_HANDLE),
-      GetLastError: () => (failed ? ERROR_NO_SYSTEM_RESOURCES : kernel32Doubles.realKernel32!.GetLastError()),
+      GetLastError: () =>
+        failed ? ((failed = false), ERROR_NO_SYSTEM_RESOURCES) : kernel32Doubles.realKernel32!.GetLastError(),
     });
     const job = { ...standIn(false), members: () => (reads++, [process.pid]) };
     const watcher = jobWatcher.watch(job, kernel32, 50);
@@ -369,7 +382,7 @@ test('the last poll names a closed child of an escapee it first holds a survivor
   let denied = false;
   const kernel32 = kernel32Doubles.withKernel32({
     OpenProcess: (access, inherit, pid) => ((denied = pid === child) ? 0n : real.OpenProcess(access, inherit, pid)),
-    GetLastError: () => (denied ? ERROR_ACCESS_DENIED : real.GetLastError()),
+    GetLastError: () => (denied ? ((denied = false), ERROR_ACCESS_DENIED) : real.GetLastError()),
   });
   const job = standIn();
   const watcher = jobWatcher.watch(job, kernel32, 3_600_000);
