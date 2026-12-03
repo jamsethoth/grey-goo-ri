@@ -52,13 +52,13 @@ const PROCESS_SET_QUOTA_AND_TERMINATE = 0x0100 | 0x0001; // what AssignProcessTo
 const PROCESS_QUERY_LIMITED = 0x1000; // what GetProcessTimes, IsProcessInJob and the command line query need
 const SYNCHRONIZE = 0x10_0000; // what WaitForSingleObject needs
 const PROCESS_HELD = PROCESS_SET_QUOTA_AND_TERMINATE | PROCESS_QUERY_LIMITED | SYNCHRONIZE;
-const WAIT_OBJECT_0 = 0;
+const [WAIT_OBJECT_0, WAIT_TIMEOUT] = [0, 0x102];
 const STILL_ACTIVE = 259; // the exit code of a process not yet ending
 const COMMAND_LINE_INFORMATION = 60; // a UNICODE_STRING of 16 bytes, its characters following it
 const COMMAND_LINE_ROOM = 16 + 65_536;
 const FILETIME_TO_UNIX_MS = 11_644_473_600_000n; // a FILETIME counts 100 ns from 1601
 const ERROR_MORE_DATA = 234;
-const ERROR_ACCESS_DENIED = 5; // a gone pid gives ERROR_INVALID_PARAMETER instead
+const [ERROR_ACCESS_DENIED, ERROR_INVALID_PARAMETER] = [5, 87]; // an open refused, and a pid no process has
 
 const failure = (kernel32: Kernel32, call: string) => new Error(`${call}: win32 error ${kernel32.GetLastError()}`);
 
@@ -88,15 +88,23 @@ export function linkedDescendants(kernel32: Kernel32, rootPid: number): number[]
   return commandCleanup.linkedPids(rootPid, entries, process.pid, (pid) => startOf(kernel32, pid));
 }
 
-// A process's start as a FILETIME; 'closed' for one running that gg may not open, null for one gone.
+// A process's start as a FILETIME; 'closed' for one running gg may not open, null for one gone, else throws (#588).
 export function startOf(kernel32: Kernel32, pid: number): bigint | 'closed' | null {
   const handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED, 0, pid);
-  if (!handle) return kernel32.GetLastError() === ERROR_ACCESS_DENIED ? 'closed' : null;
-  try {
-    return creationTime(kernel32, handle);
-  } finally {
-    kernel32.CloseHandle(handle);
-  }
+  if (!handle) return unopened(kernel32, pid);
+  const started = creationTime(kernel32, handle);
+  const unread = started === null && failure(kernel32, `GetProcessTimes of pid ${pid}`);
+  kernel32.CloseHandle(handle);
+  if (unread) throw unread;
+  return started;
+}
+
+// Why pid did not open: 'closed' to gg, or null for a pid no process has; any other failure proves neither (#588 D2 A).
+function unopened(kernel32: Kernel32, pid: number): 'closed' | null {
+  const error = kernel32.GetLastError();
+  if (error === ERROR_ACCESS_DENIED) return 'closed';
+  if (error === ERROR_INVALID_PARAMETER) return null;
+  throw new Error(`OpenProcess of pid ${pid}: win32 error ${error}`);
 }
 
 // A process's start as a FILETIME.
@@ -140,18 +148,19 @@ export type Job = {
   // process while it is, and adopted through it: into this job, else a new kill-on-close job, else ended (ADR 0030
   // decision 3). One gg cannot open is not held, and named as far as the system will say, only while it runs at its
   // linked start; one ended, or whose start is not the start it was linked at, another process under a reused pid, is
-  // null, and left alone. With 'end', it is ended
-  // through its handle, never adopted, as after a failed save of its call's containment (#532 Q2 A).
+  // null, and left alone. With 'end', it is ended through its handle, never adopted, as after a failed save of its
+  // call's containment (#532 Q2 A). One whose start cannot be read, or closed to gg since, throws (#588 D2 A).
   hold(
     entry: commandCleanup.ProcessEntry,
     started: bigint,
     fate?: 'adopt' | 'end',
   ): commandCleanup.LinkedProcess | null;
-  // whether pid is still at started and outside this job, where an ended process stays, though gone from members (#564)
+  // whether pid is still at started and outside this job, where an ended process stays, though gone from members
+  // (#564); a failed read once opened counts it outside (#588 Q2 A); a failed open throws unless it is gone (D2 A)
   outside(pid: number, started: bigint): boolean;
   // whether a held process's handle has signalled; never for one gg does not hold, which it cannot see end
   exited(pid: number): boolean;
-  // ends each held pid through its adopted job and its handle, and resolves once each whose end was accepted has exited
+  // ends each held pid through its adopted job and handle, and resolves once each ended one exits or fails its wait
   endHeld(pids: number[]): Promise<void>;
   // closes the job, each job it adopted a process into, whose kill-on-close then fires, and each held handle
   close(): void;
@@ -196,9 +205,11 @@ function linkedHoldings(kernel32: Kernel32, ggJob: bigint) {
     fate: 'adopt' | 'end' = 'adopt',
   ): commandCleanup.LinkedProcess | null => {
     const handle = kernel32.OpenProcess(PROCESS_HELD, 0, pid);
+    const now = handle ? creationTime(kernel32, handle) : startOf(kernel32, pid);
     // Ended, or its pid named another process when it was linked, reused since: not the watcher's (#531, #583).
-    if (handle ? creationTime(kernel32, handle) !== started : startOf(kernel32, pid) !== started) {
+    if (now !== started) {
       if (handle) kernel32.CloseHandle(handle);
+      if (now === 'closed' || (handle && now === null)) throw new Error(`could not read the start of pid ${pid}`);
       return null;
     }
     if (!handle) return { ...describe(kernel32, pid), parentPid, started: null, held: false };
@@ -219,7 +230,7 @@ function linkedHoldings(kernel32: Kernel32, ggJob: bigint) {
       const jobEnded = holding.job !== null && kernel32.TerminateJobObject(holding.job, 1) !== 0;
       return kernel32.TerminateProcess(holding.handle, 1) !== 0 || jobEnded || endingAlready(holding.handle);
     });
-    while (ending.some((pid) => !exited(pid))) await sleep(20);
+    while (ending.some((id) => kernel32.WaitForSingleObject(held.get(id)!.handle, 0) === WAIT_TIMEOUT)) await sleep(20);
   };
   const close = () => {
     for (const { job } of held.values()) if (job) kernel32.CloseHandle(job);
@@ -254,6 +265,17 @@ function assignOwnProcesses(kernel32: Kernel32, job: bigint, pid: number) {
       kernel32.AssignProcessToJobObject(job, handle);
     kernel32.CloseHandle(handle);
   }
+}
+
+function outsideJob(kernel32: Kernel32, job: bigint, pid: number, started: bigint): boolean {
+  const [target, inJob] = [kernel32.OpenProcess(PROCESS_QUERY_LIMITED, 0, pid), Buffer.alloc(4)];
+  if (!target && unopened(kernel32, pid) === null) return false; // gone since its start was read
+  if (!target) throw new Error(`OpenProcess of pid ${pid}: closed to gg since its start was read`);
+  const created = creationTime(kernel32, target);
+  const inThisJob = () => kernel32.IsProcessInJob(target, job, inJob) !== 0 && inJob.readInt32LE() !== 0;
+  const isOutside = created === null || (created === started && !inThisJob());
+  kernel32.CloseHandle(target);
+  return isOutside;
 }
 
 // A job holding pid, with kill-on-close. The suite launcher holds one around itself (scripts/run-suite.ts).
@@ -301,13 +323,7 @@ export function createJob(kernel32: Kernel32, pid: number): Job {
     async emptied() {
       while (members().length) await sleep(20);
     },
-    outside(pid, started) {
-      const [target, inJob] = [kernel32.OpenProcess(PROCESS_QUERY_LIMITED, 0, pid), Buffer.alloc(4)];
-      const ownStart = !!target && creationTime(kernel32, target) === started;
-      const isOutside = ownStart && kernel32.IsProcessInJob(target, handle, inJob) !== 0 && !inJob.readInt32LE();
-      if (target) kernel32.CloseHandle(target);
-      return isOutside;
-    },
+    outside: (pid, started) => outsideJob(kernel32, handle, pid, started),
     close() {
       if (open) kernel32.CloseHandle(handle);
       open = false;
