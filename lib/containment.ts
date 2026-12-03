@@ -52,7 +52,7 @@ const PROCESS_SET_QUOTA_AND_TERMINATE = 0x0100 | 0x0001; // what AssignProcessTo
 const PROCESS_QUERY_LIMITED = 0x1000; // what GetProcessTimes, IsProcessInJob and the command line query need
 const SYNCHRONIZE = 0x10_0000; // what WaitForSingleObject needs
 const PROCESS_HELD = PROCESS_SET_QUOTA_AND_TERMINATE | PROCESS_QUERY_LIMITED | SYNCHRONIZE;
-const WAIT_OBJECT_0 = 0;
+const [WAIT_OBJECT_0, WAIT_TIMEOUT] = [0, 0x102];
 const STILL_ACTIVE = 259; // the exit code of a process not yet ending
 const COMMAND_LINE_INFORMATION = 60; // a UNICODE_STRING of 16 bytes, its characters following it
 const COMMAND_LINE_ROOM = 16 + 65_536;
@@ -160,7 +160,7 @@ export type Job = {
   outside(pid: number, started: bigint): boolean;
   // whether a held process's handle has signalled; never for one gg does not hold, which it cannot see end
   exited(pid: number): boolean;
-  // ends each held pid through its adopted job and its handle, and resolves once each whose end was accepted has exited
+  // ends each held pid through its adopted job and handle, and resolves once each ended one exits or fails its wait
   endHeld(pids: number[]): Promise<void>;
   // closes the job, each job it adopted a process into, whose kill-on-close then fires, and each held handle
   close(): void;
@@ -230,7 +230,7 @@ function linkedHoldings(kernel32: Kernel32, ggJob: bigint) {
       const jobEnded = holding.job !== null && kernel32.TerminateJobObject(holding.job, 1) !== 0;
       return kernel32.TerminateProcess(holding.handle, 1) !== 0 || jobEnded || endingAlready(holding.handle);
     });
-    while (ending.some((pid) => !exited(pid))) await sleep(20);
+    while (ending.some((id) => kernel32.WaitForSingleObject(held.get(id)!.handle, 0) === WAIT_TIMEOUT)) await sleep(20);
   };
   const close = () => {
     for (const { job } of held.values()) if (job) kernel32.CloseHandle(job);
