@@ -450,7 +450,7 @@ async function escapeeCleanup(
     confirmed,
     containment: { kind },
   } = report;
-  return { escapee, errors: cleanup.cleanupErrors, confirmed, containment: kind, alive };
+  return { escapee, errors: cleanup.cleanupErrors, survivors: cleanup.survivors, confirmed, containment: kind, alive };
 }
 
 // How the escapee's reads fail: the error its opens give, by the access asked and the opens before it, and the read of
@@ -582,3 +582,13 @@ test(
     );
   },
 );
+
+// A held escapee whose wait fails was never seen to exit, nor seen running once ended: its survivor says only the
+// first (#588 D3 A).
+test('a held escapee whose wait fails is a survivor cleanup never saw exit', options.WIN_CASE, async (t) => {
+  const cleanup = await recordedCleanup(t, 'WaitForSingleObject');
+  assert.deepEqual(
+    cleanup.survivors.map(({ pid, error }) => ({ pid, error })),
+    [{ pid: cleanup.escapee, error: 'not verified gone: cleanup never saw it exit' }],
+  );
+});

@@ -349,8 +349,8 @@ test('a job says a process is outside it only at its linked start', options.WIN_
 
 // Each read a job's outside makes of the process it opened, failed in turn, as its read of whether the process is in
 // the job (IsProcessInJob) may fail: the process counts outside, member or not, as the hold's adoption counts it when
-// that read fails, so an escapee a read fails on is still held, adopted and reported (#588 Q2 A). The handle's open and
-// close are not reads of it: a process gg cannot open is closed to it or gone, which outside is never asked of.
+// that read fails, so an escapee a read fails on is still held, adopted and reported (#588 Q2 A). The handle's open is
+// not a read of it: a process gone since counts inside, and one gg can no longer open throws (#588 D2 A).
 test(
   "a job counts a process outside it when a read of it fails, as its hold's adoption does",
   options.WIN_CASE,

@@ -137,7 +137,7 @@ export function breakawayJobs(refused: Adoption[] = [], { closedOutside = false 
       if (handle) pids.set(handle, pid);
       return handle;
     },
-    GetLastError: () => (denied ? ERROR_ACCESS_DENIED : real.GetLastError()),
+    GetLastError: () => (denied ? ((denied = false), ERROR_ACCESS_DENIED) : real.GetLastError()),
     CloseHandle: (handle) => {
       pids.delete(handle);
       return real.CloseHandle(handle);
