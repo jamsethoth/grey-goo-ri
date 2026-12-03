@@ -147,7 +147,8 @@ export type Job = {
     started: bigint,
     fate?: 'adopt' | 'end',
   ): commandCleanup.LinkedProcess | null;
-  // whether pid is still at started and outside this job, where an ended process stays, though gone from members (#564)
+  // whether pid is still at started and outside this job, where an ended process stays, though gone from members
+  // (#564); a failed read of it counts it outside (#588 Q2 A)
   outside(pid: number, started: bigint): boolean;
   // whether a held process's handle has signalled; never for one gg does not hold, which it cannot see end
   exited(pid: number): boolean;
@@ -303,9 +304,11 @@ export function createJob(kernel32: Kernel32, pid: number): Job {
     },
     outside(pid, started) {
       const [target, inJob] = [kernel32.OpenProcess(PROCESS_QUERY_LIMITED, 0, pid), Buffer.alloc(4)];
-      const ownStart = !!target && creationTime(kernel32, target) === started;
-      const isOutside = ownStart && kernel32.IsProcessInJob(target, handle, inJob) !== 0 && !inJob.readInt32LE();
-      if (target) kernel32.CloseHandle(target);
+      if (!target) return false;
+      const created = creationTime(kernel32, target);
+      const inThisJob = () => kernel32.IsProcessInJob(target, handle, inJob) !== 0 && inJob.readInt32LE() !== 0;
+      const isOutside = created === null || (created === started && !inThisJob());
+      kernel32.CloseHandle(target);
       return isOutside;
     },
     close() {
