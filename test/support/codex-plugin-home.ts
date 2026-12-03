@@ -61,16 +61,31 @@ export const pluginList = (entries: [string, string, string][]) =>
     available: [],
   });
 
+// The recorded plugin listing with each plugin `left` names left out, as a short listing leaves it out (#602), and the
+// ids it still lists.
+export function shortPluginList(...left: string[]) {
+  const listed = JSON.parse(RECORDED_PLUGINS) as { installed: { name: string; pluginId: string }[] };
+  const installed = listed.installed.filter(({ name }) => !left.includes(name));
+  return { stdout: JSON.stringify({ ...listed, installed }), ids: installed.map(({ pluginId }) => pluginId) };
+}
+
 // The Codex CLI answering its two listings in-process, and every launch it was asked for; `fails` exits 1 on the
-// listing whose first argument it names.
+// listing whose first argument it names. With `pluginListings`, each plugin listing answers the next of them, and any
+// after the last the last (#602).
 export function codexCli({
   plugins = RECORDED_PLUGINS,
   mcp = '[]',
   fails,
-}: { plugins?: string; mcp?: string; fails?: string } = {}) {
+  pluginListings,
+}: { plugins?: string; mcp?: string; fails?: string; pluginListings?: { stdout: string; stderr?: string }[] } = {}) {
+  let pluginListed = 0;
+  const pluginAnswer = () =>
+    pluginListings === undefined
+      ? { stdout: plugins, exitCode: 0 }
+      : { ...pluginListings[Math.min(pluginListed++, pluginListings.length - 1)]!, exitCode: 0 };
   return cliReplay.replayLaunch(
     (args) => {
-      if (args[0] === 'plugin') return { stdout: plugins, exitCode: 0 };
+      if (args[0] === 'plugin') return pluginAnswer();
       if (args[0] === 'mcp') return { stdout: mcp, exitCode: 0 };
       throw new Error(`no recording answers codex ${args.join(' ')}`);
     },
@@ -122,7 +137,11 @@ export const INSTALLED: Record<string, Folder> = {
 // A Codex home holding each listed plugin `folders` names in its cache, where Codex keeps an installed plugin:
 // plugins/cache/<marketplace>/<name>/<version>/, with its manifest at .codex-plugin/plugin.json.
 export function codexHomeWith(t: TestContext, folders: Record<string, Folder> = INSTALLED, listing = RECORDED_PLUGINS) {
-  const home = tempDirectory.tempDirectory(t, 'gg-codex-home-');
+  return installedIn(tempDirectory.tempDirectory(t, 'gg-codex-home-'), folders, listing);
+}
+
+// `home` with each listed plugin `folders` names in its cache, as codexHomeWith holds them.
+export function installedIn(home: string, folders: Record<string, Folder> = INSTALLED, listing = RECORDED_PLUGINS) {
   const { installed } = JSON.parse(listing) as { installed: codex.InstalledPlugin[] };
   for (const plugin of installed) {
     const folder = folders[plugin.name];

@@ -1,8 +1,8 @@
 // An Agent CLI as a Harness launches it, replaying one recorded call (FAKE_CLI_RECORDING.jsonl) on stdout, with the
-// recording's exit code; a command whose argv FAKE_CLI_COMMANDS holds prints its recorded answer instead
-// (test/support/cli-replay.ts, #480). A model call reads its stdin to the end first, writes what it received (argv and
-// stdin) to FAKE_CLI_RECEIVED and its own pid to FAKE_CLI_PID, and copies FAKE_CLI_TRANSCRIPT_FROM to
-// FAKE_CLI_TRANSCRIPT when it is given one. Before its output it writes into its working directory each file the
+// recording's exit code; a command whose argv FAKE_CLI_COMMANDS holds prints its recorded answer instead, its
+// stderr too (test/support/cli-replay.ts, #480). A model call reads its stdin to the end first, writes what it
+// received (argv and stdin) to FAKE_CLI_RECEIVED and its own pid to FAKE_CLI_PID, and copies FAKE_CLI_TRANSCRIPT_FROM
+// to FAKE_CLI_TRANSCRIPT when it is given one. Before its output it writes into its working directory each file the
 // recorded call changed (`changes`: path to content, null for one it deleted), so gg finds the tree as the call left
 // it. FAKE_CLI_MODE changes the replay: `no-result` leaves out each line whose `type` is FAKE_CLI_RESULT_TYPE,
 // `garbage` sends a line that is not JSON after the first line, `hang` leaves out the result line and then outlives
@@ -41,6 +41,7 @@ if (role === 'orphan' && orphanFile) {
   setTimeout(() => {}, LIVES_MS);
 } else if (role === 'middle' && orphanFile) startOrphan(orphanFile);
 else if (answered) {
+  if (answered.stderr) process.stderr.write(answered.stderr);
   process.stdout.write(answered.stdout);
   process.exitCode = answered.exitCode;
 } else if (recording) await replay(recording, process.env.FAKE_CLI_MODE ?? 'replay');
@@ -52,6 +53,7 @@ function commandAnswer(commandsPath: string | undefined) {
   const answers = JSON.parse(readFileSync(commandsPath, 'utf8')) as {
     argv: string[];
     stdout: string;
+    stderr?: string;
     exitCode: number;
   }[];
   return answers.find(({ argv }) => JSON.stringify(argv) === asked);

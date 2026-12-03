@@ -50,6 +50,9 @@ export interface FakeCodex {
   stderr?: string;
   // The executable launched in place of codex, node unless a case names one that does not exist.
   command?: string;
+  // What each plugin listing prints in place of the recorded one, the next of them at each, and any after the last the
+  // last: a short listing, then a whole one (#602).
+  pluginListings?: { stdout: string; stderr?: string }[];
   // Whether each launch checks that the paths it carries hold a space; a case whose calls run in a repository of its
   // own, whose path holds none, turns it off.
   spaced?: boolean;
@@ -111,6 +114,24 @@ function withLastMessage(
   };
 }
 
+// The launch that, before each plugin listing starts, writes the next of `pluginListings` into the commands the fake
+// answers. Only one plugin listing runs at a time, and the server listing's answer stays as recorded.
+function withPluginListings(
+  launch: (options: exec.LaunchOptions) => Promise<exec.LaunchResult>,
+  commandsFile: string,
+  pluginListings: FakeCodex['pluginListings'],
+) {
+  if (pluginListings === undefined) return launch;
+  let listed = 0;
+  return (options: exec.LaunchOptions) => {
+    if (options.args[0] === 'plugin') {
+      const answer = pluginListings[Math.min(listed++, pluginListings.length - 1)]!;
+      writeFileSync(commandsFile, JSON.stringify([{ ...LISTINGS[0]!, stderr: '', ...answer }, LISTINGS[1]!]));
+    }
+    return launch(options);
+  };
+}
+
 // The arguments MXC's sandbox helper runs codex with (docs/research/codex-cli.md, Job containment (F7)).
 const MXC_HELPER = ['--__codex-windows-mxc'];
 
@@ -120,7 +141,7 @@ const noProbe = () => Promise.reject(new Error('the fake CLI runs no containment
 // A Codex Harness whose launches start the fake, in a temp directory that holds gg's Codex home, the user's skills
 // folder, the repository the call runs in, the Run directory, and the fake's script and recording, copied there.
 export function codexOverFakeCli(t: TestContext, cli: FakeCodex) {
-  const { mode = 'replay', stream, lastMessage, rollout = true, listings = true, ...rest } = cli;
+  const { mode = 'replay', stream, lastMessage, rollout = true, listings = true, pluginListings, ...rest } = cli;
   const scenarios = [cli.scenario].flat();
   const fake = cliReplay.fakeCli(t, {
     ...rest,
@@ -135,7 +156,11 @@ export function codexOverFakeCli(t: TestContext, cli: FakeCodex) {
   const codexHome = fake.home;
   const skillsHome = join(fake.directory, 'skills');
   mkdirSync(skillsHome);
-  const launch = withLastMessage(fake, scenarios, { mode, lastMessage });
+  const launch = withPluginListings(
+    withLastMessage(fake, scenarios, { mode, lastMessage }),
+    fake.commandsFile,
+    pluginListings,
+  );
   const homes = { codexHome, skillsHome };
   const harness = { ...codex.createCodex(homes), ...codex.createCli({ launch, childInJob: noProbe }, homes) };
   const { cwd, runDirectory, received, calls, launches, cliPidFile, helperPidFile, helperExitFile, orphanPidFile } =

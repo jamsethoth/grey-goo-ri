@@ -275,3 +275,121 @@ test('no repository instruction file reaches a call', async (t) => {
   );
   assert.equal(launches.length, 16);
 });
+
+// --- A declared plugin the listing leaves out (#602)
+
+// The recorded listing with superpowers left out, as #534's record 1 listed it, printed twice with what each wrote to
+// stderr.
+const SHORT = codexPluginHome.shortPluginList('superpowers');
+const SHORT_TWICE = [
+  { stdout: SHORT.stdout, stderr: 'the first listing wrote this' },
+  { stdout: SHORT.stdout, stderr: 'the second listing wrote this' },
+];
+const LISTS_SUPERPOWERS: model.Agent = { ...READER, plugins: ['superpowers'] };
+
+// A call gg sends for LISTS_SUPERPOWERS, run in `home`.
+const sentFor = (home: string) => ({
+  ...callFor(LISTS_SUPERPOWERS, { cwd: home, runDirectory: home }),
+  persona: { bytes: 'PERSONA' },
+  brief: 'BRIEF',
+  previousUsage: null,
+  tools: codex.resolveTools(LISTS_SUPERPOWERS),
+  timeouts: {},
+  env: {},
+});
+
+const noHooks = () => ({ started: () => undefined, signal: new AbortController().signal });
+
+type Cli = ReturnType<typeof codexCli>;
+
+// What a site reports of LISTS_SUPERPOWERS over `cli`, as its error's text.
+type Site = (cli: Cli, home: string) => Promise<string>;
+
+// Each member of the Codex Harness that matches an Agent's plugins against a listing: how a case reaches its error,
+// whether it lists the plugins itself and so lists them again (Q3 B), and which listing's stderr its error carries;
+// null for each member that never does.
+const PLUGIN_SITES: Record<string, { reported: Site; relists: boolean; stderr: string } | null> = {
+  validate: {
+    reported: async (cli, home) =>
+      (await codex.createCli(cli, { codexHome: home, skillsHome: home }).validate(LISTS_SUPERPOWERS)).errors.join('; '),
+    relists: true,
+    stderr: 'the second listing wrote this',
+  },
+  run: {
+    reported: async (cli, home) => {
+      const harness = codex.createCli(cli, { codexHome: home, skillsHome: home });
+      return (await harness.run(sentFor(home), noHooks())).failure?.message ?? '';
+    },
+    relists: true,
+    stderr: 'the second listing wrote this',
+  },
+  // Given its listing, it lists nothing itself.
+  launchArgs: {
+    reported: async (cli, home) => {
+      const harness = codex.createCodex({ codexHome: home, skillsHome: home });
+      const listings = await codex.list(cli, home);
+      try {
+        harness.launchArgs(callFor(LISTS_SUPERPOWERS), harness.resolveTools(LISTS_SUPERPOWERS, CONTEXT), listings);
+        return '';
+      } catch (err) {
+        return (err as Error).message;
+      }
+    },
+    relists: false,
+    stderr: 'the first listing wrote this',
+  },
+  // It reads no listing.
+  resolveTools: null,
+  // Its probes' Agents list no plugin.
+  doctor: null,
+  // Not implemented until their slices.
+  interactiveArgs: null,
+  metrics: null,
+};
+
+// Q1 A, Q3 B: every site that reports a declared plugin not installed names the ids the listing held and what it
+// printed on stderr, and each that lists the plugins itself lists them once more, alone, first and says so.
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test('every site reporting a declared plugin not installed names what the listing held, after listing it again alone', async (t) => {
+  const homes = { codexHome: codexHomeWith(t), skillsHome: codexHomeWith(t) };
+  const members = { ...codex.createCodex(homes), ...codex.createCli(codexCli(), homes) };
+  assert.deepEqual(
+    Object.entries(members)
+      .filter(([, member]) => typeof member === 'function')
+      .map(([member]) => member)
+      .sort(),
+    Object.keys(PLUGIN_SITES).sort(),
+    'each member of the Harness is a site or says why not',
+  );
+  const broken: string[] = [];
+  for (const [member, site] of Object.entries(PLUGIN_SITES)) {
+    if (site === null) continue;
+    const cli = codexCli({ pluginListings: SHORT_TWICE });
+    const message = await site.reported(cli, codexHomeWith(t));
+    const lacks = (what: string) => broken.push(`${member}: no ${what} in ${JSON.stringify(message)}`);
+    if (!message.includes('plugin superpowers is not installed')) lacks('plugin superpowers is not installed');
+    if (!message.includes('codex plugin list --json')) lacks('codex plugin list --json');
+    for (const id of SHORT.ids) if (!message.includes(id)) lacks(id);
+    if (!message.includes(site.stderr)) lacks(site.stderr);
+    if (site.relists && !/\bagain\b/.test(message)) lacks('word that it listed again');
+    const listed = codexPluginHome.commandsOf(cli.launches);
+    const expected = site.relists ? ['plugin list', 'mcp list', 'plugin list'] : ['plugin list', 'mcp list'];
+    if (listed.join() !== expected.join()) broken.push(`${member}: listed ${listed.join(', ')}`);
+  }
+  assert.deepEqual(broken, []);
+});
+
+// Q3 B: when the second listing holds the plugin, preflight passes and the call starts codex exec.
+test('a declared plugin the second listing holds passes preflight and starts the call', async (t) => {
+  const whole = [{ stdout: SHORT.stdout }, { stdout: codexPluginHome.RECORDED_PLUGINS }];
+  const home = codexHomeWith(t);
+  const validated = await codex
+    .createCli(codexCli({ pluginListings: whole }), { codexHome: home, skillsHome: home })
+    .validate(LISTS_SUPERPOWERS);
+  const cli = codexCli({ pluginListings: whole });
+  await codex.createCli(cli, { codexHome: home, skillsHome: home }).run(sentFor(home), noHooks());
+  assert.deepEqual(
+    { ok: validated.ok, errors: validated.errors, launched: cli.launches.map(({ args }) => args[0]) },
+    { ok: true, errors: [], launched: ['plugin', 'mcp', 'plugin', 'exec'] },
+  );
+});

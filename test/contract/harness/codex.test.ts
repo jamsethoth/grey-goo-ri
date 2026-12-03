@@ -13,6 +13,7 @@ import * as contract from '../../../lib/harnesses/contract.ts';
 import * as codexHookHandlers from '../../support/codex-hook-handlers.ts';
 import * as codexOverFakeCli from '../../support/codex-over-fake-cli.ts';
 import * as caseTimeout from '../../support/case-timeout.ts';
+import * as codexPluginHome from '../../support/codex-plugin-home.ts';
 
 const { codexCall, hooksOf } = codexOverFakeCli;
 const fakeCli = codexOverFakeCli.codexOverFakeCli;
@@ -449,6 +450,18 @@ test('every recorded nonzero exit takes its outcome from the final event, never 
 // An Agent that lists a plugin Codex has not installed: its launch fails before any spawn.
 const MISSING_PLUGIN = { harness: 'codex', persona: 'implementer.md', model: null, effort: null, plugins: ['gg-none'] };
 
+// An Agent that lists superpowers, which the recorded plugin listing holds, and the recorded listing with it left out,
+// as #534's record 1 listed it (#602).
+const SUPERPOWERS = {
+  harness: 'codex',
+  persona: 'implementer.md',
+  model: null,
+  effort: null,
+  plugins: ['superpowers'],
+};
+const LISTS_SUPERPOWERS = { agent: SUPERPOWERS, tools: codex.resolveTools(SUPERPOWERS) };
+const SHORT_LISTING = codexPluginHome.shortPluginList('superpowers');
+
 // Every way a call can fail resolves a typed result: a Harness never throws or rejects for an expected failure
 // (request section 4). Each row is the fake, the call's changes, whether its signal aborts, and whether its stream ends
 // with turn.completed.
@@ -465,6 +478,13 @@ const FAILURE_PATHS: [string, codexOverFakeCli.FakeCodex, Record<string, unknown
     'a plugin Codex lacks',
     { scenario: 'start' },
     { agent: MISSING_PLUGIN, tools: codex.resolveTools(MISSING_PLUGIN) },
+    false,
+    false,
+  ],
+  [
+    'a listing that leaves out a declared plugin',
+    { scenario: 'start', pluginListings: [{ stdout: SHORT_LISTING.stdout }] },
+    LISTS_SUPERPOWERS,
     false,
     false,
   ],
@@ -505,6 +525,7 @@ test('every failure path resolves a typed result, never a rejection', CASE, asyn
     'an executable that cannot start': { status: 'failed', failureClass: 'unknown' },
     'a listing that prints none': { status: 'failed', failureClass: 'unknown' },
     'a plugin Codex lacks': { status: 'failed', failureClass: 'unknown' },
+    'a listing that leaves out a declared plugin': { status: 'failed', failureClass: 'unknown' },
     'a resume whose rollout is missing': { status: 'failed', failureClass: 'unknown' },
     'a resume under another sandbox': { status: 'failed', failureClass: 'unknown' },
     'an mxc error': { status: 'failed', failureClass: 'unknown' },
@@ -512,6 +533,54 @@ test('every failure path resolves a typed result, never a rejection', CASE, asyn
     'the wall clock': { status: 'timed-out', failureClass: null },
     'a cancel': { status: 'killed', failureClass: null },
   });
+});
+
+// #602 Q3 B: a declared plugin missing from the listing is listed once more, the plugin listing alone, before the call
+// fails; Q1 A: its failure names the plugin ids that second listing held and what it printed on stderr, which the
+// Execution Record keeps as the call's failure message.
+test(
+  'a listing that leaves out a declared plugin twice fails the call naming what Codex listed and printed',
+  CASE,
+  async (t) => {
+    const fake = fakeCli(t, {
+      scenario: 'start',
+      pluginListings: [
+        { stdout: SHORT_LISTING.stdout, stderr: 'the first listing wrote this' },
+        { stdout: SHORT_LISTING.stdout, stderr: 'the second listing wrote this' },
+      ],
+    });
+    codexPluginHome.installedIn(fake.codexHome);
+    const { result, failure } = await fake.harness.run(codexCall(fake, LISTS_SUPERPOWERS), hooksOf());
+    const message = failure?.message ?? '';
+    assert.deepEqual(
+      {
+        status: result.status,
+        launched: fake.launches.map(({ args }) => args[0]),
+        unnamed: SHORT_LISTING.ids.filter((id) => !message.includes(id)),
+      },
+      { status: 'failed', launched: ['plugin', 'mcp', 'plugin'], unnamed: [] },
+      message,
+    );
+    assert.match(message, /plugin superpowers is not installed/);
+    assert.match(message, /codex plugin list --json/);
+    assert.match(message, /\bagain\b/, 'it says the listing ran again');
+    assert.ok(message.includes('the second listing wrote this'), message);
+  },
+);
+
+// #602 Q3 B: a short listing that the second listing makes whole runs the call.
+test('a listing that leaves out a declared plugin once is listed again alone, and the call runs', CASE, async (t) => {
+  const fake = fakeCli(t, {
+    scenario: 'start',
+    pluginListings: [{ stdout: SHORT_LISTING.stdout }, { stdout: codexPluginHome.RECORDED_PLUGINS }],
+  });
+  codexPluginHome.installedIn(fake.codexHome);
+  const { result, failure } = await fake.harness.run(codexCall(fake, LISTS_SUPERPOWERS), hooksOf());
+  assert.deepEqual(
+    { status: result.status, launched: fake.launches.map(({ args }) => args[0]) },
+    { status: 'completed', launched: ['plugin', 'mcp', 'plugin', 'exec'] },
+    failure?.message ?? '',
+  );
 });
 
 // The counts Codex gives only in turn.completed: the thread's token totals.
