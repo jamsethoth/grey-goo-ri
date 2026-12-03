@@ -425,3 +425,127 @@ test('the last poll sights no ended child of a member, which is still in the job
   assert.equal(sightings, 0);
   assert.equal(watcher.linked.has(childPid), false);
 });
+
+// Cleanup over a real job around a holder whose members also give this process, so an escapee this test starts is
+// linked outside it at the last poll, through the kernel32 doubles give for the escapee's pid; arm runs once the
+// watcher is set up. The cleanup errors, the report's confirmation and containment under a job, and whether the
+// escapee still runs after cleanup, which then ends it.
+async function escapeeCleanup(
+  t: TestContext,
+  doubles: (escapee: number) => { kernel32: containment.Kernel32; arm?: () => void },
+) {
+  const [holder, escapee] = [await outside(t, 'holder'), await outside(t, 'escapee')];
+  const { kernel32, arm = () => {} } = doubles(escapee);
+  const realJob = containment.createJob(kernel32, holder);
+  const job = { ...realJob, members: () => [...realJob.members(), process.pid] };
+  const watcher = jobWatcher.watch(job, kernel32, 3_600_000);
+  arm();
+  const cleanup = await jobWatcher.terminate(job, holder, kernel32, watcher);
+  const started = { job: null } as unknown as containment.Started;
+  const report = containmentReport.reportOf(started, { kind: 'job' }, cleanup, watcher);
+  const alive = processProbe.alive(escapee);
+  realJob.close();
+  processProbe.endProcess(escapee);
+  const {
+    confirmed,
+    containment: { kind },
+  } = report;
+  return { escapee, errors: cleanup.cleanupErrors, confirmed, containment: kind, alive };
+}
+
+// How the escapee's reads fail: the error its opens give, by the access asked and the opens before it, and the read of
+// its start from which each fails.
+type EscapeeReads = { openFails?: (access: number, opens: number) => number; startFailsFrom?: number };
+const PROCESS_QUERY_LIMITED = 0x1000;
+const ESCAPEE_READ_FAILURES: Record<string, EscapeeReads> = {
+  'its start read fails': { startFailsFrom: 0 },
+  'its start read fails after the first': { startFailsFrom: 1 },
+  'its open fails with an error other than access denied': { openFails: () => ERROR_GEN_FAILURE },
+  'its open is denied after its start was read': { openFails: (_access, opens) => (opens ? ERROR_ACCESS_DENIED : 0) },
+  'its hold is denied, then its start read fails': {
+    openFails: (access) => (access === PROCESS_QUERY_LIMITED ? 0 : ERROR_ACCESS_DENIED),
+    startFailsFrom: 2,
+  },
+};
+
+// A kernel32 whose reads of the escapee fail as reads says, each setting the error GetLastError answers next, once.
+const failingEscapee = (reads: EscapeeReads) => (escapee: number) => {
+  const real = kernel32Doubles.realKernel32!;
+  const handles = new Set<unknown>();
+  let [opens, starts, lastError] = [0, 0, 0];
+  const kernel32 = kernel32Doubles.withKernel32({
+    OpenProcess: (access, inherit, pid) => {
+      lastError = pid === escapee ? (reads.openFails?.(access, opens++) ?? 0) : 0;
+      const handle = lastError ? 0n : real.OpenProcess(access, inherit, pid);
+      if (pid === escapee && handle) handles.add(handle);
+      return handle;
+    },
+    GetProcessTimes: (handle, ...times) => {
+      if (!handles.has(handle) || starts++ < (reads.startFailsFrom ?? Infinity))
+        return real.GetProcessTimes(handle, ...times);
+      lastError = ERROR_GEN_FAILURE;
+      return 0;
+    },
+    CloseHandle: (handle) => (handles.delete(handle), real.CloseHandle(handle)),
+    GetLastError: () => {
+      const error = lastError;
+      lastError = 0;
+      return error || real.GetLastError();
+    },
+  });
+  return { kernel32 };
+};
+
+// Each way the last poll's open or start read of an escapee can fail with anything but access denied before its start
+// was read, or no such process: it proves neither that the escapee is gone nor that it is closed to gg, so the last
+// poll records it as a cleanup error naming the escapee, and cleanup is not confirmed (#588 D2 A, Q1 A).
+for (const [failure, reads] of Object.entries(ESCAPEE_READ_FAILURES))
+  test(`cleanup is not confirmed when the last poll finds an escapee and ${failure}`, options.WIN_CASE, async (t) => {
+    const cleanup = await escapeeCleanup(t, failingEscapee(reads));
+    const named = cleanup.errors.some(
+      (error) => error.startsWith('could not look for escapees') && error.includes(`pid ${cleanup.escapee}`),
+    );
+    assert.deepEqual(
+      { named, confirmed: cleanup.confirmed, containment: cleanup.containment },
+      { named: true, confirmed: false, containment: 'none' },
+    );
+  });
+
+// The ntdll queries answer 0 for success, so recordedCalls' 0 fails neither.
+const NTSTATUS_CALLS = new Set(['NtQueryInformationProcess', 'NtQuerySystemInformation']);
+
+// Cleanup over escapeeCleanup's job with every call of the kernel32 function failing named failed from the watcher's
+// setup on (recordedCalls), the error GetLastError answers right after it set; with the names of the calls it made.
+async function recordedCleanup(t: TestContext, failing?: string) {
+  const { kernel32: recording, calls } = kernel32Doubles.recordedCalls();
+  calls.failing = failing;
+  const real = kernel32Doubles.realKernel32!;
+  const lastError = () =>
+    failing !== undefined && calls.names.at(-1) === failing ? ERROR_GEN_FAILURE : real.GetLastError();
+  const kernel32 = { ...recording, GetLastError: lastError } as containment.Kernel32;
+  const cleanup = await escapeeCleanup(t, () => ({ kernel32, arm: () => void (calls.on = true) }));
+  calls.on = false;
+  return { ...cleanup, names: [...new Set(calls.names)] };
+}
+
+// Each kernel32 function cleanup calls, failed in turn at every call: an escapee a failed read hid is never left
+// running under a confirmed cleanup; it is ended, or cleanup is not confirmed (#588 D2 A, Q1 A).
+test(
+  'each kernel32 call cleanup makes that fails leaves no escapee running under a confirmed cleanup',
+  options.WIN_CASE,
+  async (t) => {
+    const { names, confirmed } = await recordedCleanup(t);
+    assert.equal(confirmed, true);
+    assert.ok(names.includes('GetProcessTimes') && names.includes('OpenProcess'), `cleanup's calls: ${names}`);
+    const failing = names.filter((name) => !NTSTATUS_CALLS.has(name));
+    const outcomes = [];
+    for (const name of failing) {
+      const cleanup = await recordedCleanup(t, name);
+      outcomes.push({ failing: name, escapeeRuns: cleanup.confirmed && cleanup.alive });
+    }
+    assert.deepEqual(
+      outcomes,
+      failing.map((name) => ({ failing: name, escapeeRuns: false })),
+    );
+  },
+);

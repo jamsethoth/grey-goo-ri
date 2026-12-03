@@ -30,7 +30,8 @@ export function watch(job: containment.Job, kernel32: containment.Kernel32, gapM
     }
   };
   // It links no closed process: each waits for confirm, a later read of the system's list. It throws when it cannot
-  // read the job, which a periodic poll leaves to the next and the last poll records (#588 Q1 A).
+  // read the job, or a process's open or start read proves neither that it is gone nor that it is closed to gg, which a
+  // periodic poll leaves to the next and the last poll records (#588 Q1 A, D2 A).
   const link = (entries: commandCleanup.ProcessEntry[]) => {
     const starts = new Map<number, bigint | 'closed' | null>();
     const startOf = (pid: number) => {
@@ -115,9 +116,10 @@ const startsIn = (entries: commandCleanup.ProcessEntry[]): Starts =>
 
 // Cleanup's last poll, on gg's thread, with its fresh read there too, which settles each closed process this poll or
 // an earlier one saw. That read failing, no closed process is named, since no read confirmed its start (#583 D2 A). Its
-// snapshot or the job's members failing, an escapee started since the last periodic poll goes unseen, though a closed
-// process seen before still gets its fresh read. It gives each failure, which cleanup records as a cleanup error, so
-// cleanup is not confirmed while one may run (ADR 0030 decisions 3 and 4, #583 D3 A, #588 Q1 A).
+// snapshot, the job's members or an escapee's open or start read failing, an escapee started since the last periodic
+// poll goes unseen, though a closed process seen before still gets its fresh read. It gives each failure, which cleanup
+// records as a cleanup error, so cleanup is not confirmed while one may run (ADR 0030 decisions 3 and 4, #583 D3 A,
+// #588 Q1 A and D2 A).
 function lastPoll(kernel32: containment.Kernel32, { link, waits, confirm }: PollSteps) {
   const unread: string[] = [];
   try {
