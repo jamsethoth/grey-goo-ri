@@ -73,7 +73,7 @@ const literalCaseTimeouts = (path: string, text: string) => {
   return found;
 };
 
-test("the case timeout scan flags a timeout other than the shared one in a case's options, wherever declared", () => {
+test('the case timeout scan flags a timeout other than the shared one, in any form a test can write', () => {
   const samples = [
     "test('a', { timeout: 120_000 }, () => {});",
     "await t.test('a', { timeout: 10_000 }, () => {});",
@@ -91,6 +91,15 @@ test("the case timeout scan flags a timeout other than the shared one in a case'
     'CASE = { timeout: 4 };',
     "it('a', slow ? { timeout: 6 } : CASE, () => {});",
     "test('a', { timeout: 7, label: 'x' }, () => {});",
+    "test('a', { ...{ timeout: 8 } }, () => {});",
+    "test['skip']('a', { timeout: 9 }, () => {});",
+    "const options = { timeout: 10, label: 'x' };",
+    'const CASES = { slow: { timeout: 11 } };',
+    'options.timeout = 12;',
+    "options['timeout'] = 13;",
+    "test('a', Object.assign({}, CASE, { timeout: 14 }), () => {});",
+    'const make = () => ({ timeout: 15 });',
+    'const none = { transient: 0, timeout: 0 };',
   ];
   assert.deepEqual(literalCaseTimeouts('sample.ts', samples.join('\n')), [
     'sample.ts:1: 120_000',
@@ -109,23 +118,32 @@ test("the case timeout scan flags a timeout other than the shared one in a case'
     'sample.ts:16: 4',
     'sample.ts:17: 6',
     'sample.ts:18: 7',
+    'sample.ts:19: 8',
+    'sample.ts:20: 9',
+    'sample.ts:21: 10',
+    'sample.ts:22: 11',
+    'sample.ts:23: 12',
+    'sample.ts:24: 13',
+    'sample.ts:25: 14',
+    'sample.ts:26: 15',
+    'sample.ts:27: 0',
   ]);
 });
 
-test("the case timeout scan passes the shared timeout, and a timeout that is not a case's", () => {
+test("the case timeout scan passes the shared timeout, a child's limit, assertion data and listed retry data", () => {
   const samples = [
     'const CASE = { timeout: caseTimeout.CASE_TIMEOUT_MS };',
     "test('a', { ...CASE, skip: 'x' }, () => {});",
     "test('a', { timeout: caseTimeout.CASE_TIMEOUT_MS }, () => {});",
     "test('a', { timeout: CASE_TIMEOUT_MS }, () => {});",
+    'options.timeout = CASE_TIMEOUT_MS;',
     "await t.test('a', { signal: cancel.signal, todo: 'cancelled on purpose' }, () => {});",
     "spawnSync(command, args, { encoding: 'utf8', timeout: 30_000 });",
     'spawnSync(command, args, { timeout: 30_000 });',
     'assert.deepEqual(row, { timeout: 60_000 });',
-    'const none = { transient: 0, timeout: 0 };',
-    'const policy = { retries: { ...none, timeout: 1 } };',
   ];
   assert.deepEqual(literalCaseTimeouts('sample.ts', samples.join('\n')), []);
+  assert.deepEqual(literalCaseTimeouts('test/unit/outcome.test.ts', 'const none = { transient: 0, timeout: 0 };'), []);
 });
 
 const testFiles = readdirSync(`${root}test`, { recursive: true, encoding: 'utf8' })
