@@ -108,10 +108,14 @@ test('no case under test/ sets a case timeout other than the shared one', () => 
   );
 });
 
-// Q1 A (#600): the load the suite must survive, stated once, sizes the one case timeout, 15 minutes.
+// Q1 A and Q4 A (#600): the load the suite must survive, stated once, beside the one case timeout, 15 minutes.
 test('docs/testing.md states the load the suite must survive once, and the case timeout it sizes', () => {
   const testing = readFileSync(`${root}docs/testing.md`, 'utf8');
-  assert.equal(testing.match(/normal-priority work on every core/g)?.length, 1, 'the load is stated once');
+  assert.equal(
+    testing.match(/normal-priority work on up to three quarters of the cores/g)?.length,
+    1,
+    'the load is stated once',
+  );
   assert.deepEqual(
     [...testing.matchAll(/(\d+)-minute case timeout/g)].map((match) => Number(match[1]) * 60_000),
     [caseTimeout.CASE_TIMEOUT_MS],
