@@ -58,6 +58,9 @@ test('lint fails a timeout written in a case or hook call, the shared value too'
     before: "import { before } from 'node:test';\n\nbefore(() => {}, { timeout: 50 });\n",
     beforeEach: "import { beforeEach } from 'node:test';\n\nbeforeEach(() => {}, { timeout: 50 });\n",
     'the shared value': "import { test } from 'node:test';\n\ntest('x', { timeout: 900_000 }, () => {});\n",
+    'a cast': "import { test } from 'node:test';\n\ntest('x', { timeout: 50 } as object, () => {});\n",
+    'a conditional':
+      "import { test } from 'node:test';\n\ntest('x', process.env.CI ? { timeout: 50 } : {}, () => {});\n",
   };
   for (const [form, text] of Object.entries(forms))
     assert.deepEqual(await lintFindings('test/unit/sample.test.ts', text), ['no-restricted-syntax'], form);
@@ -71,6 +74,10 @@ test('lint passes a child process limit, retry data and a case with no options',
       "  spawnSync('node', { timeout: 50 });\n",
     retryData: 'export const RETRY = { timeout: 3 };\n',
     plain: "import { after, test } from 'node:test';\n\ntest('x', () => {});\nafter(() => {});\n",
+    'a limit in a case body':
+      'export const run = (\n  test: (name: string, body: () => void) => void,\n' +
+      '  spawnSync: (command: string, options: { timeout: number }) => void,\n' +
+      ") => test('x', () => spawnSync('node', { timeout: 50 }));\n",
   };
   for (const [form, text] of Object.entries(forms))
     assert.deepEqual(await lintFindings('test/unit/sample.test.ts', text), [], form);
