@@ -16,11 +16,12 @@ type Check = runContext.DoctorCheck;
 export const CHEAP_WALL_MS = 60_000;
 export const PROBE_WALL_MS = 300_000;
 
-// What one command printed: whether it started at all, its lines, why it did not finish when it did not, and its
-// error exit.
+// What one command printed: whether it started at all, its lines, the end of its stderr, why it did not finish when it
+// did not, and its error exit.
 export interface Said {
   started: boolean;
   lines: string[];
+  stderr: string;
   failure: string | null;
   exited: string | null;
 }
@@ -41,9 +42,9 @@ export async function said(runner: Runner, { name, ...options }: SaidOptions): P
     const exited = ended.code
       ? `${command} exited ${ended.code}`
       : ended.signal && `${command} ended by ${ended.signal}`;
-    return { started: true, lines, failure, exited };
+    return { started: true, lines, stderr: ended.stderrTail, failure, exited };
   } catch (err) {
-    return { started: false, lines, failure: (err as Error).message, exited: null };
+    return { started: false, lines, stderr: '', failure: (err as Error).message, exited: null };
   }
 }
 

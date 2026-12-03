@@ -133,7 +133,8 @@ test('a launch over no configured server passes no servers table', async (t) => 
 });
 
 // Ported (lib/adapters.mjs:59, test/core.test.mjs:399-414): a missing plugin fails at preflight, at validate, and
-// again at the launch after the listing before each call, so no exec starts.
+// again at the launch after the listing before each call, so no exec starts; the plugin listing runs once more first
+// (#602 Q3 B).
 test('a missing listed plugin fails before spawn', async (t) => {
   const home = codexHomeWith(t);
   const cli = codexCli();
@@ -141,7 +142,7 @@ test('a missing listed plugin fails before spawn', async (t) => {
   const { ok, errors } = await codex.createCli(cli, { codexHome: home }).validate(agent);
   assert.equal(ok, false);
   assert.match(errors.join('; '), /plugin ponytail@other\b/);
-  assert.deepEqual(commandsOf(cli.launches).sort(), ['mcp list', 'plugin list']);
+  assert.deepEqual(commandsOf(cli.launches).sort(), ['mcp list', 'plugin list', 'plugin list']);
   const harness = codex.createCodex({ codexHome: home });
   const listings = await codex.list(codexCli(), home);
   assert.throws(

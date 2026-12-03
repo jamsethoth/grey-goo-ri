@@ -184,7 +184,8 @@ const helperEnv = (helper: string[], { helperPidFile, helperExitFile }: ReturnTy
 });
 
 // The fake CLI in a temp directory holding the CLI's home, the repository a call runs in, the Run directory, and the
-// fake's script and recordings, copied there; its launch, every launch it was asked for, and what the fake received.
+// fake's script and recordings, copied there; its launch, every launch it was asked for, what the fake received, and
+// the file of the commands it answers, which a case may rewrite before a command's launch.
 export function fakeCli(t: TestContext, options: FakeCliOptions) {
   const { mode = 'replay', command = process.execPath, orphan = false, stderr, spaced = true, commands = [] } = options;
   // On Windows a fake just killed holds its working directory for a moment, so the repository goes first, with retries;
@@ -240,7 +241,7 @@ export function fakeCli(t: TestContext, options: FakeCliOptions) {
   // What the fake read at the last model call, and at each.
   const received = () => replays.receivedAt(Math.max(modelCalls() - 1, 0));
   const calls = () => replays.calls(modelCalls());
-  return { launch, launches, directory, received, calls, ...paths };
+  return { launch, launches, directory, received, calls, commandsFile, ...paths };
 }
 
 export type FakeCli = ReturnType<typeof fakeCli>;
