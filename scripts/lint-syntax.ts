@@ -21,7 +21,7 @@ export const NO_MODULE_STATE = [
 const CASE_CALL = '/^(test|it|describe|suite|before|after|beforeEach|afterEach|skip|todo|only)$/';
 export const OWN_TIMEOUT = ['name', 'property.name'].map((callee) => ({
   selector:
-    `CallExpression[callee.${callee}=${CASE_CALL}] > ObjectExpression > ` +
+    `CallExpression[callee.${callee}=${CASE_CALL}] > :not(:function) ` +
     "Property:matches([key.name='timeout'], [key.value='timeout'])",
   message: 'A case takes the suite limit (--test-timeout in scripts/run-suite.ts), never its own (#600).',
 }));
