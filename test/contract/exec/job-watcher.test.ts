@@ -511,8 +511,29 @@ for (const [failure, reads] of Object.entries(ESCAPEE_READ_FAILURES))
     );
   });
 
-// The ntdll queries answer 0 for success, so recordedCalls' 0 fails neither.
+// The ntdll queries answer 0 for success, so recordedCalls' 0 fails neither; recordedCalls' 0 is a BOOL call's
+// failure, and FAILED_ANSWERS models the rest.
 const NTSTATUS_CALLS = new Set(['NtQueryInformationProcess', 'NtQuerySystemInformation']);
+// What each kernel32 call that does not return a BOOL answers when it fails; a handle 0 reads as 0n where gg tests it.
+const FAILED_ANSWERS: Record<string, unknown> = {
+  CreateToolhelp32Snapshot: 0xffff_ffff_ffff_ffffn, // INVALID_HANDLE_VALUE
+  WaitForSingleObject: 0xffff_ffff, // WAIT_FAILED
+};
+const BOOL_OR_HANDLE = new Set([
+  'Process32FirstW',
+  'Process32NextW',
+  'CloseHandle',
+  'QueryInformationJobObject',
+  'OpenProcess',
+  'GetProcessTimes',
+  'IsProcessInJob',
+  'AssignProcessToJobObject',
+  'TerminateJobObject',
+  'TerminateProcess',
+  'GetExitCodeProcess',
+  'CreateJobObjectW',
+  'SetInformationJobObject',
+]);
 
 // Cleanup over escapeeCleanup's job with every call of the kernel32 function failing named failed from the watcher's
 // setup on (recordedCalls), the error GetLastError answers right after it set; with the names of the calls it made.
@@ -522,7 +543,17 @@ async function recordedCleanup(t: TestContext, failing?: string) {
   const real = kernel32Doubles.realKernel32!;
   const lastError = () =>
     failing !== undefined && calls.names.at(-1) === failing ? ERROR_GEN_FAILURE : real.GetLastError();
-  const kernel32 = { ...recording, GetLastError: lastError } as containment.Kernel32;
+  const answers = Object.entries(FAILED_ANSWERS).map(([name, value]) => {
+    const call = (recording as unknown as Record<string, (...args: unknown[]) => unknown>)[name]!;
+    return [
+      name,
+      (...args: unknown[]) => {
+        const answer = call(...args);
+        return calls.on && calls.failing === name ? value : answer;
+      },
+    ];
+  });
+  const kernel32 = { ...recording, ...Object.fromEntries(answers), GetLastError: lastError } as containment.Kernel32;
   const cleanup = await escapeeCleanup(t, () => ({ kernel32, arm: () => void (calls.on = true) }));
   calls.on = false;
   return { ...cleanup, names: [...new Set(calls.names)] };
@@ -538,6 +569,8 @@ test(
     assert.equal(confirmed, true);
     assert.ok(names.includes('GetProcessTimes') && names.includes('OpenProcess'), `cleanup's calls: ${names}`);
     const failing = names.filter((name) => !NTSTATUS_CALLS.has(name));
+    const unmodelled = failing.filter((name) => !BOOL_OR_HANDLE.has(name) && !(name in FAILED_ANSWERS));
+    assert.deepEqual(unmodelled, [], 'each failed call answers its own failure value');
     const outcomes = [];
     for (const name of failing) {
       const cleanup = await recordedCleanup(t, name);
