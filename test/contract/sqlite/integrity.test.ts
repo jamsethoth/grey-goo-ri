@@ -9,7 +9,6 @@ import * as stateDatabase from '../../../lib/state-database/index.ts';
 import * as caseDatabase from '../../support/case-database.ts';
 import * as childExit from '../../support/child-exit.ts';
 import * as tempDirectory from '../../support/temp-directory.ts';
-import * as caseTimeout from '../../support/case-timeout.ts';
 
 const saver = fileURLToPath(new URL('../../support/record-saver.ts', import.meta.url));
 
@@ -19,11 +18,8 @@ const ADAPTERS: [string, (t: TestContext) => stateDatabase.StateDatabase][] = [
   ['the failing wrapper', (t) => caseDatabase.caseDatabase(t)],
 ];
 
-// A case that waits for another process to exit: one that never does fails at this bound.
-const CASE = { timeout: caseTimeout.CASE_TIMEOUT_MS };
-
 for (const [name, databaseOf] of ADAPTERS)
-  test(`readActivity reads a record another process saved, through ${name}`, CASE, async (t) => {
+  test(`readActivity reads a record another process saved, through ${name}`, async (t) => {
     const root = tempDirectory.tempDirectory(t, 'gg-integrity-', (directory) => join(directory, 'own', '.git'));
     const commonDir = join(root, 'own', '.git');
     stateDatabase.create(commonDir);

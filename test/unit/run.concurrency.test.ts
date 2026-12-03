@@ -14,9 +14,6 @@ import * as latch from '../support/latch.ts';
 import * as runFixture from '../support/run-fixture.ts';
 import * as fakeGh from '../support/fake-gh.ts';
 import * as fakeGit from '../support/fake-git.ts';
-import * as caseTimeout from '../support/case-timeout.ts';
-
-const CASE = { timeout: caseTimeout.CASE_TIMEOUT_MS };
 
 const { TICKET } = runFixture;
 const { EPIC } = epicRun;
@@ -138,7 +135,7 @@ test('epicProblem explains an epic with no sub-issues or nothing ready', () => {
   assert.equal(run.epicProblem([issue(3)], [issue(3)]), null);
 });
 
-test('runTarget admits only ready tickets of an epic', CASE, async (t) => {
+test('runTarget admits only ready tickets of an epic', async (t) => {
   const fixture = runFixture.fixture(t, {
     issues: epicRun.epicOf([21, 22, 23], { 23: { blockedBy: [{ number: 21, state: 'OPEN' }] } }),
   });
@@ -209,7 +206,7 @@ test('mapConcurrently never exceeds its limit and keeps result order', async () 
   assert.equal(workers.peak, 2);
 });
 
-test('an auth failure stops every active ticket and records the class on run_end', CASE, async (t) => {
+test('an auth failure stops every active ticket and records the class on run_end', async (t) => {
   const fixture = runFixture.fixture(t, { issues: epicRun.epicOf([21, 22]) });
   fixture.options.target = EPIC;
   const bInCall = latch.latch();
@@ -269,7 +266,7 @@ test('an auth failure stops every active ticket and records the class on run_end
   );
 });
 
-test("a ticket lock failure is that ticket's fault and run_end waits for every worker", CASE, async (t) => {
+test("a ticket lock failure is that ticket's fault and run_end waits for every worker", async (t) => {
   const fixture = runFixture.fixture(t, { issues: epicRun.epicOf([21, 22]) });
   fixture.options.target = EPIC;
   // A directory where B's ticket-lock database belongs cannot be opened, so taking B's lock throws.
@@ -318,7 +315,7 @@ test("a ticket lock failure is that ticket's fault and run_end waits for every w
   );
 });
 
-test('a run stop skips queued tickets without admitting them', CASE, async (t) => {
+test('a run stop skips queued tickets without admitting them', async (t) => {
   const fixture = runFixture.fixture(t, { issues: epicRun.epicOf([21, 22]) });
   fixture.options.target = EPIC;
   fixture.options.config.user.maxParallel = 1;
@@ -344,7 +341,7 @@ test('a run stop skips queued tickets without admitting them', CASE, async (t) =
 });
 
 // #66: one cooldown for every Ticket of the Run.
-test('a rate limit on one Ticket delays the next GitHub write of the other', CASE, async (t) => {
+test('a rate limit on one Ticket delays the next GitHub write of the other', async (t) => {
   const fixture = runFixture.fixture(t, { issues: epicRun.epicOf([21, 22]) });
   fixture.options.target = EPIC;
   fixture.gh.fail({

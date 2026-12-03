@@ -7,11 +7,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as claudeOverFakeCli from '../../support/claude-over-fake-cli.ts';
 import * as processProbe from '../../support/process-probe.ts';
-import * as caseTimeout from '../../support/case-timeout.ts';
 
 const { claudeCall, hooksOf } = claudeOverFakeCli;
 const fakeCli = claudeOverFakeCli.claudeOverFakeCli;
-const CASE = { timeout: caseTimeout.CASE_TIMEOUT_MS };
 
 // A stop's clock. The fixture holds the stall and wall clocks until the fake's descendant has written its pid, so the
 // stop always comes after the descendant and the case can see it go, however slowly the machine starts it (#475).
@@ -77,7 +75,7 @@ const goneTree = (status: string) => ({
   confirmed: true,
 });
 
-test('the Claude Harness sends the prompt on stdin, never argv', CASE, async (t) => {
+test('the Claude Harness sends the prompt on stdin, never argv', async (t) => {
   const fake = fakeCli(t, { scenario: 'success' });
   await fake.harness.run(claudeCall(fake, { brief: 'the prompt, on stdin' }), hooksOf());
   const { argv, stdin } = fake.received();
@@ -91,7 +89,7 @@ test('the Claude Harness sends the prompt on stdin, never argv', CASE, async (t)
 // Run directory, a listed plugin's directory and the Claude configuration directory, each as the Harness gave launch;
 // the fake's own script, recording, received and pid files, each shown reached by what the fake did with it. The
 // fixture checks every absolute path in each launch's working directory, argv and environment holds a space.
-test('every path a Claude call carries holds a space', CASE, async (t) => {
+test('every path a Claude call carries holds a space', async (t) => {
   const fake = fakeCli(t, { scenario: 'success', orphan: true });
   const plugin = join(fake.configDirectory, 'plugins', 'a plugin');
   mkdirSync(plugin, { recursive: true });
@@ -128,20 +126,20 @@ test('every path a Claude call carries holds a space', CASE, async (t) => {
   );
 });
 
-test('a call silent past its stall timeout is timed-out and its tree is gone', CASE, async (t) => {
+test('a call silent past its stall timeout is timed-out and its tree is gone', async (t) => {
   assert.deepEqual(await endedTree(t, ENDINGS['a stall'] as Ending), goneTree('timed-out'));
 });
 
-test('a call past its wall clock is timed-out and its tree is gone', CASE, async (t) => {
+test('a call past its wall clock is timed-out and its tree is gone', async (t) => {
   assert.deepEqual(await endedTree(t, ENDINGS['the wall clock'] as Ending), goneTree('timed-out'));
 });
 
-test('a cancelled call is killed and its tree is gone', CASE, async (t) => {
+test('a cancelled call is killed and its tree is gone', async (t) => {
   assert.deepEqual(await endedTree(t, ENDINGS['a cancel'] as Ending), goneTree('killed'));
 });
 
 // Every way a call ends, at once: a descendant the CLI left behind is gone by the time the Harness resolves.
-test('descendants the CLI orphaned are killed', CASE, async (t) => {
+test('descendants the CLI orphaned are killed', async (t) => {
   const names = Object.keys(ENDINGS);
   const trees = await Promise.all(names.map((name) => endedTree(t, ENDINGS[name] as Ending)));
   const left = names.flatMap((name, index) => {
@@ -152,7 +150,7 @@ test('descendants the CLI orphaned are killed', CASE, async (t) => {
 });
 
 // Q1 A: a failed call's stderr tail joins its failure message, which the Execution Record saves.
-test('a failed call keeps its stderr tail and the init event in its result', CASE, async (t) => {
+test('a failed call keeps its stderr tail and the init event in its result', async (t) => {
   const fake = fakeCli(t, { scenario: 'auth-failure', stderr: STDERR });
   const { result, failure } = await fake.harness.run(claudeCall(fake), hooksOf());
   const message = failure?.message ?? '';
@@ -168,7 +166,7 @@ test('a failed call keeps its stderr tail and the init event in its result', CAS
 });
 
 // A Windows process has no signal to report, so the signal half runs on POSIX only, as launch's own case does.
-test('the exit code and the signal are recorded', CASE, async (t) => {
+test('the exit code and the signal are recorded', async (t) => {
   const exited = fakeCli(t, { scenario: 'auth-failure' });
   const { result } = await exited.harness.run(claudeCall(exited), hooksOf());
   const recorded: Record<string, unknown> = { exit: { exitCode: result.exitCode, exitSignal: result.exitSignal } };

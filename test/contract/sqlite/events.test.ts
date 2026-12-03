@@ -8,7 +8,6 @@ import * as eventRead from '../../../lib/event-read.ts';
 import * as events from '../../../lib/events.ts';
 import * as childExit from '../../support/child-exit.ts';
 import * as tempDirectory from '../../support/temp-directory.ts';
-import * as caseTimeout from '../../support/case-timeout.ts';
 
 const appender = fileURLToPath(new URL('../../support/event-appender.ts', import.meta.url));
 
@@ -25,10 +24,7 @@ function rows(commonDir: string) {
   }
 }
 
-// A case that waits for another process to exit: one that never does fails at this bound.
-const CASE = { timeout: caseTimeout.CASE_TIMEOUT_MS };
-
-test('two processes append to the same table without loss', CASE, async (t) => {
+test('two processes append to the same table without loss', async (t) => {
   const directory = tempDirectory.stateDatabaseDirectory(t, 'gg-events-');
   const exits = await Promise.all(
     ['a', 'b'].map((run) => {

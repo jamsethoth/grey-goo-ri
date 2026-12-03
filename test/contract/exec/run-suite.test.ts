@@ -19,7 +19,7 @@ test('a stage whose job cannot be set up has no hold, and gives the reason', opt
   assert.match(String(await runSuite.holdStage(kernel32Doubles.noJob())), /CreateJobObjectW: win32 error/);
 });
 
-test('a stage with no node:ffi has no hold, and gives the reason', options.CASE, async () => {
+test('a stage with no node:ffi has no hold, and gives the reason', async () => {
   assert.match(String(await runSuite.holdStage(null)), /node:ffi/);
 });
 
@@ -40,12 +40,12 @@ test('a job that cannot be read is a census that did not run, never a clean one'
   assert.match(report, /^census did not run: QueryInformationJobObject: win32 error/);
 });
 
-test('a stage whose job lists nothing has a clean census', options.CASE, async () => {
+test('a stage whose job lists nothing has a clean census', async () => {
   assert.deepEqual(await runSuite.census(() => []), { failed: false, report: 'census: no process left' });
 });
 
 // A process a file's exit ended takes a moment to go from the listing, so the first look alone names nothing (#290).
-test('a process that goes from the listing just after the stage ends is not named', options.CASE, async () => {
+test('a process that goes from the listing just after the stage ends is not named', async () => {
   const listings = [[stray], []];
   const { failed, report } = await runSuite.census(() => listings.shift() ?? []);
   assert.deepEqual({ failed, report }, { failed: false, report: 'census: no process left' });

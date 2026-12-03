@@ -21,7 +21,6 @@ import * as timedOutShell from '../../support/timed-out-shell.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'gg-exec-'));
 test.after(() => rmSync(scratch, { recursive: true, force: true }));
-const { CASE } = options;
 const { nodeCommand } = childScripts;
 const { noClock, shellOptions } = timedOutShell;
 
@@ -33,7 +32,7 @@ test('run: child that exits early while 5 MB of stdin is written resolves/reject
   await assert.rejects(exec.run(process.execPath, args, { input }), (err: exec.CommandError) => err.code === 3);
 });
 
-test('run and runShell read a multi-byte character split across chunks exactly', CASE, async (t) => {
+test('run and runShell read a multi-byte character split across chunks exactly', async (t) => {
   assert.equal(
     (await exec.run(process.execPath, [childScripts.SPLIT_CHARACTER, '200'], { timeoutMs: 60_000 })).stdout.trim(),
     '€',
@@ -47,7 +46,7 @@ test('run and runShell read a multi-byte character split across chunks exactly',
 // Not timed out is the promptness check: a command left waiting on stdin would run until the case timeout. A
 // wall-clock bound here measured the Windows job helper's cold start (8 to 15 s early in a loaded suite), so it was
 // dropped, with the owner's approval, from this ported case.
-test('runShell: a command waiting for stdin EOF returns promptly', CASE, async (t) => {
+test('runShell: a command waiting for stdin EOF returns promptly', async (t) => {
   const result = await exec.runShell(
     nodeCommand(t, childScripts.STDIN_EOF, 'eof'),
     shellOptions({ timeoutMs: 20000, signal: noClock(t) }),
@@ -56,7 +55,7 @@ test('runShell: a command waiting for stdin EOF returns promptly', CASE, async (
   assert.match(result.output, /eof/);
 });
 
-test('runShell with a timeout still returns the exit code and output of a command that finishes', CASE, async (t) => {
+test('runShell with a timeout still returns the exit code and output of a command that finishes', async (t) => {
   const result = await exec.runShell(
     nodeCommand(t, childScripts.PRINTS_LINE, 'hi', '7'),
     shellOptions({ timeoutMs: 20000, signal: noClock(t) }),
@@ -69,14 +68,14 @@ test('runShell with a timeout still returns the exit code and output of a comman
 });
 
 // The budget is the case timeout: the command never ends on its own, so a runShell that waited for it could not pass.
-test('runShell: a command outliving timeoutMs returns within budget, flagged as timed out', CASE, async (t) => {
+test('runShell: a command outliving timeoutMs returns within budget, flagged as timed out', async (t) => {
   const result = await exec.runShell(nodeCommand(t, childScripts.LONG_LIVED, join(scratch, 'sleep.pid')), {
     timeoutMs: 500,
   });
   assert.equal(result.timedOut, true);
 });
 
-test('a timeout note names gg', CASE, async (t) => {
+test('a timeout note names gg', async (t) => {
   const result = await exec.runShell(nodeCommand(t, childScripts.LONG_LIVED, join(scratch, 'sleep-note.pid')), {
     timeoutMs: 500,
   });
@@ -84,22 +83,18 @@ test('a timeout note names gg', CASE, async (t) => {
   assert.doesNotMatch(result.output, /\[ff:/);
 });
 
-test(
-  'runShell: a timed-out command returns code null and the output it printed before the timeout',
-  CASE,
-  async (t) => {
-    const printed = join(scratch, 'sentinel.printed');
-    const { result } = await timedOutShell.timeOutWhen(
-      nodeCommand(t, childScripts.LONG_LIVED, printed, 'SENTINEL-BEFORE-HANG'),
-      { timeoutMs: 4000 },
-      () => existsSync(printed),
-      t,
-    );
-    assert.equal(result.code, null);
-    assert.equal(result.timedOut, true);
-    assert.match(result.output, /SENTINEL-BEFORE-HANG/);
-  },
-);
+test('runShell: a timed-out command returns code null and the output it printed before the timeout', async (t) => {
+  const printed = join(scratch, 'sentinel.printed');
+  const { result } = await timedOutShell.timeOutWhen(
+    nodeCommand(t, childScripts.LONG_LIVED, printed, 'SENTINEL-BEFORE-HANG'),
+    { timeoutMs: 4000 },
+    () => existsSync(printed),
+    t,
+  );
+  assert.equal(result.code, null);
+  assert.equal(result.timedOut, true);
+  assert.match(result.output, /SENTINEL-BEFORE-HANG/);
+});
 
 // process.kill(0, 0) signals the caller's own group, so a pid never written would read as a running process.
 test('checking a process whose pid was never written fails the case', () => {
@@ -167,7 +162,7 @@ function writtenPidFile(pid: number, written: Date) {
 
 for (const [recording, { itsOwn, anEarlier }] of Object.entries(RECORDINGS)) {
   if (itsOwn)
-    test(`a process recorded by ${recording} reads as running until it ends`, CASE, async (t) => {
+    test(`a process recorded by ${recording} reads as running until it ends`, async (t) => {
       const running = runningProcess(t);
       itsOwn(running.pid);
       assert.equal(processProbe.alive(running.pid), true, 'it runs');
@@ -188,7 +183,7 @@ for (const [recording, { itsOwn, anEarlier }] of Object.entries(RECORDINGS)) {
 // ends only once the shell has become that sleep, so no shell is left to reap it.
 test(
   'a zombie reads as not running, however it was recorded',
-  { ...CASE, skip: process.platform === 'win32' && 'a Windows process leaves no zombie' },
+  { skip: process.platform === 'win32' && 'a Windows process leaves no zombie' },
   async (t) => {
     const pidFile = join(scratch, 'zombie.pid');
     const child = `sh -c 'until [ "$(cat /proc/$PPID/comm)" = sleep ]; do sleep 0.01; done' &`;
@@ -207,7 +202,7 @@ test(
 );
 
 // Not every script names its pid file among its arguments: a shell script reads it from a variable.
-test('a process whose pid file is not among its arguments reads as running until it ends', CASE, async (t) => {
+test('a process whose pid file is not among its arguments reads as running until it ends', async (t) => {
   const pidFile = join(scratch, 'named-by-a-variable.pid');
   const writer = spawn(
     process.execPath,
@@ -250,7 +245,7 @@ test("a case's environment variables are restored after the case even when it fa
   assert.equal(after, 'before', 'the variable holds its value from before the case');
 });
 
-const POSIX_ONLY = { ...CASE, skip: process.platform === 'win32' && 'Windows ends them through its job: see exec.job' };
+const POSIX_ONLY = { skip: process.platform === 'win32' && 'Windows ends them through its job: see exec.job' };
 
 test(
   'runShell with a timeout kills and names the background processes of a command that finished on its own',
@@ -314,7 +309,7 @@ test(
 );
 
 // With no leftover alive every writer is gone, so the pipes close once read to their end (#245's shortcut, gone here).
-test('runShell answers with the line a background process printed before it was killed', CASE, async (t) => {
+test('runShell answers with the line a background process printed before it was killed', async (t) => {
   const pidFile = join(scratch, 'late-line.pid');
   t.after(() => processProbe.endProcessIn(pidFile));
   const result = await exec.runShell(
@@ -325,7 +320,7 @@ test('runShell answers with the line a background process printed before it was 
   assert.match(result.output, /A-LATE-LINE/);
 });
 
-test('a command that leaves nothing behind reports a confirmed cleanup', CASE, async (t) => {
+test('a command that leaves nothing behind reports a confirmed cleanup', async (t) => {
   const result = await exec.runShell(nodeCommand(t, childScripts.PRINTS_LINE, 'ran'), { timeoutMs: 60_000 });
   assert.equal(result.cleanup.confirmed, true, JSON.stringify(result.cleanup));
   assert.deepEqual(result.cleanup.survivors, []);
@@ -333,7 +328,7 @@ test('a command that leaves nothing behind reports a confirmed cleanup', CASE, a
   assert.equal(result.leftovers, undefined);
 });
 
-test('the result names the containment it used', CASE, async (t) => {
+test('the result names the containment it used', async (t) => {
   // built before each run, so a run after the case's timeout stops at nodeCommand's abort check
   const command = () => nodeCommand(t, childScripts.PRINTS_LINE, 'ran');
   const win = process.platform === 'win32';
@@ -353,7 +348,7 @@ test('the result names the containment it used', CASE, async (t) => {
 
 // The case moves runShell's clock itself, and never past the timeout: a clock that waited for an abort the signal had
 // already given would never fire.
-test('runShell: a signal aborted before the call starts the timeout clock at the call', CASE, async (t) => {
+test('runShell: a signal aborted before the call starts the timeout clock at the call', async (t) => {
   const pidFile = join(scratch, 'aborted-early.pid');
   t.after(() => processProbe.endProcessIn(pidFile));
   const timers = manualTimers.manualTimers();

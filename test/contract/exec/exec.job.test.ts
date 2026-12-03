@@ -15,7 +15,6 @@ import * as manualTimers from '../../support/manual-timers.ts';
 import * as processProbe from '../../support/process-probe.ts';
 import * as options from '../../support/shell-case-options.ts';
 import * as timedOutShell from '../../support/timed-out-shell.ts';
-import * as caseTimeout from '../../support/case-timeout.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'gg-exec-'));
 test.after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -89,13 +88,10 @@ test(
       }),
     );
     // the job is listed only as the run takes it down, so the members are ended once the run has answered
-    t.after(
-      async () => {
-        await running.catch(() => {});
-        members.forEach(processProbe.endProcess);
-      },
-      { timeout: caseTimeout.CASE_TIMEOUT_MS },
-    );
+    t.after(async () => {
+      await running.catch(() => {});
+      members.forEach(processProbe.endProcess);
+    });
     const result = await running;
     t.after(() => result.cleanup.closeJob?.());
     assert.equal(result.code, 0, result.output);

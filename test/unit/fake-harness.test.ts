@@ -4,7 +4,6 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as fakeHarnessModule from '../support/fake-harness.ts';
-import * as caseTimeout from '../support/case-timeout.ts';
 
 const dirs: string[] = [];
 after(() => Promise.all(dirs.map((directory) => rm(directory, { recursive: true, force: true }))));
@@ -156,7 +155,7 @@ test('hang stays pending until cancel', async () => {
 });
 
 // A cancel that was lost leaves the call hung, which fails at the case timeout.
-test('cancel immediately after run still kills a hung call', { timeout: caseTimeout.CASE_TIMEOUT_MS }, async () => {
+test('cancel immediately after run still kills a hung call', async () => {
   const { harness, cwd } = await setup({
     responses: { 'implement/1/red/0/1': { hang: true, files: { 'a.txt': 'a' } } },
   });

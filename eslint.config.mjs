@@ -5,6 +5,7 @@ import { defineConfig } from 'eslint/config';
 import stylistic from '@stylistic/eslint-plugin';
 import tseslint from 'typescript-eslint';
 import ts from 'typescript';
+import { NO_MODULE_STATE, OWN_TIMEOUT } from './scripts/lint-syntax.ts';
 
 // Abbreviations a name may use: id, url, sha, err, gh, pr, json, ms. Every other short form is spelled out, a domain
 // concept with its full GLOSSARY.md term in camelCase; the denylist names the common offenders.
@@ -54,24 +55,6 @@ const namespaceImportWithTypes = (source) => ({
   selector: `ImportDeclaration[source.value=${source}] > :matches(ImportSpecifier, ImportDefaultSpecifier)`,
   message: NAMESPACE_MESSAGE,
 });
-const NO_MODULE_STATE = [
-  {
-    selector:
-      "Program > VariableDeclaration[kind='let'], Program > ExportNamedDeclaration > VariableDeclaration[kind='let']",
-    message:
-      'No module-level `let`: module state leaks between callers and between tests. Pass the value in as a ' +
-      'parameter, or keep it inside the function that owns it.',
-  },
-  {
-    selector:
-      'ExportNamedDeclaration > FunctionDeclaration[id.name=/^set[A-Z]/], ' +
-      'ExportNamedDeclaration > VariableDeclaration > VariableDeclarator[id.name=/^set[A-Z]/], ' +
-      'ExportSpecifier[exported.name=/^set[A-Z]/]',
-    message:
-      'No exported set* function: a setter swaps module state for every caller. Take the dependency as a ' +
-      'parameter from the caller instead.',
-  },
-];
 // gg's own code, not a test: throwIfNoEntry hides only a missing path, and one gg cannot read still throws (#548).
 const STAT_ERRORS = '[name=throwIfNoEntry],[value=throwIfNoEntry],[value.cooked=throwIfNoEntry]';
 const CODE_SYNTAX = [...NO_MODULE_STATE, STAT_ERRORS];
@@ -365,7 +348,12 @@ export default defineConfig([
     files: ['test/**/*.ts'],
     rules: {
       'id-length': ['error', { min: 2, exceptions: [...SHORT_NAMES, 't'] }],
-      'no-restricted-syntax': ['error', namespaceImportWithTypes('/(^|[/])lib[/]/'), ...NO_MODULE_STATE],
+      'no-restricted-syntax': [
+        'error',
+        namespaceImportWithTypes('/(^|[/])lib[/]/'),
+        ...NO_MODULE_STATE,
+        ...OWN_TIMEOUT,
+      ],
     },
   },
   { files: ['test/**/*.test.ts'], rules: { 'max-lines': ['error', 800] } },

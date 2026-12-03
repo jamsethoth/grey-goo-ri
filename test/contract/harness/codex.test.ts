@@ -12,12 +12,10 @@ import * as codexDoctor from '../../../lib/harnesses/codex-doctor.ts';
 import * as contract from '../../../lib/harnesses/contract.ts';
 import * as codexHookHandlers from '../../support/codex-hook-handlers.ts';
 import * as codexOverFakeCli from '../../support/codex-over-fake-cli.ts';
-import * as caseTimeout from '../../support/case-timeout.ts';
 import * as codexPluginHome from '../../support/codex-plugin-home.ts';
 
 const { codexCall, hooksOf } = codexOverFakeCli;
 const fakeCli = codexOverFakeCli.codexOverFakeCli;
-const CASE = { timeout: caseTimeout.CASE_TIMEOUT_MS };
 
 // The thread the start recording opened, which resume-flags-before and resume-config-after resumed, and its rollout.
 const START_THREAD = '01a2044a-1251-7180-8d49-dc1220e52393';
@@ -63,7 +61,7 @@ test('assertHarness accepts the Codex Harness built over the fake CLI', (t) => {
   contract.assertHarness(harness);
 });
 
-test('a completed call returns the final message, thread id and rollout path', CASE, async (t) => {
+test('a completed call returns the final message, thread id and rollout path', async (t) => {
   const fake = fakeCli(t, { scenario: 'start' });
   const { response, result } = await fake.harness.run(codexCall(fake), hooksOf());
   const transcriptPath = String(result.transcriptPath);
@@ -88,38 +86,34 @@ test('a completed call returns the final message, thread id and rollout path', C
 });
 
 // Q18 A: no repository content reaches a call, so there is no repository configuration to digest.
-test(
-  'a completed call reports the CLI version, the model and effort, its exit and no repository digest',
-  CASE,
-  async (t) => {
-    const fake = fakeCli(t, { scenario: 'start' });
-    const { result, failure } = await fake.harness.run(codexCall(fake), hooksOf());
-    assert.deepEqual(
-      {
-        agentCliVersion: result.agentCliVersion,
-        effectiveModel: result.effectiveModel,
-        effectiveEffort: result.effectiveEffort,
-        exitCode: result.exitCode,
-        exitSignal: result.exitSignal,
-        repositoryDigest: result.repositoryDigest,
-        toolCalls: result.usage.delta.toolCalls,
-        failure,
-      },
-      {
-        agentCliVersion: '0.171.0',
-        effectiveModel: 'gpt-6-luna',
-        effectiveEffort: 'low',
-        exitCode: 0,
-        exitSignal: null,
-        repositoryDigest: null,
-        toolCalls: 1,
-        failure: null,
-      },
-    );
-  },
-);
+test('a completed call reports the CLI version, the model and effort, its exit and no repository digest', async (t) => {
+  const fake = fakeCli(t, { scenario: 'start' });
+  const { result, failure } = await fake.harness.run(codexCall(fake), hooksOf());
+  assert.deepEqual(
+    {
+      agentCliVersion: result.agentCliVersion,
+      effectiveModel: result.effectiveModel,
+      effectiveEffort: result.effectiveEffort,
+      exitCode: result.exitCode,
+      exitSignal: result.exitSignal,
+      repositoryDigest: result.repositoryDigest,
+      toolCalls: result.usage.delta.toolCalls,
+      failure,
+    },
+    {
+      agentCliVersion: '0.171.0',
+      effectiveModel: 'gpt-6-luna',
+      effectiveEffort: 'low',
+      exitCode: 0,
+      exitSignal: null,
+      repositoryDigest: null,
+      toolCalls: 1,
+      failure: null,
+    },
+  );
+});
 
-test('a Codex call reports its start and its Command Cleanup', CASE, async (t) => {
+test('a Codex call reports its start and its Command Cleanup', async (t) => {
   const fake = fakeCli(t, { scenario: 'start' });
   const reports: unknown[] = [];
   const { result } = await fake.harness.run(codexCall(fake), hooksOf({ started: (report) => reports.push(report) }));
@@ -131,7 +125,7 @@ test('a Codex call reports its start and its Command Cleanup', CASE, async (t) =
 
 // Decision 2 (F2, codex#19816): the response is the -o file's final message, never a message the stream sent first,
 // here one that fits the schema too.
-test('the response is the final message from -o, never an earlier message in the stream', CASE, async (t) => {
+test('the response is the final message from -o, never an earlier message in the stream', async (t) => {
   const fake = fakeCli(t, {
     scenario: 'start',
     stream: (recorded) =>
@@ -145,7 +139,7 @@ test('the response is the final message from -o, never an earlier message in the
 });
 
 // The request 3.2 regression: with an MCP server active, --output-schema still holds the final message.
-test('the schema with an MCP server active still validates the final message', CASE, async (t) => {
+test('the schema with an MCP server active still validates the final message', async (t) => {
   const fake = fakeCli(t, { scenario: 'mcp-schema' });
   const call = codexCall(fake);
   const { response, result } = await fake.harness.run(call, hooksOf());
@@ -163,7 +157,7 @@ test('the schema with an MCP server active still validates the final message', C
 // The versioned regression fixture of request 3.2 (codex#19816), a case of its own: recorded on the Codex gg pins, a
 // call with a config MCP server active sends a plain-text message before the tool call and the schema's JSON as its
 // final message, and gg's response is that final message. A new Codex minimum fails it until it is re-recorded.
-test('codex#19816 regression, recorded on the pinned codex-cli: the response is the final message', CASE, async (t) => {
+test('codex#19816 regression, recorded on the pinned codex-cli: the response is the final message', async (t) => {
   const fixture = (extension: string) =>
     readFileSync(new URL(`../../fixtures/codex/mcp-schema${extension}`, import.meta.url), 'utf8');
   const recorded = JSON.parse(fixture('.json')) as { cliVersion: string; lastMessage: string };
@@ -191,7 +185,7 @@ test('codex#19816 regression, recorded on the pinned codex-cli: the response is 
   );
 });
 
-test('the prompt goes to the CLI on stdin, never in its argv', CASE, async (t) => {
+test('the prompt goes to the CLI on stdin, never in its argv', async (t) => {
   const fake = fakeCli(t, { scenario: 'start' });
   await fake.harness.run(codexCall(fake, { brief: 'the brief, on stdin' }), hooksOf());
   const { argv, stdin } = fake.received();
@@ -206,7 +200,7 @@ test('the prompt goes to the CLI on stdin, never in its argv', CASE, async (t) =
 
 // Decision 6 (ported, feature-flow 89e1d67 lib/adapters.mjs:70-71): Codex has no system-prompt flag, so the persona
 // leads a Session's first prompt; a resumed thread already holds it.
-test('the persona reaches the first prompt only', CASE, async (t) => {
+test('the persona reaches the first prompt only', async (t) => {
   const fake = fakeCli(t, { scenario: ['start', 'resume-flags-before'] });
   const brief = 'Read README.md and answer with the word it names.';
   await fake.harness.run(codexCall(fake, { brief }), hooksOf());
@@ -223,7 +217,7 @@ test('the persona reaches the first prompt only', CASE, async (t) => {
 
 // Q4 A: gg's skills list goes with the persona into a Session's first prompt only. A hand-off successor's Session is
 // fresh (its call has no resume), so its first prompt carries both.
-test('the skills list reaches the first prompt only, as the persona does', CASE, async (t) => {
+test('the skills list reaches the first prompt only, as the persona does', async (t) => {
   const fake = fakeCli(t, { scenario: ['start', 'resume-flags-before'] });
   const skill = join(fake.codexHome, 'skills', '.system', 'probe-skill');
   mkdirSync(skill, { recursive: true });
@@ -240,7 +234,7 @@ test('the skills list reaches the first prompt only, as the persona does', CASE,
 
 // ADR 0031 point 7, #481 Q2 A: each call lists what Codex has installed afresh before it spawns, never the listing an
 // earlier call took.
-test('each call lists the plugins and MCP servers afresh before it spawns', CASE, async (t) => {
+test('each call lists the plugins and MCP servers afresh before it spawns', async (t) => {
   const fake = fakeCli(t, { scenario: 'start' });
   await fake.harness.run(codexCall(fake), hooksOf());
   await fake.harness.run(codexCall(fake), hooksOf());
@@ -252,7 +246,7 @@ test('each call lists the plugins and MCP servers afresh before it spawns', CASE
 });
 
 // Decision 6 (ported, lib/adapters.mjs:73): the thread id from thread.started, else the resume id.
-test('a resume with no thread.started keeps the resume id', CASE, async (t) => {
+test('a resume with no thread.started keeps the resume id', async (t) => {
   const fake = fakeCli(t, {
     scenario: 'resume-flags-before',
     stream: (recorded) =>
@@ -270,7 +264,7 @@ test('a resume with no thread.started keeps the resume id', CASE, async (t) => {
 
 // Decision 3 (F3): turn.completed's usage is the thread's cumulative total; this call's share is it less the total gg
 // saved after the last call. Codex reports no cost, peak context, turns or compactions, so each stays null.
-test("a resumed call's delta is its cumulative less the earlier total", CASE, async (t) => {
+test("a resumed call's delta is its cumulative less the earlier total", async (t) => {
   const fake = fakeCli(t, { scenario: 'resume-flags-before' });
   const { result } = await fake.harness.run(codexCall(fake, resumed('workspace-write')), hooksOf());
   assert.deepEqual(result.usage, {
@@ -304,7 +298,7 @@ test("a resumed call's delta is its cumulative less the earlier total", CASE, as
 });
 
 // Request section 2, #487: a count the stream never reported is null, never 0; the stream's own tool calls still count.
-test('a call with no turn.completed reports null Usage', CASE, async (t) => {
+test('a call with no turn.completed reports null Usage', async (t) => {
   const fake = fakeCli(t, { scenario: 'start', mode: 'no-result' });
   const { result } = await fake.harness.run(codexCall(fake), hooksOf());
   const unreported = {
@@ -323,7 +317,7 @@ test('a call with no turn.completed reports null Usage', CASE, async (t) => {
   assert.deepEqual(result.usage, { cumulative: unreported, delta: unreported });
 });
 
-test('a usage-limit failure is quota', CASE, async (t) => {
+test('a usage-limit failure is quota', async (t) => {
   const fake = fakeCli(t, { scenario: 'usage-limit' });
   const { response, result, failure } = await fake.harness.run(codexCall(fake), hooksOf());
   assert.deepEqual(
@@ -332,7 +326,7 @@ test('a usage-limit failure is quota', CASE, async (t) => {
   );
 });
 
-test('an auth failure is auth', CASE, async (t) => {
+test('an auth failure is auth', async (t) => {
   const invalid = fakeCli(t, { scenario: 'auth-invalid' });
   const missing = fakeCli(t, { scenario: 'auth-missing' });
   const ended = {
@@ -350,7 +344,7 @@ test('an auth failure is auth', CASE, async (t) => {
 
 // Decision 6 (ported, lib/adapters.mjs:74-78): a resume recomputes the sandbox from its own flags (openai/codex#40149),
 // so the rollout's last turn says what it ran under; a read-only call whose turn ran workspace-write gives nothing.
-test('a resume whose rollout records another sandbox discards the output', CASE, async (t) => {
+test('a resume whose rollout records another sandbox discards the output', async (t) => {
   const fake = fakeCli(t, { scenario: 'resume-flags-before' });
   const { response, result, failure } = await fake.harness.run(codexCall(fake, resumed('read-only')), hooksOf());
   assert.deepEqual(
@@ -359,7 +353,7 @@ test('a resume whose rollout records another sandbox discards the output', CASE,
   );
 });
 
-test('a resume whose rollout is missing fails closed', CASE, async (t) => {
+test('a resume whose rollout is missing fails closed', async (t) => {
   const fake = fakeCli(t, { scenario: 'resume-flags-before', rollout: false });
   const { response, result, failure } = await fake.harness.run(codexCall(fake, resumed('workspace-write')), hooksOf());
   assert.deepEqual(
@@ -370,7 +364,7 @@ test('a resume whose rollout is missing fails closed', CASE, async (t) => {
 
 // Every resume passes -s and -C before resume, where a resumed turn takes them (ADR 0031 point 3), and is held to the
 // rollout's last sandbox: each access the call can ask, over a rollout whose last turn ran each sandbox.
-test("every resume passes -s and -C before resume and checks the rollout's last sandbox", CASE, async (t) => {
+test("every resume passes -s and -C before resume and checks the rollout's last sandbox", async (t) => {
   const rows = [
     ['resume-config-after', 'read-only'],
     ['resume-config-after', 'workspace-write'],
@@ -397,7 +391,7 @@ test("every resume passes -s and -C before resume and checks the rollout's last 
 
 // #481 D12 A, ADR 0031 point 4: no fallback to unelevated, which isolates nothing usable, so an MXC error ends the
 // call as a typed failure and Codex is launched once.
-test('an mxc error ends the call as a typed failure with no second launch', CASE, async (t) => {
+test('an mxc error ends the call as a typed failure with no second launch', async (t) => {
   const fake = fakeCli(t, { scenario: 'start', stream: mxcFailure });
   const { result, failure } = await fake.harness.run(codexCall(fake), hooksOf());
   assert.deepEqual(
@@ -411,7 +405,7 @@ test('an mxc error ends the call as a typed failure with no second launch', CASE
 });
 
 // Q3 A: Codex 0.171 keeps no call log under $CODEX_HOME/logs, so a failed call carries the stream's error and stderr.
-test("a nonzero exit carries the stream's error and stderr", CASE, async (t) => {
+test("a nonzero exit carries the stream's error and stderr", async (t) => {
   const fake = fakeCli(t, { scenario: 'usage-limit', stderr: 'the CLI wrote this to stderr' });
   const { result, failure } = await fake.harness.run(codexCall(fake), hooksOf());
   assert.deepEqual(
@@ -423,7 +417,7 @@ test("a nonzero exit carries the stream's error and stderr", CASE, async (t) => 
 // Decision 4: the outcome comes from the final event, never the exit code. Each recorded stream whose exit was not 0,
 // found from the recordings, by the status its final event gives: unelevated-workspace-write completed its turn and
 // still exited 1.
-test('every recorded nonzero exit takes its outcome from the final event, never the exit code', CASE, async (t) => {
+test('every recorded nonzero exit takes its outcome from the final event, never the exit code', async (t) => {
   const fixtures = new URL('../../fixtures/codex/', import.meta.url);
   const nonzero = readdirSync(fixtures)
     .filter((file) => file.endsWith('.jsonl') && !file.endsWith('.rollout.jsonl'))
@@ -502,7 +496,7 @@ const FAILURE_PATHS: [string, codexOverFakeCli.FakeCodex, Record<string, unknown
   ['a cancel', { scenario: 'start', mode: 'hang' }, {}, true, false],
 ];
 
-test('every failure path resolves a typed result, never a rejection', CASE, async (t) => {
+test('every failure path resolves a typed result, never a rejection', async (t) => {
   const ended: Record<string, unknown> = {};
   for (const [name, cli, changes, cancels] of FAILURE_PATHS) {
     const fake = fakeCli(t, cli);
@@ -539,8 +533,7 @@ test('every failure path resolves a typed result, never a rejection', CASE, asyn
 // fails; Q1 A: its failure names the plugin ids that second listing held and what it printed on stderr, which the
 // Execution Record keeps as the call's failure message.
 test(
-  'a listing that leaves out a declared plugin twice fails the call naming what Codex listed and printed',
-  CASE,
+  'a listing that leaves out a declared plugin twice fails ' + 'the call naming what Codex listed and printed',
   async (t) => {
     const fake = fakeCli(t, {
       scenario: 'start',
@@ -569,7 +562,7 @@ test(
 );
 
 // #602 Q3 B: a short listing that the second listing makes whole runs the call.
-test('a listing that leaves out a declared plugin once is listed again alone, and the call runs', CASE, async (t) => {
+test('a listing that leaves out a declared plugin once is listed again alone, and the call runs', async (t) => {
   const fake = fakeCli(t, {
     scenario: 'start',
     pluginListings: [{ stdout: SHORT_LISTING.stdout }, { stdout: codexPluginHome.RECORDED_PLUGINS }],
@@ -588,7 +581,7 @@ const TURN_COUNTS = ['inputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'outp
 
 // Every failure path: a stream with no turn.completed reports null for each token count in both halves, never 0 or the
 // earlier total; one with it reports each as a number.
-test('every failure path with no turn.completed reports null tokens, and one with it reports them', CASE, async (t) => {
+test('every failure path with no turn.completed reports null tokens, and one with it reports them', async (t) => {
   const broken: string[] = [];
   for (const [name, cli, changes, cancels, turnCompleted] of FAILURE_PATHS) {
     const fake = fakeCli(t, cli);
@@ -618,8 +611,7 @@ const USAGE_CAPABILITY: Record<string, string> = {
 // Every Usage field, in both halves: null where Codex reports none and a number otherwise, with no cost basis, and
 // every reported field's delta is its cumulative less the earlier total.
 test(
-  'every Usage count Codex does not report is null, and a reported one is its cumulative less the earlier total',
-  CASE,
+  'every Usage count Codex does not report is null, and a ' + 'reported one is its cumulative less the earlier total',
   async (t) => {
     const fake = fakeCli(t, { scenario: 'resume-flags-before' });
     const { result } = await fake.harness.run(codexCall(fake, resumed('workspace-write')), hooksOf());
@@ -715,7 +707,7 @@ function addedContext(ran: ReturnType<typeof spawnSync>) {
 
 // Past the budget the hook the launch installs, run on this platform's command over the rollout the call wrote, asks
 // the agent to end handed off with its note (#485 DoD 2; Q2 A: the hook's firing is recorded, its answer constructed).
-test("past its context budget a Codex Agent's hook asks for a hand-off", CASE, async (t) => {
+test("past its context budget a Codex Agent's hook asks for a hand-off", async (t) => {
   const { fake, result, argv, postToolUse } = await budgetedCall(t);
   assert.ok(codexHookHandlers.overrides(argv).includes('features.hooks=true'), JSON.stringify(argv));
   assert.ok(argv.includes('--dangerously-bypass-hook-trust'), JSON.stringify(argv));
@@ -729,7 +721,7 @@ test("past its context budget a Codex Agent's hook asks for a hand-off", CASE, a
 
 // Request 3.2: commandWindows is required for any hook on win32, and it runs there from a worktree whose path holds a
 // space, as every path the fake gives does.
-test("the hook's win32 command runs", { ...CASE, skip: process.platform !== 'win32' && 'win32 only' }, async (t) => {
+test("the hook's win32 command runs", { skip: process.platform !== 'win32' && 'win32 only' }, async (t) => {
   const { fake, result, postToolUse } = await budgetedCall(t);
   const commandWindows = postToolUse[0]?.keys.commandWindows;
   assert.ok(commandWindows, `the hook has a commandWindows: ${JSON.stringify(postToolUse)}`);
