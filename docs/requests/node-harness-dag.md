@@ -67,6 +67,22 @@ Agents live in a shared `agents` library in each source's `gg.json`, and a Flow 
 `use`s a library agent with field overrides. Provenance, stats, session state and the trace key on the vertex id and
 visit number.
 
+Fallback (ADR 0037; to come in #610 and #611, when the table above gains its row): an Agent's optional `fallback` is an
+ordered list of `{ use: <agent>, when: <condition> }`, the user's choice of which Agent takes the work and when.
+`when` is one Rule Table condition (3.4) over `failure.class` and `outcome` (the Visit's last Attempt's Failure Class,
+and its engine Outcome when that is `harness-transient`, `harness-timeout`, `harness-unparsed` or `harness-handoff`),
+`visit`, `vertex`, `run.quota` and `run.unavailable`. The two `run` fields are booleans about the Harness of the Agent
+whose list is read, false at each `gg run`'s start: `run.quota` is true once that Harness gave a `quota` failure
+earlier in the same `gg run`, `run.unavailable` once it failed preflight. Before every Attempt, from the Vertex's Agent,
+the first entry whose `when` holds picks the Agent, whose own list is read in turn; the validator refuses a cycle, and
+a fallback whose `access` differs from its Agent's. A failure is caught when, in that walk after it, an entry's `when`
+holds and the walk ends at an Agent other than the one that failed: that Agent runs the next Attempt, in the same
+Visit, in place of the failure's fixed row (3.4), after a writing Agent's work goes to a Rescue Ref and the worktree
+back to the Visit's baseline (ADR 0011), in a fresh Session, with no Approval. An Integrity Violation and
+`cleanup-unconfirmed` are never caught. `gg doctor` warns on an entry that names `auth` or `budget`. Preflight fails
+an Agent on a Harness that failed it unless an entry whose `when` holds with `run.unavailable` true and no failure yet
+names an Agent on a passing Harness.
+
 Secrets (ADR 0035, #517): gg holds no MCP server's token. An Agent's `mcp` lists server names only, and each Harness's
 `validate` refuses a listed server whose stored definition holds a literal value or forwards a variable from gg's
 environment; a token comes only from the CLI's own login or a command the definition runs to resolve one (such as
@@ -386,7 +402,7 @@ to its effective check list:
 | any | any | cleanup unconfirmed | stop: `cleanup-unconfirmed`; Pending cleanup hold (`gg:await:cleanup`), with no retry, rollback or routing until cleanup is confirmed |
 | any | any | integrity violation | stop: discard the agent's changes, needs-human |
 | failed, class transient or rate-limited | none | integrity only | retry the attempt within the class budget, honouring `retryAfterMs`; exhausted: `harness-transient` |
-| failed, class auth, quota or budget | none | integrity only | stop the whole run: every active ticket to needs-human, class on the run end event; a Pending one (an Approval Request made, or a cleanup hold) is left Pending as it was |
+| failed, class auth, quota or budget | none | integrity only | unless an Agent's `fallback` catches it (3.1), stop the whole run: every active ticket to needs-human, class on the run end event; a Pending one (an Approval Request made, or a cleanup hold) is left Pending as it was |
 | timed-out or killed | ignored, even if partial | integrity only | one retry as a fresh attempt, resuming the session where the harness allows; then `harness-timeout` |
 | failed, class unknown | none | integrity only | needs-human, no retry |
 | completed | invalid: field missing, malformed, or more than one token | integrity only | parse-failure retry resuming the session with a return-the-result nudge, default 1; exhausted: `harness-unparsed` |
@@ -402,11 +418,17 @@ PR, push or ready Action), so a class means one thing whichever source reports i
 | Failure Class | Reach | A Harness Attempt | A remote Action |
 |---|---|---|---|
 | transient, rate-limited | retry | retried within the class budget | retried within the Action's remote budget, after GitHub's own wait |
-| auth, quota, budget | run | stop the whole run | stop the whole run: its Execution ends at needs-human with a run-stop Terminal Reason naming the Action, every other at its next check |
+| auth, quota, budget | run | stop the whole run, unless an Agent's `fallback` catches it | stop the whole run: its Execution ends at needs-human with a run-stop Terminal Reason naming the Action, every other at its next check |
 | permission, rejected, invalid, unknown | ticket | needs-human, no retry | a fault of its own Ticket, no retry |
 
 A remote 401 and git's own credential failure are auth; a 403 that is not a rate limit is permission (a token scope or
 branch protection). A Harness reports only auth, quota, budget, rate-limited, transient and unknown.
+
+An Agent's `fallback` (3.1, ADR 0037) catches a Harness Attempt's failure when, in the walk after it, an entry's `when`
+holds and the walk ends at an Agent other than the one that failed: the next Attempt goes to that Agent in place of its
+row in the Transition Table and the Harness column above, whether that row retries, stops the Run, ends at needs-human
+or gives a routed `harness-*` Outcome. Otherwise the row decides as above. The cleanup-unconfirmed and
+integrity rows are never caught, and neither is a remote Action's failure.
 
 Outcomes are the Procedure's own (its tokens, its tables' Outcomes and `otherwise`) plus gg's engine Outcomes
 `failed`, `harness-transient`, `harness-timeout`, `harness-unparsed`, `harness-handoff` and `nothing-to-publish`, each
