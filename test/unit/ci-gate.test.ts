@@ -196,3 +196,178 @@ test('with no deadline argument the gate stops at 28 minutes, under a Check time
   assert.equal(result.lines.at(-1), 'failed: deadline: 28 minutes ran out watching ci run 4242');
   assert.equal(world.minute(), 28);
 });
+
+// Condition 1's two edges (#608 Red part 2, decide level): a branch with no PR fails; a PR GitHub is still computing,
+// `mergeable` UNKNOWN, waits within the UNSTABLE wait as Q3 A has UNKNOWN wait.
+
+test('a branch with no PR fails condition 1, naming the branch', async () => {
+  const world = fakeCi.fakeCi({ pr: null });
+  const result = await ciGate.main([], world.deps);
+  assert.equal(result.code, 1);
+  assert.equal(result.lines.at(-1), `failed: condition 1, mergeable: no PR for branch ${BRANCH}`);
+});
+
+test('a PR whose mergeable reads UNKNOWN is read again until it reads MERGEABLE', async () => {
+  const world = fakeCi.fakeCi({
+    pr: { mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' },
+    prChanges: [{ fromMinute: 3, pr: { mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN' } }],
+    runs: [fakeCi.ciRun({ completedAt: 0 })],
+  });
+  const result = await ciGate.main([], world.deps);
+  assert.equal(result.code, 0);
+  assert.equal(result.lines.at(-1), 'passed: every condition holds');
+  assert.equal(world.minute(), 3);
+});
+
+test('mergeable still UNKNOWN when the UNSTABLE wait runs out fails condition 1, naming the wait', async () => {
+  const world = fakeCi.fakeCi({ pr: { mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' } });
+  const result = await ciGate.main(['--unstable-wait', '4'], world.deps);
+  assert.equal(result.code, 1);
+  assert.equal(result.lines.at(-1), 'failed: condition 1, mergeable: PR #12 still reads UNKNOWN after 4 minutes');
+  assert.equal(world.minute(), 4);
+});
+
+// Condition 4: the PR has no open code-scanning alert, read for the PR itself.
+
+test('an open code-scanning alert on the PR fails condition 4, naming each alert, its rule and where', async () => {
+  const world = fakeCi.fakeCi({
+    runs: [fakeCi.ciRun({ completedAt: 0 })],
+    alerts: [
+      fakeCi.alert(),
+      fakeCi.alert({
+        number: 8,
+        rule: { id: 'js/path-injection', severity: 'error', description: 'Uncontrolled data used in path expression' },
+        most_recent_instance: { ref: 'refs/pull/12/merge', location: { path: 'lib/paths.ts', start_line: 9 } },
+      }),
+    ],
+  });
+  const result = await ciGate.main([], world.deps);
+  assert.equal(result.code, 1);
+  assert.equal(
+    result.lines.at(-1),
+    'failed: condition 4, code scanning: PR #12 has open alerts ' +
+      '#7 js/bad-code-sanitization (lib/render.ts:40), #8 js/path-injection (lib/paths.ts:9)',
+  );
+});
+
+test('a fixed or dismissed alert on the PR does not fail condition 4', async () => {
+  const world = fakeCi.fakeCi({
+    runs: [fakeCi.ciRun({ completedAt: 0 })],
+    alerts: [fakeCi.alert({ state: 'fixed' }), fakeCi.alert({ number: 8, state: 'dismissed' })],
+  });
+  const result = await ciGate.main([], world.deps);
+  assert.equal(result.code, 0);
+  assert.equal(result.lines.at(-1), 'passed: every condition holds');
+});
+
+test('the alerts are read for the PR, after its run passed', async () => {
+  const world = fakeCi.fakeCi({ runs: [fakeCi.ciRun({ completedAt: 4 })] });
+  await ciGate.main([], world.deps);
+  const reads = world.calls.filter((call) => call.args.some((arg) => arg.includes('code-scanning/alerts')));
+  assert.equal(reads.length, 1, 'one alerts read');
+  assert.match(reads[0]?.args.find((arg) => arg.includes('code-scanning/alerts')) ?? '', /[?&]pr=12(&|$)/);
+  assert.equal(reads[0]?.minute, 4);
+});
+
+// Condition 5 (#608 Q3 A): every merge state GitHub lists gets one verdict. CLEAN and HAS_HOOKS pass, UNSTABLE and
+// UNKNOWN wait within the UNSTABLE wait, the rest fail with the state named.
+
+const MERGE_STATES = ['BEHIND', 'BLOCKED', 'CLEAN', 'DIRTY', 'DRAFT', 'HAS_HOOKS', 'UNKNOWN', 'UNSTABLE'];
+const PASSING = ['CLEAN', 'HAS_HOOKS'];
+const WAITING = ['UNKNOWN', 'UNSTABLE'];
+
+for (const state of MERGE_STATES.filter((listed) => PASSING.includes(listed))) {
+  test(`merge state ${state} passes condition 5`, async () => {
+    const world = fakeCi.fakeCi({ pr: { mergeStateStatus: state }, runs: [fakeCi.ciRun({ completedAt: 0 })] });
+    const result = await ciGate.main([], world.deps);
+    assert.equal(result.code, 0);
+    assert.equal(result.lines.at(-1), 'passed: every condition holds');
+    assert.equal(world.minute(), 0);
+  });
+}
+
+for (const state of MERGE_STATES.filter((listed) => !PASSING.includes(listed) && !WAITING.includes(listed))) {
+  test(`merge state ${state} fails condition 5 at once, naming the state`, async () => {
+    const world = fakeCi.fakeCi({ pr: { mergeStateStatus: state }, runs: [fakeCi.ciRun({ completedAt: 0 })] });
+    const result = await ciGate.main([], world.deps);
+    assert.equal(result.code, 1);
+    assert.equal(result.lines.at(-1), `failed: condition 5, merge state: PR #12 reads ${state}`);
+    assert.equal(world.minute(), 0);
+  });
+}
+
+for (const state of WAITING) {
+  test(`merge state ${state} is read again until it reads CLEAN, then passes`, async () => {
+    const world = fakeCi.fakeCi({
+      pr: { mergeStateStatus: state },
+      prChanges: [{ fromMinute: 3, pr: { mergeStateStatus: 'CLEAN' } }],
+      runs: [fakeCi.ciRun({ completedAt: 0 })],
+    });
+    const result = await ciGate.main([], world.deps);
+    assert.equal(result.code, 0);
+    assert.equal(result.lines.at(-1), 'passed: every condition holds');
+    assert.equal(world.minute(), 3);
+  });
+
+  test(`merge state ${state} through the UNSTABLE wait, counted from its first read, fails condition 5`, async () => {
+    const world = fakeCi.fakeCi({ pr: { mergeStateStatus: state }, runs: [fakeCi.ciRun({ completedAt: 2 })] });
+    const result = await ciGate.main(['--unstable-wait', '4'], world.deps);
+    assert.equal(result.code, 1);
+    assert.equal(result.lines.at(-1), `failed: condition 5, merge state: PR #12 still reads ${state} after 4 minutes`);
+    assert.equal(world.minute(), 6);
+  });
+}
+
+test('an unlisted merge state fails condition 5, naming it', async () => {
+  const world = fakeCi.fakeCi({ pr: { mergeStateStatus: 'QUEUED' }, runs: [fakeCi.ciRun({ completedAt: 0 })] });
+  const result = await ciGate.main([], world.deps);
+  assert.equal(result.code, 1);
+  assert.equal(result.lines.at(-1), 'failed: condition 5, merge state: PR #12 reads QUEUED');
+});
+
+test('the merge state is read once the run passed, not from the first read of the PR', async () => {
+  const world = fakeCi.fakeCi({
+    pr: { mergeStateStatus: 'BLOCKED' },
+    prChanges: [{ fromMinute: 5, pr: { mergeStateStatus: 'CLEAN' } }],
+    runs: [fakeCi.ciRun({ completedAt: 8 })],
+  });
+  const result = await ciGate.main([], world.deps);
+  assert.equal(result.code, 0);
+  assert.equal(result.lines.at(-1), 'passed: every condition holds');
+});
+
+test('the deadline ends the UNSTABLE wait before its own cap and names that wait', async () => {
+  const world = fakeCi.fakeCi({ pr: { mergeStateStatus: 'UNSTABLE' }, runs: [fakeCi.ciRun({ completedAt: 4 })] });
+  const result = await ciGate.main(['--deadline', '6'], world.deps);
+  assert.equal(result.code, 1);
+  assert.equal(result.lines.at(-1), "failed: deadline: 6 minutes ran out waiting on PR #12's merge state UNSTABLE");
+  assert.equal(world.minute(), 6);
+});
+
+// A draft (#608 Q2 A): conditions 1 to 4 only, condition 5 skipped and said so; the Flow runs the gate again after
+// pr-ready.
+
+test('a draft PR whose conditions 1 to 4 hold passes with condition 5 skipped, and says so', async () => {
+  const world = fakeCi.fakeCi({
+    pr: { isDraft: true, mergeStateStatus: 'BLOCKED' },
+    runs: [fakeCi.ciRun({ completedAt: 0 })],
+  });
+  const result = await ciGate.main([], world.deps);
+  assert.equal(result.code, 0);
+  assert.ok(result.lines.includes('skipped: condition 5, merge state: PR #12 is a draft'), result.lines.join('\n'));
+  assert.equal(result.lines.at(-1), 'passed: conditions 1 to 4 hold');
+});
+
+test('a draft PR with an open alert still fails condition 4', async () => {
+  const world = fakeCi.fakeCi({
+    pr: { isDraft: true },
+    runs: [fakeCi.ciRun({ completedAt: 0 })],
+    alerts: [fakeCi.alert()],
+  });
+  const result = await ciGate.main([], world.deps);
+  assert.equal(result.code, 1);
+  assert.equal(
+    result.lines.at(-1),
+    'failed: condition 4, code scanning: PR #12 has open alerts #7 js/bad-code-sanitization (lib/render.ts:40)',
+  );
+});

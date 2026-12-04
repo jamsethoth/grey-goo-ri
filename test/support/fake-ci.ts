@@ -4,6 +4,7 @@
 // tests, so it has no contract suite (docs/testing.md).
 import type * as github from '../../lib/github.ts';
 import type * as ciGate from '../../scripts/ci-gate.ts';
+import * as fakeGh from './fake-gh.ts';
 
 export const MINUTE = 60_000;
 export const BRANCH = 'feature';
@@ -35,12 +36,29 @@ export interface FakeDispatchedRun {
   conclusion: string;
 }
 
+// A code-scanning alert as the REST API lists it, trimmed to the fields a reader of it names.
+export interface FakeCiAlert {
+  number: number;
+  state: string;
+  rule: { id: string; severity: string; description: string };
+  most_recent_instance: { ref: string; location: { path: string; start_line: number } };
+}
+
+// The PR's fields from minute `fromMinute` on, over those given before it: GitHub's merge state as it settles.
+export interface FakeCiPrChange {
+  fromMinute: number;
+  pr: Partial<FakeCiPr>;
+}
+
 export interface FakeCiOptions {
-  pr?: Partial<FakeCiPr>;
+  // null: the branch has no PR.
+  pr?: Partial<FakeCiPr> | null;
+  prChanges?: FakeCiPrChange[];
   runs?: FakeCiRun[];
   // null: a dispatch starts no run that lists.
   dispatchedRun?: FakeDispatchedRun | null;
-  alerts?: unknown[];
+  // The PR's alerts, listed only for a read that names the PR, and only the open ones for a read that asks for them.
+  alerts?: FakeCiAlert[];
 }
 
 export interface FakeCiCall {
@@ -57,6 +75,15 @@ export const ciRun = (overrides: Partial<FakeCiRun> = {}): FakeCiRun => ({
   listedAt: 0,
   completedAt: 10,
   conclusion: 'success',
+  ...overrides,
+});
+
+// An open alert on the PR's merge ref, in the shape the probe of the repository's alerts listed.
+export const alert = (overrides: Partial<FakeCiAlert> = {}): FakeCiAlert => ({
+  number: 7,
+  state: 'open',
+  rule: { id: 'js/bad-code-sanitization', severity: 'error', description: 'Improper code sanitization' },
+  most_recent_instance: { ref: 'refs/pull/12/merge', location: { path: 'lib/render.ts', start_line: 40 } },
   ...overrides,
 });
 
@@ -85,11 +112,11 @@ const listed = (run: FakeCiRun, minute: number) => ({
 const FILTERS = ['--workflow', '-w', '--commit', '-c', '--branch', '-b', '--event', '-e', '--status', '-s'];
 
 // What the fake holds, which its answers read and change.
-function ciState({ pr = {}, runs = [ciRun()], dispatchedRun, alerts = [] }: FakeCiOptions) {
+function ciState({ pr = {}, prChanges = [], runs = [ciRun()], dispatchedRun, alerts = [] }: FakeCiOptions) {
   const time = { now: 0, sleeps: [] as number[] };
   const held = [...runs];
   const minute = () => time.now / MINUTE;
-  const view: FakeCiPr = {
+  const first: FakeCiPr | null = pr && {
     number: 12,
     mergeable: 'MERGEABLE',
     headRefOid: HEAD,
@@ -101,7 +128,12 @@ function ciState({ pr = {}, runs = [ciRun()], dispatchedRun, alerts = [] }: Fake
     time,
     calls: [] as FakeCiCall[],
     held,
-    view,
+    // The PR as it reads now.
+    view: () =>
+      first &&
+      prChanges
+        .filter((change) => change.fromMinute <= minute())
+        .reduce<FakeCiPr>((viewed, change) => ({ ...viewed, ...change.pr }), first),
     dispatched: dispatchedRun === undefined ? { listedAfter: 1, takes: 10, conclusion: 'success' } : dispatchedRun,
     alerts,
     minute,
@@ -140,13 +172,29 @@ function answerWorkflow(state: CiState, args: string[]) {
   return '';
 }
 
+function answerPr(state: CiState, args: string[]) {
+  const view = state.view();
+  if (view) return JSON.stringify(picked(args, view));
+  throw fakeGh.ghError(args, { stderr: `no pull requests found for branch "${BRANCH}"` });
+}
+
+// GET code-scanning/alerts?pr=<number>&state=open, as gg-ticket's review step reads them: a read naming no PR lists
+// the default branch's alerts, none here.
+function answerAlerts(state: CiState, path: string) {
+  const query = new URLSearchParams(path.split('?')[1] ?? '');
+  const view = state.view();
+  if (!view || query.get('pr') !== String(view.number)) return '[]';
+  const wanted = query.get('state');
+  return JSON.stringify(state.alerts.filter((listed) => wanted === null || listed.state === wanted));
+}
+
 function answer(state: CiState, args: string[]) {
   const [noun, verb, target] = args;
-  if (noun === 'pr' && verb === 'view' && (target === BRANCH || target?.startsWith('-')))
-    return JSON.stringify(picked(args, state.view));
+  if (noun === 'pr' && verb === 'view' && (target === BRANCH || target?.startsWith('-'))) return answerPr(state, args);
   if (noun === 'run') return answerRun(state, args);
   if (noun === 'workflow') return answerWorkflow(state, args);
-  if (noun === 'api' && args.some((arg) => arg.includes('code-scanning/alerts'))) return JSON.stringify(state.alerts);
+  const alertsPath = noun === 'api' ? args.find((arg) => arg.includes('code-scanning/alerts')) : undefined;
+  if (alertsPath !== undefined) return answerAlerts(state, alertsPath);
   return null;
 }
 
