@@ -16,7 +16,8 @@ function wrongAnswer({ path, call }: Answered, wanted: string): never {
 }
 export const text = (node: Answered) => (typeof node.value === 'string' ? node.value : wrongAnswer(node, 'a string'));
 export const count = (node: Answered) => (typeof node.value === 'number' ? node.value : wrongAnswer(node, 'a number'));
-const flag = (node: Answered) => (typeof node.value === 'boolean' ? node.value : wrongAnswer(node, 'true or false'));
+export const flag = (node: Answered) =>
+  typeof node.value === 'boolean' ? node.value : wrongAnswer(node, 'true or false');
 // gh leaves out a field it has no value for, or gives null.
 const absent = (node: Answered) => node.value == null;
 
