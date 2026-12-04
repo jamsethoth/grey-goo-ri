@@ -2,7 +2,6 @@
 // workflow runs as each is listed and completes over time, a dispatch and the run it starts, and the open
 // code-scanning alerts. Each answer has the shape `gh` gave in #608's probes (probes/608/gh-probe/). gh is never run in
 // tests, so it has no contract suite (docs/testing.md).
-import type * as github from '../../lib/github.ts';
 import type * as ciGate from '../../scripts/ci-gate.ts';
 import * as fakeGh from './fake-gh.ts';
 
@@ -50,6 +49,18 @@ export interface FakeCiPrChange {
   pr: Partial<FakeCiPr>;
 }
 
+// A gh call that misbehaves, named by its first words (`pr view`, `run list`, `workflow run`, `run view`, `api`), from
+// minute `fromMinute` on: it takes `takesMinutes`, cut at the time the gate gave it as exec.run's timeout cuts gh
+// unless it `ignoresTimeout`, then fails with `error` on gh's stderr, or answers `answer` in place of its own.
+export interface FakeCiFault {
+  call: string;
+  fromMinute?: number;
+  takesMinutes?: number;
+  ignoresTimeout?: boolean;
+  error?: string;
+  answer?: string;
+}
+
 export interface FakeCiOptions {
   // null: the branch has no PR.
   pr?: Partial<FakeCiPr> | null;
@@ -59,6 +70,7 @@ export interface FakeCiOptions {
   dispatchedRun?: FakeDispatchedRun | null;
   // The PR's alerts, listed only for a read that names the PR, and only the open ones for a read that asks for them.
   alerts?: FakeCiAlert[];
+  fault?: FakeCiFault;
 }
 
 export interface FakeCiCall {
@@ -198,11 +210,27 @@ function answer(state: CiState, args: string[]) {
   return null;
 }
 
+// The fault's answer, or undefined when the call goes on to its own answer.
+async function faulted(fault: FakeCiFault, args: string[], timeoutMs: number, time: { now: number }) {
+  const takes = (fault.takesMinutes ?? 0) * MINUTE;
+  if (!fault.ignoresTimeout && takes > timeoutMs) {
+    time.now += timeoutMs;
+    throw new Error(`gh ${args.join(' ')} timed out after ${timeoutMs} ms`);
+  }
+  time.now += takes;
+  if (fault.error !== undefined) throw fakeGh.ghError(args, { stderr: fault.error });
+  return fault.answer;
+}
+
 export function fakeCi(options: FakeCiOptions = {}) {
   const state = ciState(options);
   const { time, calls, minute } = state;
-  const gh: github.Transport = async (args) => {
+  const { fault } = options;
+  const gh: ciGate.GateDeps['gh'] = async (args, timeoutMs) => {
     calls.push({ args, minute: minute() });
+    const faults = fault && args.join(' ').startsWith(fault.call) && minute() >= (fault.fromMinute ?? 0);
+    const misbehaved = faults ? await faulted(fault, args, timeoutMs, time) : undefined;
+    if (misbehaved !== undefined) return misbehaved;
     const answered = answer(state, args);
     if (answered === null) throw new Error(`fake ci has no answer for gh ${args.join(' ')}`);
     return answered;

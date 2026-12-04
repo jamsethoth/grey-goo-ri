@@ -371,3 +371,96 @@ test('a draft PR with an open alert still fails condition 4', async () => {
     'failed: condition 4, code scanning: PR #12 has open alerts #7 js/bad-code-sanitization (lib/render.ts:40)',
   );
 });
+
+// The final read of the PR (#608 review r1 F2): condition 1 again once the run passed, on a draft as on a ready PR.
+
+for (const isDraft of [false, true]) {
+  const kind = isDraft ? 'a draft' : 'a ready PR';
+  test(`on ${kind}, a head that moves during the run fails condition 1, naming both heads`, async () => {
+    const world = fakeCi.fakeCi({
+      pr: { isDraft },
+      prChanges: [{ fromMinute: 2, pr: { headRefOid: 'dead0001' } }],
+      runs: [fakeCi.ciRun({ completedAt: 4 })],
+    });
+    const result = await ciGate.main([], world.deps);
+    assert.equal(result.code, 1);
+    assert.equal(
+      result.lines.at(-1),
+      `failed: condition 1, mergeable: PR #12's head is dead0001, not the branch's ${HEAD}`,
+    );
+  });
+
+  test(`on ${kind}, a conflict that appears during the run fails condition 1`, async () => {
+    const world = fakeCi.fakeCi({
+      pr: { isDraft },
+      prChanges: [{ fromMinute: 2, pr: { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' } }],
+      runs: [fakeCi.ciRun({ completedAt: 4 })],
+    });
+    const result = await ciGate.main([], world.deps);
+    assert.equal(result.code, 1);
+    assert.equal(result.lines.at(-1), 'failed: condition 1, mergeable: PR #12 reads CONFLICTING');
+  });
+}
+
+test('a draft made ready during the run is judged on condition 5', async () => {
+  const world = fakeCi.fakeCi({
+    pr: { isDraft: true, mergeStateStatus: 'BLOCKED' },
+    prChanges: [{ fromMinute: 2, pr: { isDraft: false } }],
+    runs: [fakeCi.ciRun({ completedAt: 4 })],
+  });
+  const result = await ciGate.main([], world.deps);
+  assert.equal(result.code, 1);
+  assert.equal(result.lines.at(-1), 'failed: condition 5, merge state: PR #12 reads BLOCKED');
+});
+
+// Every gh call the gate makes (#608 review r1 F1 and F3), by its first words, the minute it is first made in its
+// world, and the condition a failure in it names; the run completes at minute 4, and the dispatch's world lists none.
+const GH_CALLS = [
+  { call: 'pr view', fromMinute: 0, runs: undefined, step: 'condition 1, mergeable' },
+  { call: 'run list', fromMinute: 0, runs: undefined, step: 'condition 2, run found' },
+  { call: 'workflow run', fromMinute: 0, runs: [], step: 'condition 2, run found' },
+  { call: 'run view', fromMinute: 0, runs: undefined, step: 'condition 3, run passed' },
+  { call: 'api', fromMinute: 0, runs: undefined, step: 'condition 4, code scanning' },
+  { call: 'pr view', fromMinute: 4, runs: undefined, step: 'conditions 1 and 5, the final PR read' },
+];
+const worldOf = ({ call, fromMinute, runs }: (typeof GH_CALLS)[number], fault: Partial<fakeCi.FakeCiFault>) =>
+  fakeCi.fakeCi({ runs: runs ?? [fakeCi.ciRun({ completedAt: 4 })], fault: { call, fromMinute, ...fault } });
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+for (const site of GH_CALLS) {
+  const ranOut = new RegExp(`^failed: deadline: 28 minutes ran out on gh ${site.call} .*\\(${escaped(site.step)}\\)$`);
+
+  test(`gh ${site.call} in ${site.step} that stalls is cut at the deadline, which the last line names`, async () => {
+    const world = worldOf(site, { takesMinutes: 40 });
+    const result = await ciGate.main([], world.deps);
+    assert.equal(result.code, 1);
+    assert.match(result.lines.at(-1) ?? '', ranOut);
+    assert.equal(world.minute(), 28);
+  });
+
+  test(`gh ${site.call} in ${site.step} that answers past the deadline is refused`, async () => {
+    const world = worldOf(site, { takesMinutes: 40, ignoresTimeout: true });
+    const result = await ciGate.main([], world.deps);
+    assert.equal(result.code, 1);
+    assert.match(result.lines.at(-1) ?? '', ranOut);
+  });
+
+  test(`gh ${site.call} in ${site.step} that fails ends on its condition and its error`, async () => {
+    const world = worldOf(site, { error: 'HTTP 401: Bad credentials' });
+    const result = await ciGate.main([], world.deps);
+    assert.equal(result.code, 1);
+    assert.equal(result.lines.at(-1), `failed: ${site.step}: HTTP 401: Bad credentials`);
+    assert.match(result.detail ?? '', /HTTP 401: Bad credentials/);
+  });
+}
+
+// The dispatch's answer is never read, so only the reads are given one they cannot read.
+for (const site of GH_CALLS.filter((listed) => listed.call !== 'workflow run')) {
+  test(`gh ${site.call} in ${site.step} answering in a shape the gate cannot read ends on its condition`, async () => {
+    const world = worldOf(site, { answer: 'null' });
+    const result = await ciGate.main([], world.deps);
+    assert.equal(result.code, 1);
+    const named = new RegExp(`^failed: ${escaped(site.step)}: gh ${site.call} .* gave answer `);
+    assert.match(result.lines.at(-1) ?? '', named);
+  });
+}
