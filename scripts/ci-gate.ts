@@ -79,7 +79,7 @@ export function parseArguments(argv: string[]): GateOptions {
     const value = argv[i + 1];
     const option = OPTION_OF.get(flag);
     if (option === undefined) throw new GateUsageError(`unknown argument ${flag}`);
-    if (value === undefined) throw new GateUsageError(`${flag} takes a value`);
+    if (value === undefined || value.startsWith('-')) throw new GateUsageError(`${flag} takes a value`);
     if (option === 'workflow') {
       options.workflow = value;
       continue;
@@ -131,7 +131,6 @@ async function waitFor<Result>(
       const polled = await read();
       if ('done' in polled) return polled.done;
       const now = gate.clock.now();
-      if (now >= until) throw new GateFailedError(polled.waiting.timedOut);
       await gate.clock.sleep(Math.min(gate.options.pollMinutes * MINUTE, until - now, deadline - now));
       if (gate.clock.now() >= deadline) throw ranOut(gate, polled.waiting.ranOut);
       if (gate.clock.now() >= until) throw new GateFailedError(polled.waiting.timedOut);

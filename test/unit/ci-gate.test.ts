@@ -36,6 +36,16 @@ test('a wait of no minutes is a usage error naming its argument', () => {
   });
 });
 
+// A flag never takes the next flag as its value, text or number (#608 batch 1 F6).
+for (const flag of Object.values(ciGate.FLAGS)) {
+  test(`${flag} followed by another flag is a usage error naming ${flag}`, () => {
+    assert.throws(() => ciGate.parseArguments([flag, '--poll']), {
+      name: 'GateUsageError',
+      message: `${flag} takes a value`,
+    });
+  });
+}
+
 test('an unknown argument exits 2 with the usage', async () => {
   const world = fakeCi.fakeCi();
   const result = await ciGate.main(['--wait', '5'], world.deps);
