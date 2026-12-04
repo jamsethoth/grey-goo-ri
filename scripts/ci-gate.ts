@@ -98,6 +98,8 @@ interface Gate extends GateDeps {
   lines: string[];
   // The condition in progress, which an error the gate did not foresee names (#608 review r1 F3).
   step: string;
+  // The capped wait in progress, whose end bounds each call made in it as the deadline does (#608 review r2).
+  cap?: { end: number; minutes: number };
 }
 
 // A wait's read that has not got what it waits on: the line when its own cap runs out, and what the deadline cut.
@@ -113,39 +115,55 @@ const ranOut = (gate: Gate, wait: string) =>
   new GateFailedError(`deadline: ${gate.options.deadlineMinutes} minutes ran out ${wait}`);
 
 // Reads until `read` gives its result, sleeping the poll interval between reads, each sleep cut to the wait's end
-// and the deadline, so the gate stops at either itself; no read starts at the deadline.
+// and the deadline, so the gate stops at either itself; no read starts at either. The wait is held on the gate while
+// it runs, so every gh call made in it is cut at its end too (#608 review r2 D2 A).
 async function waitFor<Result>(
   gate: Gate,
-  until: number,
+  from: number,
+  minutes: number,
   read: () => Promise<{ done: Result } | { waiting: Waiting }>,
 ): Promise<Result> {
   const deadline = deadlineOf(gate);
-  for (;;) {
-    const polled = await read();
-    if ('done' in polled) return polled.done;
-    const now = gate.clock.now();
-    if (now >= until) throw new GateFailedError(polled.waiting.timedOut);
-    await gate.clock.sleep(Math.min(gate.options.pollMinutes * MINUTE, until - now, deadline - now));
-    if (gate.clock.now() >= deadline) throw ranOut(gate, polled.waiting.ranOut);
+  const until = from + minutes * MINUTE;
+  gate.cap = { end: until, minutes };
+  try {
+    for (;;) {
+      const polled = await read();
+      if ('done' in polled) return polled.done;
+      const now = gate.clock.now();
+      if (now >= until) throw new GateFailedError(polled.waiting.timedOut);
+      await gate.clock.sleep(Math.min(gate.options.pollMinutes * MINUTE, until - now, deadline - now));
+      if (gate.clock.now() >= deadline) throw ranOut(gate, polled.waiting.ranOut);
+      if (gate.clock.now() >= until) throw new GateFailedError(polled.waiting.timedOut);
+    }
+  } finally {
+    gate.cap = undefined;
   }
 }
 
-// A gh call is a wait too (#608 Q1 A): it gets the time left, so a stalled gh is cut at the deadline, and an answer
-// that comes at or past it is refused (review r1 F1).
+// A gh call is a wait too (#608 Q1 A): it gets the time left to the earlier of the deadline and the end of the wait it
+// is made in, so a stalled gh is cut there, and an answer that comes at or past it is refused, the line naming which
+// ran out (review r1 F1, r2 D2 A).
 async function call(gate: Gate, args: string[]) {
   const deadline = deadlineOf(gate);
-  const wait = `on gh ${args.join(' ')} (${gate.step})`;
-  const left = deadline - gate.clock.now();
+  const on = `on gh ${args.join(' ')}`;
+  const cap = gate.cap && gate.cap.end < deadline ? gate.cap : undefined;
+  const end = cap?.end ?? deadline;
+  const ended = () =>
+    cap
+      ? new GateFailedError(`${gate.step}: the ${cap.minutes}-minute wait ran out ${on}`)
+      : ranOut(gate, `${on} (${gate.step})`);
+  const left = end - gate.clock.now();
   // exec.run reads a timeout of 0 as none.
-  if (left <= 0) throw ranOut(gate, wait);
+  if (left <= 0) throw ended();
   let answered;
   try {
     answered = await gate.gh(args, left);
   } catch (err) {
-    if (gate.clock.now() >= deadline) throw ranOut(gate, wait);
+    if (gate.clock.now() >= end) throw ended();
     throw err;
   }
-  if (gate.clock.now() >= deadline) throw ranOut(gate, wait);
+  if (gate.clock.now() >= end) throw ended();
   return answered;
 }
 
@@ -198,7 +216,7 @@ function atHead(gate: Gate, pr: Pr) {
 // start.
 async function mergeable(gate: Gate) {
   gate.step = 'condition 1, mergeable';
-  return waitFor(gate, gate.start + gate.options.unstableWaitMinutes * MINUTE, async () => {
+  return waitFor(gate, gate.start, gate.options.unstableWaitMinutes, async () => {
     const pr = await readPr(gate);
     return atHead(gate, pr) ?? { done: pr };
   });
@@ -211,7 +229,7 @@ async function headRun(gate: Gate) {
   const { workflow, dispatchAfterMinutes, findCapMinutes } = gate.options;
   const args = ['run', 'list', '--limit', '100', '--json', 'databaseId,workflowName,headSha'];
   let dispatched = false;
-  return waitFor(gate, gate.start + findCapMinutes * MINUTE, async () => {
+  return waitFor(gate, gate.start, findCapMinutes, async () => {
     const found = ghAnswer
       .items(await answer(gate, args))
       .map(ghAnswer.fields)
@@ -236,7 +254,7 @@ async function runPassed(gate: Gate, runId: number) {
   gate.step = 'condition 3, run passed';
   const run = `${gate.options.workflow} run ${runId}`;
   const args = ['run', 'view', String(runId), '--json', 'status,conclusion'];
-  const conclusion = await waitFor(gate, Infinity, async () => {
+  const conclusion = await waitFor(gate, gate.start, Infinity, async () => {
     const field = ghAnswer.fields(await answer(gate, args));
     if (ghAnswer.text(field('status')) === 'completed') return { done: ghAnswer.text(field('conclusion')) };
     return waiting(`${run} still running`, `watching ${run}`);
@@ -266,7 +284,7 @@ async function finalRead(gate: Gate, prNumber: number) {
   gate.step = 'conditions 1 and 5, the final PR read';
   const { unstableWaitMinutes } = gate.options;
   const named = `condition 5, merge state: PR #${prNumber}`;
-  return waitFor(gate, gate.clock.now() + unstableWaitMinutes * MINUTE, async () => {
+  return waitFor(gate, gate.clock.now(), unstableWaitMinutes, async () => {
     const pr = await readPr(gate);
     const unknown = atHead(gate, pr);
     if (unknown) return unknown;

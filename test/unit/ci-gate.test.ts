@@ -432,7 +432,7 @@ for (const site of GH_CALLS) {
 
   test(`gh ${site.call} in ${site.step} that stalls is cut at the deadline, which the last line names`, async () => {
     const world = worldOf(site, { takesMinutes: 40 });
-    const result = await ciGate.main([], world.deps);
+    const result = await ciGate.main(['--find-cap', '28', '--unstable-wait', '28'], world.deps);
     assert.equal(result.code, 1);
     assert.match(result.lines.at(-1) ?? '', ranOut);
     assert.equal(world.minute(), 28);
@@ -440,7 +440,7 @@ for (const site of GH_CALLS) {
 
   test(`gh ${site.call} in ${site.step} that answers past the deadline is refused`, async () => {
     const world = worldOf(site, { takesMinutes: 40, ignoresTimeout: true });
-    const result = await ciGate.main([], world.deps);
+    const result = await ciGate.main(['--find-cap', '28', '--unstable-wait', '28'], world.deps);
     assert.equal(result.code, 1);
     assert.match(result.lines.at(-1) ?? '', ranOut);
   });
@@ -462,5 +462,118 @@ for (const site of GH_CALLS.filter((listed) => listed.call !== 'workflow run')) 
     assert.equal(result.code, 1);
     const named = new RegExp(`^failed: ${escaped(site.step)}: gh ${site.call} .* gave answer `);
     assert.match(result.lines.at(-1) ?? '', named);
+  });
+}
+
+// Every gh call made inside a capped wait (#608 review r2 D2 A): the find cap and the two UNSTABLE waits end each call
+// in them as the deadline does, and the line names that wait. Each world's call faults from `fromMinute`; a late
+// answer would let the gate pass, so only the cap stops it.
+const CAPPED_CALLS = [
+  {
+    call: 'pr view',
+    step: 'condition 1, mergeable',
+    argv: ['--unstable-wait', '1', '--poll', '0.5'],
+    world: { pr: { mergeable: 'UNKNOWN' }, prChanges: [{ fromMinute: 0.5, pr: { mergeable: 'MERGEABLE' } }] },
+    fromMinute: 0.5,
+    capMinutes: 1,
+    endsAt: 1,
+  },
+  {
+    call: 'run list',
+    step: 'condition 2, run found',
+    argv: ['--find-cap', '1'],
+    world: { runs: [fakeCi.ciRun({ listedAt: 0.5, completedAt: 4 })] },
+    fromMinute: 0,
+    capMinutes: 1,
+    endsAt: 1,
+  },
+  {
+    call: 'workflow run',
+    step: 'condition 2, run found',
+    argv: ['--find-cap', '6'],
+    world: { runs: [] },
+    fromMinute: 0,
+    capMinutes: 6,
+    endsAt: 6,
+  },
+  {
+    call: 'pr view',
+    step: 'conditions 1 and 5, the final PR read',
+    argv: ['--unstable-wait', '1', '--poll', '0.5'],
+    world: {
+      pr: { mergeStateStatus: 'UNSTABLE' },
+      prChanges: [{ fromMinute: 4.5, pr: { mergeStateStatus: 'CLEAN' } }],
+      runs: [fakeCi.ciRun({ completedAt: 4 })],
+    },
+    fromMinute: 4.5,
+    capMinutes: 1,
+    endsAt: 5,
+  },
+];
+
+for (const site of CAPPED_CALLS) {
+  const wait = `${site.step}'s ${site.capMinutes}-minute wait`;
+  const ranOut = new RegExp(
+    `^failed: ${escaped(site.step)}: the ${site.capMinutes}-minute wait ran out on gh ${site.call} `,
+  );
+  const worldOfCapped = (fault: Partial<fakeCi.FakeCiFault>) =>
+    fakeCi.fakeCi({ ...site.world, fault: { call: site.call, fromMinute: site.fromMinute, ...fault } });
+
+  test(`gh ${site.call} that stalls in ${wait} is cut at its end, which the last line names`, async () => {
+    const world = worldOfCapped({ takesMinutes: 40 });
+    const result = await ciGate.main(site.argv, world.deps);
+    assert.equal(result.code, 1);
+    assert.match(result.lines.at(-1) ?? '', ranOut);
+    assert.equal(world.minute(), site.endsAt);
+  });
+
+  test(`gh ${site.call} that answers past the end of ${wait} is refused`, async () => {
+    const world = worldOfCapped({ takesMinutes: 40, ignoresTimeout: true });
+    const result = await ciGate.main(site.argv, world.deps);
+    assert.equal(result.code, 1);
+    assert.match(result.lines.at(-1) ?? '', ranOut);
+  });
+}
+
+// A read due at a capped wait's end is not made, so what settles only then does not count (#608 review r2 D2 A).
+const SETTLES_AT_CAP = [
+  {
+    wait: 'the UNSTABLE wait of condition 1',
+    argv: ['--unstable-wait', '1'],
+    world: {
+      pr: { mergeable: 'UNKNOWN' },
+      prChanges: [{ fromMinute: 1, pr: { mergeable: 'MERGEABLE' } }],
+      runs: [fakeCi.ciRun({ completedAt: 4 })],
+    },
+    line: 'failed: condition 1, mergeable: PR #12 still reads UNKNOWN after 1 minutes',
+    endsAt: 1,
+  },
+  {
+    wait: 'the find cap',
+    argv: ['--find-cap', '3'],
+    world: { runs: [fakeCi.ciRun({ listedAt: 3, completedAt: 4 })] },
+    line: `failed: condition 2, run found: no ci run for ${HEAD} within 3 minutes`,
+    endsAt: 3,
+  },
+  {
+    wait: 'the UNSTABLE wait of condition 5',
+    argv: ['--unstable-wait', '1'],
+    world: {
+      pr: { mergeStateStatus: 'UNSTABLE' },
+      prChanges: [{ fromMinute: 5, pr: { mergeStateStatus: 'CLEAN' } }],
+      runs: [fakeCi.ciRun({ completedAt: 4 })],
+    },
+    line: 'failed: condition 5, merge state: PR #12 still reads UNSTABLE after 1 minutes',
+    endsAt: 5,
+  },
+];
+
+for (const site of SETTLES_AT_CAP) {
+  test(`what settles only at the end of ${site.wait} is not read, and the wait fails`, async () => {
+    const world = fakeCi.fakeCi(site.world);
+    const result = await ciGate.main(site.argv, world.deps);
+    assert.equal(result.code, 1);
+    assert.equal(result.lines.at(-1), site.line);
+    assert.equal(world.minute(), site.endsAt);
   });
 }
