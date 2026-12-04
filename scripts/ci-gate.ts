@@ -2,7 +2,10 @@
 // branch's head, the head's run of the workflow passed, the PR has no open code-scanning alert and its merge state lets
 // it merge. `gh pr checks` alone passed a PR in conflict, a CodeQL check hiding an alert and a head with no run.
 // Every wait ends by one deadline, under a Check's 30-minute timeout, so the last line names what ran out (#608 Q1 A).
-import type * as clockModule from '../lib/clock.ts';
+import * as clockModule from '../lib/clock.ts';
+import * as exec from '../lib/exec.ts';
+import * as ghAnswer from '../lib/gh-answer.ts';
+import * as git from '../lib/git.ts';
 import type * as github from '../lib/github.ts';
 
 export const USAGE = `usage: node scripts/ci-gate.ts [--workflow <name>] [--dispatch-after <minutes>]
@@ -40,6 +43,11 @@ export class GateUsageError extends Error {
   name = 'GateUsageError';
 }
 
+// A condition that does not hold: its message is the gate's last line, after `failed: `.
+class GateFailedError extends Error {
+  name = 'GateFailedError';
+}
+
 // What the gate reads: gh, the clock it sleeps on, and the checked-out branch and its head.
 export interface GateDeps {
   gh: github.Transport;
@@ -55,10 +63,231 @@ export interface GateResult {
   lines: string[];
 }
 
-export function parseArguments(_argv: string[]): GateOptions {
-  return { ...DEFAULTS, workflow: '' };
+const MINUTE = 60_000;
+
+// Merge states that pass, and those GitHub may still settle (#608 Q3 A); any other fails, named.
+const PASSING = new Set(['CLEAN', 'HAS_HOOKS']);
+const WAITING = new Set(['UNKNOWN', 'UNSTABLE']);
+
+const OPTION_OF = new Map(Object.entries(FLAGS).map(([option, flag]) => [flag, option as keyof GateOptions]));
+
+export function parseArguments(argv: string[]): GateOptions {
+  const options = { ...DEFAULTS };
+  for (let i = 0; i < argv.length; i += 2) {
+    const flag = argv[i] ?? '';
+    const value = argv[i + 1];
+    const option = OPTION_OF.get(flag);
+    if (option === undefined) throw new GateUsageError(`unknown argument ${flag}`);
+    if (value === undefined) throw new GateUsageError(`${flag} takes a value`);
+    if (option === 'workflow') {
+      options.workflow = value;
+      continue;
+    }
+    const minutes = Number(value);
+    if (!(Number.isFinite(minutes) && minutes > 0))
+      throw new GateUsageError(`${flag} takes a positive number of minutes, not ${value}`);
+    options[option] = minutes;
+  }
+  return options;
 }
 
-export async function main(_argv: string[], _deps: GateDeps): Promise<GateResult> {
-  return { code: 0, lines: [] };
+interface Gate extends GateDeps {
+  options: GateOptions;
+  start: number;
+  lines: string[];
+}
+
+// A wait's read that has not got what it waits on: the line when its own cap runs out, and what the deadline cut.
+interface Waiting {
+  timedOut: string;
+  ranOut: string;
+}
+// Typed apart from `{ done }`, so the result a read gives is inferred without an undefined.
+const waiting = (timedOut: string, ranOut: string): { waiting: Waiting } => ({ waiting: { timedOut, ranOut } });
+
+// Reads until `read` gives its result, sleeping the poll interval between reads, each sleep cut to the wait's end
+// and the deadline, so the gate stops at either itself.
+async function waitFor<Result>(
+  gate: Gate,
+  until: number,
+  read: () => Promise<{ done: Result } | { waiting: Waiting }>,
+): Promise<Result> {
+  const { pollMinutes, deadlineMinutes } = gate.options;
+  const deadline = gate.start + deadlineMinutes * MINUTE;
+  for (;;) {
+    const polled = await read();
+    if ('done' in polled) return polled.done;
+    const now = gate.clock.now();
+    if (now >= until) throw new GateFailedError(polled.waiting.timedOut);
+    if (now >= deadline)
+      throw new GateFailedError(`deadline: ${deadlineMinutes} minutes ran out ${polled.waiting.ranOut}`);
+    await gate.clock.sleep(Math.min(pollMinutes * MINUTE, until - now, deadline - now));
+  }
+}
+
+async function answer(gate: Gate, args: string[]) {
+  return ghAnswer.answered(JSON.parse(await gate.gh(args)), args);
+}
+
+async function readPr(gate: Gate) {
+  let read;
+  try {
+    read = await answer(gate, [
+      'pr',
+      'view',
+      gate.branch,
+      '--json',
+      'number,mergeable,headRefOid,isDraft,mergeStateStatus',
+    ]);
+  } catch (err) {
+    if (err instanceof exec.CommandError && err.stderr.includes('no pull requests found'))
+      throw new GateFailedError(`condition 1, mergeable: no PR for branch ${gate.branch}`);
+    throw err;
+  }
+  const field = ghAnswer.fields(read);
+  return {
+    number: ghAnswer.count(field('number')),
+    mergeable: ghAnswer.text(field('mergeable')),
+    headRefOid: ghAnswer.text(field('headRefOid')),
+    isDraft: ghAnswer.flag(field('isDraft')),
+    mergeStateStatus: ghAnswer.text(field('mergeStateStatus')),
+  };
+}
+
+// Condition 1: the PR is at the branch's head and MERGEABLE; UNKNOWN, GitHub still computing, waits within the
+// UNSTABLE wait from the gate's start.
+async function mergeable(gate: Gate) {
+  const { unstableWaitMinutes } = gate.options;
+  return waitFor(gate, gate.start + unstableWaitMinutes * MINUTE, async () => {
+    const pr = await readPr(gate);
+    const named = `condition 1, mergeable: PR #${pr.number}`;
+    if (pr.headRefOid !== gate.head)
+      throw new GateFailedError(`${named}'s head is ${pr.headRefOid}, not the branch's ${gate.head}`);
+    if (pr.mergeable === 'MERGEABLE') return { done: pr };
+    if (pr.mergeable !== 'UNKNOWN') throw new GateFailedError(`${named} reads ${pr.mergeable}`);
+    return waiting(
+      `${named} still reads UNKNOWN after ${unstableWaitMinutes} minutes`,
+      `waiting on PR #${pr.number}'s mergeable UNKNOWN`,
+    );
+  });
+}
+
+// Condition 2: the head's run, found by workflow and SHA in the unfiltered list, since the filters missed runs (#553,
+// #593); a push can start none (#534), so past the dispatch delay the gate dispatches the workflow once.
+async function headRun(gate: Gate) {
+  const { workflow, dispatchAfterMinutes, findCapMinutes } = gate.options;
+  const args = ['run', 'list', '--limit', '100', '--json', 'databaseId,workflowName,headSha'];
+  let dispatched = false;
+  return waitFor(gate, gate.start + findCapMinutes * MINUTE, async () => {
+    const found = ghAnswer
+      .items(await answer(gate, args))
+      .map(ghAnswer.fields)
+      .find(
+        (field) => ghAnswer.text(field('workflowName')) === workflow && ghAnswer.text(field('headSha')) === gate.head,
+      );
+    if (found) return { done: ghAnswer.count(found('databaseId')) };
+    if (!dispatched && gate.clock.now() - gate.start >= dispatchAfterMinutes * MINUTE) {
+      await gate.gh(['workflow', 'run', workflow, '--ref', gate.branch]);
+      dispatched = true;
+      gate.lines.push(`dispatched: ${workflow} on ${gate.branch}, as no run of ${gate.head} listed`);
+    }
+    return waiting(
+      `condition 2, run found: no ${workflow} run for ${gate.head} within ${findCapMinutes} minutes`,
+      `finding the ${workflow} run for ${gate.head}`,
+    );
+  });
+}
+
+// Condition 3: the run, watched to its end, concluded success.
+async function runPassed(gate: Gate, runId: number) {
+  const run = `${gate.options.workflow} run ${runId}`;
+  const args = ['run', 'view', String(runId), '--json', 'status,conclusion'];
+  const conclusion = await waitFor(gate, Infinity, async () => {
+    const field = ghAnswer.fields(await answer(gate, args));
+    if (ghAnswer.text(field('status')) === 'completed') return { done: ghAnswer.text(field('conclusion')) };
+    return waiting(`${run} still running`, `watching ${run}`);
+  });
+  if (conclusion !== 'success') throw new GateFailedError(`condition 3, run passed: ${run} concluded ${conclusion}`);
+}
+
+// Condition 4: no open code-scanning alert on the PR, since CodeQL's check passes with one (#481, #531).
+async function noOpenAlerts(gate: Gate, prNumber: number) {
+  const path = `repos/{owner}/{repo}/code-scanning/alerts?pr=${prNumber}&state=open&per_page=100`;
+  const alerts = ghAnswer.items(await answer(gate, ['api', path])).map((node) => {
+    const field = ghAnswer.fields(node);
+    const location = ghAnswer.fields(ghAnswer.fields(field('most_recent_instance'))('location'));
+    const rule = ghAnswer.text(ghAnswer.fields(field('rule'))('id'));
+    const where = `${ghAnswer.text(location('path'))}:${ghAnswer.count(location('start_line'))}`;
+    return `#${ghAnswer.count(field('number'))} ${rule} (${where})`;
+  });
+  if (alerts.length)
+    throw new GateFailedError(`condition 4, code scanning: PR #${prNumber} has open alerts ${alerts.join(', ')}`);
+}
+
+// Condition 5: the merge state, read once the run passed, lets the PR merge; the UNSTABLE wait runs from that read.
+async function mergeState(gate: Gate, prNumber: number) {
+  const { unstableWaitMinutes } = gate.options;
+  const named = `condition 5, merge state: PR #${prNumber}`;
+  await waitFor(gate, gate.clock.now() + unstableWaitMinutes * MINUTE, async () => {
+    const state = (await readPr(gate)).mergeStateStatus;
+    if (PASSING.has(state)) return { done: state };
+    if (!WAITING.has(state)) throw new GateFailedError(`${named} reads ${state}`);
+    return waiting(
+      `${named} still reads ${state} after ${unstableWaitMinutes} minutes`,
+      `waiting on PR #${prNumber}'s merge state ${state}`,
+    );
+  });
+}
+
+// A draft checks conditions 1 to 4; the Flow runs the gate again after pr-ready for condition 5 (#608 Q2 A).
+async function conditions(gate: Gate) {
+  const pr = await mergeable(gate);
+  gate.lines.push(`held: condition 1, mergeable: PR #${pr.number} at ${gate.head}`);
+  const runId = await headRun(gate);
+  await runPassed(gate, runId);
+  gate.lines.push(`held: conditions 2 and 3, ${gate.options.workflow} run ${runId} passed`);
+  await noOpenAlerts(gate, pr.number);
+  gate.lines.push('held: condition 4, no open code-scanning alert');
+  if (pr.isDraft) {
+    gate.lines.push(`skipped: condition 5, merge state: PR #${pr.number} is a draft`);
+    return 'passed: conditions 1 to 4 hold';
+  }
+  await mergeState(gate, pr.number);
+  return 'passed: every condition holds';
+}
+
+export async function main(argv: string[], deps: GateDeps): Promise<GateResult> {
+  let options;
+  try {
+    options = parseArguments(argv);
+  } catch (err) {
+    if (!(err instanceof GateUsageError)) throw err;
+    return { code: 2, lines: [err.message, USAGE] };
+  }
+  const gate: Gate = { ...deps, options, start: deps.clock.now(), lines: [] };
+  try {
+    const passed = await conditions(gate);
+    return { code: 0, lines: [...gate.lines, passed] };
+  } catch (err) {
+    if (!(err instanceof GateFailedError)) throw err;
+    return { code: 1, lines: [...gate.lines, `failed: ${err.message}`] };
+  }
+}
+
+if (import.meta.main) {
+  const cwd = process.cwd();
+  const branch = await git.currentBranch(cwd);
+  if (branch === null) {
+    console.log('failed: condition 1, mergeable: HEAD is detached, so no branch has a PR');
+    process.exit(1);
+  }
+  const deps: GateDeps = {
+    gh: async (args) => (await exec.run('gh', args, { cwd })).stdout,
+    clock: clockModule.WALL_CLOCK,
+    branch,
+    head: await git.headSha(cwd),
+  };
+  const result = await main(process.argv.slice(2), deps);
+  for (const line of result.lines) console.log(line);
+  process.exitCode = result.code;
 }
