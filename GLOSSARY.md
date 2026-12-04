@@ -99,8 +99,24 @@ rule, and one sentence for a human.
 _Avoid_: rationale, cause, end reason
 
 **Escalation**:
-Routing to a Vertex with a stronger Agent after a Bound is exhausted. It is automatic; needs-human is not.
-_Avoid_: fallback, hand-off
+Routing to a Vertex with a stronger Agent after a Bound is exhausted. It is automatic; needs-human is not. Not a
+Fallback, which gives the next Attempt to another Agent in the same Visit.
+_Avoid_: hand-off
+
+**Fallback**:
+An Agent's ordered list of `{ use, when }` entries (`fallback`, ADR 0037): before every Attempt, the first entry whose
+`when`, a Rule Table condition, holds gives the Attempt to the Agent it names, whose own list is read in turn. A
+failure is caught when, in that walk after it, an entry's `when` holds and the walk ends at an Agent other than the one
+that failed: that Agent takes the next Attempt in the same Visit, in place of the failure's fixed row in the Transition
+Table; an Integrity Violation and `cleanup-unconfirmed` are never caught. Not Escalation: no Edge is taken
+and no Bound is spent.
+_Avoid_: backup agent, failover
+
+**Run Field**:
+A boolean a Fallback's `when` reads about the Harness of the Agent whose list is read, false at each `gg run`'s start
+and lasting that `gg run`: `run.quota`, true once that Harness gave a `quota` failure earlier in the Run, and
+`run.unavailable`, true when it failed preflight.
+_Avoid_: run state, harness status
 
 ### Procedure
 
@@ -317,8 +333,9 @@ _Avoid_: exit status, return value
 **Failure Class**:
 The typed category of a failure gg can act on, of a failed Harness Result or of a failed remote Action (a gh or git
 call): auth, quota, budget, rate-limited, transient, permission, rejected, invalid or unknown. One table says what each
-class does, whichever source reports it: transient and rate-limited are retried; auth, quota and budget stop the Run;
-permission, rejected, invalid and unknown end only their own Ticket.
+class does, whichever source reports it: without a Fallback that catches a Harness's failure, transient and
+rate-limited are retried; auth, quota and budget stop the Run; permission, rejected, invalid and unknown end only their
+own Ticket.
 _Avoid_: error type, error code
 
 **Signal**:
@@ -393,7 +410,7 @@ _Avoid_: thread (except for Codex's own term), conversation
 How an Agent with a `contextBudget` ends an Attempt once its context passes that budget: it returns the Claim token
 `handed-off` with a note of what remains, in its `handoff` field, and the next Attempt of the same Action starts a fresh
 Session whose Brief carries the note. The handed-off Session stays on the Execution Record for `gg ask-session`. Not
-Escalation: no other Vertex or Agent takes the work.
+Escalation or a Fallback: no other Vertex or Agent takes the work.
 _Avoid_: handover, context reset
 
 **Session Lineage**:
