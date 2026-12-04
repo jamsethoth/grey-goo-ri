@@ -528,10 +528,14 @@ for (const site of CAPPED_CALLS) {
   });
 
   test(`gh ${site.call} that answers past the end of ${wait} is refused`, async () => {
-    const world = worldOfCapped({ takesMinutes: 40, ignoresTimeout: true });
+    const world = worldOfCapped({ takesMinutes: 2, ignoresTimeout: true });
     const result = await ciGate.main(site.argv, world.deps);
     assert.equal(result.code, 1);
     assert.match(result.lines.at(-1) ?? '', ranOut);
+    assert.ok(
+      world.minute() < ciGate.DEFAULTS.deadlineMinutes,
+      `answered at minute ${world.minute()}, not inside the deadline`,
+    );
   });
 }
 
