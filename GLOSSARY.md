@@ -106,8 +106,9 @@ _Avoid_: hand-off
 **Fallback**:
 An Agent's ordered list of `{ use, when }` entries (`fallback`, ADR 0037): before every Attempt, the first entry whose
 `when`, a Rule Table condition, holds gives the Attempt to the Agent it names, whose own list is read in turn. A
-failure an entry catches gives the next Attempt to that Agent in the same Visit, in place of its fixed row in the
-Transition Table; an Integrity Violation and `cleanup-unconfirmed` are never caught. Not Escalation: no Edge is taken
+failure is caught when, in that walk after it, an entry's `when` holds and the walk ends at an Agent other than the one
+that failed: that Agent takes the next Attempt in the same Visit, in place of the failure's fixed row in the Transition
+Table; an Integrity Violation and `cleanup-unconfirmed` are never caught. Not Escalation: no Edge is taken
 and no Bound is spent.
 _Avoid_: backup agent, failover
 
@@ -332,8 +333,9 @@ _Avoid_: exit status, return value
 **Failure Class**:
 The typed category of a failure gg can act on, of a failed Harness Result or of a failed remote Action (a gh or git
 call): auth, quota, budget, rate-limited, transient, permission, rejected, invalid or unknown. One table says what each
-class does, whichever source reports it: transient and rate-limited are retried; auth, quota and budget stop the Run,
-unless a Fallback catches a Harness's; permission, rejected, invalid and unknown end only their own Ticket.
+class does, whichever source reports it: without a Fallback that catches a Harness's failure, transient and
+rate-limited are retried; auth, quota and budget stop the Run; permission, rejected, invalid and unknown end only their
+own Ticket.
 _Avoid_: error type, error code
 
 **Signal**:

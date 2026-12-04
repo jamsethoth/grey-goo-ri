@@ -11,32 +11,34 @@ of epic #619. A `quota` failure (Codex's "You've hit your usage limit", Claude's
 when its own cannot run. gg-ticket hands its review to an Opus reviewer when Codex is out, and after Codex's second
 round. The owner wants "one way to declare a fallback, and a way to declare when that fallback is taken", and "the
 user should decide how and when fall back should apply". The owner decided the design in #518 (Q1 to Q16,
-2026-12-03), and Clarify's Q1 A, Q2 A and Q3 B on 2026-12-04. #610 builds the validator and `gg doctor`, #611 the
-interpreter, #612 this repository's configuration.
+2026-12-03), and Clarify's Q1 A, Q2 A and Q3 B and review 1's D1 A to D4 A on 2026-12-04. #610 builds the validator
+and `gg doctor`, #611 the interpreter, #612 this repository's configuration.
 
 1. **One declaration, on the Agent.** `agents.<name>.fallback` is an ordered list of `{ use: <agent>, when:
    <condition> }`. `use` names an Agent of the same source's library; `when` is one Rule Table condition, the grammar a
    Procedure's rule rows take, its fields joined by and. A Vertex or a Flow names no fallback. The list is first-match,
    so an Agent that should fall back on any of several states lists one entry per state, each naming the same Agent.
 2. **What `when` reads.** `failure.class`, the Failure Class of the Visit's last Attempt, absent unless it failed with
-   one; `outcome`, the Outcome the Transition Table gave that Attempt, absent before the Visit's first; `visit`, the
-   Visit number; `vertex`, the Vertex id; and `run.quota` and `run.unavailable` (Q1 A), booleans about the Harness of
-   the Agent whose list is read, each false at a `gg run`'s start. `run.quota` turns true once that Harness gave a
+   one; `outcome`, the engine Outcome that Attempt gave when it is `harness-transient`, `harness-timeout`,
+   `harness-unparsed` or `harness-handoff`, absent otherwise (D2 A); `visit`, the Visit number; `vertex`, the Vertex
+   id; and `run.quota` and `run.unavailable` (Q1 A), booleans about the Harness of the Agent whose list is read, each
+   false at a `gg run`'s start. `run.quota` turns true once that Harness gave a
    `quota` failure earlier in the same `gg run`, on any Ticket; `run.unavailable` is true once it failed the checks
    before any Ticket starts (point 6). Neither outlasts its `gg run`. A Rule Table condition tests no list, so gg keeps
    the set of Harnesses itself, and an Agent moved to another Harness keeps its entries.
 3. **Read before every Attempt.** From the Vertex's Agent, the first entry whose `when` holds picks the Agent, whose
    own list is read in turn (a chain), until no entry holds; the validator refuses a cycle. The Agent the walk ends at
-   runs the Attempt, so a Visit whose condition no longer holds goes back to its own Agent. A failure is caught when the
-   walk after it ends at an Agent other than the one whose Attempt failed: that Agent runs the next Attempt in place of
-   the failure's fixed row. When the walk ends at the Agent that failed, the fixed row decides as it does today, so a
-   fallback that fails the same way does not loop. It is the same Visit and the same Action: Bounds and routes count
-   as before, and each Attempt counts against the Action Cap. Whose retry budgets a fallback's Attempts spend is #611's.
+   runs the Attempt, so a Visit whose condition no longer holds goes back to its own Agent. A failure is caught when, in
+   the walk after it, an entry's `when` holds and the walk ends at an Agent other than the one whose Attempt failed
+   (D1 A): that Agent runs the next Attempt in place of the failure's fixed row. Otherwise the fixed row decides as it
+   does today: a failure no entry was written for is not caught, and a fallback that fails the same way does not loop.
+   It is the same Visit and the same Action: Bounds and routes count as before, and each Attempt counts against the
+   Action Cap. Whose retry budgets a fallback's Attempts spend is #611's.
 4. **Never caught: an Integrity Violation and `cleanup-unconfirmed`.** Both stop before the list is read: a prohibited
    change must never survive into another Attempt, and while writers may still be running no Attempt can be trusted.
-   Any other Failure Class or engine Outcome may be named. `gg doctor` warns on an entry that names `auth` or `budget`,
-   which a login or a spending limit fixes, not another Agent. A remote Action's failure is never caught: a fallback
-   is an Agent's.
+   Any other Failure Class may be named, and so may each `harness-*` Outcome (point 2). `gg doctor` warns on an entry
+   that names `auth` or `budget`, which a login or a spending limit fixes, not another Agent. A remote Action's failure
+   is never caught: a fallback is an Agent's.
 5. **The fallback starts clean, and with no Approval.** Its `access` equals its Agent's, which the validator holds;
    its harness, model, effort and Persona are free. Before it runs, a writing Agent's work goes to a Rescue Ref and the
    worktree back to the Visit's baseline, as a failure routed to another Vertex does today (ADR 0011), and the fallback
@@ -46,22 +48,22 @@ interpreter, #612 this repository's configuration.
    one entry of that Agent's list, whose `when` holds with `run.unavailable` true and no failure yet, names an Agent on
    a passing Harness. Then `run.unavailable` is true for every Agent on the failed Harness for the rest of the Run. A
    fallback is still taken only when its `when` holds, so the user writes that entry; none is implied.
-7. **What each failure does, with a fallback and without one.** "With a fallback" means an entry whose `when` holds
-   after the failure, ending the walk at another Agent.
+7. **What each failure does, with a fallback and without one.** "With a fallback" means the failure is caught (point
+   3): in the walk after it an entry's `when` holds, and the walk ends at an Agent other than the one that failed.
 
-   | Fixed row | Its Outcome | Without a fallback | With a fallback |
+   | Fixed row | `outcome` after it | Without a fallback | With a fallback |
    | --- | --- | --- | --- |
-   | `cleanup-unconfirmed` | `cleanup-unconfirmed` | Pending cleanup hold | never caught: the same |
-   | `integrity-violation` | `integrity-violation` | stop, changes discarded, needs-human | never caught: the same |
-   | `transient-retry` | `transient-retry` | the Agent retries within its class budget | the retry is the fallback's Attempt |
+   | `cleanup-unconfirmed` | absent | Pending cleanup hold | never caught: the same |
+   | `integrity-violation` | absent | stop, changes discarded, needs-human | never caught: the same |
+   | `transient-retry` | absent | the Agent retries within its class budget | the retry is the fallback's Attempt |
    | `transient-exhausted` | `harness-transient` | the Outcome is routed, by default to needs-human | the fallback's Attempt, no Outcome |
-   | `run-stop` | `run-stop` | the whole Run stops | the fallback's Attempt; the Run goes on |
-   | `timeout-retry` | `timeout-retry` | one retry, resuming the Session where the Harness allows | the fallback's Attempt |
+   | `run-stop` | absent | the whole Run stops | the fallback's Attempt; the Run goes on |
+   | `timeout-retry` | absent | one retry, resuming the Session where the Harness allows | the fallback's Attempt, though no field of `when` names it (point 2) |
    | `timeout-exhausted` | `harness-timeout` | the Outcome is routed, by default to needs-human | the fallback's Attempt, no Outcome |
-   | `unknown-failure` | `needs-human` | needs-human, no retry | the fallback's Attempt |
-   | `parse-retry` | `parse-retry` | a retry resuming the Session with a nudge | the fallback's Attempt |
+   | `unknown-failure` | absent | needs-human, no retry | the fallback's Attempt |
+   | `parse-retry` | absent | a retry resuming the Session with a nudge | the fallback's Attempt, though no field of `when` names it (point 2) |
    | `parse-exhausted` | `harness-unparsed` | the Outcome is routed, by default to needs-human | the fallback's Attempt, no Outcome |
-   | `handed-off` | `handed-off` | a fresh Session whose Brief carries the note (ADR 0029) | the fallback's Attempt |
+   | `handed-off` | absent | a fresh Session whose Brief carries the note (ADR 0029) | the fallback's Attempt, though no field of `when` names it (point 2) |
    | `handoff-exhausted` | `harness-handoff` | the Outcome is routed, by default to needs-human | the fallback's Attempt, no Outcome |
 
    By Failure Class, a Harness reports six, and `when` may name each:

@@ -69,15 +69,16 @@ visit number.
 
 Fallback (ADR 0037; to come in #610 and #611, when the table above gains its row): an Agent's optional `fallback` is an
 ordered list of `{ use: <agent>, when: <condition> }`, the user's choice of which Agent takes the work and when.
-`when` is one Rule Table condition (3.4) over `failure.class` and `outcome` (the Visit's last Attempt's Failure Class
-and Transition Table Outcome, absent before its first), `visit`, `vertex`, `run.quota` and `run.unavailable`. The two
-`run` fields are booleans about the Harness of the Agent whose list is read, false at each `gg run`'s start:
-`run.quota` is true once that Harness gave a `quota` failure earlier in the same `gg run`, `run.unavailable` once it
-failed preflight. Before every Attempt, from the Vertex's Agent, the first entry whose `when` holds picks the Agent,
-whose own list is read in turn; the validator refuses a cycle, and a fallback whose `access` differs from its Agent's.
-A failure is caught when that walk ends at an Agent other than the one that failed: it runs the next Attempt, in the
-same Visit, in place of the failure's fixed row (3.4), after a writing Agent's work goes to a Rescue Ref and the
-worktree back to the Visit's baseline (ADR 0011), in a fresh Session, with no Approval. An Integrity Violation and
+`when` is one Rule Table condition (3.4) over `failure.class` and `outcome` (the Visit's last Attempt's Failure Class,
+and its engine Outcome when that is `harness-transient`, `harness-timeout`, `harness-unparsed` or `harness-handoff`),
+`visit`, `vertex`, `run.quota` and `run.unavailable`. The two `run` fields are booleans about the Harness of the Agent
+whose list is read, false at each `gg run`'s start: `run.quota` is true once that Harness gave a `quota` failure
+earlier in the same `gg run`, `run.unavailable` once it failed preflight. Before every Attempt, from the Vertex's Agent,
+the first entry whose `when` holds picks the Agent, whose own list is read in turn; the validator refuses a cycle, and
+a fallback whose `access` differs from its Agent's. A failure is caught when, in that walk after it, an entry's `when`
+holds and the walk ends at an Agent other than the one that failed: that Agent runs the next Attempt, in the same
+Visit, in place of the failure's fixed row (3.4), after a writing Agent's work goes to a Rescue Ref and the worktree
+back to the Visit's baseline (ADR 0011), in a fresh Session, with no Approval. An Integrity Violation and
 `cleanup-unconfirmed` are never caught. `gg doctor` warns on an entry that names `auth` or `budget`. Preflight fails
 an Agent on a Harness that failed it unless an entry whose `when` holds with `run.unavailable` true and no failure yet
 names an Agent on a passing Harness.
@@ -423,9 +424,10 @@ PR, push or ready Action), so a class means one thing whichever source reports i
 A remote 401 and git's own credential failure are auth; a 403 that is not a rate limit is permission (a token scope or
 branch protection). A Harness reports only auth, quota, budget, rate-limited, transient and unknown.
 
-An Agent's `fallback` (3.1, ADR 0037) catches a Harness Attempt's failure when an entry's `when` holds after it: the
-next Attempt goes to the fallback Agent in place of the row above, whether that row retries, stops the Run, ends at
-needs-human or gives a routed `harness-*` Outcome. Without one, the row decides as above. The cleanup-unconfirmed and
+An Agent's `fallback` (3.1, ADR 0037) catches a Harness Attempt's failure when, in the walk after it, an entry's `when`
+holds and the walk ends at an Agent other than the one that failed: the next Attempt goes to that Agent in place of its
+row in the Transition Table and the Harness column above, whether that row retries, stops the Run, ends at needs-human
+or gives a routed `harness-*` Outcome. Otherwise the row decides as above. The cleanup-unconfirmed and
 integrity rows are never caught, and neither is a remote Action's failure.
 
 Outcomes are the Procedure's own (its tokens, its tables' Outcomes and `otherwise`) plus gg's engine Outcomes
