@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import * as exampleRun from '../support/example-run.ts';
 import * as repositoryFlow from '../support/repository-flow-run.ts';
 
@@ -231,20 +231,56 @@ test("each field a repository Agent's schemas hold is asked for by its Persona, 
     assert.deepEqual(asked, fields, `${name}'s Persona asks for its schemas' fields`);
 });
 
+// The Vertices a route value enters: a target, a Bound's `to` and its `exhausted`; an end enters none.
+const entered = (value: unknown): string[] => {
+  if (typeof value === 'string') return [value];
+  if (!value || typeof value !== 'object') return [];
+  return ['to', 'exhausted'].flatMap((key) => entered((value as Record<string, unknown>)[key]));
+};
+
 // Each Vertex that reads an owner's decision also reads what that Approval Request showed the owner, so a reply such
-// as "apply the second" reaches its Agent beside the items it answers (#613).
-test('every Vertex that reads an owner decision also reads what that Approval Request showed the owner', () => {
+// as "apply the second" reaches its Agent beside the items it answers (#613). gg pairs the two only on a Vertex entered
+// before what the gate showed runs again (D4 A): one every route into which comes from the gate or such a Vertex, or
+// the producer of what it showed, reading its own earlier output.
+test('an owner decision is read only where it pairs with what its Approval Request showed, beside that', () => {
   const vertices = repositoryFlow.source().flows.default!.ticket.vertices;
   const sources = (vertex: repositoryFlow.RepositoryVertex | undefined) =>
     Object.values(vertex?.inputs ?? {}).flatMap(({ from }) => [from].flat());
+  const routesInto = (target: string) =>
+    Object.entries(vertices)
+      .filter(([, vertex]) =>
+        [...Object.values((vertex.route ?? {}) as object), vertex.exhausted].flatMap(entered).includes(target),
+      )
+      .map(([name]) => name);
   const readers = Object.entries(vertices).filter(([, vertex]) =>
     sources(vertex).some((path) => path.endsWith('.ask.decision')),
   );
-  for (const reader of ['clarify', 'implementer-fix', 'senior-dev', 'apply-decisions'])
-    assert.ok(
-      readers.some(([name]) => name === reader),
-      `${reader} reads an owner decision: ${JSON.stringify(readers)}`,
-    );
+  const gates = [
+    ...new Set(readers.flatMap(([, vertex]) => sources(vertex)).filter((path) => path.endsWith('.ask.decision'))),
+  ];
+  const misread = gates.flatMap((decision) => {
+    const gate = decision.split('.')[0]!;
+    const producers = sources(vertices[gate]).map((path) => path.split('.')[0]!);
+    const paired = new Set<string>();
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const name of Object.keys(vertices)) {
+        const into = routesInto(name);
+        if (paired.has(name) || !into.length || !into.every((from) => from === gate || paired.has(from))) continue;
+        paired.add(name);
+        grew = true;
+      }
+    }
+    const reading = readers.filter(([, vertex]) => sources(vertex).includes(decision)).map(([name]) => name);
+    return [
+      ...reading
+        .filter((name) => !paired.has(name) && !producers.includes(name))
+        .map((name) => `${name} reads ${decision}`),
+      ...[...paired].filter((name) => !reading.includes(name)).map((name) => `${name} does not read ${decision}`),
+    ];
+  });
+  assert.ok(gates.includes('owner-review.ask.decision'), `the batch decision is read: ${JSON.stringify(gates)}`);
+  assert.deepEqual(misread, []);
   const unread = readers.flatMap(([name, vertex]) => {
     const read = sources(vertex);
     const gates = sources(vertex).filter((path) => path.endsWith('.ask.decision'));
@@ -270,6 +306,65 @@ test("apply-decisions' Brief holds each item of an owner-only batch beside the o
   const brief = exampleRun.briefOf(fixture, 'apply-decisions', 1) || '(no such Visit)';
   assert.ok(brief.includes('Numbers only.'), `the batch reply in:\n${brief}`);
   assert.ok(brief.includes('question: should add accept strings?'), `the owner item in:\n${brief}`);
+});
+
+// D4 A: a failed apply is retried by the senior Agent, which reads the reply beside the items it answers.
+test('a failed apply retries on the senior Agent with the owner reply and the items it answers', async (t) => {
+  const item = forOwner('question', 'should add reject NaN?');
+  const breaks = {
+    files: { 'lib/add.mjs': 'export const add = (a, b) => a - b;\n' },
+    response: repositoryFlow.greenResponse(),
+  };
+  const fixture = await repositoryFlow.repositoryFixture(t, {
+    [call('clarify', 1, 'clarify')]: { files: {}, response: clarifyResponse([]) },
+    ...repositoryFlow.buildPass(reviewResponse('ok', { items: [item] })),
+    [call('apply-decisions', 1, 'fix')]: breaks,
+    [call('apply-decisions', 1, 'fix', { recovery: 1 })]: { ...breaks, files: {} },
+    [call('senior-apply', 1, 'fix')]: {
+      files: { 'lib/add.mjs': 'export const add = (a, b) => a + b; // NaN rejected\n' },
+      response: repositoryFlow.greenResponse(),
+    },
+    [call('reviewer', 2, 'review')]: { files: {}, response: reviewResponse('ok') },
+  });
+  const { result } = await repositoryFlow.runAnswering(fixture, [answer('owner-review', 'apply', 'Reject NaN.')]);
+  assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
+  assert.deepEqual(exampleRun.visited(fixture).slice(5, 9), [
+    'owner-review',
+    'apply-decisions',
+    'senior-apply',
+    'reviewer',
+  ]);
+  const brief = exampleRun.briefOf(fixture, 'senior-apply', 1) || '(no such Visit)';
+  assert.ok(brief.includes('Reject NaN.'), `the batch reply in:\n${brief}`);
+  assert.ok(brief.includes(`question: ${item.text}`), `the owner item in:\n${brief}`);
+});
+
+// D2 B, F4: only the owner's reply grants a test change made while applying a batch, so a minor the owner declined
+// never covers one. Every sentence of the Flow's files that grants such a change names the reply alone.
+test("only the owner's reply grants a batch's test change, never a finding, and a declining line wins", () => {
+  const directory = new URL('../../.agents/gg/', import.meta.url);
+  // Persona and Brief lines wrap, so each file is read as one line.
+  const files = readdirSync(directory)
+    .filter((name) => name.endsWith('.md'))
+    .map((name) => [name, readFileSync(new URL(name, directory), 'utf8').replace(/\s+/g, ' ')] as const);
+  const grants = files.flatMap(([name, text]) =>
+    text
+      .split(/(?<=\.) /)
+      .filter((sentence) => /asks? for or approves?/.test(sentence))
+      .map((sentence) => `${name}: ${sentence}`),
+  );
+  assert.ok(grants.length >= 3, `the apply Brief, the implementer and review each grant:\n${grants.join('\n')}`);
+  assert.deepEqual(
+    grants.filter((grant) => /\b(or|nor) (the|a|a minor) finding\b/.test(grant)),
+    [],
+  );
+  const review = Object.fromEntries(files)['review.md'] ?? '';
+  for (const rule of [
+    'that the reply does not ask for or approve is a major finding',
+    "a minor's test file counts only when the reply asks to fix that minor",
+    'a line of the reply declining a change wins',
+  ])
+    assert.ok(review.includes(rule), `${rule} in:\n${review}`);
 });
 
 // A list meant to last across Visits is restated by its producer from its own earlier output, as Clarify's is (#613).
