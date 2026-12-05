@@ -268,6 +268,9 @@ function agentOf(
   };
 }
 
+// The row key's end for a call that names no Agent.
+const LEGACY_KEY = '\n\0legacy';
+
 // One row per Vertex and Agent, by the Agent's name. Each agent Attempt is one call counted by its own usage.delta, so
 // the tokens of a Session it resumed are not counted again.
 export function provenance(executionRecord: record.ExecutionRecord): ProvenanceRow[] {
@@ -276,7 +279,9 @@ export function provenance(executionRecord: record.ExecutionRecord): ProvenanceR
     const { evidence } = entry;
     if (entry.step !== 'evidence' || entry.effect !== 'call' || evidence?.usageDelta === undefined) continue;
     const { vertex, visit, action } = marker.partsOf(entry.actionMarker);
-    const rowKey = `${vertex}\n${evidence.agent?.name ?? ''}`;
+    // A call that names no Agent keys apart from an inline Agent's, whose name is null (#611 review F10).
+    const name = evidence.agent?.name;
+    const rowKey = name === undefined ? `${vertex}${LEGACY_KEY}` : `${vertex}\n${name ?? ''}`;
     let row = rows.get(rowKey);
     if (!row) {
       const agent = agentOf(executionRecord, vertex, `${vertex}/${visit}/${action}`, evidence);
@@ -294,12 +299,17 @@ export function provenance(executionRecord: record.ExecutionRecord): ProvenanceR
   return joinUnnamed(rows);
 }
 
-// A call a version 6 gg saved names no Agent: its row joins its Vertex's row of the same Agent that a later call named.
+// A call a version 6 gg saved names no Agent; it ran as the Vertex's own, so it joins the one own-Agent row of its
+// profile, else keeps its own.
 function joinUnnamed(rows: Map<string, ProvenanceRow>): ProvenanceRow[] {
   const same = (one: ProvenanceRow, other: ProvenanceRow) =>
     (['vertex', 'harness', 'model', 'effort', 'personaHash'] as const).every((field) => one[field] === other[field]);
   for (const [rowKey, unnamed] of rows) {
-    const named = unnamed.agent === null && [...rows.values()].find((row) => row.agent !== null && same(row, unnamed));
+    if (!rowKey.endsWith(LEGACY_KEY)) continue;
+    const owners = [...rows.values()].filter(
+      (row) => row.agent !== null && row.fallback === null && same(row, unnamed),
+    );
+    const named = owners.length === 1 && owners[0];
     if (!named) continue;
     for (const count of ['calls', 'inputTokens', 'cacheReadTokens', 'outputTokens'] as const)
       named[count] += unnamed[count];

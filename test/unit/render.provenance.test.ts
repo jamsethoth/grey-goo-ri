@@ -166,3 +166,89 @@ test("provenance counts a call that names no Agent in its Vertex's row of the sa
     [['implementer', 2, 30]],
   );
 });
+
+// #611 review F10: each call counts under the name its evidence holds. A call naming no Agent (saved by a version 6
+// gg) ran as its Vertex's own Agent, so it joins the one own-Agent row of its Vertex and profile, else keeps its own
+// row; an inline Agent's call names null on purpose and never joins. Every evidence shape, beside each named row of
+// the same profile, in either order.
+const PROFILE = agentAs('implementer', 'model-x', 'p.md');
+const UNNAMED_PROFILE = Object.fromEntries(Object.entries(PROFILE).filter(([key]) => key !== 'name'));
+type Identity = { agent: string | null; fallback: string | null; legacy: boolean };
+const EVIDENCE_SHAPES: Record<string, { evidence: Record<string, unknown>; identity: Identity }> = {
+  'a named own': {
+    evidence: { agent: PROFILE, fallback: null },
+    identity: { agent: 'implementer', fallback: null, legacy: false },
+  },
+  'a named fallback': {
+    evidence: { agent: { ...PROFILE, name: 'backup' }, fallback: TAKEN_ON_QUOTA },
+    identity: { agent: 'backup', fallback: 'implementer', legacy: false },
+  },
+  'an inline': {
+    evidence: { agent: { ...PROFILE, name: null }, fallback: null },
+    identity: { agent: null, fallback: null, legacy: false },
+  },
+  'a version 6 cut-off': {
+    evidence: { agent: UNNAMED_PROFILE },
+    identity: { agent: null, fallback: null, legacy: true },
+  },
+  'a version 6': { evidence: {}, identity: { agent: null, fallback: null, legacy: true } },
+};
+const NEIGHBOURS = ['a named own', 'a named fallback'] as const;
+
+// The rows the rule above gives, as [agent, fallback's from, calls], sorted.
+function expectedRows(shape: Identity, neighbour: Identity) {
+  const joins =
+    (shape.legacy && neighbour.fallback === null) ||
+    (!shape.legacy && shape.agent === neighbour.agent && shape.fallback === neighbour.fallback && shape.agent !== null);
+  const rows = joins
+    ? [[neighbour.agent, neighbour.fallback, 2]]
+    : [
+        [shape.agent, shape.fallback, 1],
+        [neighbour.agent, neighbour.fallback, 1],
+      ];
+  return rows.map((row) => JSON.stringify(row)).sort();
+}
+
+for (const [shapeName, shape] of Object.entries(EVIDENCE_SHAPES)) {
+  for (const neighbourName of NEIGHBOURS) {
+    for (const shapeFirst of [true, false]) {
+      const order = shapeFirst ? 'before' : 'after';
+      test(`provenance counts ${shapeName} call ${order} ${neighbourName} call of its profile by its evidence`, () => {
+        const callOf = (attempt: number, evidence: Record<string, unknown>) => ({
+          step: 'evidence',
+          actionMarker: marker.formatMarker({
+            execution: 'e1',
+            vertex: 'green',
+            visit: 1,
+            action: 'green',
+            recovery: 0,
+            run: 'r1',
+            attempt,
+          }),
+          effect: 'call',
+          payload: null,
+          evidence: { usageDelta: { inputTokens: 10, cacheReadTokens: 0, outputTokens: 1 }, ...evidence },
+        });
+        const calls = [callOf(1, shape.evidence), callOf(2, EVIDENCE_SHAPES[neighbourName]!.evidence)];
+        const executionRecord = {
+          sessions: {
+            'green/1/green': {
+              vertex: 'green',
+              harness: PROFILE.harness,
+              model: PROFILE.model,
+              effort: PROFILE.effort,
+              personaName: PROFILE.persona,
+              personaHash: PROFILE.personaHash,
+            },
+          },
+          writeAheadLog: shapeFirst ? calls : calls.reverse(),
+        };
+        const rows = render
+          .provenance(executionRecord as unknown as record.ExecutionRecord)
+          .map((row) => JSON.stringify([row.agent, row.fallback?.from ?? null, row.calls]))
+          .sort();
+        assert.deepEqual(rows, expectedRows(shape.identity, EVIDENCE_SHAPES[neighbourName]!.identity));
+      });
+    }
+  }
+}
