@@ -103,18 +103,32 @@ export async function runAnswering(fixture: RepositoryFixture, answers: Answer[]
   return { result, events: fixture.readEvents() };
 }
 
-// A Clarify question as the clarify schema holds it: its options, the recommended one and the evidence for it.
+// A Clarify option as the clarify schema holds it: its how (`text`) and the other four fields of the decision rules.
+const option = (id: string, topic: string) => ({
+  id,
+  text: `${topic} option ${id}`,
+  why: `${topic} why ${id}`,
+  benefit: `${topic} benefit ${id}`,
+  cost: `${topic} cost ${id}`,
+  probe: `${topic} probe ${id}`,
+});
+// A Clarify question as the clarify schema holds it: its options, the recommended one, the evidence for it and the
+// alternatives searched.
 export const question = (id: string, topic: string) => ({
   id,
   text: `Which ${topic}?`,
-  options: [
-    { id: 'A', text: `${topic} option A` },
-    { id: 'B', text: `${topic} option B` },
-  ],
+  options: [option('A', topic), option('B', topic)],
   recommendation: `A, for ${topic}`,
   evidence: `the ${topic} evidence`,
+  alternatives: `the ${topic} alternatives`,
 });
-export const settled = (id: string, answer: string) => ({ id, answer });
+// A settled answer: the question, the option it chose (`''` for none) and the owner's words.
+export const settled = (id: string, answer: string, asked = `Question ${id}?`, choice = '') => ({
+  id,
+  question: asked,
+  choice,
+  answer,
+});
 
 // Clarify's Structured Response: `questions` when it asks any, else `none`, with every answer settled so far.
 export const clarifyResponse = (
@@ -130,10 +144,14 @@ export const clarifyResponse = (
 });
 
 // A flagged choice or open question for the owner, as the implement and review schemas hold it.
-export const forOwner = (kind: 'choice' | 'question', itemText: string) => ({ kind, text: itemText });
+export const forOwner = (kind: 'choice' | 'question', itemText: string) => ({
+  kind,
+  text: itemText,
+  evidence: `the evidence for ${itemText}`,
+});
 
-export const greenResponse = (items: ReturnType<typeof forOwner>[] = []) =>
-  exampleRun.greenResponse({ forOwner: items });
+export const greenResponse = (items: ReturnType<typeof forOwner>[] = [], testFiles: string[] = []) =>
+  exampleRun.greenResponse({ forOwner: items, testFiles });
 export const reviewResponse = (
   claim: string,
   { findings = [], items = [] }: { findings?: object[]; items?: ReturnType<typeof forOwner>[] } = {},

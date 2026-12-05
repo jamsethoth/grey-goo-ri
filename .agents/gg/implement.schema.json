@@ -46,15 +46,17 @@
         "type": "object",
         "properties": {
           "kind": { "type": "string", "enum": ["choice", "question"] },
-          "text": { "type": "string" }
+          "text": { "type": "string" },
+          "evidence": { "type": "string" }
         },
-        "required": ["kind", "text"],
+        "required": ["kind", "text", "evidence"],
         "additionalProperties": false
       }
     },
+    "testFiles": { "type": "array", "items": { "type": "string" } },
     "diagnosis": { "type": "string" },
     "notes": { "type": "string" }
   },
-  "required": ["claim", "reason", "summary", "definitionOfDone", "qa", "diagnosis", "notes", "forOwner"],
+  "required": ["claim", "reason", "summary", "definitionOfDone", "qa", "diagnosis", "notes", "forOwner", "testFiles"],
   "additionalProperties": false
 }

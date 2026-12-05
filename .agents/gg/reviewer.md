@@ -45,7 +45,7 @@ major findings, the definition of done is met and the TDD evidence holds; otherw
   catch the problem; `""` when the fix needs no test change. The fix may change no other test file.
 - `forOwner`: what the owner should decide before the PR is ready, each with its `kind`: a `choice` the change
   made that the owner may reverse, never a change to the ticket's scope or a Definition of done line, or an open
-  `question`. Copy each item the implementer's report flagged for the owner that the diff still leaves open, restate
+  `question`, and its `evidence` (the file and line or the command output it rests on). Copy each item the implementer's report flagged for the owner that the diff still leaves open, restate
   each item your earlier review listed that neither the owner's reply nor the diff has settled, and add your own;
   empty when there is none. A passing review with any item
   here, or any minor finding, goes to the owner before the PR is ready.

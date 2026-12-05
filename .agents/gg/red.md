@@ -24,7 +24,7 @@ The owner answered these questions about the ticket, in their words. Build on th
 the two differ.
 {{/inputs.answers.settled.length}}
 {{#inputs.answers.settled}}
-- {{id}}: {{answer}}
+- {{id}} - {{question}}: {{choice}} (owner: "{{answer}}")
 {{/inputs.answers.settled}}
 {{#history}}
 {{#first}}

@@ -15,6 +15,7 @@ The review passed. These items are yours to decide before the PR is marked ready
 {{/inputs.items.length}}
 {{#inputs.items}}
 - {{kind}}: {{text}}
+  Evidence: {{evidence}}
 {{/inputs.items}}
 
 Say in a comment below what to change, then add a Decide Label as gg's request below says: apply to have the

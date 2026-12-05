@@ -310,3 +310,81 @@ test('the implementer asks before narrowing the ticket; the reviewer holds a nar
     `the reviewer holds it as major:\n${reviewer}`,
   );
 });
+
+// D1 A: the owner answers in letters ("q1a"), so red reads each answer beside its question and the option it chose.
+test("a letters-only reply over two rounds reaches red's Brief with each question and its chosen option", async (t) => {
+  const naming = settled('Q1', 'q1a', 'Which naming?', 'A - naming option A');
+  const bound = settled('Q2', 'q2b', 'Which bound?', 'B - bound option B');
+  const fixture = await repositoryFlow.repositoryFixture(t, {
+    [call('clarify', 1, 'clarify')]: { files: {}, response: clarifyResponse([question('Q1', 'naming')]) },
+    [call('clarify', 2, 'clarify')]: { files: {}, response: clarifyResponse([question('Q2', 'bound')], [naming]) },
+    [call('clarify', 3, 'clarify')]: { files: {}, response: clarifyResponse([], [naming, bound]) },
+    ...repositoryFlow.buildPass(reviewResponse('ok')),
+  });
+  const { result } = await repositoryFlow.runAnswering(fixture, [
+    answer('owner-questions', 'answered', 'q1a'),
+    answer('owner-questions', 'answered', 'q2b'),
+  ]);
+  assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
+  const brief = exampleRun.briefOf(fixture, 'red', 1);
+  for (const line of [
+    '- Q1 - Which naming?: A - naming option A (owner: "q1a")',
+    '- Q2 - Which bound?: B - bound option B (owner: "q2b")',
+  ])
+    assert.ok(brief.includes(line), `${line} in:\n${brief}`);
+});
+
+// D3 A: the owner chooses from the decision rules' five fields per option, with the alternatives searched.
+test("the questions comment gives each option's why, how, benefit, cost and probe, and the alternatives", async (t) => {
+  const { fixture } = await runScenario(t);
+  const [comment] = repositoryFlow.ticketComments(fixture, 'Which naming?');
+  for (const row of [
+    '| | A | B |',
+    '| Why | naming why A | naming why B |',
+    '| How | naming option A | naming option B |',
+    '| Benefit | naming benefit A | naming benefit B |',
+    '| Cost | naming cost A | naming cost B |',
+    '| Probe | naming probe A | naming probe B |',
+    'Alternatives searched: the naming alternatives',
+  ])
+    assert.ok(comment?.includes(row), `${row} in:\n${comment}`);
+});
+
+test('the batch comment gives each item flagged for the owner with its evidence', async (t) => {
+  const { fixture } = await runScenario(t);
+  const [comment] = repositoryFlow.ticketComments(fixture, 'the name add is vague');
+  const item = forOwner('choice', 'chose a plain function over a class');
+  assert.ok(comment?.includes(`- choice: ${item.text}\n  Evidence: ${item.evidence}`), `the item in:\n${comment}`);
+});
+
+// D2 B: a batch may change the tests the owner's reply asks for; the apply step names them and gg frees only those.
+test('an owner-only batch whose apply step changes a test it names publishes without a rollback', async (t) => {
+  const requires = (text: string) => exampleRun.requires('lib/add.mjs', text);
+  const fixture = await repositoryFlow.repositoryFixture(t, {
+    [call('clarify', 1, 'clarify')]: { files: {}, response: clarifyResponse([]) },
+    ...repositoryFlow.buildPass(reviewResponse('ok', { items: [forOwner('question', 'should add reject NaN?')] })),
+    [call('apply-decisions', 1, 'fix')]: {
+      files: {
+        'lib/add.mjs': 'export const add = (a, b) => a + b; // NaN rejected\n',
+        'test/adds.test.mjs': requires('a + b') + requires('NaN'),
+      },
+      response: repositoryFlow.greenResponse([], ['test/adds.test.mjs']),
+    },
+    [call('reviewer', 2, 'review')]: { files: {}, response: reviewResponse('ok') },
+  });
+  const { result } = await repositoryFlow.runAnswering(fixture, [
+    answer('owner-review', 'apply', 'Reject NaN, with a test.'),
+  ]);
+  assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
+  assert.deepEqual(exampleRun.visited(fixture), [
+    'baseline',
+    'clarify',
+    'red',
+    'green',
+    'reviewer',
+    'owner-review',
+    'apply-decisions',
+    'reviewer',
+    ...exampleRun.PASSED,
+  ]);
+});

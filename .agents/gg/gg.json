@@ -118,6 +118,27 @@
         { "when": { "response.reason": "misscoped" }, "outcome": "misscoped" }
       ]
     },
+    "apply": {
+      "tests": { "named": "response.testFiles" },
+      "claimTokens": {
+        "ok": { "requires": ["test"] },
+        "blocked": { "stop": true, "comment": "blocked.md" }
+      },
+      "actions": [
+        { "id": "fix", "do": "agent", "brief": "fix.md", "schema": "implement.schema.json" },
+        { "id": "test", "do": "check", "kind": "command", "command": "test", "recoverBrief": "command-recovery.md" },
+        { "id": "commit", "do": "commit", "type": "fix" },
+        { "id": "push", "do": "push" },
+        { "id": "pr", "do": "pr-upsert", "body": "pr-body.md",
+          "with": { "report": "fix.response", "red": "inputs.red", "green": "test.evidence", "redReport": "inputs.redReport" } }
+      ],
+      "recover": { "max": 1, "brief": "recover.md" },
+      "passed": [],
+      "failed": [],
+      "stopped": [
+        { "when": { "response.reason": "misscoped" }, "outcome": "misscoped" }
+      ]
+    },
     "review": {
       "access": "read-only",
       "claimTokens": {
@@ -318,14 +339,13 @@
           },
           "apply-decisions": {
             "use": "implementer",
-            "procedure": "fix",
+            "procedure": "apply",
             "inputs": {
               "report": { "from": ["green.green.response", "senior-green.green.response", "implementer-fix.fix.response", "senior-dev.fix.response", "apply-decisions.fix.response"] },
               "red": { "from": ["red.red-check.evidence", "senior-red.red-check.evidence"], "optional": true },
               "redReport": { "from": ["red.red.response", "senior-red.red.response"] },
               "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence", "apply-decisions.test.evidence"] },
               "findings": { "from": "reviewer.review.response.findings" },
-              "testFiles": { "from": "reviewer.review.response.findings", "pick": "testFile" },
               "reply": { "from": "owner-review.ask.decision" },
               "items": { "from": "reviewer.review.response.forOwner", "optional": true },
               "previous": { "from": "apply-decisions.rescue", "optional": true }

@@ -44,6 +44,7 @@ Copy into your `forOwner` each one the diff still leaves open:
 {{/inputs.report.forOwner.length}}
 {{#inputs.report.forOwner}}
 - {{kind}}: {{text}}
+  Evidence: {{evidence}}
 {{/inputs.report.forOwner}}
 {{#inputs.earlier}}
 
@@ -52,6 +53,7 @@ Restate in your `forOwner` each item below that neither the owner's reply nor th
 {{/inputs.earlier}}
 {{#inputs.earlier.forOwner}}
 - {{kind}}: {{text}}
+  Evidence: {{evidence}}
 {{/inputs.earlier.forOwner}}
 {{#inputs.reply}}
 
@@ -60,6 +62,9 @@ The owner's reply to the last batch:
 ```
 {{inputs.reply.reply}}
 ```
+
+A test file the step that applied this reply changed that neither the reply nor a minor finding asks for or approves is
+a major finding.
 {{/inputs.reply}}
 
 ## The red Visit's report

@@ -17,7 +17,7 @@ You are on branch {{ticket.branch}}, created from {{baseBranch}}. Read-only: do 
 ## Your earlier round
 Settled before it:
 {{#inputs.earlier.settled}}
-- {{id}}: {{answer}}
+- {{id}} - {{question}}: {{choice}} (owner: "{{answer}}")
 {{/inputs.earlier.settled}}
 {{^inputs.earlier.settled}}
 - (none)
@@ -37,8 +37,9 @@ The questions you asked:
 {{inputs.reply.reply}}
 {{/inputs.reply}}
 
-Ask only what changes what gets built, at most 5 questions, each with its options, your recommendation and its
-evidence; claim none when nothing is left to ask. In "settled", restate every answer settled so far, earlier rounds'
-included, in the owner's words. If you cannot go on, claim blocked and say why in "diagnosis", with reason misscoped
+Ask only what changes what gets built, at most 5 questions, each with its options (each with its why, how, benefit,
+cost and probe), your recommendation, its evidence and the alternatives you searched; claim none when nothing is left
+to ask. In "settled", restate every answer settled so far, earlier rounds' included: its question, the option it
+chose, and the owner's words. If you cannot go on, claim blocked and say why in "diagnosis", with reason misscoped
 when the ticket itself is wrong or contradictory, or needs-input or environment when something outside the ticket is
 missing.

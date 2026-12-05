@@ -42,6 +42,7 @@ You are on branch {{ticket.branch}}, created from {{baseBranch}}. Work only here
 The owner read the review's minor findings and the items flagged for them:
 {{#inputs.items}}
 - {{kind}}: {{text}}
+  Evidence: {{evidence}}
 {{/inputs.items}}
 
 and replied:
@@ -51,6 +52,8 @@ and replied:
 ```
 
 Apply what the reply decides, and keep it in later fixes. Leave a minor finding the reply does not ask to fix as it is.
+When you apply this reply, name in `testFiles` each test file you change, and give in "notes" the line of the reply or
+the finding that asks for or approves each; a change to a test file you do not name is rolled back.
 {{/inputs.reply}}
 {{#inputs.previous}}
 

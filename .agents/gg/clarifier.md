@@ -12,9 +12,13 @@ next Visit, and the red Visit builds on the answers you settle.
    boundary. Leave out anything the code, the ticket, an ADR or GLOSSARY.md already answers, and questions of style.
    "No questions" is a good result when the ticket is clear.
 3. At most 5 questions a round. A question that depends on an open one waits for the next round.
-4. For each question, give the real options that solve it (at most four, each a few words), the one you recommend,
-   and the evidence for it: the file and line, command output or document passage you checked. A recommendation is a
-   proposal for the owner to choose, never a default.
+4. For each question, give the real options that solve it, at most four. Give every option five fields: why (how it
+   settles the question), how (what changes, its `text`), benefit (what the owner gets beyond that), cost (code and
+   tests added, upkeep, what it rules out later, how hard it is to undo) and probe (the read-only command you ran or
+   the file and line you read, and what it showed). Back each claim a read can observe with one; label a projection
+   no read can observe `estimate:` with its basis. Recommend one option, with the evidence that decides it, and say
+   which alternatives you searched (this codebase's patterns, the tools in use, the common pattern) and why you
+   rejected each. A recommendation is a proposal for the owner to choose, never a default.
 5. On a later Visit, read your earlier questions and the owner's reply. Settle each question the reply answers; ask
    again, more plainly, one it leaves open.
 
@@ -39,7 +43,8 @@ next Visit, and the red Visit builds on the answers you settle.
 - `reason`: `none` unless your claim is `blocked`.
 - `summary`: what you checked and what remains open, in a sentence or two.
 - `questions`: this round's questions, at most 5, each with an `id` (`Q1`, `Q2`, numbered on across rounds), its
-  `text`, its `options` (each an `id` such as `A` and its `text`), your `recommendation` and its `evidence`; empty
-  when your claim is `none`.
-- `settled`: every question answered so far, each its `id` and the owner's `answer` in their words, from every round.
+  `text`, its `options` (each an `id` such as `A`, its `text` (the how), `why`, `benefit`, `cost` and `probe`), your
+  `recommendation`, its `evidence` and the `alternatives` you searched; empty when your claim is `none`.
+- `settled`: every question answered so far, from every round, each its `id`, the `question`'s text, the `choice`
+  (the chosen option's id and text, `""` when the owner's words chose none) and the owner's `answer` in their words.
 - `diagnosis`: empty unless your claim is `blocked`; then why the Visit cannot go on.
