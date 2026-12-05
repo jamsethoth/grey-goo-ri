@@ -140,9 +140,9 @@ test('provenance gives one row for each Vertex and Agent, with the Agent and the
   ]);
 });
 
-// A Visit a version 6 gg entered and this one resumed saves calls that name no Agent beside calls of the same Agent
-// that do: they are one Agent's calls, so one row (#611 review F8).
-test("provenance counts a call that names no Agent in its Vertex's row of the same Agent", () => {
+// A Visit a version 6 gg entered and this one resumed saves calls that name no Agent beside calls that do: no saved
+// fact names the Agent behind the first, so gg infers none and it keeps a row of its own (#611 D4 B).
+test("provenance keeps a call that names no Agent in a row of its own beside its Vertex's own Agent's", () => {
   const implementer = agentAs('implementer', 'model-x', 'implementer.md');
   const named = agentCall('green', 1, implementer, null);
   const unnamed = { ...named, evidence: { usageDelta: named.evidence.usageDelta } };
@@ -163,14 +163,16 @@ test("provenance counts a call that names no Agent in its Vertex's row of the sa
     render
       .provenance(executionRecord as unknown as record.ExecutionRecord)
       .map((row) => [row.agent, row.calls, row.inputTokens]),
-    [['implementer', 2, 30]],
+    [
+      [null, 1, 10],
+      ['implementer', 1, 20],
+    ],
   );
 });
 
-// #611 review F10: each call counts under the name its evidence holds. A call naming no Agent (saved by a version 6
-// gg) ran as its Vertex's own Agent, so it joins the one own-Agent row of its Vertex and profile, else keeps its own
-// row; an inline Agent's call names null on purpose and never joins. Every evidence shape, beside each named row of
-// the same profile, in either order.
+// #611 review F10 and D4 B: each call counts under the name its evidence holds. A call naming no Agent (saved by a
+// version 6 gg) keeps a row of its own; an inline Agent's call names null on purpose and joins only another inline
+// call. Every evidence shape, beside each named row and the inline row of the same profile, in either order.
 const PROFILE = agentAs('implementer', 'model-x', 'p.md');
 const UNNAMED_PROFILE = Object.fromEntries(Object.entries(PROFILE).filter(([key]) => key !== 'name'));
 type Identity = { agent: string | null; fallback: string | null; legacy: boolean };
@@ -193,13 +195,11 @@ const EVIDENCE_SHAPES: Record<string, { evidence: Record<string, unknown>; ident
   },
   'a version 6': { evidence: {}, identity: { agent: null, fallback: null, legacy: true } },
 };
-const NEIGHBOURS = ['a named own', 'a named fallback'] as const;
+const NEIGHBOURS = ['a named own', 'a named fallback', 'an inline'] as const;
 
 // The rows the rule above gives, as [agent, fallback's from, calls], sorted.
 function expectedRows(shape: Identity, neighbour: Identity) {
-  const joins =
-    (shape.legacy && neighbour.fallback === null) ||
-    (!shape.legacy && shape.agent === neighbour.agent && shape.fallback === neighbour.fallback && shape.agent !== null);
+  const joins = !shape.legacy && shape.agent === neighbour.agent && shape.fallback === neighbour.fallback;
   const rows = joins
     ? [[neighbour.agent, neighbour.fallback, 2]]
     : [

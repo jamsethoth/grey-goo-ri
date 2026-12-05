@@ -117,6 +117,7 @@ export const PROBLEM_CODES = [
   'harness-preflight-covered',
   'mcp-server-refused',
   'harness-doctor-failed',
+  'harness-doctor-covered',
   'repository-unread',
   'state-database-missing',
   'invalid-command-line',
@@ -134,5 +135,6 @@ export const WARNING_CODES = [
   'repository-labels-missing',
   'repository-labels-unread',
   'harness-preflight-covered',
+  'harness-doctor-covered',
 ] as const satisfies readonly ProblemCode[];
 export const EITHER_CODES = ['undeclared-command', 'harness-doctor-failed'] as const satisfies readonly ProblemCode[];

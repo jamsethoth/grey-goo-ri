@@ -304,3 +304,29 @@ test('every fixed row is caught by an entry that holds, but cleanup-unconfirmed,
   );
   assert.deepEqual(caught, CAUGHT_BY_ROW);
 });
+
+// Q4 A and ADR 0037 point 6: at gg run start there is no Visit and no failure yet, so an entry on any value of the
+// Visit, the Failure Class or the engine Outcome never covers a failed Harness.
+const AT_PREFLIGHT_NEVER = [
+  { visit: { '>=': 1 } },
+  ...Object.keys(outcome.FAILURE_CLASSES).map((failureClass) => ({ 'failure.class': failureClass })),
+  ...outcome.HARNESS_OUTCOMES.map((engineOutcome) => ({ outcome: engineOutcome })),
+];
+for (const condition of AT_PREFLIGHT_NEVER) {
+  test(`an entry on ${JSON.stringify(condition)} never covers a failed Harness at preflight`, () => {
+    const place = (when: Record<string, unknown>) => ({
+      id: 'green',
+      vertex: {
+        use: 'implementer',
+        agent: { harness: 'down', fallback: [{ use: 'backup', when }] },
+        fallbacks: { backup: { harness: 'up' } },
+      },
+    });
+    const failed = new Set(['down']);
+    assert.equal(fallback.covers(place({ 'run.unavailable': true }) as never, 'implementer', failed), true);
+    assert.equal(
+      fallback.covers(place({ 'run.unavailable': true, ...condition }) as never, 'implementer', failed),
+      false,
+    );
+  });
+}

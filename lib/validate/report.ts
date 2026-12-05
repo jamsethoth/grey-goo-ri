@@ -107,6 +107,7 @@ interface ProblemParams {
   'harness-preflight-covered': { vertex: string; harness: string; reason: string };
   'mcp-server-refused': { vertex: string; harness: string; server: string; key: string };
   'harness-doctor-failed': { harness: string; check: string; reason: string };
+  'harness-doctor-covered': { harness: string; check: string; reason: string };
   'repository-unread': { path: string; reason: string };
   'state-database-missing': { path: string };
   'unknown-flow': { name: string; declared: string[]; ticket?: number };

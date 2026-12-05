@@ -537,7 +537,7 @@ test('an entry on run.unavailable covering its Agent passes a failed Harness, th
   assert.deepEqual(checked.unavailable, ['down']);
   // gg doctor still shows the failed check.
   assert.deepEqual(
-    checked.warnings.filter(({ code }) => code === 'harness-doctor-failed').map((problem) => problem.message),
+    checked.warnings.filter(({ code }) => code === 'harness-doctor-covered').map((problem) => problem.message),
     ['harness down: login: logged out'],
   );
 });

@@ -279,7 +279,8 @@ export function provenance(executionRecord: record.ExecutionRecord): ProvenanceR
     const { evidence } = entry;
     if (entry.step !== 'evidence' || entry.effect !== 'call' || evidence?.usageDelta === undefined) continue;
     const { vertex, visit, action } = marker.partsOf(entry.actionMarker);
-    // A call that names no Agent keys apart from an inline Agent's, whose name is null (#611 review F10).
+    // A call a version 6 gg saved names no Agent, and no saved fact names the one it ran as, so it keeps a row of its
+    // own, apart from an inline Agent's, whose name is null (#611 review F10, D4 B).
     const name = evidence.agent?.name;
     const rowKey = name === undefined ? `${vertex}${LEGACY_KEY}` : `${vertex}\n${name ?? ''}`;
     let row = rows.get(rowKey);
@@ -295,25 +296,6 @@ export function provenance(executionRecord: record.ExecutionRecord): ProvenanceR
     row.inputTokens += usage.inputTokens ?? 0;
     row.cacheReadTokens += usage.cacheReadTokens ?? 0;
     row.outputTokens += usage.outputTokens ?? 0;
-  }
-  return joinUnnamed(rows);
-}
-
-// A call a version 6 gg saved names no Agent; it ran as the Vertex's own, so it joins the one own-Agent row of its
-// profile, else keeps its own.
-function joinUnnamed(rows: Map<string, ProvenanceRow>): ProvenanceRow[] {
-  const same = (one: ProvenanceRow, other: ProvenanceRow) =>
-    (['vertex', 'harness', 'model', 'effort', 'personaHash'] as const).every((field) => one[field] === other[field]);
-  for (const [rowKey, unnamed] of rows) {
-    if (!rowKey.endsWith(LEGACY_KEY)) continue;
-    const owners = [...rows.values()].filter(
-      (row) => row.agent !== null && row.fallback === null && same(row, unnamed),
-    );
-    const named = owners.length === 1 && owners[0];
-    if (!named) continue;
-    for (const count of ['calls', 'inputTokens', 'cacheReadTokens', 'outputTokens'] as const)
-      named[count] += unnamed[count];
-    rows.delete(rowKey);
   }
   return [...rows.values()];
 }
