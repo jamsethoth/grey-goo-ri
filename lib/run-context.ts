@@ -7,6 +7,7 @@ import type * as config from './config.ts';
 import * as sideEffect from './effects/side-effect.ts';
 import * as events from './events.ts';
 import type * as exec from './exec.ts';
+import type * as fallback from './fallback.ts';
 import type * as github from './github.ts';
 import * as integrity from './integrity.ts';
 import type * as jsonValue from './json-value.ts';
@@ -187,6 +188,8 @@ export interface ExecutionOptions {
   harnesses?: Record<string, Harness>;
   run?: string;
   runState?: sideEffect.RunState;
+  // The Run Fields every Execution of one gg run shares, which a fallback's `when` reads (ADR 0037 point 2).
+  runFields?: fallback.RunFields;
   testImmutability?: TestImmutability;
   publicText?: (text: string) => string;
   crashAt?: sideEffect.EffectContext['crashAt'];

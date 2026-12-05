@@ -1,5 +1,7 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import * as sideEffect from '../../lib/effects/side-effect.ts';
+import * as fallback from '../../lib/fallback.ts';
 import * as interpreter from '../../lib/interpreter.ts';
 import * as marker from '../../lib/marker.ts';
 import type * as writeAhead from '../../lib/write-ahead.ts';
@@ -130,4 +132,79 @@ test('a caught failure spends nothing, and a fallback spends its own retry budge
   const { retries } = loadTicket(fixture);
   assert.equal(retries[actionKey]?.transient ?? 0, 0, "the caught failure spent none of the implementer's budget");
   assert.equal(retries[`${actionKey}/backup`]?.transient, 2, "the backup's own budget, spent");
+});
+
+// The DoD's golden traces (ADR 0037 points 3 and 7): each Attempt's Agent, as its agent Action Event gives it.
+const QUOTA_FAILURE = { files: {}, response: null, failure: { failureClass: 'quota', retryAfterMs: 0 } };
+const ON_QUOTA = { 'failure.class': 'quota' };
+const greenAttemptKey = (attempt: number) => keys.responseKey({ vertex: 'green', visit: 1, action: 'green', attempt });
+// An agent Action's Events as [visit, attempt, the running Agent's model, the entry that picked it].
+const agentsAt = (fixture: golden.GoldenFixture, vertex: string, action: string) =>
+  attemptsOf(fixture, vertex, action).map((event) => {
+    const fields = event as unknown as Record<string, unknown>;
+    return [fields.visit, fields.attempt, fields.model, fields.fallback];
+  });
+
+// Point 7: a caught quota failure gives the fallback the next Attempt in place of the run stop, and its Harness gives
+// run.quota for the rest of the Run.
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test('a quota failure an entry names goes to the fallback, the Run goes on, and its Harness is in run.quota', async (t) => {
+  const fixture = await golden.fixture(t, {
+    responses: firstVisitWith({
+      [greenAttemptKey(1)]: QUOTA_FAILURE,
+      [greenAttemptKey(2)]: golden.firstVisitResponses[GREEN_CALL]!,
+    }),
+  });
+  fallbackFlow.withFallback(fixture, 'green', [{ use: 'backup', when: ON_QUOTA }], [BACKUP]);
+  const runState = sideEffect.createRunState();
+  const runFields = fallback.runFields();
+  const { outcome } = await interpreter.runExecution({ ...fixture.options, runState, runFields });
+  assert.equal(outcome, 'ready-for-qa');
+  assert.equal(runState.stop, null, 'no run stop');
+  assert.deepEqual(agentsAt(fixture, 'green', 'green'), [
+    [1, 1, 'model-x', null],
+    [1, 2, 'model-y', { from: 'implementer', entry: 0, matched: ON_QUOTA }],
+  ]);
+  assert.deepEqual([...runFields.quota], ['fake']);
+});
+
+// Point 3: a failure no entry names is not caught, so its fixed row acts as with no list: a quota failure under an
+// entry on transient stops the whole Run, though its Harness is in run.quota all the same (point 2).
+test('a failure no entry names acts as today: a quota failure stops the Run, and no fallback runs', async (t) => {
+  const fixture = await golden.fixture(t, { responses: firstVisitWith({ [greenAttemptKey(1)]: QUOTA_FAILURE }) });
+  fallbackFlow.withFallback(fixture, 'green', [{ use: 'backup', when: ON_TRANSIENT }], [BACKUP]);
+  const runState = sideEffect.createRunState();
+  const runFields = fallback.runFields();
+  const { outcome } = await interpreter.runExecution({ ...fixture.options, runState, runFields });
+  assert.equal(outcome, 'needs-human');
+  assert.equal(runState.stop?.failureClass, 'quota');
+  assert.deepEqual(loadTicket(fixture).terminalReason!.rule, { table: 'fixed', row: 'run-stop' });
+  assert.deepEqual(agentsAt(fixture, 'green', 'green'), [[1, 1, 'model-x', null]]);
+  assert.deepEqual([...runFields.quota], ['fake']);
+});
+
+// Point 2: `visit` is the Visit number, so an entry on visit >= 3 takes the reviewer's third Visit with no failure.
+test('an entry on visit >= 3 gives the third Visit to the fallback, and the two before to the own Agent', async (t) => {
+  const reviewAt = (visit: number) => keys.responseKey({ vertex: 'reviewer', visit, action: 'review' });
+  const fixAt = (visit: number) => keys.responseKey({ vertex: 'implementer-fix', visit, action: 'fix' });
+  const fixture = await reviewFlow.reviewFixture(t, {
+    [reviewAt(1)]: reviewFlow.reviewed(
+      reviewFlow.review('changes', [reviewFlow.finding('major', 'lib/add.mjs', 'first problem')]),
+    ),
+    [fixAt(1)]: reviewFlow.fixed({ 'lib/add.mjs': 'export const add = (a, b) => a + b; // one\n' }),
+    [reviewAt(2)]: reviewFlow.reviewed(
+      reviewFlow.review('changes', [reviewFlow.finding('major', 'lib/add.mjs', 'second problem')]),
+    ),
+    [fixAt(2)]: reviewFlow.fixed({ 'lib/add.mjs': 'export const add = (a, b) => a + b; // two\n' }),
+    [reviewAt(3)]: reviewFlow.reviewed(reviewFlow.review('ok')),
+  });
+  const fromThird = { visit: { '>=': 3 } };
+  fallbackFlow.withFallback(fixture, 'reviewer', [{ use: 'reviewer-backup', when: fromThird }], [REVIEWER_BACKUP]);
+  const { outcome } = await interpreter.runExecution(fixture.options);
+  assert.equal(outcome, 'ready-for-qa');
+  assert.deepEqual(agentsAt(fixture, 'reviewer', 'review'), [
+    [1, 1, 'model-r', null],
+    [2, 1, 'model-r', null],
+    [3, 1, 'model-z', { from: 'reviewer', entry: 0, matched: fromThird }],
+  ]);
 });

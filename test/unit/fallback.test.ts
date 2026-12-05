@@ -61,6 +61,21 @@ test('a failure no entry names is not caught, so its fixed row decides on the sa
   assert.deepEqual(choice, { agent: 'implementer', fallback: null, caught: false });
 });
 
+// ADR 0037 point 3 (#611 Clarify round 3): with no entry holding after the fallback's own failure, the walk goes back
+// to the Vertex's own Agent, yet nothing caught the failure, so its fixed row decides whether that Agent gets an
+// Attempt.
+test("a fallback's failure no entry names returns the walk to the Vertex's own Agent, not caught", () => {
+  const choice = fallback.choose({
+    start: 'implementer',
+    agents: agents({ implementer: { harness: 'codex', fallback: [QUOTA_TO_BACKUP] }, backup: { harness: 'claude' } }),
+    vertex: 'red',
+    visit: 1,
+    last: { agent: 'backup', resolution: failedWith('transient') },
+    run: fallback.runFields(),
+  });
+  assert.deepEqual(choice, { agent: 'implementer', fallback: null, caught: false });
+});
+
 test('the first entry whose when holds picks the Agent, though a later one holds too', () => {
   const choice = fallback.choose({
     start: 'implementer',
