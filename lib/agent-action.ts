@@ -27,7 +27,7 @@ import * as writeAhead from './write-ahead.ts';
 type ActionResolution = visitScope.ActionResolution;
 type Agent = NonNullable<visit.ConfigurationSnapshot['agent']>;
 type Persona = NonNullable<visit.ConfigurationSnapshot['persona']>;
-type Attempt = agentCall.Attempt & { handoff?: agentHandoff.Handoff | null; runningAgent: fallback.RunningAgent };
+type Attempt = agentCall.Attempt & { handoff?: agentHandoff.Handoff | null };
 
 // Attempt retries (parse, timeout, transient) stay inside the Action: each is a new attempt of the same (action,
 // recovery). A resumed Action continues at the Attempt its cursor names, after the saved result of the one before.
@@ -36,41 +36,49 @@ type Attempt = agentCall.Attempt & { handoff?: agentHandoff.Handoff | null; runn
 export async function agent(runContext: RunContext, running: visitScope.Running): Promise<ActionResolution> {
   const { actionIdentity } = running;
   const first = runContext.record.cursor.attempt;
-  let resume = agentSession.firstResume(
-    runContext,
-    running,
-    fallback.running(runContext, { ...actionIdentity, attempt: first }),
-  );
+  let resume = null;
   let nudge = null;
   let handoff = null;
   for (let attempt = first; ; attempt++) {
-    const runningAgent = fallback.running(runContext, { ...actionIdentity, attempt });
+    const saved = savedCall(runContext, { ...actionIdentity, attempt });
+    const runningAgent = saved ? null : fallback.running(runContext, { ...actionIdentity, attempt });
+    if (attempt === first) resume = agentSession.firstResume(runContext, running, runningAgent);
     if (attempt > 1) {
-      ({ resume, nudge, handoff } = agentSession.takenOver(runContext, {
-        actionIdentity,
-        attempt,
-        resume,
-        runningAgent,
-      }));
+      if (runningAgent)
+        ({ resume, nudge, handoff } = agentSession.takenOver(runContext, {
+          actionIdentity,
+          attempt,
+          resume,
+          runningAgent,
+        }));
       const stopped = terminal.runStopped(runContext);
       if (stopped) return stopped;
       await runContext.enter({ ...actionIdentity, attempt });
       const over = bounds.capped(runContext);
       if (over) return over;
-      if (runningAgent.changed)
-        await rescue.startClean(runContext, { ...actionIdentity, attempt: attempt - 1 }, runningAgent);
     }
-    const resolution = await callAttempt(runContext, {
-      ...running,
-      actionIdentity: { ...actionIdentity, attempt },
-      resume,
-      nudge,
-      handoff,
-      runningAgent,
-    });
+    if (runningAgent?.changed) await rescue.startClean(runContext, runningAgent);
+    const resolution =
+      saved ??
+      (await callAttempt(runContext, {
+        ...running,
+        actionIdentity: { ...actionIdentity, attempt },
+        resume,
+        nudge,
+        handoff,
+        runningAgent: runningAgent!,
+      }));
     if (resolution.direction !== 'retry') return resolution;
     if (resolution.retryAfterMs) await runContext.clock.sleep(resolution.retryAfterMs);
   }
+}
+
+// A complete Attempt's saved result, as attempt.run gives it, which no walk precedes: it reads nothing of the Visit's
+// Agents. Null for one that has none to give.
+function savedCall(runContext: RunContext, actionIdentity: marker.ActionIdentity): ActionResolution | null {
+  if (!attempt.complete(runContext, actionIdentity)) return null;
+  const evidence = writeAhead.findEntry(runContext.record, runContext.markerOf(actionIdentity), 'evidence')?.evidence;
+  return evidence?.usageDelta === undefined ? null : evidence;
 }
 
 // A recovery Brief's sections: each Check that failed in the pass before, with its output and how it failed (T4b). A

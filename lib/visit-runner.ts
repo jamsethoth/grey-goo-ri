@@ -69,7 +69,7 @@ async function enterVisit(runContext: RunContext, vertexId: string, visitNumber:
     !!executionRecord.visitState;
   executionRecord.visits.set(vertexId, visitNumber);
   if (resuming) return true;
-  const { agent, fallbacks, access, procedure, outcomes, route, inputs: declared } = model.vertex(flow, vertexId);
+  const { use, agent, fallbacks, access, procedure, outcomes, route, inputs: declared } = model.vertex(flow, vertexId);
   const from = executionRecord.configHash;
   const { configuration, hash: configHash } = runContext.pinned;
   // Each Persona's bytes from the Source that names it; a Vertex without an Agent (publish) pins none.
@@ -81,6 +81,7 @@ async function enterVisit(runContext: RunContext, vertexId: string, visitNumber:
     vertex: vertexId,
     visit: visitNumber,
     configHash,
+    use,
     agent,
     access,
     procedure: { name: procedure, hash: model.procedure(flow, procedure).hash },
@@ -290,7 +291,10 @@ async function stopVisit(runContext: RunContext, state: RunningVisit, ran: Ran, 
   // is complete, so its rollback is an Action of its own. A failure routed to a Vertex is rescued, and one routed to an
   // end leaves the work in place for the human (R5, U10).
   if (resolution.row === 'integrity-violation') await rollBack(runContext, state, ran);
-  else await rescue.rescueRouted(runContext, state.firstAttemptBaseline, ran);
+  else {
+    const rescued = await rescue.rescueRouted(runContext, state.firstAttemptBaseline, ran);
+    if (rescued) visitScope.recordOutput(runContext.record, { ...actionIdentity, action: 'rescue' }, rescued);
+  }
   const traversal = bounds.traverse(runContext, outcomeName);
   const named = { ticket: runContext.record.ticket, base: runContext.base };
   const text = terminal.stopText(actionIdentity, outcomeName, { ...resolution, ...named });

@@ -2,7 +2,10 @@ import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import * as fallback from '../../lib/fallback.ts';
 import * as interpreter from '../../lib/interpreter.ts';
+import type * as writeAhead from '../../lib/write-ahead.ts';
+import * as executionReads from '../support/execution-reads.ts';
 import type * as fakeHarness from '../support/fake-harness.ts';
 import * as fallbackFlow from '../support/fallback-flow.ts';
 import * as goldenRun from '../support/golden-run.ts';
@@ -105,4 +108,56 @@ test("every change of Agent in an Action, a return to the Vertex's own included,
     { attempt: 3, from: 'model-y', to: 'model-x', resumed: false, atBaseline: true, beforeRescued: true },
   ]);
   assert.equal(outcome, 'ready-for-qa');
+});
+
+// A recovery pass's first Attempt is a change of Agent when another Agent ran the Action's last call in the pass
+// before: here the backup takes over from implementer's quota failure, writes a wrong green, and the Green Check
+// recovers; the pass's first Attempt runs as implementer again, so it starts clean too (#611 Q5 A).
+test("a recovery pass's first Attempt on another Agent than the pass before's last starts clean", async (t) => {
+  const { outcome, greenCalls, rescued } = await runWithBackup(t, {
+    [greenAttempt(1)]: failsAfterWriting('what implementer tried\n', 'quota'),
+    [greenAttempt(2)]: {
+      files: { 'notes.txt': 'what backup tried\n', 'lib/add.mjs': goldenRun.WRONG_ADD },
+      response: RIGHT_GREEN.response,
+    },
+    [keys.responseKey({ vertex: 'green', visit: 1, action: 'green', recovery: 1 })]: RIGHT_GREEN,
+  });
+  assert.deepEqual(greenCalls.at(-1), { model: 'model-x', resumed: false, worktree: BASELINE });
+  assert.deepEqual(rescued.sort(), ['what backup tried', 'what implementer tried']);
+  assert.equal(outcome, 'ready-for-qa');
+});
+
+// A call gg's own exit cut off names the Agent it started as, which the Run that finds it cannot walk to again: the
+// run.quota that took the backup was the first Run's alone (#611 Q2 A, ADR 0038 point 1).
+test('a cut-off call names the Agent it ran as, though the Run that finds it would walk to another', async (t) => {
+  const onRunQuota = { 'run.quota': true };
+  const fixture = await goldenRun.greenFixture(t, {
+    responses: { [greenAttempt(1)]: RIGHT_GREEN, [greenAttempt(2)]: RIGHT_GREEN },
+    integrity: 'real',
+    git: 'real',
+  });
+  fallbackFlow.withFallback(fixture, 'green', [{ use: 'backup', when: onRunQuota }], [BACKUP]);
+  const run = fixture.harness.run;
+  fixture.harness.run = async (call, hooks) => {
+    const result = await run(call, hooks);
+    if (call.vertex !== 'green' || call.attempt !== 1) return result;
+    throw new interpreter.CrashError(`gg was killed during ${String(call.marker)}`);
+  };
+  const runFields = fallback.runFields();
+  runFields.quota.add('fake');
+  await assert.rejects(
+    interpreter.runExecution({ ...fixture.options, runFields }),
+    (err) => err instanceof interpreter.CrashError,
+  );
+  await interpreter.runExecution({ ...fixture.options, record: executionReads.loadTicket(fixture) });
+  const cutOff = executionReads
+    .loadTicket(fixture)
+    .writeAheadLog.find(
+      (entry) => entry.step === 'evidence' && entry.effect === 'call' && entry.actionMarker.includes(':green:'),
+    )!.evidence as writeAhead.CallEvidence;
+  assert.equal(cutOff.row, 'interrupted');
+  assert.deepEqual(
+    [cutOff.agent?.name, cutOff.agent?.model, cutOff.fallback],
+    ['backup', 'model-y', { from: 'implementer', entry: 0, matched: onRunQuota }],
+  );
 });

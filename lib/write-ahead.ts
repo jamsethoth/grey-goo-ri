@@ -12,8 +12,15 @@ import * as recordReadVisit from './record-read-visit.ts';
 import type * as visit from './visit.ts';
 
 // What an intent saves ahead of its effect: an Effect's payload (lib/effects/), a consumed Decision's, or an agent
-// Attempt's baseline.
-export type CallPayload = { baseline: integrity.IntegrityBaseline; containment?: CallContainment };
+// Attempt's baseline. From record version 7 an agent Attempt's also names the Agent it runs as and the fallback entry
+// that picked it, so a call gg's exit cuts off names the Agent that ran it, which a later Run's walk may not give
+// (#611 Q2 A); a version 6 row has neither.
+export type CallPayload = {
+  baseline: integrity.IntegrityBaseline;
+  containment?: CallContainment;
+  agent?: CutOffAgent;
+  fallback?: TakenEntry | null;
+};
 // What contains a call's processes, saved by a second write once its Harness has started: `job` (lib/containment.ts)
 // or `none`, an open string (#128 adds `cgroup`). A call with none saved is uncontained (N1).
 export type CallContainment = { kind: string };
@@ -23,6 +30,8 @@ export const readCallPayload: recordReadNode.Read<CallPayload> = recordReadNode.
   ...(has('containment') && {
     containment: recordReadNode.object((kind) => ({ kind: recordReadNode.text(kind('kind')) }))(field('containment')),
   }),
+  ...(has('agent') && { agent: recordReadVisit.cutOffAgent(field('agent')) }),
+  ...(has('fallback') && { fallback: recordReadNode.nullable(recordReadVisit.takenEntry)(field('fallback')) }),
 }));
 export type Payload = effects.Payload | approvalAction.Consumption | CallPayload;
 

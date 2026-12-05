@@ -20,15 +20,15 @@ export const sessionKey = (actionIdentity: { vertex: string; visit: number; acti
 const resumable = (session: record.SessionEntry) => !!(session.transcriptPath && existsSync(session.transcriptPath));
 
 // A recovery pass resumes its agent Action's own Session, or without its transcript starts fresh with the Brief, as it
-// does when another Agent ran that Session (#611 Q5 A).
+// does when another Agent ran the pass before's last call (#611 Q5 A).
 export function firstResume(
   runContext: RunContext,
   { actionIdentity, action }: visitScope.Running,
-  { agent: running, persona }: fallback.RunningAgent,
+  runningAgent: fallback.RunningAgent | null,
 ): string | null {
   const executionRecord = runContext.record;
-  const parent = actionIdentity.recovery ? executionRecord.sessions[sessionKey(actionIdentity)] : null;
-  if (parent && (parent.harness !== running.harness || parent.personaHash !== persona.hash)) return null;
+  const parent =
+    actionIdentity.recovery && !runningAgent?.changed ? executionRecord.sessions[sessionKey(actionIdentity)] : null;
   if (parent && !resumable(parent)) {
     runContext.log(
       `#${executionRecord.ticket} ${marker.actionKeyOf(actionIdentity)}: the ${action.id} transcript is missing, so ` +

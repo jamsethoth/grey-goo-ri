@@ -226,7 +226,7 @@ const resolution = tagged(
 );
 
 // The Agent and Persona a call ran as: a cut-off call's (#504 D2 A), and from version 7 every call's, by name (#611).
-const cutOffAgent = object((field, has) => ({
+export const cutOffAgent = object((field, has) => ({
   ...(has('name') && { name: nullableText(field('name')) }),
   harness: text(field('harness')),
   model: nullableText(field('model')),
@@ -236,7 +236,7 @@ const cutOffAgent = object((field, has) => ({
 }));
 
 // The fallback entry that picked a call's Agent (#611 Q2 A).
-const takenEntry = object((field) => ({
+export const takenEntry = object((field) => ({
   from: text(field('from')),
   entry: count(field('entry')),
   matched: json(field('matched')),
@@ -299,6 +299,7 @@ export const configurationSnapshot = object((field, has) => ({
   vertex: text(field('vertex')),
   visit: count(field('visit')),
   configHash: text(field('configHash')),
+  ...(has('use') && { use: nullableText(field('use')) }),
   agent: nullable(snapshotAgent)(field('agent')),
   access: text(field('access')),
   procedure: object((procedure) => ({ name: text(procedure('name')), hash: text(procedure('hash')) }))(

@@ -63,6 +63,7 @@ export interface ResolvedFlowJson {
 // A Vertex as the interpreter reads it.
 export type Vertex = Pick<
   ResolvedVertexJson,
+  | 'use'
   | 'agent'
   | 'fallbacks'
   | 'access'

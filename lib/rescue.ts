@@ -18,7 +18,7 @@ import * as reconcile from './reconcile.ts';
 import type { RunContext } from './run-context.ts';
 import * as terminal from './terminal.ts';
 import type * as visit from './visit.ts';
-import * as visitScope from './visit-scope.ts';
+import type * as visitScope from './visit-scope.ts';
 import * as writeAhead from './write-ahead.ts';
 
 // A marker's colons are not valid in a ref name (ADR 0011).
@@ -186,9 +186,9 @@ export async function rescueAndReset(
 }
 
 // A failed or stopped write Vertex whose effective target is a Vertex (R5a, U5): its work moves to a Rescue Ref and the
-// worktree back to the Visit's baseline, and the ref is the Vertex's `rescue` output (W3), saved with the next Vertex's
-// entry. A Visit with no baseline ran no agent, and a read-only one wrote nothing. Before the traversal counts, so a
-// crash here routes the same way again.
+// worktree back to the Visit's baseline, and the ref is the Vertex's `rescue` output (W3), which the caller records to
+// be saved with the next Vertex's entry. A Visit with no baseline ran no agent, and a read-only one wrote nothing.
+// Before the traversal counts, so a crash here routes the same way again.
 export async function rescueRouted(
   runContext: RunContext,
   baseline: integrity.IntegrityBaseline | null,
@@ -196,37 +196,34 @@ export async function rescueRouted(
 ) {
   const executionRecord = runContext.record;
   const { access, testPaths } = executionRecord.configurationSnapshot!;
-  if (!baseline || access === 'read-only' || !bounds.routesToVertex(runContext, resolution.outcome)) return;
+  if (!baseline || access === 'read-only' || !bounds.routesToVertex(runContext, resolution.outcome)) return null;
   const rescued = await rescueAndReset(runContext, {
     actionIdentity: { ...actionIdentity, attempt: resolution.attempt ?? 1 },
     baseline,
     failure: `${terminal.actionText(actionIdentity)} at ${actionIdentity.vertex} ended with ${resolution.outcome}`,
   });
-  if (!rescued) return;
+  if (!rescued) return null;
   const files = await attempt.whileBusy(runContext, () =>
     runContext.git.diffStats(executionRecord.worktree, baseline.head, rescued.commit),
   );
-  visitScope.recordOutput(
-    executionRecord,
-    { ...actionIdentity, action: 'rescue' },
-    {
-      ref: rescued.ref,
-      diffStat: events.diffStats(files, testPaths),
-      output: resolution.output ?? resolution.reason ?? '',
-    },
-  );
+  return {
+    ref: rescued.ref,
+    diffStat: events.diffStats(files, testPaths),
+    output: resolution.output ?? resolution.reason ?? '',
+  };
 }
 
 // Every change of Agent within an Action starts clean, a return to the Vertex's own included (ADR 0037 point 5, #611
 // Q5 A): a writing Agent's work since the Visit's baseline goes to a Rescue Ref and the worktree back to that baseline,
-// as a routed failure's does, before the next Attempt. `actionIdentity` is the Attempt whose Agent is left.
+// as a routed failure's does, before the next Attempt: the Attempt before it, or a recovery pass's first Attempt's, the
+// last of the pass before, whose Agent is left.
 export async function startClean(
   runContext: RunContext,
-  actionIdentity: marker.ActionIdentity,
-  { previous, name }: fallback.RunningAgent,
+  { previous, name, left }: fallback.RunningAgent,
 ): Promise<void> {
   const baseline = runContext.record.visitState?.firstAttemptBaseline;
   if (!baseline || runContext.record.configurationSnapshot!.access === 'read-only') return;
+  const actionIdentity = left!;
   const { attempt: number, action, vertex } = actionIdentity;
   const failure = `Attempt ${number} of ${action} at ${vertex} ran as ${previous}, and ${name} takes the next one`;
   await rescueAndReset(runContext, { actionIdentity, baseline, failure });

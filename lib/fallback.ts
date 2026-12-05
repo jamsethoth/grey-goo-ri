@@ -2,7 +2,7 @@
 // Attempt to pick the Agent that runs it, whether a failure is caught, and the Run Fields its `when` reads, kept for
 // one gg run.
 
-import type * as marker from './marker.ts';
+import * as marker from './marker.ts';
 import type * as model from './model.ts';
 import * as outcome from './outcome.ts';
 import * as rules from './rules.ts';
@@ -103,7 +103,8 @@ export function runFields(unavailable: Iterable<string> = []): RunFields {
 
 // The Agent an Attempt runs as: its name (null for a Vertex's inline Agent, which takes no list), the Agent and Persona
 // its Visit pinned, the entry that picked it, whether the last Attempt's failure is caught, the Agent that ran the
-// Attempt before (null for none), and whether it differs from that one, which starts it clean (#611 Q5 A).
+// Action's call before (null for none), that call's Attempt, and whether its Agent differs from that one, which starts
+// it clean (#611 Q5 A).
 export interface RunningAgent {
   name: string | null;
   agent: model.Agent;
@@ -111,49 +112,96 @@ export interface RunningAgent {
   fallback: Taken | null;
   caught: boolean;
   previous: string | null;
+  left: marker.ActionIdentity | null;
   changed: boolean;
 }
 type Context = Pick<RunContext, 'record' | 'flow' | 'runFields' | 'markerOf'>;
-// The Attempt before, as the walk reads it: the Agent that ran it, by name (undefined in a version 6 row, whose calls
-// all ran as the Vertex's own), and its Resolution.
-type Last = { agent: string | null | undefined; resolution: visit.TableResolution } | null;
+// The Action's call before, as the walk reads it: the Agent that ran it, by name (undefined in a version 6 row, whose
+// calls all ran as the Vertex's own), its Resolution, and its Attempt.
+type Last = {
+  agent: string | null | undefined;
+  resolution: visit.TableResolution;
+  identity?: marker.ActionIdentity;
+} | null;
 
-// The walk at the Visit's pinned Agents after `last`. shortcut: the Vertex's own Agent's name is the Flow's `use`, so a
-// Visit resumed under a Flow that renamed it reads the new name; pin it in the snapshot if that ever matters.
+// The Vertex's own Agent as its Visit pinned it, by the name pinned with it. A Visit a version 6 gg entered pinned no
+// name and no fallback list, so its Agent's name is the Flow's.
+export function own(context: Pick<Context, 'record' | 'flow'>): RunningAgent {
+  const snapshot = context.record.configurationSnapshot!;
+  const name =
+    snapshot.use !== undefined ? snapshot.use : (context.flow.ticket.vertices.get(snapshot.vertex)?.use ?? null);
+  return {
+    name,
+    agent: snapshot.agent!,
+    persona: snapshot.persona!,
+    fallback: null,
+    caught: false,
+    previous: null,
+    left: null,
+    changed: false,
+  };
+}
+
+// The walk at the Visit's pinned Agents after `last`.
 export function pick(context: Omit<Context, 'markerOf'>, last: Last): RunningAgent {
   const snapshot = context.record.configurationSnapshot!;
-  const own = context.flow.ticket.vertices.get(snapshot.vertex)?.use ?? null;
-  const ownAgent = { name: own, agent: snapshot.agent!, persona: snapshot.persona! };
-  if (own === null) return { ...ownAgent, fallback: null, caught: false, previous: null, changed: false };
+  const ownAgent = own(context);
+  const ownName = ownAgent.name;
+  if (ownName === null) return ownAgent;
   const pinned = Object.entries(snapshot.fallbacks ?? {}).map(([name, { agent }]) => [name, agent] as const);
   const choice = choose({
-    start: own,
-    agents: new Map([...pinned, [own, snapshot.agent!]]) as unknown as ReadonlyMap<string, Listed>,
+    start: ownName,
+    agents: new Map([...pinned, [ownName, snapshot.agent!]]) as unknown as ReadonlyMap<string, Listed>,
     vertex: snapshot.vertex,
     visit: snapshot.visit,
-    last: last && { agent: last.agent ?? own, resolution: last.resolution },
+    last: last && { agent: last.agent ?? ownName, resolution: last.resolution },
     run: context.runFields,
   });
-  const picked = choice.agent === own ? ownAgent : { name: choice.agent, ...snapshot.fallbacks![choice.agent]! };
-  const previous = last && (last.agent ?? own);
+  const picked =
+    choice.agent === ownName ? ownAgent : { ...ownAgent, name: choice.agent, ...snapshot.fallbacks![choice.agent]! };
+  const previous = last && (last.agent ?? ownName);
   return {
     ...picked,
     fallback: choice.fallback,
     caught: choice.caught,
     previous,
+    left: last?.identity ?? null,
     changed: !!last && previous !== picked.name,
   };
 }
 
-// The Agent Attempt `actionIdentity.attempt` runs as: the walk after the saved result of the Attempt before it, none
-// for a first Attempt.
-export function running(context: Context, actionIdentity: marker.ActionIdentity): RunningAgent {
+// The Action's call before an Attempt, by its saved evidence: the Attempt before it, or for a recovery pass's first
+// Attempt the last call of the passes before. None for the Action's first Attempt, or a version 5 record's, saved
+// with no evidence.
+function callBefore(context: Context, actionIdentity: marker.ActionIdentity) {
   const attempt = actionIdentity.attempt ?? 1;
-  const before = attempt > 1 ? context.markerOf({ ...actionIdentity, attempt: attempt - 1 }) : null;
-  const evidence = before === null ? undefined : writeAhead.findEntry(context.record, before, 'evidence')?.evidence;
-  const called = evidence?.usageDelta === undefined ? null : (evidence as writeAhead.CallEvidence);
-  return pick(context, called && { agent: called.agent?.name, resolution: called as visit.TableResolution });
+  const executionRecord = context.record;
+  const found =
+    attempt > 1
+      ? writeAhead.findEntry(executionRecord, context.markerOf({ ...actionIdentity, attempt: attempt - 1 }), 'evidence')
+      : executionRecord.writeAheadLog.findLast((entry) => {
+          if (entry.step !== 'evidence' || entry.effect !== 'call') return false;
+          const parts = marker.partsOf(entry.actionMarker);
+          return (
+            parts.vertex === actionIdentity.vertex &&
+            Number(parts.visit) === actionIdentity.visit &&
+            parts.action === actionIdentity.action &&
+            Number(parts.recovery) < actionIdentity.recovery
+          );
+        });
+  const evidence = found?.evidence as writeAhead.CallEvidence | null | undefined;
+  if (evidence?.usageDelta === undefined) return null;
+  const { recovery, attempt: number } = marker.partsOf(found!.actionMarker);
+  return {
+    agent: evidence.agent?.name,
+    resolution: evidence as visit.TableResolution,
+    identity: { ...actionIdentity, recovery: Number(recovery), attempt: Number(number) },
+  };
 }
+
+// The Agent Attempt `actionIdentity.attempt` runs as: the walk after the saved result of the Action's call before it.
+export const running = (context: Context, actionIdentity: marker.ActionIdentity): RunningAgent =>
+  pick(context, callBefore(context, actionIdentity));
 
 // Each Agent's retries in an Action are its own: a fallback's under the Action's key with its name (#611 Q3 A).
 export const retryKey = (actionKey: string, { name, fallback }: RunningAgent): string =>

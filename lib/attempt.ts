@@ -20,7 +20,7 @@ import * as writeAhead from './write-ahead.ts';
 type Context = sideEffect.EffectContext;
 type CutOffContext = Context & { database: Pick<record.StateDatabase, 'loadPinnedConfiguration'> } & Pick<
     RunContext,
-    'flow' | 'runFields'
+    'flow'
   >;
 
 // The Visit's write of an Attempt's result, applied inside the Attempt's save (lib/visit-runner.ts). A held
@@ -112,13 +112,17 @@ function identityOf(snapshot: visit.ConfigurationSnapshot, actionMarker: string)
 // the cut-off call's Visit's, since the Run has entered none.
 export function endCutOff(context: CutOffContext) {
   const { record: executionRecord } = context;
-  const actionMarker = writeAhead.openIntents(executionRecord).find((entry) => entry.effect === 'call')?.actionMarker;
+  const intent = writeAhead.openIntents(executionRecord).find((entry) => entry.effect === 'call');
+  const actionMarker = intent?.actionMarker;
   if (!actionMarker || writeAhead.findEntry(executionRecord, actionMarker, 'evidence')) return;
   const actionIdentity = identityOf(executionRecord.configurationSnapshot!, actionMarker);
-  // The Agent the walk gave the cut-off Attempt, and the entry that picked it (#611 Q2 A).
-  const runningAgent = fallback.running(context, actionIdentity);
-  const { agent, persona } = runningAgent;
-  const calledAs = fallback.calledAs(runningAgent);
+  // The Agent the cut-off Attempt ran as and the entry that picked it, as its intent saved them (#611 Q2 A). A version
+  // 6 gg's intent names none, since every call then ran as the Visit's own Agent.
+  const intended = writeAhead.payloadOf(intent!, writeAhead.readCallPayload);
+  const calledAs = intended.agent
+    ? { agent: intended.agent, fallback: intended.fallback ?? null }
+    : fallback.calledAs(fallback.own(context));
+  const { agent } = calledAs;
   const evidence: writeAhead.CallEvidence = {
     ...CUT_OFF,
     row: 'interrupted',
@@ -146,7 +150,7 @@ export function endCutOff(context: CutOffContext) {
       effectiveModel: null,
       effectiveEffort: null,
       repositoryDigest: null,
-      personaHash: persona.hash,
+      personaHash: agent.personaHash,
       fallback: calledAs.fallback,
       tools: null,
       sessionInit: null,

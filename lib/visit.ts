@@ -168,6 +168,9 @@ export interface ConfigurationSnapshot {
   visit: number;
   // The Config Hash the Visit entered under, which its Action Events carry though a later Run resumes it.
   configHash: string;
+  // The Vertex's Agent by its name, null for an inline Agent or none; pinned with it, so a Run that resumes the Visit
+  // under a Flow that renamed it names the Agent that runs (#611). A version 6 row has none.
+  use?: string | null;
   agent: model.Agent | null;
   access: string;
   procedure: { name: string; hash: string };

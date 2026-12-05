@@ -4,12 +4,14 @@ import * as sideEffect from '../../lib/effects/side-effect.ts';
 import * as fallback from '../../lib/fallback.ts';
 import * as interpreter from '../../lib/interpreter.ts';
 import * as marker from '../../lib/marker.ts';
+import * as model from '../../lib/model.ts';
 import type * as writeAhead from '../../lib/write-ahead.ts';
 import { attemptsOf, branchMessages, loadTicket } from '../support/execution-reads.ts';
 import * as fallbackFlow from '../support/fallback-flow.ts';
 import { firstVisitWith } from '../support/first-visit.ts';
 import * as golden from '../support/golden.ts';
 import * as keys from '../support/keys.ts';
+import * as pinnedValue from '../support/pinned-value.ts';
 import * as reviewFlow from '../support/review-flow.ts';
 
 const GREEN_CALL = keys.responseKey({ vertex: 'green', visit: 1, action: 'green' });
@@ -207,4 +209,32 @@ test('an entry on visit >= 3 gives the third Visit to the fallback, and the two 
     [2, 1, 'model-r', null],
     [3, 1, 'model-z', { from: 'reviewer', entry: 0, matched: fromThird }],
   ]);
+});
+
+// A Visit pins its Agent at entry (the Configuration Snapshot), its name with it: a later Run that resumes it under a
+// Flow whose Vertex names another Agent still names the one the Visit entered with (ADR 0038 point 2).
+test("a resumed Visit names the Agent it entered with, though the Run's Flow renamed the Vertex's Agent", async (t) => {
+  const fixture = await golden.fixture(t);
+  fallbackFlow.withFallback(fixture, 'green', [{ use: 'backup', when: ON_TRANSIENT }], [BACKUP]);
+  const greenStart = {
+    marker: golden.markerOf(fixture.executionRecord, 'green', 1, 'green', 0, 1),
+    point: 'before-intent' as const,
+  };
+  await assert.rejects(
+    interpreter.runExecution({ ...fixture.options, crashAt: greenStart }),
+    (err) => err instanceof interpreter.CrashError,
+  );
+  const flowJson = model.toJson(fixture.flow);
+  flowJson.ticket.vertices.green!.use = 'coder';
+  const renamed = pinnedValue.withFlow(fixture.options.pinned, model.fromJson(flowJson));
+  const { outcome } = await interpreter.runExecution({
+    ...fixture.options,
+    pinned: renamed,
+    record: loadTicket(fixture),
+  });
+  assert.equal(outcome, 'ready-for-qa');
+  const green = loadTicket(fixture).writeAheadLog.find(
+    (entry) => entry.step === 'evidence' && entry.effect === 'call' && entry.actionMarker.includes(':green:'),
+  )!.evidence as writeAhead.CallEvidence;
+  assert.equal(green.agent?.name, 'implementer');
 });

@@ -16,8 +16,11 @@ The owner decided Clarify's Q2 A and Q3 A on 2026-12-05, and Q5 A followed from 
    (ADR 0036 point 4): its harness, model, effort and Persona, and now `name`, the Agent's name, or null for a Vertex's
    inline Agent. Beside it, `fallback` is the entry that picked that Agent, `{ from, entry, matched }` as the agent
    Action Event's `fallback` holds it (ADR 0037 point 8), or null when the Vertex's own Agent ran. Provenance and the
-   round's comment read both from the record, so a Run that resumes renders the same rows.
-2. **The Visit pins the Agents its fallback list reaches.** The Configuration Snapshot gains `fallbacks`: each Agent
+   round's comment read both from the record, so a Run that resumes renders the same rows. The call's intent payload
+   (`writeAhead.CallPayload`) saves both before the call starts, so the evidence a later Run saves for a call gg's exit
+   cut off names the Agent that ran it: a walk in that Run reads its own `run.quota` and could end at another.
+2. **The Visit pins the Agents its fallback list reaches.** The Configuration Snapshot gains `use`, the Vertex's
+   Agent's name (null for an inline Agent), since a Run that resumes the Visit may run a Flow that renamed it, and `fallbacks`: each Agent
    the Vertex's Agent reaches through its list, in turn through theirs, by name, with its Persona's name, bytes and
    hash, pinned at the Visit's entry beside the Vertex's own Agent, so a resumed Visit runs the fallback it entered
    with.
@@ -27,7 +30,7 @@ The owner decided Clarify's Q2 A and Q3 A on 2026-12-05, and Q5 A followed from 
 4. **One Session per Action still (Q2 A, Q5 A).** `sessions` stays keyed by the Action, with no Agent in its key: every
    change of Agent in an Action, a return to the Vertex's own included, starts clean with a fresh Session, which
    replaces the entry, so no Session is kept for each Agent.
-5. **`RECORD_SCHEMA_VERSION` goes to 7** under ADR 0024's rule: `agent.name`, `fallback` and `fallbacks` are optional
+5. **`RECORD_SCHEMA_VERSION` goes to 7** under ADR 0024's rule: `agent.name`, `fallback`, `use` and `fallbacks` are optional
    when read, so a version 6 row, which holds none, still reads, and a version 5 row is refused. The Epic Record shares
    the version. A retries key with an Agent's name is a new key of a keyed object, which any version reads.
 

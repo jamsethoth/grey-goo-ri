@@ -167,6 +167,7 @@
       "vertex": "green",
       "visit": 2,
       "configHash": "hash-1",
+      "use": "implementer",
       "agent": {
         "harness": "claude",
         "model": "opus",
@@ -446,6 +447,15 @@
         "effect": "call",
         "payload": {
           "containment": { "kind": "job" },
+          "agent": {
+            "name": "backup",
+            "harness": "fake",
+            "model": "model-x",
+            "effort": "high",
+            "persona": "implementer.md",
+            "personaHash": "1edc85a7040d"
+          },
+          "fallback": { "from": "implementer", "entry": 0, "matched": { "failure.class": "quota" } },
           "baseline": {
             "head": "head-1",
             "own": { "head": "head-1", "index": "index-1", "tree": "tree-1" },

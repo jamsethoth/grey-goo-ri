@@ -11,7 +11,8 @@ here outside the Reserved section needs a new ADR under `docs/adr/` and a versio
   reads: each field a version added is optional, so a row without it reads (ADR 0024). Every save writes the current
   version, whichever version the row was read at. A row of any other version is a corrupt row, never read as this one.
 - Version 7 added, for an Agent's fallback (#611, ADR 0038), the Agent that ran each call, `agent` on every call's
-  evidence with its `name`, and the fallback entry that picked it, `fallback`; the Agents a Visit pins for its Agent's
+  evidence with its `name`, and the fallback entry that picked it, `fallback`, each saved first on the call's intent
+  payload; the Vertex's Agent's name, `configurationSnapshot.use`, and the Agents a Visit pins for its Agent's
   fallback list, `configurationSnapshot.fallbacks`; and each fallback Agent's own retries in an Action, under the
   Action's key with its name after a slash.
 - Version 6 added the fixed row `interrupted`, the evidence the Run that finds an Interrupted Attempt saves for the
@@ -343,6 +344,7 @@ configurationSnapshot: object | null (recordJson.ExecutionRecordJson)
 configurationSnapshot.vertex: string (visit.ConfigurationSnapshot)
 configurationSnapshot.visit: number (visit.ConfigurationSnapshot)
 configurationSnapshot.configHash: string (visit.ConfigurationSnapshot)
+configurationSnapshot.use?: string | null (visit.ConfigurationSnapshot)
 configurationSnapshot.agent: open object | null (visit.ConfigurationSnapshot)
 configurationSnapshot.agent.harness: string (model.Agent)
 configurationSnapshot.agent.persona: string (model.Agent)
@@ -495,6 +497,17 @@ writeAheadLog[].payload<writeAhead.CallPayload>.baseline.tests.*<integrity.Untra
 writeAheadLog[].payload<writeAhead.CallPayload>.baseline.tests.*<integrity.UntrackedBytes>.base64: string (integrity.UntrackedBytes)
 writeAheadLog[].payload<writeAhead.CallPayload>.containment?: object (writeAhead.CallPayload)
 writeAheadLog[].payload<writeAhead.CallPayload>.containment.kind: string (writeAhead.CallContainment)
+writeAheadLog[].payload<writeAhead.CallPayload>.agent?: object (writeAhead.CallPayload)
+writeAheadLog[].payload<writeAhead.CallPayload>.agent.name?: string | null (writeAhead.CutOffAgent)
+writeAheadLog[].payload<writeAhead.CallPayload>.agent.harness: string (writeAhead.CutOffAgent)
+writeAheadLog[].payload<writeAhead.CallPayload>.agent.model: string | null (writeAhead.CutOffAgent)
+writeAheadLog[].payload<writeAhead.CallPayload>.agent.effort: string | null (writeAhead.CutOffAgent)
+writeAheadLog[].payload<writeAhead.CallPayload>.agent.persona: string (writeAhead.CutOffAgent)
+writeAheadLog[].payload<writeAhead.CallPayload>.agent.personaHash: string (writeAhead.CutOffAgent)
+writeAheadLog[].payload<writeAhead.CallPayload>.fallback?: object | null (writeAhead.CallPayload)
+writeAheadLog[].payload<writeAhead.CallPayload>.fallback.from: string (writeAhead.TakenEntry)
+writeAheadLog[].payload<writeAhead.CallPayload>.fallback.entry: number (writeAhead.TakenEntry)
+writeAheadLog[].payload<writeAhead.CallPayload>.fallback.matched: JsonValue (writeAhead.TakenEntry)
 writeAheadLog[].evidence: commit.Evidence | push.Evidence | comment.Evidence | prUpsert.Evidence | prReady.Evidence | label.Evidence | close.Evidence | rescue.Evidence | reset.Evidence | visit.TableResolution | visit.EffectResolution | visit.ActionCapResolution | visit.RunStoppedResolution | visit.DecisionResolution | null (writeAhead.WriteAheadEntry)
 writeAheadLog[].evidence<commit.Evidence>.sha: string | null
 writeAheadLog[].evidence<push.Evidence>.remoteSha: string
