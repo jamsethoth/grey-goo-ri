@@ -178,6 +178,9 @@ export interface ConfigurationSnapshot {
   commands: Record<string, jsonValue.JsonValue>;
   testPaths: string[];
   persona: { name: string; bytes: string; hash: string } | null;
+  // Each Agent the Vertex's Agent reaches through its fallback list, by name, with its Persona, pinned with the Agent
+  // at entry so a resumed Visit runs the same fallback (#611 Q2 A). A version 6 row has none.
+  fallbacks?: Record<string, { agent: model.Agent; persona: { name: string; bytes: string; hash: string } }>;
   // Each file the Procedure names, by bytes and hash, which every read in the Visit reads (request 3.5, #381).
   files: config.SourceFiles;
 }

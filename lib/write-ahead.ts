@@ -28,15 +28,28 @@ export type Payload = effects.Payload | approvalAction.Consumption | CallPayload
 
 // What a side effect leaves as Evidence: an Effect's own (effects.Evidence: a sha, an id, a url), or an agent call's
 // completion: its Resolution, which the next Attempt reads, and the Usage the call spent (#23). A call gg's own exit
-// cut off keeps the Agent and Persona it ran as, since it has no Session to name them (#504 D2 A).
+// cut off keeps the Agent and Persona it ran as, since it has no Session to name them (#504 D2 A). From record
+// version 7 every call keeps the Agent that ran it, by name (null for a Vertex's inline Agent), and the fallback entry
+// that picked it, null when the Vertex's own Agent ran (#611 Q2 A); a version 6 row has neither.
 export interface CutOffAgent {
+  name?: string | null;
   harness: string;
   model: string | null;
   effort: string | null;
   persona: string;
   personaHash: string;
 }
-export type CallEvidence = visit.Resolution & { usageDelta: events.Usage; agent?: CutOffAgent };
+export type CallEvidence = visit.Resolution & {
+  usageDelta: events.Usage;
+  agent?: CutOffAgent;
+  fallback?: TakenEntry | null;
+};
+// The fallback entry that picked a call's Agent, as saved (fallback.Taken): its condition is configuration, so JSON.
+export interface TakenEntry {
+  from: string;
+  entry: number;
+  matched: jsonValue.JsonValue;
+}
 export type Evidence = effects.Evidence | CallEvidence;
 
 // One step of a side effect in the write-ahead log.
