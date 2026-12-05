@@ -66,6 +66,7 @@ const SHAPES: Record<string, (log: ReturnType<typeof events.eventLog>) => void> 
       effectiveEffort: 'medium',
       repositoryDigest: 'sha256:d1',
       personaHash: 'p1',
+      fallback: { from: 'implementer', entry: 0, matched: { 'failure.class': 'quota' } },
       tools: ['Read'],
       sessionInit: { tools: ['Read'] },
       sessionId: 's1',

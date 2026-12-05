@@ -146,6 +146,7 @@ export function endCutOff(context: CutOffContext) {
       effectiveEffort: null,
       repositoryDigest: null,
       personaHash: persona!.hash,
+      fallback: null,
       tools: null,
       sessionInit: null,
       sessionId: null,

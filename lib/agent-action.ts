@@ -352,12 +352,10 @@ export async function completeHeld(
 }
 
 // The Action Event's agent fields: the Agent the call ran as and the tools its Harness resolved.
-const agentFields = ({ agent: pinned, persona }: Own, tools: jsonValue.JsonValue) => ({
-  agent: true,
-  harness: pinned.harness,
-  model: pinned.model,
-  effort: pinned.effort,
+const agentFields = ({ agent: { harness, model, effort }, persona }: Own, tools: jsonValue.JsonValue) => ({
+  ...{ agent: true, harness, model, effort },
   personaHash: persona.hash,
+  fallback: null,
   tools,
 });
 
