@@ -95,7 +95,7 @@ export async function sweep(options: {
   const rootKey = paths.pathKey(root);
   for (const path of await git.detachedWorktrees(mainRoot)) {
     if (paths.pathKey(dirname(path)) !== rootKey) continue;
-    const lock = await locks.tryAcquire(commonDir, `ticket-${basename(path).split('.')[0]}`);
+    const lock = await locks.tryAcquire(commonDir, `ticket-${basename(path).replace(/\..*/s, '')}`);
     if (!lock) continue;
     try {
       await remove({ git, worktree: mainRoot, path, log });
