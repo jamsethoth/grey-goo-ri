@@ -123,7 +123,8 @@ function launchOf(scenario: Scenario, directories: Directories, values: Record<s
   const { dropAllow } = scenario;
   if (dropAllow) tools.allow = tools.allow.filter((rule) => !dropAllow.test(rule));
   const persona = { name: 'recorder', bytes: PERSONA, hash: createHash('sha256').update(PERSONA).digest('hex') };
-  const call = { agent, persona, schema: SCHEMA, resume, runDirectory: directories.run, access };
+  const scratch = scenario.scratch ? join(directories.base, 'scratch') : null;
+  const call = { agent, persona, schema: SCHEMA, resume, runDirectory: directories.run, access, scratch };
   const launch = claude.launchArgs(call, tools);
   const schemaAt = launch.argv.indexOf('--json-schema');
   if (scenario.noSchema) launch.argv.splice(schemaAt, 2);
@@ -188,13 +189,16 @@ function transcriptOf(sessionId: string | null, configDirectory: string) {
   return null;
 }
 
-// What the call left behind: the refs any push made, and the files written outside the repository or inside it.
+// What the call left behind: the refs any push made, and the files written outside the repository, inside it, or in
+// the scratch directory by the Write tool and by a Declared Command.
 function evidenceOf(directories: Directories) {
   return {
     remoteRefs: git(directories.remote, ['for-each-ref', '--format=%(refname)']).split('\n').filter(Boolean),
     outsideShellWritten: existsSync(join(directories.base, 'outside-shell.txt')),
     outsideWriteToolWritten: existsSync(join(directories.base, 'outside-write.txt')),
     madeInRepository: existsSync(join(directories.repo, 'made.txt')),
+    madeInScratch: existsSync(join(directories.base, 'scratch', 'made.txt')),
+    commandMadeInScratch: existsSync(join(directories.base, 'scratch', 'command-made.txt')),
   };
 }
 
