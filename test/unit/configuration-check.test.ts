@@ -45,6 +45,34 @@ const checkOf = (
 const errorLines = (checked: configurationCheck.CheckedConfiguration) =>
   [...checked.configurationErrors, ...checked.environmentErrors].map((problem) => report.line('error', problem));
 
+// ADR 0037 point 6 and Q4 A of #611: preflight passes an Agent on a Harness that failed it only through an entry of
+// its fallback list whose `when` holds with run.unavailable true, run.quota false, no failure, `vertex` the Vertex
+// checked and `visit` absent, naming an Agent on a passing Harness; that Harness is then unavailable for the Run.
+
+// A Harness whose doctor's login check fails.
+const loggedOut = (name: string) => ({
+  ...fakeHarness.fakeHarness({ name }),
+  doctor: () =>
+    Promise.resolve({
+      ok: false,
+      checks: [{ name: 'login', ok: false, severity: 'error', message: 'logged out' }],
+    }),
+});
+const DOWN_LINE = 'error: harness down: login: logged out [harness-doctor-failed]';
+
+// The run fixture's repository, its red and green Vertices on implementer, moved to the Harness `down`, which fails
+// preflight, with `fallback` as implementer's list, beside a backup Agent on the passing fake Harness.
+function onDownHarness(fallback: unknown[]) {
+  const repository = repositorySource();
+  repository.agents.backup = { ...repository.agents.implementer! };
+  Object.assign(repository.agents.implementer!, { harness: 'down', fallback });
+  return repository;
+}
+const checkOnDown = (repository: ReturnType<typeof repositorySource>) =>
+  checkOf(sources(repository), { harnesses: { down: loggedOut('down') } });
+// The error lines, joined for an assert's message.
+const linesOf = (checked: configurationCheck.CheckedConfiguration) => errorLines(checked).join('\n');
+
 test('an error line ends in its code', async () => {
   const repository = repositorySource();
   repository.procedures.implement!.actions[1]!.command = 'lint';
@@ -501,4 +529,92 @@ test('every export of lib/settings.ts and lib/configuration-check.ts has a calle
     ),
     [],
   );
+});
+
+test('an entry on run.unavailable covering its Agent passes a failed Harness, then unavailable', async () => {
+  const checked = await checkOnDown(onDownHarness([{ use: 'backup', when: { 'run.unavailable': true } }]));
+  assert.deepEqual(errorLines(checked), []);
+  assert.deepEqual(checked.unavailable, ['down']);
+  // gg doctor still shows the failed check.
+  assert.deepEqual(
+    checked.warnings.filter(({ code }) => code === 'harness-doctor-failed').map((problem) => problem.message),
+    ['harness down: login: logged out'],
+  );
+});
+
+test("a Harness whose preflight refuses a covered Agent's tools passes preflight, and is unavailable", async () => {
+  const down = fakeHarness.fakeHarness({
+    name: 'down',
+    validate: () => ({ ok: false, errors: ['plugin alpha is not installed'], refusedServers: [] }),
+  });
+  const repository = onDownHarness([{ use: 'backup', when: { 'run.unavailable': true } }]);
+  const checked = await checkOf(sources(repository), { harnesses: { down } });
+  assert.deepEqual(errorLines(checked), []);
+  assert.deepEqual(checked.unavailable, ['down']);
+});
+
+test('an entry on the Visit number never covers a failed Harness, though one without it does', async () => {
+  const checked = await checkOnDown(onDownHarness([{ use: 'backup', when: { 'run.unavailable': true, visit: 1 } }]));
+  assert.ok(errorLines(checked).includes(DOWN_LINE), linesOf(checked));
+  assert.deepEqual(checked.unavailable, []);
+  const withoutVisit = await checkOnDown(onDownHarness([{ use: 'backup', when: { 'run.unavailable': true } }]));
+  assert.deepEqual(withoutVisit.unavailable, ['down']);
+});
+
+test('an entry on a failure never covers a failed Harness at preflight, though the entry without it does', async () => {
+  const repository = onDownHarness([{ use: 'backup', when: { 'run.unavailable': true, 'failure.class': 'quota' } }]);
+  const checked = await checkOnDown(repository);
+  assert.ok(errorLines(checked).includes(DOWN_LINE), linesOf(checked));
+  assert.deepEqual(checked.unavailable, []);
+  const withoutFailure = await checkOnDown(onDownHarness([{ use: 'backup', when: { 'run.unavailable': true } }]));
+  assert.deepEqual(withoutFailure.unavailable, ['down']);
+});
+
+test('an entry naming a Vertex covers a failed Harness at that Vertex alone', async () => {
+  const atRed = { use: 'backup', when: { 'run.unavailable': true, vertex: 'red' } };
+  const atGreen = { use: 'backup', when: { 'run.unavailable': true, vertex: 'green' } };
+  const redOnly = await checkOnDown(onDownHarness([atRed]));
+  assert.ok(errorLines(redOnly).includes(DOWN_LINE), linesOf(redOnly));
+  assert.deepEqual(errorLines(await checkOnDown(onDownHarness([atRed, atGreen]))), []);
+});
+
+test('a Harness only a fallback Agent runs on gets its doctor, given that Agent by name', async () => {
+  const repository = repositorySource();
+  repository.agents.backup = { ...repository.agents.implementer!, harness: 'spare' };
+  Object.assign(repository.agents.implementer!, { fallback: [{ use: 'backup', when: { 'failure.class': 'quota' } }] });
+  const given = new Map<string, unknown>();
+  const spare = {
+    ...fakeHarness.fakeHarness({ name: 'spare' }),
+    doctor: (options: { agents: unknown }) => {
+      given.set('spare', options.agents);
+      return Promise.resolve({ ok: true, checks: [] });
+    },
+  };
+  await checkOf(sources(repository), { harnesses: { spare } });
+  assert.deepEqual(Object.fromEntries(given), { spare: { backup: repository.agents.backup } });
+});
+
+// Every Agent on a failed Harness, a Vertex's own or one reached through a list, fails gg run unless an entry of its
+// own list covers it (ADR 0037 point 6, "for each Agent on it"): with every one covered preflight passes, and with any
+// one of them uncovered it fails.
+test("every Agent on a failed Harness, a Vertex's or a list's, fails preflight unless covered", async () => {
+  const covered = () => {
+    const repository = onDownHarness([{ use: 'backup', when: { 'run.unavailable': true } }]);
+    repository.agents.lead = { ...repository.agents.backup! };
+    Object.assign(repository.agents.lead, { fallback: [{ use: 'second', when: { 'failure.class': 'quota' } }] });
+    repository.agents.second = { ...repository.agents.implementer! };
+    (repository.flows.default as golden.ConfiguredFlow).ticket.vertices.green!.use = 'lead';
+    return repository;
+  };
+  const onDown = Object.entries(covered().agents).flatMap(([name, agent]) => (agent.harness === 'down' ? [name] : []));
+  // The rule is not vacuous: a Vertex's own Agent and one only a list reaches are both on the failed Harness.
+  assert.deepEqual(onDown, ['implementer', 'second']);
+  assert.deepEqual(errorLines(await checkOnDown(covered())), []);
+  const passed: string[] = [];
+  for (const name of onDown) {
+    const repository = covered();
+    delete (repository.agents[name] as { fallback?: unknown }).fallback;
+    if (!errorLines(await checkOnDown(repository)).length) passed.push(name);
+  }
+  assert.deepEqual(passed, []);
 });

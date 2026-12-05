@@ -131,6 +131,7 @@ leverage and a change lands in one place (locality).
 | `lib/procedures.ts` | the Action and Check kinds a Procedure may declare: each kind's keys and outputs, and the keys that name a file (`FILE_KEYS`), which the loader and the validator both read, and the files a Procedure names (`procedureFiles`), which a Visit pins (Procedures themselves are configuration) |
 | `lib/briefs.ts` | Brief context and rendering, Structured Response schema and response validation |
 | `lib/outcome.ts` | the Transition Table and Resolution Policy |
+| `lib/fallback.ts` | the Fallback (ADR 0037): the walk before every Attempt from the Vertex's Agent through each list to the Agent that runs it, the entry taken, whether a failure is caught, and the Run Fields one gg run keeps |
 | `lib/rules.ts` | Rule Table first-match evaluation and admission analysis (unreachable rows, overlaps, work limit) |
 | `lib/rule-domain.ts` | a Rule Table's finite domain for that analysis: each field's partition, the row masks per value, and the passes over every point |
 | `lib/checks.ts` | Red Check, Green Check, Test Immutability, Findings Hash, the `response` Check's conditions, Check Evidence |

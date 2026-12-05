@@ -36,6 +36,9 @@ export interface AgentFields {
 export interface ResolvedVertexJson {
   use: string | null;
   agent: Agent | null;
+  // Each Agent the Vertex's Agent reaches through its fallback list, in turn through theirs, by name, as resolved at
+  // agents.<name> (ADR 0037, #611 Q1 A).
+  fallbacks?: Record<string, Agent>;
   procedure: string;
   access: string;
   tests: procedures.Procedure['tests'] | null;

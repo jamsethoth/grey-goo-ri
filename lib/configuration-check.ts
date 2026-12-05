@@ -317,6 +317,9 @@ export interface CheckedConfiguration {
   warnings: report.Problem[];
   misfits: Map<string, report.Problem>;
   passes: string[];
+  // The Harnesses that failed preflight, each of whose Agents a fallback entry covers: run.unavailable for the Run
+  // (ADR 0037 point 6).
+  unavailable: string[];
   settings?: config.Settings;
 }
 
@@ -354,6 +357,7 @@ export async function check({
     warnings: [...declared.warnings, ...environment.warnings],
     misfits: declared.misfits,
     passes,
+    unavailable: [],
     ...(parsed.settings && { settings: parsed.settings }),
   };
 }
