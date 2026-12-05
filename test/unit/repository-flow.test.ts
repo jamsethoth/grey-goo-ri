@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as exampleRun from '../support/example-run.ts';
 import * as repositoryFlow from '../support/repository-flow-run.ts';
 
@@ -297,7 +298,7 @@ test("an owner item a fix round leaves unsettled reaches the next review's Brief
 test('the implementer asks before narrowing the ticket; the reviewer holds a narrowing built unasked as major', () => {
   // Persona lines wrap, so each is read as one line.
   const [implementer, reviewer] = ['implementer.md', 'reviewer.md'].map((name) =>
-    repositoryFlow.text(name).replace(/\s+/g, ' '),
+    readFileSync(new URL(`../../.agents/gg/${name}`, import.meta.url), 'utf8').replace(/\s+/g, ' '),
   );
   assert.ok(!implementer.includes('a narrower reading of the ticket)'), 'no narrowing is a reversible choice');
   assert.ok(

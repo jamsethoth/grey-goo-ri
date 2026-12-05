@@ -12,7 +12,7 @@ import type * as fakeHarnessModule from './fake-harness.ts';
 import * as golden from './golden.ts';
 
 const DIRECTORY = new URL('../../.agents/gg/', import.meta.url);
-export const text = (name: string) => readFileSync(new URL(name, DIRECTORY), 'utf8');
+const text = (name: string) => readFileSync(new URL(name, DIRECTORY), 'utf8');
 
 export interface RepositoryAgent {
   persona: string;
