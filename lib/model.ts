@@ -63,7 +63,16 @@ export interface ResolvedFlowJson {
 // A Vertex as the interpreter reads it.
 export type Vertex = Pick<
   ResolvedVertexJson,
-  'agent' | 'access' | 'procedure' | 'outcomes' | 'approvalLabels' | 'route' | 'inputs' | 'max' | 'exhausted'
+  | 'agent'
+  | 'fallbacks'
+  | 'access'
+  | 'procedure'
+  | 'outcomes'
+  | 'approvalLabels'
+  | 'route'
+  | 'inputs'
+  | 'max'
+  | 'exhausted'
 >;
 
 // The fields the validator copies as declared, by where they sit; a Vertex's routing holds declared route targets. A

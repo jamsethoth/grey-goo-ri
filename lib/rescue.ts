@@ -1,19 +1,24 @@
-// The Rescue Ref and the write-ahead reset: one mechanism, which a failure routed to another Vertex (R5a) and an
-// Interrupted Attempt (#68, ADR 0011) share. Whatever is rescued moves out of the worktree and is kept under
-// refs/gg/rescue/, which only `gg work reset` removes; each Effect is write-ahead, so a crash neither repeats nor skips
-// one.
+// The Rescue Ref and the write-ahead reset: one mechanism, which a failure routed to another Vertex (R5a), a change of
+// Agent within an Action (ADR 0037 point 5) and an Interrupted Attempt (#68, ADR 0011) share. Whatever is rescued moves
+// out of the worktree and is kept under refs/gg/rescue/, which only `gg work reset` removes; each Effect is
+// write-ahead, so a crash neither repeats nor skips one.
 import * as attempt from './attempt.ts';
+import * as bounds from './bounds.ts';
 import * as checks from './checks.ts';
 import * as config from './config.ts';
 import * as effectErrors from './effect-errors.ts';
 import * as rescueEffect from './effects/rescue.ts';
 import * as resetEffect from './effects/reset.ts';
 import * as sideEffect from './effects/side-effect.ts';
+import * as events from './events.ts';
+import type * as fallback from './fallback.ts';
 import * as integrity from './integrity.ts';
 import * as marker from './marker.ts';
 import * as reconcile from './reconcile.ts';
 import type { RunContext } from './run-context.ts';
+import * as terminal from './terminal.ts';
 import type * as visit from './visit.ts';
+import * as visitScope from './visit-scope.ts';
 import * as writeAhead from './write-ahead.ts';
 
 // A marker's colons are not valid in a ref name (ADR 0011).
@@ -178,6 +183,53 @@ export async function rescueAndReset(
     finish: () => ({ resolution: attempt.EFFECT_COMPLETED }),
   });
   return { ref: payload.ref, commit: payload.commit };
+}
+
+// A failed or stopped write Vertex whose effective target is a Vertex (R5a, U5): its work moves to a Rescue Ref and the
+// worktree back to the Visit's baseline, and the ref is the Vertex's `rescue` output (W3), saved with the next Vertex's
+// entry. A Visit with no baseline ran no agent, and a read-only one wrote nothing. Before the traversal counts, so a
+// crash here routes the same way again.
+export async function rescueRouted(
+  runContext: RunContext,
+  baseline: integrity.IntegrityBaseline | null,
+  { actionIdentity, resolution }: { actionIdentity: marker.ActionIdentity; resolution: visitScope.ActionResolution },
+) {
+  const executionRecord = runContext.record;
+  const { access, testPaths } = executionRecord.configurationSnapshot!;
+  if (!baseline || access === 'read-only' || !bounds.routesToVertex(runContext, resolution.outcome)) return;
+  const rescued = await rescueAndReset(runContext, {
+    actionIdentity: { ...actionIdentity, attempt: resolution.attempt ?? 1 },
+    baseline,
+    failure: `${terminal.actionText(actionIdentity)} at ${actionIdentity.vertex} ended with ${resolution.outcome}`,
+  });
+  if (!rescued) return;
+  const files = await attempt.whileBusy(runContext, () =>
+    runContext.git.diffStats(executionRecord.worktree, baseline.head, rescued.commit),
+  );
+  visitScope.recordOutput(
+    executionRecord,
+    { ...actionIdentity, action: 'rescue' },
+    {
+      ref: rescued.ref,
+      diffStat: events.diffStats(files, testPaths),
+      output: resolution.output ?? resolution.reason ?? '',
+    },
+  );
+}
+
+// Every change of Agent within an Action starts clean, a return to the Vertex's own included (ADR 0037 point 5, #611
+// Q5 A): a writing Agent's work since the Visit's baseline goes to a Rescue Ref and the worktree back to that baseline,
+// as a routed failure's does, before the next Attempt. `actionIdentity` is the Attempt whose Agent is left.
+export async function startClean(
+  runContext: RunContext,
+  actionIdentity: marker.ActionIdentity,
+  { previous, name }: fallback.RunningAgent,
+): Promise<void> {
+  const baseline = runContext.record.visitState?.firstAttemptBaseline;
+  if (!baseline || runContext.record.configurationSnapshot!.access === 'read-only') return;
+  const { attempt: number, action, vertex } = actionIdentity;
+  const failure = `Attempt ${number} of ${action} at ${vertex} ran as ${previous}, and ${name} takes the next one`;
+  await rescueAndReset(runContext, { actionIdentity, baseline, failure });
 }
 
 // An Interrupted Attempt is retried once; a second interruption of the same Action holds (ADR 0011).
