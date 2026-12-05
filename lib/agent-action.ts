@@ -310,7 +310,7 @@ export async function completeHeld(
     outputs: (cleanup) => ({ outputs: { cleanup } }),
     finish: (cleanup) => {
       held.harnessResult.cleanup = cleanup;
-      const runningAgent = fallback.running(runContext, identity);
+      const runningAgent = heldAs(runContext, identity);
       const decided = decideCall(runContext, { actionIdentity: identity, state, runningAgent }, []);
       const session = runContext.record.sessions[agentSession.sessionKey(identity)]!;
       Object.assign(session, agentHandoff.kept(session, { row: decided.done.row, ...identity }, held.harnessResult));
@@ -327,7 +327,22 @@ export async function completeHeld(
       };
     },
   });
-  return done!.retryKind ? null : done;
+  return done!.direction === 'retry' ? null : done;
+}
+
+// The Agent a held call ran as, which its evidence names: a walk now would read this Run's Run Fields, not the call's.
+function heldAs(runContext: RunContext, identity: marker.ActionIdentity): fallback.RunningAgent {
+  const own = fallback.own(runContext);
+  const called = writeAhead.findEntry(runContext.record, runContext.markerOf(identity), 'evidence')?.evidence as
+    writeAhead.CallEvidence | undefined;
+  const name = called?.agent?.name;
+  if (!called?.fallback || !name || name === own.name) return own;
+  return {
+    ...own,
+    name,
+    ...runContext.record.configurationSnapshot!.fallbacks![name]!,
+    fallback: called.fallback as fallback.Taken,
+  };
 }
 
 // The Action Event's agent fields: the Agent the call ran as, the entry that picked it and the tools its Harness

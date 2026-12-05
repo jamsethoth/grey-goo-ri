@@ -3,6 +3,7 @@ import * as branchTip from './branch-tip.ts';
 import * as config from './config.ts';
 import * as record from './record.ts';
 import * as stateDatabase from './state-database/index.ts';
+import * as fallback from './fallback.ts';
 import * as writeAhead from './write-ahead.ts';
 import * as integrityModule from './integrity.ts';
 import * as commit from './effects/commit.ts';
@@ -345,7 +346,8 @@ function configurationHold(executionRecord: record.ExecutionRecord, flow: Reconc
 // A Visit in progress runs its agent on the Harness this Run has, which no Config Hash can pin back, so one whose
 // Harness's launch profile or confinement differs from what its Config Hash pinned is held, not resumed (#428 D1). A
 // Pinned Configuration with no entry to compare, saved before #428 or not at all, holds nothing. An interrupted call
-// is judged on the Harness of the Agent its intent names, which a fallback may have picked (#611).
+// is judged on the Harness of the Agent its intent names, which a fallback may have picked; with none open, the Agent
+// that made the Visit's last call may resume its Session, so its Harness is judged beside the Vertex's own (#611).
 function launchHold(
   executionRecord: record.ExecutionRecord,
   database: Database,
@@ -354,15 +356,18 @@ function launchHold(
   const { cursor, configurationSnapshot } = executionRecord;
   const open = interruptedAttempt(executionRecord);
   const called = open && writeAhead.payloadOf(open, writeAhead.readCallPayload).agent;
-  const harness = called?.harness ?? configurationSnapshot?.agent?.harness;
-  if (cursor.action === null || configurationSnapshot?.vertex !== cursor.vertex || !harness) return null;
-  const now = launch?.(harness);
-  if (!now) return null;
-  const then = config.pinnedEntry(
-    database.loadPinnedConfiguration(executionRecord.commonDir, executionRecord.configHash),
-    harness,
-  );
-  if (then === undefined || isDeepStrictEqual(then, now)) return null;
+  if (cursor.action === null || configurationSnapshot?.vertex !== cursor.vertex || !configurationSnapshot.agent)
+    return null;
+  const judged = called
+    ? [called.harness]
+    : [configurationSnapshot.agent.harness, fallback.ranLast(executionRecord).harness];
+  const pinnedThen = database.loadPinnedConfiguration(executionRecord.commonDir, executionRecord.configHash);
+  const harness = judged.find((name) => {
+    const now = launch?.(name);
+    const then = now && config.pinnedEntry(pinnedThen, name);
+    return !!now && then !== undefined && !isDeepStrictEqual(then, now);
+  });
+  if (!harness) return null;
   return {
     next: 'hold',
     cursor,

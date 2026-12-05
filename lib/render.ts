@@ -291,6 +291,20 @@ export function provenance(executionRecord: record.ExecutionRecord): ProvenanceR
     row.cacheReadTokens += usage.cacheReadTokens ?? 0;
     row.outputTokens += usage.outputTokens ?? 0;
   }
+  return joinUnnamed(rows);
+}
+
+// A call a version 6 gg saved names no Agent: its row joins its Vertex's row of the same Agent that a later call named.
+function joinUnnamed(rows: Map<string, ProvenanceRow>): ProvenanceRow[] {
+  const same = (one: ProvenanceRow, other: ProvenanceRow) =>
+    (['vertex', 'harness', 'model', 'effort', 'personaHash'] as const).every((field) => one[field] === other[field]);
+  for (const [rowKey, unnamed] of rows) {
+    const named = unnamed.agent === null && [...rows.values()].find((row) => row.agent !== null && same(row, unnamed));
+    if (!named) continue;
+    for (const count of ['calls', 'inputTokens', 'cacheReadTokens', 'outputTokens'] as const)
+      named[count] += unnamed[count];
+    rows.delete(rowKey);
+  }
   return [...rows.values()];
 }
 
