@@ -125,9 +125,13 @@ test("a Run's sweep removes every leftover scratch directory but one whose Ticke
   const ticketLocks = locks.createLocks();
   const held = await ticketLocks.tryAcquire(commonDir, 'ticket-7');
   assert.ok(held, "ticket 7's lock is held");
-  t.after(() => ticketLocks.release(held));
 
-  await scratch.sweep({ git, mainRoot, root: scratchRoot, commonDir, locks: ticketLocks, log: quiet });
+  // Released before the temp directory's after hook, since Windows will not remove a lock's open database file.
+  try {
+    await scratch.sweep({ git, mainRoot, root: scratchRoot, commonDir, locks: ticketLocks, log: quiet });
+  } finally {
+    await ticketLocks.release(held);
+  }
 
   assert.equal(existsSync(left), false, "ticket 8's leftover is removed");
   assert.ok(existsSync(live), "ticket 7's directory stays: its Run may be using it");
