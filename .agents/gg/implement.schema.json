@@ -40,9 +40,23 @@
       "required": ["setup", "steps", "edgeCases", "automated", "manual"],
       "additionalProperties": false
     },
+    "forOwner": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": { "type": "string", "enum": ["choice", "question"] },
+          "text": { "type": "string" },
+          "evidence": { "type": "string" }
+        },
+        "required": ["kind", "text", "evidence"],
+        "additionalProperties": false
+      }
+    },
+    "testFiles": { "type": "array", "items": { "type": "string" } },
     "diagnosis": { "type": "string" },
     "notes": { "type": "string" }
   },
-  "required": ["claim", "reason", "summary", "definitionOfDone", "qa", "diagnosis", "notes"],
+  "required": ["claim", "reason", "summary", "definitionOfDone", "qa", "diagnosis", "notes", "forOwner", "testFiles"],
   "additionalProperties": false
 }
