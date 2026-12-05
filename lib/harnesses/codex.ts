@@ -76,6 +76,8 @@ export interface CodexCall {
   fork?: boolean;
   runDirectory: string;
   access: string;
+  // The Visit's scratch directory, the one place a read-only Agent may write, or null (ADR 0039).
+  scratch?: string | null;
 }
 
 // A launch: the argv after the executable, the environment gg adds, the files it names by path, which the Harness

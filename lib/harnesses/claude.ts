@@ -65,6 +65,8 @@ export interface ClaudeCall {
   runDirectory: string;
   access: string;
   network?: boolean;
+  // The Visit's scratch directory, the one place a read-only Agent may write, or null (ADR 0039).
+  scratch?: string | null;
   // Resume a copy of the Session, leaving the Session itself as it was (gg ask-session, #430 Q1 A).
   fork?: boolean;
 }
