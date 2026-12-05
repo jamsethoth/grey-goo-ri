@@ -2,6 +2,7 @@
 // and the result the Transition Table makes of its Signals.
 import { existsSync } from 'node:fs';
 import * as agentCall from './agent-call.ts';
+import * as agentEventFields from './agent-event-fields.ts';
 import * as agentHandoff from './agent-handoff.ts';
 import * as attempt from './attempt.ts';
 import * as bounds from './bounds.ts';
@@ -10,12 +11,12 @@ import * as cleanupHold from './cleanup-hold.ts';
 import type * as commandCleanup from './command-cleanup.ts';
 import * as config from './config.ts';
 import type * as integrity from './integrity.ts';
-import * as jsonValue from './json-value.ts';
 import * as marker from './marker.ts';
 import * as paths from './paths.ts';
 import * as outcome from './outcome.ts';
 import * as record from './record.ts';
 import * as render from './render.ts';
+import * as scratch from './scratch.ts';
 import type { Harness, HarnessResult, RunContext } from './run-context.ts';
 import * as terminal from './terminal.ts';
 import type * as visit from './visit.ts';
@@ -210,6 +211,7 @@ function callOf(
     brief,
     schema,
     cwd: runContext.record.worktree,
+    scratch: scratch.visitPath(runContext),
     resume,
     previousUsage: resume ? (session?.cumulativeUsage ?? null) : null,
     runDirectory: paths.runDirectory(runContext.record.commonDir, runContext.run),
@@ -270,10 +272,10 @@ function settleAttempt(
   return {
     resolution: done,
     fields: {
-      ...agentFields(own, call.tools),
+      ...agentEventFields.agentFields(own, call.tools),
       // A fresh Session after a hand-off descends from the handed-off one, a recovery pass's from its agent Action's.
-      ...harnessFields(result, handoff?.sessionId ?? (actionIdentity.recovery ? action.id : null)),
-      ...decisionFields(resolution, { result, claim, integrityRows }),
+      ...agentEventFields.harnessFields(result, handoff?.sessionId ?? (actionIdentity.recovery ? action.id : null)),
+      ...agentEventFields.decisionFields(resolution, { result, claim, integrityRows }),
     },
     // The evidence keeps its own copy of the Resolution, apart from the one the Visit settles on.
     evidence: structuredClone({ ...done, usageDelta: result.usage.delta }),
@@ -339,7 +341,7 @@ export async function completeHeld(
         resolution: decided.done,
         fields: {
           cleanup,
-          ...decisionFields(decided.resolution, {
+          ...agentEventFields.decisionFields(decided.resolution, {
             result: held.harnessResult,
             claim: held.claim,
             integrityRows: decided.integrityRows,
@@ -350,51 +352,3 @@ export async function completeHeld(
   });
   return done!.retryKind ? null : done;
 }
-
-// The Action Event's agent fields: the Agent the call ran as and the tools its Harness resolved.
-const agentFields = ({ agent: pinned, persona }: Own, tools: jsonValue.JsonValue) => ({
-  agent: true,
-  harness: pinned.harness,
-  model: pinned.model,
-  effort: pinned.effort,
-  personaHash: persona.hash,
-  tools,
-});
-
-// What the Harness reported of the call's Session and process, and of its own run: null where it reported none.
-const harnessFields = (result: HarnessResult, sessionLineage: string | null) => ({
-  agentCliVersion: result.agentCliVersion ?? null,
-  effectiveModel: result.effectiveModel ?? null,
-  effectiveEffort: result.effectiveEffort ?? null,
-  repositoryDigest: result.repositoryDigest ?? null,
-  sessionInit: result.sessionInit ?? null,
-  sessionId: result.sessionId,
-  sessionLineage,
-  transcriptPath: result.transcriptPath,
-  usage: result.usage,
-  exitCode: result.exitCode ?? null,
-  exitSignal: result.exitSignal ?? null,
-  finalEventSubtype: result.finalEventSubtype ?? null,
-  permissionDenials: result.permissionDenials ?? null,
-  commandsRun: result.commandsRun ?? null,
-  cleanup: result.cleanup,
-});
-
-// How the Transition Table decided, and the Signals it read: the Harness Result, the Claim and the Integrity Assertion.
-const decisionFields = (
-  resolution: visit.TableResolution,
-  { result, claim, integrityRows }: { result: HarnessResult; claim: visit.ClaimSignal; integrityRows: IntegrityRow[] },
-) => ({
-  failureClass: resolution.failureClass,
-  outcome: resolution.outcome,
-  direction: resolution.direction,
-  rule: resolution.rule,
-  signals: {
-    harnessResult: { status: result.status, failureClass: resolution.failureClass },
-    claim,
-    checks: [],
-    integrity: integrityRows,
-  },
-  integrityViolations: integrityRows[0].violations.length ? integrityRows[0].violations : null,
-});
-type IntegrityRow = { name: string; passed: boolean; violations: integrity.IntegrityViolation[] };

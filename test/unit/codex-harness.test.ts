@@ -3,6 +3,7 @@ import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import * as codex from '../../lib/harnesses/codex.ts';
 import * as contract from '../../lib/harnesses/contract.ts';
 import type * as model from '../../lib/model.ts';
@@ -63,8 +64,8 @@ const recordedProfile = (name: string) =>
 
 // --- The declaration
 
-test('the launch profile is codex-exec at version 2', () => {
-  assert.deepEqual(codex.launchProfile, { name: 'codex-exec', version: 2 });
+test('the launch profile is codex-exec at version 3', () => {
+  assert.deepEqual(codex.launchProfile, { name: 'codex-exec', version: 3 });
 });
 
 // A field not shown exact is unsupported, and hint only where something real reaches the call (Q15 A): skills reach
@@ -392,4 +393,95 @@ test('a declared plugin the second listing holds passes preflight and starts the
     { ok: validated.ok, errors: validated.errors, launched: cli.launches.map(({ args }) => args[0]) },
     { ok: true, errors: [], launched: ['plugin', 'mcp', 'plugin', 'exec'] },
   );
+});
+
+// --- A Visit's scratch directory (ADR 0039 point 6)
+
+const SCRATCH = join('gg home', 'scratch', 'e1.review.1');
+
+// Every kind of launch everyLaunch builds, each as three calls over one home and listing: one that leaves `scratch`
+// out, one with it null, and one with a scratch directory.
+async function everyScratchLaunch(t: TestContext) {
+  const home = codexHomeWith(t);
+  const harness = codex.createCodex({ codexHome: home });
+  const listings = await codex.list(codexCli({ mcp: serverList('playwright', 'node_repl') }), home);
+  const sites = [];
+  for (const access of ['read-only', 'workspace-write'])
+    for (const resume of [null, SESSION])
+      for (const plugins of [[], ['superpowers']])
+        for (const mcp of [[], ['playwright']]) {
+          const agent: model.Agent = { ...READER, access, plugins, mcp };
+          const tools = harness.resolveTools(agent, CONTEXT);
+          const launch = (call: Partial<codex.CodexCall>) =>
+            harness.launchArgs(callFor(agent, { access, resume, ...call }), tools, listings);
+          const label = `${access} ${resume === null ? 'fresh' : 'resumed'} [${plugins.join()}] [${mcp.join()}]`;
+          sites.push({
+            label,
+            access,
+            without: launch({}),
+            unset: launch({ scratch: null }),
+            granted: launch({ scratch: SCRATCH }),
+          });
+        }
+  return sites;
+}
+
+// The permission profile default_permissions selects, and the -c overrides that define it.
+function permissionProfile(argv: string[]) {
+  const passed = overrides(argv);
+  const selected = passed.flatMap((override) => /^default_permissions=(".*")$/.exec(override)?.[1] ?? []);
+  const name = selected.length === 1 ? (JSON.parse(selected[0]!) as string) : null;
+  const defined = passed.filter(
+    (override) => override.startsWith('permissions') && name !== null && override.includes(name),
+  );
+  return { selected: selected.length, defined };
+}
+
+// Codex uses a permission profile only when no --sandbox is passed (its permissions docs, read 2026-12-05), so a
+// read-only scratch call drops -s; a workspace-write one keeps it and adds the directory as a writable root.
+test('every launch with a scratch directory grants it, and a null one leaves the launch as it was', async (t) => {
+  const wrong = (await everyScratchLaunch(t)).flatMap(({ label, access, without, unset, granted }) => {
+    const { argv } = granted;
+    const grants =
+      access === 'read-only'
+        ? !argv.includes('-s') && permissionProfile(argv).selected === 1
+        : flagValue(argv, '-s') === 'workspace-write' && flagValue(argv, '--add-dir') === SCRATCH;
+    return [
+      ...(isDeepStrictEqual(unset, without) ? [] : [`${label}: a null scratch changed the launch`]),
+      ...(grants ? [] : [`${label}: no grant of the scratch`]),
+    ];
+  });
+  assert.deepEqual(wrong, []);
+});
+
+test('a read-only call with a scratch directory runs under a profile: worktree read, scratch write', async (t) => {
+  const { launch } = await launched(t, READER, { call: { scratch: SCRATCH } });
+  const { selected, defined } = permissionProfile(launch.argv);
+  assert.deepEqual(
+    {
+      sandboxFlag: launch.argv.includes('-s') || launch.argv.includes('--sandbox'),
+      cwd: flagValue(launch.argv, '-C'),
+      selected,
+      worktreeRead: defined.some((override) => override.includes(`${JSON.stringify(CWD)}="read"`)),
+      scratchWrite: defined.some((override) => override.includes(`${JSON.stringify(SCRATCH)}="write"`)),
+    },
+    { sandboxFlag: false, cwd: CWD, selected: 1, worktreeRead: true, scratchWrite: true },
+  );
+});
+
+// Resume and fork take exec's flags only before the subcommand (ADR 0031 point 3), --add-dir among them.
+test('a workspace-write call with a scratch directory adds it as a writable root, before a resume', async (t) => {
+  const found = [];
+  for (const resume of [null, SESSION]) {
+    const { launch } = await launched(t, WRITER, { call: { scratch: SCRATCH, resume } });
+    const { argv } = launch;
+    found.push({
+      sandbox: flagValue(argv, '-s'),
+      addDir: flagValue(argv, '--add-dir'),
+      beforeResume:
+        resume === null || (argv.includes('--add-dir') && argv.indexOf('--add-dir') < argv.indexOf('resume')),
+    });
+  }
+  const expected = { sandbox: 'workspace-write', addDir: SCRATCH, beforeResume: true };
+  assert.deepEqual(found, [expected, expected]);
 });
