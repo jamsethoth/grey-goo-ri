@@ -39,7 +39,12 @@ You are on branch {{ticket.branch}}, created from {{baseBranch}}. Work only here
 {{#inputs.reply}}
 
 ## The owner's decisions on the review
-The owner read the review's minor findings and the items flagged for them, and replied:
+The owner read the review's minor findings and the items flagged for them:
+{{#inputs.items}}
+- {{kind}}: {{text}}
+{{/inputs.items}}
+
+and replied:
 
 ```
 {{inputs.reply.reply}}

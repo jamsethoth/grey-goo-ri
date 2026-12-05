@@ -248,7 +248,9 @@
               "report": { "from": ["green.green.response", "senior-green.green.response", "implementer-fix.fix.response", "senior-dev.fix.response", "apply-decisions.fix.response"] },
               "red": { "from": ["red.red-check.evidence", "senior-red.red-check.evidence"], "optional": true },
               "redReport": { "from": ["red.red.response", "senior-red.red.response"] },
-              "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence", "apply-decisions.test.evidence"] }
+              "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence", "apply-decisions.test.evidence"] },
+              "earlier": { "from": "reviewer.review.response", "optional": true },
+              "reply": { "from": "owner-review.ask.decision", "optional": true }
             },
             "route": {
               "ok": "publish",
@@ -281,6 +283,7 @@
               "findings": { "from": "reviewer.review.response.findings" },
               "testFiles": { "from": "reviewer.review.response.findings", "pick": "testFile" },
               "reply": { "from": "owner-review.ask.decision", "optional": true },
+              "items": { "from": "reviewer.review.response.forOwner", "optional": true },
               "previous": { "from": ["implementer-fix.rescue", "senior-red.rescue", "apply-decisions.rescue"], "optional": true }
             },
             "route": { "ok": "reviewer", "failed": "senior-dev" }
@@ -298,6 +301,7 @@
               "findings": { "from": "reviewer.review.response.findings" },
               "testFiles": { "from": "reviewer.review.response.findings", "pick": "testFile" },
               "reply": { "from": "owner-review.ask.decision", "optional": true },
+              "items": { "from": "reviewer.review.response.forOwner", "optional": true },
               "previous": { "from": ["implementer-fix.rescue", "senior-red.rescue", "apply-decisions.rescue"], "optional": true }
             },
             "route": { "ok": "reviewer" }
@@ -323,6 +327,7 @@
               "findings": { "from": "reviewer.review.response.findings" },
               "testFiles": { "from": "reviewer.review.response.findings", "pick": "testFile" },
               "reply": { "from": "owner-review.ask.decision" },
+              "items": { "from": "reviewer.review.response.forOwner", "optional": true },
               "previous": { "from": "apply-decisions.rescue", "optional": true }
             },
             "route": { "ok": "reviewer", "failed": "senior-dev" }

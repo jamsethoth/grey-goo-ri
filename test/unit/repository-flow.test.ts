@@ -229,3 +229,83 @@ test("each field a repository Agent's schemas hold is asked for by its Persona, 
   for (const { name, fields, asked } of reports)
     assert.deepEqual(asked, fields, `${name}'s Persona asks for its schemas' fields`);
 });
+
+// Each Vertex that reads an owner's decision also reads what that Approval Request showed the owner, so a reply such
+// as "apply the second" reaches its Agent beside the items it answers (#613).
+test('every Vertex that reads an owner decision also reads what that Approval Request showed the owner', () => {
+  const vertices = repositoryFlow.source().flows.default!.ticket.vertices;
+  const sources = (vertex: repositoryFlow.RepositoryVertex | undefined) =>
+    Object.values(vertex?.inputs ?? {}).flatMap(({ from }) => [from].flat());
+  const readers = Object.entries(vertices).filter(([, vertex]) =>
+    sources(vertex).some((path) => path.endsWith('.ask.decision')),
+  );
+  for (const reader of ['clarify', 'implementer-fix', 'senior-dev', 'apply-decisions'])
+    assert.ok(
+      readers.some(([name]) => name === reader),
+      `${reader} reads an owner decision: ${JSON.stringify(readers)}`,
+    );
+  const unread = readers.flatMap(([name, vertex]) => {
+    const read = sources(vertex);
+    const gates = sources(vertex).filter((path) => path.endsWith('.ask.decision'));
+    return gates.flatMap((gate) =>
+      sources(vertices[gate.split('.')[0]!])
+        .filter((shown) => !read.some((path) => shown === path || shown.startsWith(`${path}.`)))
+        .map((shown) => `${name} does not read ${shown}`),
+    );
+  });
+  assert.deepEqual(unread, []);
+});
+
+test("apply-decisions' Brief holds each item of an owner-only batch beside the owner's reply", async (t) => {
+  const item = forOwner('question', 'should add accept strings?');
+  const fixture = await repositoryFlow.repositoryFixture(t, {
+    [call('clarify', 1, 'clarify')]: { files: {}, response: clarifyResponse([]) },
+    ...repositoryFlow.buildPass(reviewResponse('ok', { items: [item] })),
+    ...applies(1),
+    [call('reviewer', 2, 'review')]: { files: {}, response: reviewResponse('ok') },
+  });
+  const { result } = await repositoryFlow.runAnswering(fixture, [answer('owner-review', 'apply', 'Numbers only.')]);
+  assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
+  const brief = exampleRun.briefOf(fixture, 'apply-decisions', 1) || '(no such Visit)';
+  assert.ok(brief.includes('Numbers only.'), `the batch reply in:\n${brief}`);
+  assert.ok(brief.includes('question: should add accept strings?'), `the owner item in:\n${brief}`);
+});
+
+// A list meant to last across Visits is restated by its producer from its own earlier output, as Clarify's is (#613).
+test("an owner item a fix round leaves unsettled reaches the next review's Brief and the batch", async (t) => {
+  const item = forOwner('choice', 'chose a plain function over a class');
+  const fixture = await repositoryFlow.repositoryFixture(t, {
+    [call('clarify', 1, 'clarify')]: { files: {}, response: clarifyResponse([]) },
+    ...repositoryFlow.buildPass(
+      reviewResponse('changes', { findings: [{ ...minor('add has no guard'), severity: 'major' }], items: [item] }),
+      repositoryFlow.greenResponse([item]),
+    ),
+    [call('implementer-fix', 1, 'fix')]: {
+      files: { 'lib/add.mjs': 'export const add = (a, b) => a + b; // guarded\n' },
+      response: repositoryFlow.greenResponse(),
+    },
+    [call('reviewer', 2, 'review')]: { files: {}, response: reviewResponse('ok', { items: [item] }) },
+  });
+  const { result } = await repositoryFlow.runAnswering(fixture, [answer('owner-review', 'accept', 'Keep it.')]);
+  assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
+  const brief = exampleRun.briefOf(fixture, 'reviewer', 2) || '(no such Visit)';
+  assert.ok(brief.includes(`choice: ${item.text}`), `the earlier review's item in:\n${brief}`);
+  assert.equal(repositoryFlow.ticketComments(fixture, item.text).length, 1, 'the batch comment holds the item');
+});
+
+// Levels: a change to the ticket's scope or a Definition of done line is the owner's to ask, never built first (#613).
+test('the implementer asks before narrowing the ticket; the reviewer holds a narrowing built unasked as major', () => {
+  // Persona lines wrap, so each is read as one line.
+  const [implementer, reviewer] = ['implementer.md', 'reviewer.md'].map((name) =>
+    repositoryFlow.text(name).replace(/\s+/g, ' '),
+  );
+  assert.ok(!implementer.includes('a narrower reading of the ticket)'), 'no narrowing is a reversible choice');
+  assert.ok(
+    implementer.includes("Never narrow the ticket's scope or a Definition of done line yourself"),
+    `the implementer builds the ticket as written and asks:\n${implementer}`,
+  );
+  assert.ok(
+    reviewer.includes("scope or Definition of done change built without the owner's answer is a `major` finding"),
+    `the reviewer holds it as major:\n${reviewer}`,
+  );
+});

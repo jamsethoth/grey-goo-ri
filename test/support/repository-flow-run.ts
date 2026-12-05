@@ -12,7 +12,7 @@ import type * as fakeHarnessModule from './fake-harness.ts';
 import * as golden from './golden.ts';
 
 const DIRECTORY = new URL('../../.agents/gg/', import.meta.url);
-const text = (name: string) => readFileSync(new URL(name, DIRECTORY), 'utf8');
+export const text = (name: string) => readFileSync(new URL(name, DIRECTORY), 'utf8');
 
 export interface RepositoryAgent {
   persona: string;
@@ -30,6 +30,7 @@ export interface RepositoryProcedure {
 export interface RepositoryVertex {
   use?: string;
   procedure?: string;
+  inputs?: Record<string, { from: string | string[] }>;
   [key: string]: unknown;
 }
 export interface RepositorySource {
