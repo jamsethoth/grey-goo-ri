@@ -108,7 +108,8 @@ async function agentProblems(
 }
 
 // The failed Harnesses whose every Agent, at every Vertex of every admitted Flow, a fallback entry covers (ADR 0037
-// point 6): run.unavailable for the Run, and their failures warnings, which gg doctor still shows. A Flow that did not
+// point 6): run.unavailable for the Run, and their failures warnings, which gg doctor still shows. A refused Agent's
+// tools take a code of their own as a warning, since harness-preflight-failed means an error. A Flow that did not
 // resolve fails preflight anyway, so then none is covered.
 function coveredHarnesses(environment: report.Report, flows: DeclaredFlow[]): string[] {
   const harnessOf = (problem: report.Problem) =>
@@ -129,7 +130,10 @@ function coveredHarnesses(environment: report.Report, flows: DeclaredFlow[]): st
   );
   const moved = environment.errors.filter((problem) => covered.includes(harnessOf(problem)!));
   environment.errors = environment.errors.filter((problem) => !moved.includes(problem));
-  environment.warnings.push(...moved);
+  for (const problem of moved)
+    if (problem.code === 'harness-preflight-failed')
+      report.warn(environment, problem.at, 'harness-preflight-covered', problem.message, problem.params);
+    else environment.warnings.push(problem);
   return covered;
 }
 const FAILED_CODES: readonly string[] = ['harness-preflight-failed', 'harness-doctor-failed'];

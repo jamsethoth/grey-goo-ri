@@ -553,6 +553,24 @@ test("a Harness whose preflight refuses a covered Agent's tools passes preflight
   assert.deepEqual(checked.unavailable, ['down']);
 });
 
+// harness-preflight-failed is an error, so a covered failure is a warning under a code of its own (problems.md).
+test("a covered Harness's refused tools are a harness-preflight-covered warning at each Vertex", async () => {
+  const down = fakeHarness.fakeHarness({
+    name: 'down',
+    validate: () => ({ ok: false, errors: ['plugin alpha is not installed'], refusedServers: [] }),
+  });
+  const repository = onDownHarness([{ use: 'backup', when: { 'run.unavailable': true } }]);
+  const checked = await checkOf(sources(repository), { harnesses: { down } });
+  assert.deepEqual(
+    checked.warnings
+      .filter(({ code }) => code.startsWith('harness-preflight'))
+      .map((problem) => `${problem.at} ${problem.code}`),
+    ['flows.default.ticket.vertices.red', 'flows.default.ticket.vertices.green'].map(
+      (path) => `${path} harness-preflight-covered`,
+    ),
+  );
+});
+
 test('an entry on the Visit number never covers a failed Harness, though one without it does', async () => {
   const checked = await checkOnDown(onDownHarness([{ use: 'backup', when: { 'run.unavailable': true, visit: 1 } }]));
   assert.ok(errorLines(checked).includes(DOWN_LINE), linesOf(checked));

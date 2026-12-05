@@ -258,6 +258,29 @@ for (const [change, harnessNow] of CHANGES)
       });
     }
 
+// A call a fallback ran is on its own Agent's Harness, so the launch hold judges the Harness its intent names, not the
+// Vertex's Agent's (ADR 0037, #611 Q2 A).
+test("an interrupted call on a fallback's Harness is held when that Harness's launch changed", async (t) => {
+  const fixture = await golden.fixture(t);
+  const { pinned } = fixture.options;
+  const standby = { name: 'standby-headless', version: 1, confinement: 'none' };
+  stateDatabase.savePinnedConfiguration(fixture.commonDir, pinned.hash, {
+    ...pinned.configuration,
+    launchProfile: { fake: PINNED_FAKE, standby },
+  });
+  fixture.harness.run = () => Promise.reject(new interpreter.CrashError('gg died during the call'));
+  await assert.rejects(interpreter.runExecution(fixture.options), interpreter.CrashError);
+  const executionRecord = executionReads.loadTicket(fixture);
+  const intent = reconcile.interruptedAttempt(executionRecord)!;
+  const payload = intent.payload as { agent: { harness: string } };
+  payload.agent = { ...payload.agent, harness: 'standby' };
+  const launch = (harness: string) => (harness === 'standby' ? { ...standby, version: 2 } : PINNED_FAKE);
+
+  const decided = await reconcile.reconcile({ ...crashResume.reconcileOptions(fixture, executionRecord), launch });
+  assert.equal(decided.next, 'hold');
+  assert.match(decided.reason!, /entered with Harness standby's launch profile and confinement as they were then/);
+});
+
 // gg work resume at the held Vertex starts a new Visit there with no Action yet and keeps the saved snapshot
 // (lib/work.ts), which is how a Ticket held for its Harness's launch gets out (#428 D3).
 test('a Visit resumed at the Vertex its launch hold stopped continues', async (t) => {
@@ -268,7 +291,7 @@ test('a Visit resumed at the Vertex its launch hold stopped continues', async (t
     launchProfile: { fake: PINNED_FAKE },
   });
   await crashResume.crashed(fixture, crashResume.EFFECTS.commit.place, 'after-completion');
-  const launch = { ...PINNED_FAKE, version: 2 };
+  const launch = () => ({ ...PINNED_FAKE, version: 2 });
   const decide = (executionRecord: record.ExecutionRecord) =>
     reconcile.reconcile({ ...crashResume.reconcileOptions(fixture, executionRecord), launch });
   const executionRecord = executionReads.loadTicket(fixture);

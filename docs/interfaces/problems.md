@@ -118,6 +118,7 @@ write-without-commit
 repository-labels-missing
 repository-labels-unread
 harness-preflight-failed
+harness-preflight-covered
 mcp-server-refused
 harness-doctor-failed
 repository-unread
@@ -230,6 +231,7 @@ The rule each code names, and its severity: an error unless the row says "(warni
 | `repository-labels-missing` | the repository lacks labels the Flows can request (warning) |
 | `repository-labels-unread` | the repository's labels could not be read (warning) |
 | `harness-preflight-failed` | a Vertex's Harness failed its preflight |
+| `harness-preflight-covered` | a Vertex's Harness failed its preflight, and a fallback covers each Agent on it, so it is unavailable for the Run (warning) |
 | `mcp-server-refused` | a Vertex's Harness refused an MCP server its Agent lists, whose definition holds or forwards a token, named by server and key |
 | `harness-doctor-failed` | a check of a Harness's doctor failed, once for the Harness however many Vertices use it (error; a warning when the Harness's check is a warning) |
 | `repository-unread` | the repository's GitHub `owner/name` could not be read |
@@ -494,6 +496,10 @@ harness-preflight-failed: object (report.ProblemParams)
 harness-preflight-failed.vertex: string
 harness-preflight-failed.harness: string
 harness-preflight-failed.reason: string
+harness-preflight-covered: object (report.ProblemParams)
+harness-preflight-covered.vertex: string
+harness-preflight-covered.harness: string
+harness-preflight-covered.reason: string
 mcp-server-refused: object (report.ProblemParams)
 mcp-server-refused.vertex: string
 mcp-server-refused.harness: string

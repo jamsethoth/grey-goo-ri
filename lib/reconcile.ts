@@ -249,8 +249,8 @@ export type ReconcileOptions = ({ record: record.ExecutionRecord } | { corrupt: 
   cwd?: string;
   find?: effects.FindEffect;
   database?: Database;
-  // The launch entry of the Harness a resumed Visit's Agent runs on in this Run, whether or not the Flow still uses it.
-  launch?: config.PinnedLaunchProfile | null;
+  // The launch entry this Run has for the Harness named, whether or not the Flow still uses it, null for none.
+  launch?: (harness: string) => config.PinnedLaunchProfile | null;
 };
 
 // Labels decide whether an Execution continues, the record where (request 3.5). The record is never discarded.
@@ -271,8 +271,7 @@ export async function reconcile(options: ReconcileOptions): Promise<ReconcileRes
   const issueLabels = gh.labelNames(await gh.viewIssue(executionRecord.ticket, cwd));
   const overridden = humanOverride(executionRecord, issueLabels, labelPrefix);
   if (overridden) return overridden;
-  const held =
-    configurationHold(executionRecord, flow) ?? launchHold(executionRecord, database, options.launch ?? null);
+  const held = configurationHold(executionRecord, flow) ?? launchHold(executionRecord, database, options.launch);
   if (held) return held;
   const hold = (reason: string): Hold => ({
     next: 'hold',
@@ -345,15 +344,20 @@ function configurationHold(executionRecord: record.ExecutionRecord, flow: Reconc
 
 // A Visit in progress runs its agent on the Harness this Run has, which no Config Hash can pin back, so one whose
 // Harness's launch profile or confinement differs from what its Config Hash pinned is held, not resumed (#428 D1). A
-// Pinned Configuration with no entry to compare, saved before #428 or not at all, holds nothing.
+// Pinned Configuration with no entry to compare, saved before #428 or not at all, holds nothing. An interrupted call
+// is judged on the Harness of the Agent its intent names, which a fallback may have picked (#611).
 function launchHold(
   executionRecord: record.ExecutionRecord,
   database: Database,
-  now: config.PinnedLaunchProfile | null,
+  launch: ReconcileOptions['launch'],
 ): Hold | null {
   const { cursor, configurationSnapshot } = executionRecord;
-  const harness = configurationSnapshot?.agent?.harness;
-  if (cursor.action === null || configurationSnapshot?.vertex !== cursor.vertex || !harness || !now) return null;
+  const open = interruptedAttempt(executionRecord);
+  const called = open && writeAhead.payloadOf(open, writeAhead.readCallPayload).agent;
+  const harness = called?.harness ?? configurationSnapshot?.agent?.harness;
+  if (cursor.action === null || configurationSnapshot?.vertex !== cursor.vertex || !harness) return null;
+  const now = launch?.(harness);
+  if (!now) return null;
   const then = config.pinnedEntry(
     database.loadPinnedConfiguration(executionRecord.commonDir, executionRecord.configHash),
     harness,

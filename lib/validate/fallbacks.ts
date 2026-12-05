@@ -1,6 +1,6 @@
-// An Agent's fallback list, for lib/validate/agents.ts alone: its shape at agents.<name>.fallback, each entry naming a
-// declared Agent and its `when` a Rule Table condition over the fields ADR 0037 lists, and the Agents a Vertex's Agent
-// reaches through the lists. #611 Q1 A: #610 adds every other refusal.
+// An Agent's fallback list, for lib/validate/agents.ts and flows.ts alone: its shape at agents.<name>.fallback, each
+// entry naming a declared Agent and its `when` a Rule Table condition over the fields ADR 0037 lists, and the Agents a
+// Vertex's Agent reaches through the lists. #611 Q1 A: #610 adds every other refusal.
 
 import * as fallback from '../fallback.ts';
 import type * as model from '../model.ts';

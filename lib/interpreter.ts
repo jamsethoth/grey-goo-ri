@@ -158,7 +158,10 @@ async function resume(runContext: RunContext): Promise<TerminalResult | null> {
         integrity: runContext.integrity,
         gh: runContext.gh,
         database: runContext.database,
-        launch: runContext.harnessOf() && config.launchEntry(runContext.harnessOf()!),
+        launch: (harness) => {
+          const found = runContext.harnessOf({ harness });
+          return found && config.launchEntry(found);
+        },
         labelPrefix: runContext.labelPrefix,
         cwd: runContext.cwd,
         find: findEffect(runContext),
