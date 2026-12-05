@@ -22,6 +22,7 @@ const NOT_HARNESSES = [
   'claude-plugins.ts',
   'codex-doctor.ts',
   'codex-handoff-hook.ts',
+  'codex-keys.ts',
   'codex-listings.ts',
   'codex-plugins.ts',
   'codex-skills.ts',

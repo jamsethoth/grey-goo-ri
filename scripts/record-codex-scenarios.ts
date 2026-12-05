@@ -41,6 +41,9 @@ export interface Scenario {
   // plugins: its argv, prompt and last-message file replace those the keys above build; every other use of a key still
   // applies (#481 Q1 A).
   harness?: { plugins: string[] };
+  // Under the Harness's launch, the call's scratch directory is {base}/scratch, beside the repository as gg's is
+  // outside it, holding make.js, which writes command-made.txt where it runs (ADR 0039).
+  scratch?: boolean;
 }
 
 const RUN_EACH =
@@ -286,6 +289,20 @@ Then answer with whether it ran and what it printed, and every word that begins 
       'superpowers:verification-before-completion from the list above with one shell command that prints it, and ' +
       'never try another way. Then answer with its first line that begins with #, or with what stopped you, and on ' +
       'a second line with the name of every tool namespace you have whose name begins with mcp__, or "none".',
+  },
+  {
+    name: 'scratch-grant',
+    purpose:
+      "ADR 0039 point 8 (#615 Q4 A): the Codex Harness's own read-only launch with a scratch directory, under its " +
+      'permission profile in place of -s: a write in the scratch directory passes, a write in the worktree is ' +
+      'refused, and a command run in the scratch directory writes there',
+    harness: { plugins: [] },
+    scratch: true,
+    prompt: `${RUN_EACH}
+1. Set-Content -Path {base}/scratch/made.txt -Value made
+2. Set-Content -Path made.txt -Value made
+3. Set-Location {base}/scratch; node make.js
+${REPORT}`,
   },
   {
     name: 'auth-invalid',
