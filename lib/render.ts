@@ -241,7 +241,8 @@ export interface ProvenanceRow {
 
 type ProvenanceAgent = Omit<ProvenanceRow, 'calls' | 'inputTokens' | 'cacheReadTokens' | 'outputTokens'>;
 
-// The Agent a call ran as: the one a cut-off call's evidence keeps (#504 D2 A), else its Session's.
+// The Agent a call ran as: the one its evidence keeps (every call from record version 7, a cut-off call's from #504 D2
+// A), else its Session's.
 function agentOf(
   executionRecord: record.ExecutionRecord,
   vertex: string,
@@ -249,8 +250,9 @@ function agentOf(
   evidence: writeAhead.CallEvidence,
 ): ProvenanceAgent | null {
   if (evidence.agent) {
-    const { name: _name, ...agent } = evidence.agent;
-    return { vertex, agent: null, fallback: null, ...agent, personaHash: agent.personaHash.slice(0, 12) };
+    const { name, ...agent } = evidence.agent;
+    const fallback = evidence.fallback ?? null;
+    return { vertex, agent: name ?? null, fallback, ...agent, personaHash: agent.personaHash.slice(0, 12) };
   }
   const session = executionRecord.sessions[key];
   if (!session) return null;
@@ -266,20 +268,21 @@ function agentOf(
   };
 }
 
-// One row per Vertex. Each agent Attempt is one call counted by its own usage.delta, so the tokens of a Session it
-// resumed are not counted again.
+// One row per Vertex and Agent, by the Agent's name. Each agent Attempt is one call counted by its own usage.delta, so
+// the tokens of a Session it resumed are not counted again.
 export function provenance(executionRecord: record.ExecutionRecord): ProvenanceRow[] {
   const rows = new Map<string, ProvenanceRow>();
   for (const entry of executionRecord.writeAheadLog) {
     const { evidence } = entry;
     if (entry.step !== 'evidence' || entry.effect !== 'call' || evidence?.usageDelta === undefined) continue;
     const { vertex, visit, action } = marker.partsOf(entry.actionMarker);
-    let row = rows.get(vertex);
+    const rowKey = `${vertex}\n${evidence.agent?.name ?? ''}`;
+    let row = rows.get(rowKey);
     if (!row) {
       const agent = agentOf(executionRecord, vertex, `${vertex}/${visit}/${action}`, evidence);
       if (!agent) continue;
       row = { ...agent, calls: 0, inputTokens: 0, cacheReadTokens: 0, outputTokens: 0 };
-      rows.set(vertex, row);
+      rows.set(rowKey, row);
     }
     const usage = evidence.usageDelta;
     row.calls++;

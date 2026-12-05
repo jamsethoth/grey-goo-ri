@@ -239,3 +239,27 @@ export const calledAs = ({ name, agent, persona, fallback }: RunningAgent) => ({
   },
   fallback: fallback as writeAhead.TakenEntry | null,
 });
+
+// The Agent that ran a Visit's last call, which its commit and comment name, with the entry that picked it: the one its
+// evidence keeps, else, for a call a version 6 gg saved, the Vertex's own as the Visit pinned it.
+export function ranLast(
+  executionRecord: Context['record'],
+): Required<writeAhead.CutOffAgent> & { fallback: writeAhead.TakenEntry | null } {
+  const snapshot = executionRecord.configurationSnapshot!;
+  const evidence = executionRecord.writeAheadLog.findLast((entry) => {
+    if (entry.step !== 'evidence' || entry.effect !== 'call') return false;
+    const parts = marker.partsOf(entry.actionMarker);
+    return parts.vertex === snapshot.vertex && Number(parts.visit) === snapshot.visit;
+  })?.evidence as writeAhead.CallEvidence | undefined;
+  if (evidence?.agent) return { name: null, ...evidence.agent, fallback: evidence.fallback ?? null };
+  const { agent, persona } = snapshot;
+  return {
+    name: snapshot.use ?? null,
+    harness: agent!.harness,
+    model: agent!.model,
+    effort: agent!.effort,
+    persona: persona!.name,
+    personaHash: persona!.hash,
+    fallback: null,
+  };
+}

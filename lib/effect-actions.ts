@@ -4,6 +4,7 @@ import * as branchTip from './branch-tip.ts';
 import * as attempt from './attempt.ts';
 import * as checks from './checks.ts';
 import * as config from './config.ts';
+import * as fallback from './fallback.ts';
 import * as comment from './effects/comment.ts';
 import * as commit from './effects/commit.ts';
 import * as prReady from './effects/pr-ready.ts';
@@ -97,7 +98,7 @@ function refuseStale(
 function commitAction(runContext: RunContext, running: Running) {
   const { record: executionRecord, ticket } = runContext;
   const { actionIdentity, action, state } = running;
-  const { agent } = executionRecord.configurationSnapshot!;
+  const agent = fallback.ranLast(executionRecord);
   return attempt.run(runContext, {
     actionIdentity,
     busy: true,
@@ -110,9 +111,9 @@ function commitAction(runContext: RunContext, running: Running) {
           ticket: ticket!.number,
           summary: (state.call!.response as { summary?: unknown }).summary,
           vertex: actionIdentity.vertex,
-          harness: agent!.harness,
-          model: agent!.model,
-          effort: agent!.effort,
+          harness: agent.harness,
+          model: agent.model,
+          effort: agent.effort,
           marker: actionMarker,
         },
         runContext.publicText,
@@ -202,10 +203,10 @@ function pushAction(runContext: RunContext, running: Running) {
 }
 
 // `target: ticket` comments on the Ticket; the review's comment goes to the PR (W5). A Procedure with no agent Action
-// has no Agent to name.
+// has no Agent to name; with one, the comment names the Agent that ran its last call.
 function postComment(runContext: RunContext, { actionIdentity, action, state, settle }: Running) {
   const { record: executionRecord } = runContext;
-  const { agent, persona } = executionRecord.configurationSnapshot!;
+  const ran = executionRecord.configurationSnapshot!.agent && fallback.ranLast(executionRecord);
   const target =
     action.target === 'ticket'
       ? { kind: 'issue', number: executionRecord.ticket }
@@ -218,15 +219,7 @@ function postComment(runContext: RunContext, { actionIdentity, action, state, se
         config.namedFile(executionRecord.configurationSnapshot!.files, action.body),
         {
           ...visitScope.scopeOf(executionRecord, actionIdentity, state),
-          ...(agent && {
-            agent: {
-              harness: agent.harness,
-              model: agent.model,
-              effort: agent.effort,
-              persona: persona!.name,
-              personaHash: persona!.hash.slice(0, 12),
-            },
-          }),
+          ...(ran && { agent: { ...ran, personaHash: ran.personaHash.slice(0, 12) } }),
         },
         actionMarker,
         runContext.publicText,

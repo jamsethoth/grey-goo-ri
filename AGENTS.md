@@ -117,6 +117,7 @@ leverage and a change lands in one place (locality).
 | `lib/visit-scope.ts` | what every Action of a Visit reads and writes: its scope, outputs and Claim token, and `settle` |
 | `lib/bounds.ts` | Edge traversal: the route `lib/flow.ts` gives under each Bound, and the Action Cap, each read from the Execution Record and its Flow alone, which a Run context holds |
 | `lib/agent-action.ts` | the agent Action: its Attempts, each with its Brief, Session and Harness, and the result the Transition Table makes of its Signals |
+| `lib/agent-session.ts` | an agent Action's Session, for `lib/agent-action.ts` alone: its key, the Session each Attempt resumes with what it takes over from the Attempt before (none after a change of Agent, #611 Q5 A), and the Session each call saves, one per Action, which a change of Agent replaces (ADR 0038 point 4) |
 | `lib/agent-handoff.ts` | an agent's hand-off past its `contextBudget` (#430), for `lib/agent-action.ts` alone: the Claim token and note a budgeted Agent's schema gains, the note and Session the next Attempt takes over in a fresh Session, the handed-off Sessions its record keeps, and the `gg ask-session` rule that lets it ask one, given only to an agent whose Harness runs its commands outside a sandbox (#485 Q1 B) |
 | `lib/agent-call.ts` | an Attempt's call under the Integrity Assertions: its baseline and intent, the Harness's run with its heartbeat, Test Immutability |
 | `lib/check-action.ts` | the check Action and its Check kinds (`command`, `tests-fail`, `response`, `repeat`) |
@@ -133,7 +134,7 @@ leverage and a change lands in one place (locality).
 | `lib/procedures.ts` | the Action and Check kinds a Procedure may declare: each kind's keys and outputs, and the keys that name a file (`FILE_KEYS`), which the loader and the validator both read, and the files a Procedure names (`procedureFiles`), which a Visit pins (Procedures themselves are configuration) |
 | `lib/briefs.ts` | Brief context and rendering, Structured Response schema and response validation |
 | `lib/outcome.ts` | the Transition Table and Resolution Policy |
-| `lib/fallback.ts` | the Fallback (ADR 0037): the walk before every Attempt from the Vertex's Agent through each list to the Agent that runs it, the entry taken, whether a failure is caught, and the Run Fields one gg run keeps |
+| `lib/fallback.ts` | the Fallback (ADR 0037): the walk before every Attempt from the Vertex's Agent through each list to the Agent that runs it, the entry taken, whether a failure is caught, the Run Fields one gg run keeps, and the Agent that ran a Visit's last call, which its commit and comment name |
 | `lib/rules.ts` | Rule Table first-match evaluation and admission analysis (unreachable rows, overlaps, work limit) |
 | `lib/rule-domain.ts` | a Rule Table's finite domain for that analysis: each field's partition, the row masks per value, and the passes over every point |
 | `lib/checks.ts` | Red Check, Green Check, Test Immutability, Findings Hash, the `response` Check's conditions, Check Evidence |
