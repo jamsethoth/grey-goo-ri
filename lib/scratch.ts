@@ -1,35 +1,108 @@
 // A Visit's scratch directory (ADR 0039): a copy of the Ticket's worktree, outside the repository, that a scratch
 // Procedure's Agent may write in. It is a git worktree of its own, detached at the worktree's HEAD, so git in the copy
 // never touches the Ticket's index; it is made when the Visit starts its Actions and removed when the Visit ends.
+import { cpSync, existsSync, rmSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
+import * as effectErrors from './effect-errors.ts';
 import type * as gitModule from './git.ts';
+import * as integrity from './integrity.ts';
 import type * as locksModule from './locks.ts';
+import * as model from './model.ts';
+import * as paths from './paths.ts';
+import type { RunContext } from './run-context.ts';
 
 export type ScratchGit = Pick<gitModule.Git, 'addDetachedWorktree' | 'detachedWorktrees' | 'pruneWorktrees'>;
 
 // The Visit's directory under the scratch root, named for its Execution, which starts with its Ticket, and its Visit.
-export const pathOf = (root: string, _execution: string, _visit: { vertex: string; visit: number }): string => root;
+export const pathOf = (root: string, execution: string, { vertex, visit }: { vertex: string; visit: number }): string =>
+  join(root, `${execution}.${vertex}.${visit}`);
+
+// The running Visit's directory, or null when its Procedure sets no scratch. Nothing saves it: it follows from the
+// Execution and the Visit, so every Attempt of the Visit is sent the same path.
+export function visitPath({ scratchRoot, flow, record }: Pick<RunContext, 'scratchRoot' | 'flow' | 'record'>) {
+  const snapshot = record.configurationSnapshot!;
+  if (!model.procedure(flow, snapshot.procedure.name).scratch) return null;
+  if (scratchRoot === undefined)
+    throw new Error(`${snapshot.procedure.name} sets scratch, but no scratch root is given`);
+  return pathOf(scratchRoot, record.execution, snapshot);
+}
 
 // The copy: a detached worktree at the worktree's HEAD, then every file of the worktree but its .git file, with no
-// link made.
-export async function create(_options: { git: ScratchGit; worktree: string; path: string }): Promise<void> {}
+// link made: a link is copied as the files it points to, so removing the copy never reaches its target (#531). A copy
+// gg's exit left at the path is removed first.
+export async function create({ git, worktree, path }: { git: ScratchGit; worktree: string; path: string }) {
+  if (existsSync(path)) {
+    rmSync(path, integrity.RM_OPTIONS);
+    await git.pruneWorktrees(worktree);
+  }
+  await git.addDetachedWorktree(worktree, path);
+  const gitFile = resolve(worktree, '.git');
+  cpSync(worktree, path, { recursive: true, dereference: true, filter: (source) => resolve(source) !== gitFile });
+}
 
 // Deletes the directory, then prunes its git worktree entry; a removal that fails warns with the path and never
-// throws, and leaves the entry for the next sweep.
-export async function remove(_options: {
+// throws, and leaves the entry for the next sweep (Q5 A).
+export async function remove({
+  git,
+  worktree,
+  path,
+  log,
+  rm = (directory) => rmSync(directory, integrity.RM_OPTIONS),
+}: {
   git: ScratchGit;
   worktree: string;
   path: string;
   log: (line: string) => void;
   rm?: (path: string) => void;
-}): Promise<void> {}
+}): Promise<void> {
+  try {
+    rm(path);
+    await git.pruneWorktrees(worktree);
+  } catch (err) {
+    log(
+      `warning: the scratch directory ${path} was not removed (${effectErrors.errorText(err)}); the next gg run removes it`,
+    );
+  }
+}
+
+// The Visit's work with its scratch directory, when its Procedure sets one: made first, and removed however the Visit
+// ends in this process but by gg's exit, which leaves it as a killed gg would, for the Visit's resume to replace.
+export async function during<Result>(runContext: RunContext, work: () => Promise<Result>): Promise<Result> {
+  const path = visitPath(runContext);
+  if (path === null) return work();
+  const scratch = { git: runContext.git, worktree: runContext.record.worktree, path, log: runContext.log };
+  await create(scratch);
+  let result: Result;
+  try {
+    result = await work();
+  } catch (err) {
+    if (!effectErrors.fatal(err)) await remove(scratch);
+    throw err;
+  }
+  await remove(scratch);
+  return result;
+}
 
 // At a Run's start: every leftover scratch directory of the repository, a detached worktree under the root, removed
-// with its entry, except one whose Ticket's lock another process holds.
-export async function sweep(_options: {
+// with its entry, except one whose Ticket's lock another process holds: that Ticket's Run may be using it.
+export async function sweep(options: {
   git: ScratchGit;
   mainRoot: string;
   root: string;
   commonDir: string;
   locks: Pick<locksModule.Locks, 'tryAcquire' | 'release'>;
   log: (line: string) => void;
-}): Promise<void> {}
+}): Promise<void> {
+  const { git, mainRoot, root, commonDir, locks, log } = options;
+  const rootKey = paths.pathKey(root);
+  for (const path of await git.detachedWorktrees(mainRoot)) {
+    if (paths.pathKey(dirname(path)) !== rootKey) continue;
+    const lock = await locks.tryAcquire(commonDir, `ticket-${basename(path).split('.')[0]}`);
+    if (!lock) continue;
+    try {
+      await remove({ git, worktree: mainRoot, path, log });
+    } finally {
+      await locks.release(lock);
+    }
+  }
+}

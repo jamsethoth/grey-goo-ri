@@ -8,6 +8,7 @@ import * as gitDefaultBranch from '../../lib/git-default-branch.ts';
 import * as gitModule from '../../lib/git.ts';
 import type * as integrity from '../../lib/integrity.ts';
 import * as paths from '../../lib/paths.ts';
+import * as fakeGitDetached from './fake-git-detached.ts';
 import * as fakeGitPaths from './fake-git-paths.ts';
 import * as fakeGitStore from './fake-git-store.ts';
 
@@ -369,9 +370,7 @@ export function fakeGit() {
     ...refVerbs(parts),
     ...treeDiffVerbs(parts),
     ...worktreeDiffVerbs(parts),
-    addDetachedWorktree: async (_worktree: string, _path: string): Promise<void> => {},
-    detachedWorktrees: async (_mainRoot: string): Promise<string[]> => [],
-    pruneWorktrees: async (_mainRoot: string): Promise<void> => {},
+    ...fakeGitDetached.detachedVerbs(parts),
     // The fake's origin names main its HEAD, as the template origin does.
     async defaultBranch(cwd: string) {
       const { repo, worktree } = parts.placeAt(cwd);

@@ -3,6 +3,7 @@ import { join, resolve, dirname, basename } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import * as exec from './exec.ts';
 import * as gitDefaultBranch from './git-default-branch.ts';
+import * as gitDetachedWorktrees from './git-detached-worktrees.ts';
 import * as gitPathspecs from './git-pathspecs.ts';
 import * as gitTempIndex from './git-temp-index.ts';
 import type * as integrity from './integrity.ts';
@@ -30,6 +31,11 @@ const CHANGES = new Map<string, Change>([
 // Concurrent `git worktree add` calls race on .git/config's lock, so they run one at a time in every git of a process.
 // eslint-disable-next-line no-restricted-syntax -- the queue is the process's, as the lock it orders is the repo's.
 let worktreeLock: Promise<unknown> = Promise.resolve();
+const oneAtATime = <T>(work: () => Promise<T>) => {
+  const next = worktreeLock.then(work);
+  worktreeLock = next.catch(() => {});
+  return next;
+};
 
 // Another git process (an editor, a concurrent gg) holding .git/index.lock is transient, so wait it out:
 // 5 tries, 100 ms doubling; the last failure surfaces unchanged. Every git call goes through here, allowFail ones too.
@@ -123,11 +129,7 @@ function worktreeVerbs(gitRunner: Runner) {
     return commonDirs.get(cwd) as string;
   }
 
-  function ensureWorktree(request: WorktreeRequest) {
-    const next = worktreeLock.then(() => addWorktree(gitRunner, request));
-    worktreeLock = next.catch(() => {});
-    return next;
-  }
+  const ensureWorktree = (request: WorktreeRequest) => oneAtATime(() => addWorktree(gitRunner, request));
 
   // "worktree <path>\nHEAD ..\nbranch refs/heads/<b>" blocks -> [{path, branch}]
   async function listWorktrees(mainRoot: string) {
@@ -330,13 +332,6 @@ function diffVerbs(gitRunner: Runner) {
   return { treeDiff, changedPaths, changedSince, untrackedPaths, conflictedPaths, diffSummary, branchDiff, diffStats };
 }
 
-// A Visit's scratch directory as git sees it (ADR 0039): a worktree detached at a worktree's HEAD, listed, pruned.
-const scratchVerbs = (_gitRunner: Runner) => ({
-  addDetachedWorktree: async (_worktree: string, _path: string): Promise<void> => {},
-  detachedWorktrees: async (_mainRoot: string): Promise<string[]> => [],
-  pruneWorktrees: async (_mainRoot: string): Promise<void> => {},
-});
-
 // The git verbs. `sleep` waits out another process's index.lock; the entry point passes none, so it is the real wait,
 // and a test passes one that records the waits.
 export function createGit({ sleep = wait }: { sleep?: (ms: number) => Promise<unknown> } = {}) {
@@ -348,7 +343,7 @@ export function createGit({ sleep = wait }: { sleep?: (ms: number) => Promise<un
     ...rescueVerbs(gitRunner),
     ...refs,
     ...diffVerbs(gitRunner),
-    ...scratchVerbs(gitRunner),
+    ...gitDetachedWorktrees.detachedWorktreeVerbs(gitRunner, oneAtATime),
     fingerprint: (worktree: string) => gitTempIndex.fingerprint(gitRunner, worktree),
     defaultBranch: (cwd: string) => gitDefaultBranch.defaultBranch(gitRunner, cwd),
     slugify,
