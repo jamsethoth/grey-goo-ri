@@ -98,13 +98,13 @@ function refuseStale(
 function commitAction(runContext: RunContext, running: Running) {
   const { record: executionRecord, ticket } = runContext;
   const { actionIdentity, action, state } = running;
-  const agent = fallback.ranLast(executionRecord);
   return attempt.run(runContext, {
     actionIdentity,
     busy: true,
     settle: running.settle,
-    prepare: async (actionMarker) =>
-      render.commitMessage(
+    prepare: async (actionMarker) => {
+      const agent = fallback.ranLast(executionRecord);
+      return render.commitMessage(
         {
           kind: action.type,
           title: ticket!.title,
@@ -117,7 +117,8 @@ function commitAction(runContext: RunContext, running: Running) {
           marker: actionMarker,
         },
         runContext.publicText,
-      ),
+      );
+    },
     work: (message, actionMarker) => makeCommit(runContext, state, actionMarker, message),
     outputs: (committed) => (committed.stale ? {} : { outputs: { files: committed.files } }),
     finish: (committed): attempt.Done<visitScope.ActionResolution> => {
