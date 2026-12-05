@@ -540,6 +540,11 @@ test('an entry on run.unavailable covering its Agent passes a failed Harness, th
     checked.warnings.filter(({ code }) => code === 'harness-doctor-covered').map((problem) => problem.message),
     ['harness down: login: logged out'],
   );
+  // Once: the covered warning replaces the failed check's Problem (#611 D1 A).
+  assert.deepEqual(
+    checked.warnings.filter(({ code }) => code === 'harness-doctor-failed'),
+    [],
+  );
 });
 
 test("a Harness whose preflight refuses a covered Agent's tools passes preflight, and is unavailable", async () => {
