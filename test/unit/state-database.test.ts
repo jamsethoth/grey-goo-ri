@@ -127,6 +127,7 @@ const ENTRY_POINTS: Record<string, Record<string, ((commonDir: string) => unknow
     fromJson: null,
     rowOf: null,
     sessionTotal: null,
+    admissionStopOf: null,
     load: (commonDir) => record.load(commonDir, 'ticket', 8),
     removeRecord: (commonDir) => record.removeRecord(commonDir, 'ticket', 8),
     loadAll: (commonDir) => record.loadAll(commonDir, 'ticket'),

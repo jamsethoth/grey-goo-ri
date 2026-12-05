@@ -263,10 +263,10 @@ test('report.error and report.warn take only the codes of their severity', () =>
 });
 
 test('records and events carry the frozen version constants', (t) => {
-  assert.equal(record.RECORD_SCHEMA_VERSION, 6);
+  assert.equal(record.RECORD_SCHEMA_VERSION, 7);
   assert.equal(record.createExecutionRecord(START).schemaVersion, record.RECORD_SCHEMA_VERSION);
   assert.equal(record.createEpicRecord({ commonDir: 'C:/x', epic: 3 }).schemaVersion, record.RECORD_SCHEMA_VERSION);
-  assert.equal(events.EVENT_SCHEMA_VERSION, 3);
+  assert.equal(events.EVENT_SCHEMA_VERSION, 4);
   // validate gives the MCP servers it refuses (#517).
   assert.equal(fakeHarness.FAKE_HARNESS_VERSION, 9);
   const directory = tempDirectory.stateDatabaseDirectory(t, 'gg-freeze-');

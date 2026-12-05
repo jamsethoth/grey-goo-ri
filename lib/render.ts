@@ -221,9 +221,13 @@ ${marker.markerTrailer(actionMarker)}
 `;
 }
 
-// One provenance row: a Vertex's Agent and Persona, and the calls and tokens its Attempts spent.
+// One provenance row: a Vertex's Agent and Persona, and the calls and tokens its Attempts spent. From record version 7,
+// one row for each Agent that ran at the Vertex, by name (null for an inline Agent or a call saved before it), with the
+// fallback entry that picked it, null when the Vertex's own Agent ran (#611 Q2 A, ADR 0037 point 8).
 export interface ProvenanceRow {
   vertex: string;
+  agent: string | null;
+  fallback: writeAhead.TakenEntry | null;
   harness: string;
   model: string | null;
   effort: string | null;
@@ -237,18 +241,25 @@ export interface ProvenanceRow {
 
 type ProvenanceAgent = Omit<ProvenanceRow, 'calls' | 'inputTokens' | 'cacheReadTokens' | 'outputTokens'>;
 
-// The Agent a call ran as: the one a cut-off call's evidence keeps (#504 D2 A), else its Session's.
+// The Agent a call ran as: the one its evidence keeps (every call from record version 7, a cut-off call's from #504 D2
+// A), else its Session's.
 function agentOf(
   executionRecord: record.ExecutionRecord,
   vertex: string,
   key: string,
   evidence: writeAhead.CallEvidence,
 ): ProvenanceAgent | null {
-  if (evidence.agent) return { vertex, ...evidence.agent, personaHash: evidence.agent.personaHash.slice(0, 12) };
+  if (evidence.agent) {
+    const { name, ...agent } = evidence.agent;
+    const fallback = evidence.fallback ?? null;
+    return { vertex, agent: name ?? null, fallback, ...agent, personaHash: agent.personaHash.slice(0, 12) };
+  }
   const session = executionRecord.sessions[key];
   if (!session) return null;
   return {
     vertex,
+    agent: null,
+    fallback: null,
     harness: session.harness,
     model: session.model,
     effort: session.effort,
@@ -257,20 +268,27 @@ function agentOf(
   };
 }
 
-// One row per Vertex. Each agent Attempt is one call counted by its own usage.delta, so the tokens of a Session it
-// resumed are not counted again.
+// The row key's end for a call that names no Agent.
+const LEGACY_KEY = '\n\0legacy';
+
+// One row per Vertex and Agent, by the Agent's name. Each agent Attempt is one call counted by its own usage.delta, so
+// the tokens of a Session it resumed are not counted again.
 export function provenance(executionRecord: record.ExecutionRecord): ProvenanceRow[] {
   const rows = new Map<string, ProvenanceRow>();
   for (const entry of executionRecord.writeAheadLog) {
     const { evidence } = entry;
     if (entry.step !== 'evidence' || entry.effect !== 'call' || evidence?.usageDelta === undefined) continue;
     const { vertex, visit, action } = marker.partsOf(entry.actionMarker);
-    let row = rows.get(vertex);
+    // A call a version 6 gg saved names no Agent, and no saved fact names the one it ran as, so it keeps a row of its
+    // own, apart from an inline Agent's, whose name is null (#611 review F10, D4 B).
+    const name = evidence.agent?.name;
+    const rowKey = name === undefined ? `${vertex}${LEGACY_KEY}` : `${vertex}\n${name ?? ''}`;
+    let row = rows.get(rowKey);
     if (!row) {
       const agent = agentOf(executionRecord, vertex, `${vertex}/${visit}/${action}`, evidence);
       if (!agent) continue;
       row = { ...agent, calls: 0, inputTokens: 0, cacheReadTokens: 0, outputTokens: 0 };
-      rows.set(vertex, row);
+      rows.set(rowKey, row);
     }
     const usage = evidence.usageDelta;
     row.calls++;

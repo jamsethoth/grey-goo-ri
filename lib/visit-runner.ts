@@ -69,15 +69,19 @@ async function enterVisit(runContext: RunContext, vertexId: string, visitNumber:
     !!executionRecord.visitState;
   executionRecord.visits.set(vertexId, visitNumber);
   if (resuming) return true;
-  const { agent, access, procedure, outcomes, route, inputs: declared } = model.vertex(flow, vertexId);
-  // The Persona's bytes from the Source that names it; a Vertex without an Agent (publish) pins none.
-  const bytes = agent && config.namedFile(runContext.pinned.configuration.files, agent.persona);
+  const { use, agent, fallbacks, access, procedure, outcomes, route, inputs: declared } = model.vertex(flow, vertexId);
   const from = executionRecord.configHash;
   const { configuration, hash: configHash } = runContext.pinned;
+  // Each Persona's bytes from the Source that names it; a Vertex without an Agent (publish) pins none.
+  const personaOf = ({ persona }: model.Agent) => {
+    const bytes = config.namedFile(configuration.files, persona);
+    return { name: basename(persona), bytes, hash: config.sha256(bytes) };
+  };
   executionRecord.configurationSnapshot = structuredClone({
     vertex: vertexId,
     visit: visitNumber,
     configHash,
+    use,
     agent,
     access,
     procedure: { name: procedure, hash: model.procedure(flow, procedure).hash },
@@ -87,7 +91,13 @@ async function enterVisit(runContext: RunContext, vertexId: string, visitNumber:
     inputs: visitInputs.resolveInputs(executionRecord, vertexId, declared),
     commands: configuration.commands,
     testPaths: configuration.testPaths,
-    persona: agent && { name: basename(agent.persona), bytes: bytes!, hash: config.sha256(bytes!) },
+    persona: agent && personaOf(agent),
+    // The Agents its fallback list reaches, pinned beside it so a resumed Visit runs the same ones (ADR 0038 point 2).
+    ...(fallbacks && {
+      fallbacks: Object.fromEntries(
+        Object.entries(fallbacks).map(([name, reached]) => [name, { agent: reached, persona: personaOf(reached) }]),
+      ),
+    }),
     files: config.namedFiles(configuration.files, procedures.procedureFiles(model.procedure(flow, procedure))),
   });
   executionRecord.configHash = configHash;
@@ -281,7 +291,10 @@ async function stopVisit(runContext: RunContext, state: RunningVisit, ran: Ran, 
   // is complete, so its rollback is an Action of its own. A failure routed to a Vertex is rescued, and one routed to an
   // end leaves the work in place for the human (R5, U10).
   if (resolution.row === 'integrity-violation') await rollBack(runContext, state, ran);
-  else await rescueRouted(runContext, state, ran);
+  else {
+    const rescued = await rescue.rescueRouted(runContext, state.firstAttemptBaseline, ran);
+    if (rescued) visitScope.recordOutput(runContext.record, { ...actionIdentity, action: 'rescue' }, rescued);
+  }
   const traversal = bounds.traverse(runContext, outcomeName);
   const named = { ticket: runContext.record.ticket, base: runContext.base };
   const text = terminal.stopText(actionIdentity, outcomeName, { ...resolution, ...named });
@@ -315,35 +328,6 @@ function stopOf(state: RunningVisit, { actionIdentity, resolution }: Ran): termi
   }
   if (resolution.outcome === 'run-stop') stop.failureClass = resolution.failureClass;
   return stop;
-}
-
-// A failed or stopped write Vertex whose effective target is a Vertex (R5a, U5): its work moves to a Rescue Ref and the
-// worktree back to the Visit's baseline, and the ref is the Vertex's `rescue` output (W3), saved with the next Vertex's
-// entry. A Visit with no baseline ran no agent, and a read-only one wrote nothing. Before the traversal counts, so a
-// crash here routes the same way again.
-async function rescueRouted(runContext: RunContext, state: RunningVisit, { actionIdentity, resolution }: Ran) {
-  const executionRecord = runContext.record;
-  const baseline = state.firstAttemptBaseline;
-  const { access, testPaths } = executionRecord.configurationSnapshot!;
-  if (!baseline || access === 'read-only' || !bounds.routesToVertex(runContext, resolution.outcome)) return;
-  const rescued = await rescue.rescueAndReset(runContext, {
-    actionIdentity: { ...actionIdentity, attempt: resolution.attempt ?? 1 },
-    baseline,
-    failure: `${terminal.actionText(actionIdentity)} at ${actionIdentity.vertex} ended with ${resolution.outcome}`,
-  });
-  if (!rescued) return;
-  const files = await attempt.whileBusy(runContext, () =>
-    runContext.git.diffStats(executionRecord.worktree, baseline.head, rescued.commit),
-  );
-  visitScope.recordOutput(
-    executionRecord,
-    { ...actionIdentity, action: 'rescue' },
-    {
-      ref: rescued.ref,
-      diffStat: events.diffStats(files, testPaths),
-      output: resolution.output ?? resolution.reason ?? '',
-    },
-  );
 }
 
 // The Visit's Outcome (Q3d): its required Checks passed, so the first `passed` row that matches, else `otherwise`, else

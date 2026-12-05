@@ -1,6 +1,6 @@
 [
   {
-    "schemaVersion": 2,
+    "schemaVersion": 3,
     "time": "2026-11-17T05:46:58.868Z",
     "type": "action",
     "flow": "default",
@@ -38,6 +38,9 @@
     "agentCliVersion": "1.0.0",
     "model": "fake-model",
     "effort": "medium",
+    "effectiveModel": "model-x-2026",
+    "effectiveEffort": "high",
+    "repositoryDigest": "digest-1",
     "personaHash": "p1",
     "tools": [
       "Read"
@@ -95,7 +98,7 @@
     "decision": null
   },
   {
-    "schemaVersion": 2,
+    "schemaVersion": 3,
     "time": "2026-11-17T05:46:58.945Z",
     "type": "action",
     "flow": "default",
@@ -138,13 +141,13 @@
     "decision": null
   },
   {
-    "schemaVersion": 2,
+    "schemaVersion": 3,
     "time": "2026-11-17T05:46:59.037Z",
     "type": "run_start",
     "run": "r1"
   },
   {
-    "schemaVersion": 2,
+    "schemaVersion": 3,
     "time": "2026-11-17T05:46:59.126Z",
     "type": "run_end",
     "run": "r1",
@@ -157,7 +160,7 @@
     "failureClass": "auth"
   },
   {
-    "schemaVersion": 2,
+    "schemaVersion": 3,
     "time": "2026-11-17T05:46:59.204Z",
     "type": "ticket_start",
     "run": "r1",
@@ -169,7 +172,7 @@
     }
   },
   {
-    "schemaVersion": 2,
+    "schemaVersion": 3,
     "time": "2026-11-17T05:46:59.282Z",
     "type": "ticket_end",
     "run": "r1",
@@ -221,7 +224,7 @@
     }
   },
   {
-    "schemaVersion": 2,
+    "schemaVersion": 3,
     "time": "2026-11-17T05:46:59.359Z",
     "type": "label_failed",
     "ticket": 7,
@@ -235,7 +238,7 @@
     "run": "r1"
   },
   {
-    "schemaVersion": 2,
+    "schemaVersion": 3,
     "time": "2026-11-17T05:46:59.437Z",
     "type": "visit_end",
     "run": "r1",
@@ -265,7 +268,7 @@
     ]
   },
   {
-    "schemaVersion": 2,
+    "schemaVersion": 3,
     "time": "2026-11-17T05:46:59.515Z",
     "type": "config_change",
     "run": "r1",
@@ -281,7 +284,7 @@
     "to": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
   },
   {
-    "schemaVersion": 2,
+    "schemaVersion": 3,
     "time": "2026-11-17T05:46:59.594Z",
     "type": "ticket_resolved",
     "execution": "e1",
@@ -294,7 +297,7 @@
     "run": null
   },
   {
-    "schemaVersion": 2,
+    "schemaVersion": 3,
     "time": "2026-11-17T05:46:59.668Z",
     "type": "ticket_resumed",
     "execution": "e1",

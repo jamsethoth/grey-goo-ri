@@ -289,8 +289,9 @@ resolve one, such as `op run`. So a Harness refuses each MCP server the Agent li
 keeps it, holds a literal value or forwards a variable from gg's environment, and names it in `refusedServers` by the
 server and the key that holds or forwards the token, never the value. Only the Harness's adapter knows where its CLI
 keeps a definition. gg reports each refused server as one `mcp-server-refused` Problem
-`{ vertex, harness, server, key }` at the Vertex, and each of `errors` together as one `harness-preflight-failed`;
-`ok` is false when either is non-empty.
+`{ vertex, harness, server, key }` at the Vertex, and each of `errors` together as one `harness-preflight-failed`, a
+`harness-preflight-covered` warning when a fallback covers the Harness (ADR 0037 point 6); `ok` is false when either
+is non-empty.
 
 ```text paths:Validated
 ok: boolean (runContext.Validated)
@@ -311,7 +312,8 @@ the name the Vertices use, as declared (`DoctorOptions`, `lib/run-context.ts`; A
 Agent, as Claude's warns of a listed plugin whose hook can rewrite a shell command. An inline Agent, or one that
 differs from the Agent already under its name, is given by `<flow>.<vertex>` of the first Vertex that runs it, or by its next free `#<n>` when that key is taken. It resolves a `DoctorReport`: `ok` is false when a check whose `severity` is `error` failed, and each
 check names itself, says whether it passed and what it saw. gg reports each failed check as one
-`harness-doctor-failed` Problem `{ harness, check, reason }`, an error or a warning as its `severity` says. A Harness
+`harness-doctor-failed` Problem `{ harness, check, reason }`, an error or a warning as its `severity` says; an error
+check a fallback covers is a `harness-doctor-covered` warning instead, with the same params (ADR 0037 point 6). A Harness
 that builds no `doctor` runs no checks.
 
 ```text paths:DoctorReport

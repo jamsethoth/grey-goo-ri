@@ -70,7 +70,7 @@ export interface TerminalStop {
   interrupted: { terminal: string; terminalReason: TerminalReason } | null;
 }
 
-// A hold, abandonment or fault admission decided, every field present (run.declaredAdmissionStop).
+// A hold, abandonment or fault admission decided, every field present (admissionStopOf).
 export interface AdmissionStop {
   kind: 'hold' | 'abandon' | 'fault';
   name: string | null;
@@ -81,6 +81,18 @@ export interface AdmissionStop {
   inProgress: boolean;
   error: string | null;
 }
+
+// Admission's hold, abandonment or fault is saved with every field, so a reader never meets a missing key.
+export const admissionStopOf = (decision: Pick<AdmissionStop, 'kind'> & Partial<AdmissionStop>): AdmissionStop => ({
+  kind: decision.kind,
+  name: decision.name ?? null,
+  terminalReasonText: decision.terminalReasonText ?? null,
+  fresh: decision.fresh ?? false,
+  advice: decision.advice ?? null,
+  detail: decision.detail ?? null,
+  inProgress: decision.inProgress ?? false,
+  error: decision.error ?? null,
+});
 
 // Where the Execution is: an Action's identity and Attempt, or a Terminal's Vertex with no Visit or Action.
 export interface Cursor {

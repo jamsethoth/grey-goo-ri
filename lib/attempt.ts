@@ -5,18 +5,23 @@ import * as effectErrors from './effect-errors.ts';
 import * as sideEffect from './effects/side-effect.ts';
 import * as config from './config.ts';
 import type * as events from './events.ts';
+import * as fallback from './fallback.ts';
 import * as contract from './harnesses/contract.ts';
 import * as integrity from './integrity.ts';
 import * as jsonValue from './json-value.ts';
 import * as marker from './marker.ts';
 import type * as outcome from './outcome.ts';
 import type * as record from './record.ts';
+import type { RunContext } from './run-context.ts';
 import type * as visit from './visit.ts';
 import * as visitScope from './visit-scope.ts';
 import * as writeAhead from './write-ahead.ts';
 
 type Context = sideEffect.EffectContext;
-type CutOffContext = Context & { database: Pick<record.StateDatabase, 'loadPinnedConfiguration'> };
+type CutOffContext = Context & { database: Pick<record.StateDatabase, 'loadPinnedConfiguration'> } & Pick<
+    RunContext,
+    'flow'
+  >;
 
 // The Visit's write of an Attempt's result, applied inside the Attempt's save (lib/visit-runner.ts). A held
 // completion that leaves no result passes null.
@@ -107,11 +112,17 @@ function identityOf(snapshot: visit.ConfigurationSnapshot, actionMarker: string)
 // the cut-off call's Visit's, since the Run has entered none.
 export function endCutOff(context: CutOffContext) {
   const { record: executionRecord } = context;
-  const actionMarker = writeAhead.openIntents(executionRecord).find((entry) => entry.effect === 'call')?.actionMarker;
+  const intent = writeAhead.openIntents(executionRecord).find((entry) => entry.effect === 'call');
+  const actionMarker = intent?.actionMarker;
   if (!actionMarker || writeAhead.findEntry(executionRecord, actionMarker, 'evidence')) return;
-  const snapshot = executionRecord.configurationSnapshot!;
-  const { agent, persona } = snapshot;
-  const actionIdentity = identityOf(snapshot, actionMarker);
+  const actionIdentity = identityOf(executionRecord.configurationSnapshot!, actionMarker);
+  // The Agent the cut-off Attempt ran as and the entry that picked it, as its intent saved them (#611 Q2 A). A version
+  // 6 gg's intent names none, since every call then ran as the Visit's own Agent.
+  const intended = writeAhead.payloadOf(intent!, writeAhead.readCallPayload);
+  const calledAs = intended.agent
+    ? { agent: intended.agent, fallback: intended.fallback ?? null }
+    : fallback.calledAs(fallback.own(context));
+  const { agent } = calledAs;
   const evidence: writeAhead.CallEvidence = {
     ...CUT_OFF,
     row: 'interrupted',
@@ -124,13 +135,7 @@ export function endCutOff(context: CutOffContext) {
     surfaces: null,
     attempt: actionIdentity.attempt,
     usageDelta: UNKNOWN_USAGE,
-    agent: {
-      harness: agent!.harness,
-      model: agent!.model,
-      effort: agent!.effort,
-      persona: persona!.name,
-      personaHash: persona!.hash,
-    },
+    ...calledAs,
   };
   const event = () =>
     context.emit(actionIdentity, context.clock.now(), {
@@ -138,14 +143,15 @@ export function endCutOff(context: CutOffContext) {
       signals: {},
       durationMs: 0,
       agent: true,
-      harness: agent!.harness,
+      harness: agent.harness,
       agentCliVersion: null,
-      model: agent!.model,
-      effort: agent!.effort,
+      model: agent.model,
+      effort: agent.effort,
       effectiveModel: null,
       effectiveEffort: null,
       repositoryDigest: null,
-      personaHash: persona!.hash,
+      personaHash: agent.personaHash,
+      fallback: calledAs.fallback,
       tools: null,
       sessionInit: null,
       sessionId: null,
@@ -157,7 +163,7 @@ export function endCutOff(context: CutOffContext) {
       finalEventSubtype: null,
       permissionDenials: null,
       commandsRun: null,
-      ...pinnedLaunch(context, agent!.harness),
+      ...pinnedLaunch(context, agent.harness),
     });
   context.database.evidence(executionRecord, actionMarker, evidence, event);
 }
@@ -307,9 +313,8 @@ export async function runHeld<Worked, Settled extends visit.Resolution>(
   }
   const saved = actionMarker ? writeAhead.findEntry(executionRecord, actionMarker, 'evidence') : undefined;
   const settled: visit.Resolution = resolution;
-  // The new Resolution replaces the one the hold saved; the Usage the call spent stays.
-  if (saved?.evidence?.usageDelta !== undefined)
-    saved.evidence = structuredClone({ ...settled, usageDelta: saved.evidence.usageDelta });
+  // The new Resolution replaces the one the hold saved; what the call saved of itself (its Usage, its Agent) stays.
+  if (saved?.evidence?.usageDelta !== undefined) saved.evidence = structuredClone({ ...saved.evidence, ...settled });
   database.save(executionRecord, eventOf(context, actionIdentity, startedAt, { ...done, resolution }));
   if (actionMarker) effectErrors.crashPoint(context, actionMarker, 'after-completion');
   return resolution;

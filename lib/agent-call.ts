@@ -3,6 +3,7 @@
 import * as checks from './checks.ts';
 import type * as commandCleanup from './command-cleanup.ts';
 import * as effectErrors from './effect-errors.ts';
+import * as fallback from './fallback.ts';
 import type * as integrity from './integrity.ts';
 import type * as jsonValue from './json-value.ts';
 import * as record from './record.ts';
@@ -16,6 +17,7 @@ import * as writeAhead from './write-ahead.ts';
 export interface Attempt extends visitScope.Running {
   resume: string | null;
   nudge: string | null;
+  runningAgent: fallback.RunningAgent;
 }
 // What one Attempt's guarded call gave.
 export interface Called {
@@ -107,7 +109,10 @@ export async function guardedCall(
   attempt.state.firstAttemptBaseline ??= baseline;
   effectErrors.crashPoint(runContext, call.marker as string, 'before-intent');
   executionRecord.heartbeat = new Date(runContext.clock.now()).toISOString();
-  runContext.database.intent(executionRecord, call.marker as string, 'call', { baseline });
+  runContext.database.intent(executionRecord, call.marker as string, 'call', {
+    baseline,
+    ...fallback.calledAs(attempt.runningAgent),
+  });
   // Neither side keeps an object the other may change: the Harness gets a copy of the call, and gg keeps a copy of the
   // answer, taken before anything reads or keeps it, since every save writes the whole record again.
   const saves = callSaves(runContext);

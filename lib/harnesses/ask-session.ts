@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import type * as exec from '../exec.ts';
 import * as referencePaths from '../reference-paths.ts';
 import * as stateDatabase from '../state-database/index.ts';
+import type * as writeAhead from '../write-ahead.ts';
 import * as shipped from './shipped.ts';
 
 export interface AskSessionOptions {
@@ -31,12 +32,20 @@ const SCHEMA = {
 };
 
 // The worktree a handed-off Session ran in, and the Agent's Harness, model and effort, from the Execution Record that
-// keeps it.
+// keeps it: those its call's evidence names, since a later Agent of the Action may have replaced the Session entry's
+// (#611), else, in a record a version 6 gg saved, the entry's.
 function handedOff(commonDir: string, sessionId: string) {
   for (const executionRecord of stateDatabase.loadAll(commonDir, 'ticket'))
     for (const session of Object.values(executionRecord.sessions))
-      if (session.handedOff?.some((kept) => kept.sessionId === sessionId))
-        return { worktree: executionRecord.worktree, session };
+      if (session.handedOff?.some((kept) => kept.sessionId === sessionId)) {
+        const evidence = executionRecord.writeAheadLog.find(
+          (entry) =>
+            entry.step === 'evidence' && (entry.evidence as { sessionId?: unknown } | null)?.sessionId === sessionId,
+        )?.evidence as writeAhead.CallEvidence | undefined;
+        const ranAs = evidence?.agent;
+        const { harness, model, effort } = ranAs ?? session;
+        return { worktree: executionRecord.worktree, session: { ...session, harness, model, effort } };
+      }
   throw new Error(`${sessionId} is not a Session an agent handed off`);
 }
 
