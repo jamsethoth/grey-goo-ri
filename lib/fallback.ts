@@ -101,6 +101,26 @@ export function runFields(unavailable: Iterable<string> = []): RunFields {
   return { quota: new Set(), unavailable: new Set(unavailable) };
 }
 
+// The Agents a walk reads at a Vertex by name: those its Agent reaches, and its own Agent last, which a cycle reaching
+// it back does not replace.
+const listedAt = (own: [string, model.Agent], fallbacks: Record<string, model.Agent> = {}) =>
+  new Map([...Object.entries(fallbacks), own]) as unknown as ReadonlyMap<string, Listed>;
+
+// Whether preflight passes Agent `start` on a failed Harness at a Vertex (ADR 0037 point 6, #611 Q4 A): the walk from
+// it, with run.unavailable true for every failed Harness, no failure yet and no Visit number, ends at an Agent on a
+// passing Harness. A Vertex's inline Agent takes no list.
+export function covers(
+  place: { id: string; vertex: Pick<model.Vertex, 'use' | 'agent' | 'fallbacks'> },
+  start: string,
+  failed: ReadonlySet<string>,
+): boolean {
+  const { use, agent, fallbacks } = place.vertex;
+  if (use === null || !agent) return false;
+  const agents = listedAt([use, agent], fallbacks);
+  const chosen = choose({ start, agents, vertex: place.id, run: runFields(failed) }).agent;
+  return !failed.has(agents.get(chosen)!.harness);
+}
+
 // The Agent an Attempt runs as: its name (null for a Vertex's inline Agent, which takes no list), the Agent and Persona
 // its Visit pinned, the entry that picked it, whether the last Attempt's failure is caught, the Agent that ran the
 // Action's call before (null for none), that call's Attempt, and whether its Agent differs from that one, which starts
@@ -151,7 +171,7 @@ export function pick(context: Omit<Context, 'markerOf'>, last: Last): RunningAge
   const pinned = Object.entries(snapshot.fallbacks ?? {}).map(([name, { agent }]) => [name, agent] as const);
   const choice = choose({
     start: ownName,
-    agents: new Map([...pinned, [ownName, snapshot.agent!]]) as unknown as ReadonlyMap<string, Listed>,
+    agents: listedAt([ownName, snapshot.agent!], Object.fromEntries(pinned)),
     vertex: snapshot.vertex,
     visit: snapshot.visit,
     last: last && { agent: last.agent ?? ownName, resolution: last.resolution },
