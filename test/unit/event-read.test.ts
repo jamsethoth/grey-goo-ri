@@ -428,7 +428,7 @@ test('a deterministic Action Event row holding an agent field is refused by name
 });
 
 // The fields gg's own readers use hold a string or null, in every shape that declares them (#350, Q1 B).
-const READ_FIELDS = ['failureClass', 'execution', 'run'];
+const READ_FIELDS = ['failureClass', 'execution', 'run', 'head', 'direction', 'outcome'];
 for (const shape of Object.keys(SHAPES)) {
   test(`a ${shape} row whose read fields hold a number is refused by name, field by field`, (t) => {
     const declared = Object.keys(JSON.parse(written(t, shape).row.json) as object).filter((key) =>

@@ -72,7 +72,8 @@ export const declaredStop = (stop: StopDeclaration): record.TerminalStop => ({
 
 // An Execution's run stop: the first of its Action Events whose Failure Class reaches the whole Run, or null. The
 // Events only grow, so no later Terminal can lose it (#251). Two such Events stop nothing (#611): one that retries,
-// since such a class has no retry budget, so a fallback caught it; and a cleanup hold, whose release Event decides.
+// since such a class has no retry budget, so a fallback caught it; and a cleanup hold, known by its Outcome, whose
+// release Event decides. Its Outcome, not its rule, since the read checks the Outcome alone (#611 review F9).
 export const runStopEvent = (
   executionEvents: events.ReadEvent[],
 ): Extract<events.ReadEvent, { type: 'action' }> | null =>
@@ -80,9 +81,7 @@ export const runStopEvent = (
     .filter((event) => event.type === 'action')
     .find(
       (event) =>
-        reachOf(event.failureClass) === 'run' &&
-        event.direction !== 'retry' &&
-        event.rule.row !== 'cleanup-unconfirmed',
+        reachOf(event.failureClass) === 'run' && event.direction !== 'retry' && event.outcome !== 'cleanup-unconfirmed',
     ) ?? null;
 
 const reachOf = (failureClass: string | null) =>

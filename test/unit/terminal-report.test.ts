@@ -124,6 +124,19 @@ test('a refused row of the Execution is skipped and logged by name; the others g
   );
 });
 
+// The read checks no Action Event's rule, so the run stop reads none (#611 review F9).
+test('a run-reach Action Event whose rule is corrupt gives the run stop by its Outcome', async (t) => {
+  const { context, executionRecord, logs, commonDir } = await support.executionContext(t);
+  context.events('action', { ...PUSH_EVENT, execution: executionRecord.execution, failureClass: 'auth' });
+  stateDatabase.open(commonDir).prepare("UPDATE events SET json = json_set(json, '$.rule', json('null'))").run();
+  let runStop: ReturnType<typeof terminalReport.runStopOf> = null;
+  assert.doesNotThrow(() => {
+    runStop = terminalReport.runStopOf(executionRecord, context.log, context.database);
+  });
+  assert.deepEqual(runStop, { failureClass: 'auth' });
+  assert.deepEqual(logs, []);
+});
+
 test('a Terminal lands once beside a refused row of its Execution, and the log names the row', async (t) => {
   const fixture = await golden.fixture(t);
   const planted = plantCorrupt(fixture.commonDir, fixture.executionRecord.execution);
