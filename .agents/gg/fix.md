@@ -36,6 +36,17 @@ You are on branch {{ticket.branch}}, created from {{baseBranch}}. Work only here
 - {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
 {{/inputs.findings}}
+{{#inputs.reply}}
+
+## The owner's decisions on the review
+The owner read the review's minor findings and the items flagged for them, and replied:
+
+```
+{{inputs.reply.reply}}
+```
+
+Apply what the reply decides, and keep it in later fixes. Leave a minor finding the reply does not ask to fix as it is.
+{{/inputs.reply}}
 {{#inputs.previous}}
 
 ## Work rescued from an earlier Visit

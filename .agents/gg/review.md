@@ -37,6 +37,14 @@ Read-only: do not modify files.
 
 ## Implementer's report
 {{inputs.report}}
+{{#inputs.report.forOwner.length}}
+
+## Items the implementer flagged for the owner
+Copy into your `forOwner` each one the diff still leaves open:
+{{/inputs.report.forOwner.length}}
+{{#inputs.report.forOwner}}
+- {{kind}}: {{text}}
+{{/inputs.report.forOwner}}
 
 ## The red Visit's report
 Claim {{inputs.redReport.claim}}, reason {{inputs.redReport.reason}}: {{inputs.redReport.summary}}
@@ -77,8 +85,9 @@ that the "test:" commit's tests failed before implementation and pass now (the e
 those tests actually exercise the ticket's behaviour and were not weakened afterwards. That evidence assumes each test is
 deterministic: report as a finding any new or changed test that depends on
 sleep, wall-clock time, randomness, network, test order or shared state.
-Return claim ok only if there are no blocker or major findings, changes otherwise. Set `needsTest: true` when the
-change needed a test that red did not write. Give each finding a `testFile`: the one test file its fix may add to or
-change, or `""` when the fix needs no test change; the fix may change no other test file. If the review cannot go on,
-claim blocked and say why in "diagnosis", with reason misscoped when the ticket itself is wrong or contradictory, or
-needs-input or environment when something outside the ticket is missing.
+Return claim ok only if there are no blocker or major findings, changes otherwise. In `forOwner`, list each choice
+the change made that the owner may reverse and each open question, the implementer's still open among them. Set
+`needsTest: true` when the change needed a test that red did not write. Give each finding a `testFile`: the one test
+file its fix may add to or change, or `""` when the fix needs no test change; the fix may change no other test file.
+If the review cannot go on, claim blocked and say why in "diagnosis", with reason misscoped when the ticket itself is
+wrong or contradictory, or needs-input or environment when something outside the ticket is missing.

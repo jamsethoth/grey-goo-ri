@@ -1,0 +1,49 @@
+{
+  "type": "object",
+  "properties": {
+    "claim": { "type": "string", "enum": ["questions", "none", "blocked"] },
+    "reason": { "type": "string", "enum": ["none", "misscoped", "needs-input", "environment"] },
+    "summary": { "type": "string" },
+    "questions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "text": { "type": "string" },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "text": { "type": "string" }
+              },
+              "required": ["id", "text"],
+              "additionalProperties": false
+            }
+          },
+          "recommendation": { "type": "string" },
+          "evidence": { "type": "string" }
+        },
+        "required": ["id", "text", "options", "recommendation", "evidence"],
+        "additionalProperties": false
+      }
+    },
+    "settled": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "answer": { "type": "string" }
+        },
+        "required": ["id", "answer"],
+        "additionalProperties": false
+      }
+    },
+    "diagnosis": { "type": "string" }
+  },
+  "required": ["claim", "reason", "summary", "questions", "settled", "diagnosis"],
+  "additionalProperties": false
+}

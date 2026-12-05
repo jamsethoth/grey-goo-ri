@@ -50,4 +50,7 @@ The orchestrator drives test-driven development through Visits and makes every c
   cover, and what needs eyes.
 - `notes`: what the reviewer should know: why red's tests fail, why no test is needed, how you
   addressed each finding.
+- `forOwner`, for green and fix Visits only: what the owner should decide before the PR is ready, each with its
+  `kind`: a `choice` you made yourself that the owner may reverse (a name, a placement, a narrower reading of the
+  ticket), or an open `question` the ticket leaves; empty when there is none.
 - `diagnosis`: empty unless your claim is `blocked`; then why the Visit cannot go on.
