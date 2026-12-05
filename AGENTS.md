@@ -112,6 +112,7 @@ leverage and a change lands in one place (locality).
 | `lib/visit-inputs.ts` | the Vertex inputs a Visit pins at its entry, read from the outputs of the Visits before it |
 | `lib/branch-tip.ts` | the branch tip an Execution Record proves: gg's last commit, or the tip a later `gg work resume` took as the baseline (Q2 A), which Reconciliation holds the branch to and publishing pushes and marks ready |
 | `lib/rescue.ts` | the Rescue Ref and the write-ahead reset, one mechanism for a failure routed to another Vertex and for an Interrupted Attempt; the Interrupted Attempt's recovery at resume: rescued, reset under a `job` and retried once on its `crash` budget, else held (#68) |
+| `lib/scratch.ts` | a scratch Procedure's Visit's copy of the worktree (ADR 0039): its path under the user directory, its making as a detached git worktree with every worktree file copied and no link, its removal at the Visit's end, which warns and never throws, and the sweep at a Run's start of every leftover whose Ticket no live Run holds |
 | `lib/visit-scope.ts` | what every Action of a Visit reads and writes: its scope, outputs and Claim token, and `settle` |
 | `lib/bounds.ts` | Edge traversal: the route `lib/flow.ts` gives under each Bound, and the Action Cap, each read from the Execution Record and its Flow alone, which a Run context holds |
 | `lib/agent-action.ts` | the agent Action: its Attempts, each with its Brief, Session and Harness, and the result the Transition Table makes of its Signals |

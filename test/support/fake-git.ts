@@ -369,6 +369,9 @@ export function fakeGit() {
     ...refVerbs(parts),
     ...treeDiffVerbs(parts),
     ...worktreeDiffVerbs(parts),
+    addDetachedWorktree: async (_worktree: string, _path: string): Promise<void> => {},
+    detachedWorktrees: async (_mainRoot: string): Promise<string[]> => [],
+    pruneWorktrees: async (_mainRoot: string): Promise<void> => {},
     // The fake's origin names main its HEAD, as the template origin does.
     async defaultBranch(cwd: string) {
       const { repo, worktree } = parts.placeAt(cwd);

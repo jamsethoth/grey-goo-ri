@@ -330,6 +330,13 @@ function diffVerbs(gitRunner: Runner) {
   return { treeDiff, changedPaths, changedSince, untrackedPaths, conflictedPaths, diffSummary, branchDiff, diffStats };
 }
 
+// A Visit's scratch directory as git sees it (ADR 0039): a worktree detached at a worktree's HEAD, listed, pruned.
+const scratchVerbs = (_gitRunner: Runner) => ({
+  addDetachedWorktree: async (_worktree: string, _path: string): Promise<void> => {},
+  detachedWorktrees: async (_mainRoot: string): Promise<string[]> => [],
+  pruneWorktrees: async (_mainRoot: string): Promise<void> => {},
+});
+
 // The git verbs. `sleep` waits out another process's index.lock; the entry point passes none, so it is the real wait,
 // and a test passes one that records the waits.
 export function createGit({ sleep = wait }: { sleep?: (ms: number) => Promise<unknown> } = {}) {
@@ -341,6 +348,7 @@ export function createGit({ sleep = wait }: { sleep?: (ms: number) => Promise<un
     ...rescueVerbs(gitRunner),
     ...refs,
     ...diffVerbs(gitRunner),
+    ...scratchVerbs(gitRunner),
     fingerprint: (worktree: string) => gitTempIndex.fingerprint(gitRunner, worktree),
     defaultBranch: (cwd: string) => gitDefaultBranch.defaultBranch(gitRunner, cwd),
     slugify,
@@ -385,4 +393,7 @@ export const {
   branchDiff,
   diffStats,
   fingerprint,
+  addDetachedWorktree,
+  detachedWorktrees,
+  pruneWorktrees,
 } = createGit();

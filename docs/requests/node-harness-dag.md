@@ -321,7 +321,7 @@ lists):
 
 | Procedure object | Keys | What each key takes |
 |---|---|---|
-| `procedures.<name>` | `actions`, `claimTokens`, `tests`, `access`, `recover`, `passed`, `failed`, `stopped`, `otherwise` | its Actions, in order; its Claim tokens by token, declared only with an agent Action (without one, the implicit token `ok` requires every Check); `frozen` (the default), `write` or `{ named: <reference path> }`; optional, `read-only`; optional, `{ max, brief }`, the recovery passes and their Brief; the rule tables, each a list of `{ when, outcome }` rows; optional, the Outcome when no row matches |
+| `procedures.<name>` | `actions`, `claimTokens`, `tests`, `access`, `scratch`, `recover`, `passed`, `failed`, `stopped`, `otherwise` | its Actions, in order; its Claim tokens by token, declared only with an agent Action (without one, the implicit token `ok` requires every Check); `frozen` (the default), `write` or `{ named: <reference path> }`; optional, `read-only`; optional, `true`, a scratch directory for each Visit (ADR 0039); optional, `{ max, brief }`, the recovery passes and their Brief; the rule tables, each a list of `{ when, outcome }` rows; optional, the Outcome when no row matches |
 | `claimTokens.<token>` | `requires`, `stop`, `comment` | either `requires`, the ids of the Checks the token is held to, or `stop: true` with an optional `comment` template |
 
 Order: the agent Action, when a Procedure has one, comes first and is its only one, so a recovery pass runs every

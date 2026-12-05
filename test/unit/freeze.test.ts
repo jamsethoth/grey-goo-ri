@@ -268,7 +268,8 @@ test('records and events carry the frozen version constants', (t) => {
   assert.equal(record.createEpicRecord({ commonDir: 'C:/x', epic: 3 }).schemaVersion, record.RECORD_SCHEMA_VERSION);
   assert.equal(events.EVENT_SCHEMA_VERSION, 3);
   // validate gives the MCP servers it refuses (#517).
-  assert.equal(fakeHarness.FAKE_HARNESS_VERSION, 9);
+  // SentCall gains the Visit's scratch directory (ADR 0039).
+  assert.equal(fakeHarness.FAKE_HARNESS_VERSION, 10);
   const directory = tempDirectory.stateDatabaseDirectory(t, 'gg-freeze-');
   events.eventLog(directory)('run_start', { run: 'r' });
   assert.deepEqual(

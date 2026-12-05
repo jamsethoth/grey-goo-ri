@@ -1,0 +1,139 @@
+import { test, type TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import * as locks from '../../lib/locks.ts';
+import * as paths from '../../lib/paths.ts';
+import * as scratch from '../../lib/scratch.ts';
+import * as fakeGit from '../support/fake-git.ts';
+import * as tempDirectory from '../support/temp-directory.ts';
+
+// Ticket 7's worktree in the fake git, one commit past main, with an uncommitted change, an untracked file and an
+// ignored installed package; and the scratch root beside it.
+async function ticketRepo(t: TestContext) {
+  const root = tempDirectory.tempDirectory(t, 'gg-scratch-');
+  const fake = fakeGit.fakeGit();
+  const files = { '.gitignore': 'node_modules/\n', 'lib/add.mjs': 'export const add = () => 0;\n' };
+  const { mainRoot, commonDir } = fake.init(root, { files });
+  const worktree = join(root, 'wt', 'ticket-7');
+  await fake.git.ensureWorktree({ mainRoot, path: worktree, branch: 'ticket/7-add', base: 'main' });
+  writeFileSync(join(worktree, 'lib', 'add.mjs'), 'export const add = (a, b) => a + b;\n');
+  fake.commit(worktree, 'feat: add');
+  writeFileSync(join(worktree, 'lib', 'add.mjs'), 'export const add = (a, b) => b + a;\n');
+  writeFileSync(join(worktree, 'notes.txt'), 'untracked\n');
+  mkdirSync(join(worktree, 'node_modules', 'pkg'), { recursive: true });
+  writeFileSync(join(worktree, 'node_modules', 'pkg', 'index.js'), 'ignored\n');
+  const scratchRoot = join(root, 'scratch');
+  return { root, mainRoot, commonDir, worktree, git: fake.git, scratchRoot };
+}
+type TicketRepo = Awaited<ReturnType<typeof ticketRepo>>;
+
+const scratchOf = ({ scratchRoot }: TicketRepo, execution = '7.a1b2c3') =>
+  scratch.pathOf(scratchRoot, execution, { vertex: 'qa', visit: 1 });
+const listed = async ({ git, mainRoot }: TicketRepo) =>
+  (await git.detachedWorktrees(mainRoot)).map((path) => paths.pathKey(path));
+const quiet = () => {};
+
+test("a Visit's scratch directory is named for its Execution and Visit, under the scratch root", () => {
+  const root = join('home', 'scratch');
+  assert.equal(scratch.pathOf(root, '7.a1b2c3', { vertex: 'qa', visit: 2 }), join(root, '7.a1b2c3.qa.2'));
+});
+
+test('the copy holds every worktree file, uncommitted, untracked and ignored, but not its .git file', async (t) => {
+  const repo = await ticketRepo(t);
+  const path = scratchOf(repo);
+  await scratch.create({ git: repo.git, worktree: repo.worktree, path });
+
+  for (const file of ['.gitignore', 'lib/add.mjs', 'notes.txt', 'node_modules/pkg/index.js']) {
+    assert.ok(existsSync(join(path, file)), `the copy holds ${file}`);
+    assert.equal(readFileSync(join(path, file), 'utf8'), readFileSync(join(repo.worktree, file), 'utf8'), file);
+  }
+  assert.ok(existsSync(join(path, '.git')), 'the copy has a .git file of its own');
+  assert.notEqual(
+    readFileSync(join(path, '.git'), 'utf8'),
+    readFileSync(join(repo.worktree, '.git'), 'utf8'),
+    "the copy's .git file is not the worktree's",
+  );
+});
+
+test("the copy is a git worktree of its own, detached at the worktree's HEAD, HEAD's tree its index", async (t) => {
+  const repo = await ticketRepo(t);
+  const { git, worktree } = repo;
+  const path = scratchOf(repo);
+  await scratch.create({ git, worktree, path });
+
+  assert.deepEqual(await listed(repo), [paths.pathKey(path)], 'git lists the copy as a detached worktree');
+  assert.equal(await git.headSha(path), await git.headSha(worktree));
+  assert.equal(await git.currentBranch(path), null, 'on no branch');
+  assert.equal(await git.writeTree(path), await git.treeOf(worktree), "HEAD's tree, not the copied files'");
+});
+
+test('a link in the worktree is copied as its files, so removing the copy leaves its target', async (t) => {
+  const repo = await ticketRepo(t);
+  const target = join(repo.root, 'outside');
+  mkdirSync(target);
+  writeFileSync(join(target, 'kept.txt'), 'kept\n');
+  symlinkSync(target, join(repo.worktree, 'linked'), 'junction');
+  const path = scratchOf(repo);
+  await scratch.create({ git: repo.git, worktree: repo.worktree, path });
+
+  assert.ok(existsSync(join(path, 'linked', 'kept.txt')), 'the copy holds the linked files');
+  assert.equal(lstatSync(join(path, 'linked')).isSymbolicLink(), false, 'as a directory, not a link');
+  await scratch.remove({ git: repo.git, worktree: repo.worktree, path, log: quiet });
+  assert.equal(readFileSync(join(target, 'kept.txt'), 'utf8'), 'kept\n', "the link's target is untouched");
+});
+
+test('removal deletes the copy and prunes its git worktree entry', async (t) => {
+  const repo = await ticketRepo(t);
+  const path = scratchOf(repo);
+  await scratch.create({ git: repo.git, worktree: repo.worktree, path });
+  assert.ok(existsSync(path), 'the copy was made');
+  const logged: string[] = [];
+
+  await scratch.remove({ git: repo.git, worktree: repo.worktree, path, log: (line) => logged.push(line) });
+
+  assert.equal(existsSync(path), false);
+  assert.deepEqual(await listed(repo), [], 'no entry is left');
+  assert.deepEqual(logged, [], 'and nothing is warned');
+});
+
+test('a removal that fails warns with the path, never throws, and leaves the entry for the next Run', async (t) => {
+  const repo = await ticketRepo(t);
+  const path = scratchOf(repo);
+  await scratch.create({ git: repo.git, worktree: repo.worktree, path });
+  const logged: string[] = [];
+  const busy = () => {
+    throw Object.assign(new Error(`EBUSY: resource busy or locked, rmdir '${path}'`), { code: 'EBUSY' });
+  };
+
+  await scratch.remove({ git: repo.git, worktree: repo.worktree, path, log: (line) => logged.push(line), rm: busy });
+
+  assert.equal(logged.length, 1, 'one warning');
+  assert.ok(logged[0]!.includes(path), `the warning names ${path}: ${logged[0]}`);
+  assert.deepEqual(await listed(repo), [paths.pathKey(path)], 'the entry the next sweep finds');
+});
+
+test("a Run's sweep removes every leftover scratch directory but one whose Ticket a live Run holds", async (t) => {
+  const repo = await ticketRepo(t);
+  const { git, worktree, mainRoot, commonDir, scratchRoot } = repo;
+  const live = scratchOf(repo, '7.a1b2c3');
+  const left = scratchOf(repo, '8.d4e5f6');
+  const elsewhere = join(repo.root, 'detached-by-hand');
+  for (const path of [live, left]) await scratch.create({ git, worktree, path });
+  await git.addDetachedWorktree(worktree, elsewhere);
+  assert.ok(existsSync(left), 'the leftover was made');
+  const ticketLocks = locks.createLocks();
+  const held = await ticketLocks.tryAcquire(commonDir, 'ticket-7');
+  assert.ok(held, "ticket 7's lock is held");
+  t.after(() => ticketLocks.release(held));
+
+  await scratch.sweep({ git, mainRoot, root: scratchRoot, commonDir, locks: ticketLocks, log: quiet });
+
+  assert.equal(existsSync(left), false, "ticket 8's leftover is removed");
+  assert.ok(existsSync(live), "ticket 7's directory stays: its Run may be using it");
+  assert.deepEqual(
+    (await listed(repo)).sort(),
+    [paths.pathKey(live), paths.pathKey(elsewhere)].sort(),
+    'a detached worktree outside the scratch root is not a leftover',
+  );
+});
