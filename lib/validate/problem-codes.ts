@@ -1,0 +1,137 @@
+// The Problem codes and the severity each is reported at, kept apart from lib/validate/report.ts, which alone imports
+// them, for its 400-line cap.
+
+// Which rule a Problem breaks, one code per rule however many sentences name it. Code that needs the kind of problem
+// reads this, never the message, whose wording may change. The decisions doc's ids (H7, R12c) stay out of it, so each
+// code reads on its own; a comment may cite the id.
+export const PROBLEM_CODES = [
+  // A required key left out, or a value of the wrong shape, wherever the configuration holds it.
+  'empty-list',
+  'not-a-boolean',
+  'not-a-list',
+  'not-a-positive-integer',
+  'not-a-non-negative-integer',
+  'not-a-string',
+  'not-an-object',
+  'null-value',
+  'required-key-missing',
+  'unknown-key',
+  // Names.
+  'invalid-name',
+  'reserved-name',
+  'reserved-handoff-name',
+  // Flows, Vertices and routes.
+  'exhausted-without-max',
+  'human-only-end',
+  'malformed-route-target',
+  'max-without-exhausted',
+  'no-flow-declared',
+  'no-vertex-declared',
+  'undeclared-procedure',
+  'unknown-end',
+  'unknown-outcome',
+  'unknown-vertex',
+  // Agents and harnesses.
+  'harness-unregistered',
+  'harness-unset',
+  'undeclared-agent',
+  'unknown-permission-intent',
+  'unused-agent',
+  'vertex-needs-agent',
+  'vertex-takes-no-agent',
+  'unsupported-agent-field',
+  'unenforceable-permission-intent',
+  'session-resume-unsupported',
+  // A Procedure's Actions, Claim tokens and settings.
+  'agent-action-not-first',
+  'await-approval-not-last',
+  'await-approval-with-agent',
+  'check-after-effect',
+  'claim-enum-mismatch',
+  'claim-tokens-missing',
+  'claim-tokens-without-agent-action',
+  'commit-type-unnamed',
+  'file-not-named',
+  'invalid-comment-target',
+  'invalid-otherwise',
+  'invalid-procedure-access',
+  'invalid-procedure-scratch',
+  'access-conflict',
+  'invalid-reuse',
+  'invalid-tests-setting',
+  'malformed-claim-token',
+  'malformed-recover',
+  'needs-agent-action',
+  'pr-ready-without-checks',
+  'repeated-action-id',
+  'repeated-decision',
+  'second-agent-action',
+  'undeclared-check',
+  'undeclared-command',
+  'unknown-action-kind',
+  'unknown-check-kind',
+  // Schemas and templates.
+  'schema-not-strict',
+  'schema-unreadable',
+  'template-unreadable',
+  // Reference paths and what they read.
+  'malformed-reference',
+  'not-a-list-of-objects',
+  'not-a-list-of-strings',
+  'reference-into-list',
+  'source-types-differ',
+  'undefined-reference',
+  'unknown-item-field',
+  // A response Check's conditions.
+  'condition-value-mismatch',
+  'invalid-condition-field',
+  'malformed-all-of',
+  'malformed-condition',
+  'malformed-count',
+  // Rule Tables.
+  'invalid-rule-condition',
+  'invalid-rule-field',
+  'malformed-row',
+  'never-firing-row',
+  'overlapping-rows',
+  'rule-condition-mismatch',
+  'rule-table-too-large',
+  'table-never-applies',
+  'undeclared-rule-field',
+  'unreachable-row',
+  // The graph.
+  'commit-without-check',
+  'exhausted-loop',
+  'optional-input-unsure',
+  'pr-ready-skippable',
+  'required-input-unsure',
+  'unbounded-cycle',
+  'unreachable-vertex',
+  'unrouted-outcome',
+  'write-without-commit',
+  // What gg doctor reads from GitHub beside the configuration.
+  'repository-labels-missing',
+  'repository-labels-unread',
+  // The repository's commands, testPaths, GitHub owner/name and State Database, each Vertex's Harness and the Flow
+  // gg run runs, which its preflight checks.
+  'harness-preflight-failed',
+  'mcp-server-refused',
+  'harness-doctor-failed',
+  'repository-unread',
+  'state-database-missing',
+  'invalid-command-line',
+  'invalid-glob',
+  'unknown-flow',
+  'corrupt-record',
+] as const;
+export type ProblemCode = (typeof PROBLEM_CODES)[number];
+// The codes gg reports only as a warning, and those it reports at either severity by where; every other is an error.
+export const WARNING_CODES = [
+  'unused-agent',
+  'overlapping-rows',
+  'optional-input-unsure',
+  'unreachable-vertex',
+  'repository-labels-missing',
+  'repository-labels-unread',
+] as const satisfies readonly ProblemCode[];
+export const EITHER_CODES = ['undeclared-command', 'harness-doctor-failed'] as const satisfies readonly ProblemCode[];
