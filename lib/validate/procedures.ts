@@ -309,7 +309,7 @@ export function checkProcedure(
     return undefined;
   }
   nullValues.reportNulls(problems, declaration, location);
-  report.unknownKeys(problems, declaration, PROCEDURE_KEYS, location);
+  report.unknownKeys(problems, declaration, [...PROCEDURE_KEYS, 'scratch'], location);
   const actions: unknown[] = Array.isArray(declaration.actions) ? declaration.actions : [];
   let noActions: Reported | undefined;
   if (!actions.length) {
