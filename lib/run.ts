@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import * as admission from './admission.ts';
 import * as cleanupHold from './cleanup-hold.ts';
 import * as clockModule from './clock.ts';
@@ -12,10 +12,12 @@ import * as events from './events.ts';
 import * as flowModule from './flow.ts';
 import * as github from './github.ts';
 import * as labels from './labels.ts';
+import * as lockedGitModule from './locked-git.ts';
 import * as locksModule from './locks.ts';
 import * as model from './model.ts';
 import * as paths from './paths.ts';
 import type * as runContext from './run-context.ts';
+import * as scratch from './scratch.ts';
 import * as report from './validate/report.ts';
 import * as stateDatabase from './state-database/index.ts';
 import * as work from './work.ts';
@@ -61,49 +63,7 @@ export async function mapConcurrently<T, R>(items: T[], limit: number, task: (it
   return results;
 }
 
-// Every orchestrator git write waits for the repo lock, so two gg processes on one repo serialise (request 3.5).
-// writeTree and the rescue's tree and commit write objects, and remoteSha and commitsAhead fetch, so all are writes.
-const GIT_WRITES = [
-  'ensureWorktree',
-  'stageAll',
-  'writeTree',
-  'commitStaged',
-  'commitTree',
-  'push',
-  'remoteSha',
-  'resetTo',
-  'rescueTree',
-  'rescueCommit',
-  'createRef',
-  'commitsAhead',
-] as const;
-type Guard = (verb: string, args: unknown[], unlocked: runContext.RunGit) => Promise<unknown>;
-// A write that waited for the lock runs `guard(verb, args, git)` once it holds it, with git unlocked: the guard may
-// throw to stop the write, or return { skip: true } when the write's effect is already there (withGuard sets it).
-// `locks` (locks.createLocks) takes the repo lock.
-export const lockedGit = (
-  git: runContext.RunGit,
-  commonDir: string,
-  { guard = null, locks = locksModule }: { guard?: Guard | null; locks?: Pick<locksModule.Locks, 'withLock'> } = {},
-): runContext.RunGit => ({
-  ...git,
-  withGuard: (given) => lockedGit(git, commonDir, { guard: given, locks }),
-  ...Object.fromEntries(
-    GIT_WRITES.map((verb) => [
-      verb,
-      (...args: unknown[]) =>
-        locks.withLock(
-          commonDir,
-          'repo',
-          async ({ waited }) =>
-            waited && guard && ((await guard(verb, args, git)) as { skip?: boolean } | undefined)?.skip
-              ? undefined
-              : (git[verb] as (...given: unknown[]) => Promise<unknown>)(...args),
-          { timeoutMs: locksModule.REPO_LOCK_TIMEOUT_MS },
-        ),
-    ]),
-  ),
-});
+export { lockedGit } from './locked-git.ts';
 
 // What gg run takes: the Ticket or Epic, the two configuration sources, the registered Harnesses, the deps it reaches
 // outside its process (ADR 0019), and where it runs and logs.
@@ -328,6 +288,7 @@ async function runRepo(repo: admission.Repo, admitted: Admitted, options: RunOpt
   // The first run stop of any Execution, which ends every other one before its next Action, and the cooldown every
   // remote Action of the Run waits for after any one of them backs off, and the signal every Harness call is given.
   const runState = sideEffect.createRunState();
+  const scratchRoot = join(dirname(options.config.userFile), 'scratch');
   const context: admission.AdmissionContext = {
     config: settings,
     flow,
@@ -339,7 +300,7 @@ async function runRepo(repo: admission.Repo, admitted: Admitted, options: RunOpt
     protectedPaths,
     deps: {
       gh: labelEnsuringGh(gh, repo, settings, declared),
-      git: lockedGit(git, repo.gitCommonDir, { locks }),
+      git: lockedGitModule.lockedGit(git, repo.gitCommonDir, { locks }),
       exec,
       locks,
       database,
@@ -350,10 +311,12 @@ async function runRepo(repo: admission.Repo, admitted: Admitted, options: RunOpt
     log: runLog,
     events: eventLog,
     runState,
+    scratchRoot,
     epic: subIssues.length ? issue.number : null,
     ...(options.resume && { resume: { ticket: target, vertex: options.resume.vertex } }),
   };
   try {
+    await sweepScratch(context, scratchRoot);
     results.push(...(await mapConcurrently(tickets, settings.maxParallel, (ticket) => runTicket(ticket, context))));
   } finally {
     eventLog('run_end', {
@@ -364,6 +327,10 @@ async function runRepo(repo: admission.Repo, admitted: Admitted, options: RunOpt
   }
   return results;
 }
+
+// Every scratch directory an earlier Run left in this repository, before any Ticket is admitted (ADR 0039).
+const sweepScratch = ({ deps, repo, log }: admission.AdmissionContext, root: string) =>
+  scratch.sweep({ ...deps, mainRoot: repo.mainRoot, root, commonDir: repo.gitCommonDir, log });
 
 async function runTicket(issue: github.Issue, context: admission.AdmissionContext): Promise<TicketResult> {
   const ticket = issue.number;

@@ -27,12 +27,12 @@ worktree, is never committed, and is removed after the Visit.
    Ticket's, which a plain copy's `.git` file would reach. No link is made: a junction or symbolic link in the worktree
    is copied as the files it points to, since an `rm -rf` that followed a probe copy's `node_modules` junction once
    emptied a ticket worktree's (#531, gg-ticket's no-link rule).
-3. **Where, and for how long.** At `<user directory>/scratch/<execution>.<visit>`, the user directory being `GG_HOME`'s
-   (where the user's `gg.json` and gg's Codex home live), outside the repository: Codex keeps `.git` read-only even
-   under a writable root, and node and git both walk up from where they start. It is made when the Visit starts its
-   Actions in a gg process, after the dirty-worktree check, and removed when that Visit ends there, however it ends:
-   its Outcome, a stop, an Integrity Violation, a hold or a fault. Every Attempt of the Visit is sent the same path. A
-   Visit a later Run resumes, after gg's exit cut it off, gets a fresh copy at the same path.
+3. **Where, and for how long.** At `<user directory>/scratch/<execution>.<vertex>.<visit>`, the user directory being
+   `GG_HOME`'s (where the user's `gg.json` and gg's Codex home live), outside the repository: Codex keeps `.git`
+   read-only even under a writable root, and node and git both walk up from where they start. It is made when the Visit
+   starts its Actions in a gg process, after the dirty-worktree check, and removed when that Visit ends there, however it
+   ends: its Outcome, a stop, an Integrity Violation, a hold or a fault. Every Attempt of the Visit is sent the same
+   path. A Visit a later Run resumes, after gg's exit cut it off, gets a fresh copy at the same path.
 4. **A removal that fails leaves a leftover the next Run removes (Q5 A).** Removal deletes the directory, with the
    retries gg uses for worktree files, then prunes its git worktree entry. On Windows a process whose working directory
    is inside it blocks that; gg then prints a warning naming the path and goes on: the Visit's result stands, and the

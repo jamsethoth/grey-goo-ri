@@ -25,7 +25,7 @@ export type Repo = Awaited<ReturnType<runContext.RunGit['repoInfo']>> & { reposi
 
 // What every Ticket of a Run reads: the Run's settings and the Flow a new Execution pins, every admitted Flow, the deps
 // with gh and git as the Run shares them (labels ensured once, writes under the repo lock), Events and run stop.
-export interface AdmissionContext {
+export interface AdmissionContext extends Pick<runContext.ExecutionOptions, 'scratchRoot'> {
   config: config.Settings;
   flow: model.ResolvedFlow;
   hash: string;
@@ -371,6 +371,7 @@ async function runAdmitted(admitting: Admitting, decided: Decided): Promise<Tick
     fault: decided.fault,
     admission: decided.admission,
     runState: context.runState,
+    scratchRoot: context.scratchRoot,
   });
   return {
     ticket,

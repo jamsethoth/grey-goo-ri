@@ -4,14 +4,13 @@
 import { cpSync, existsSync, rmSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import * as effectErrors from './effect-errors.ts';
-import type * as gitModule from './git.ts';
 import * as integrity from './integrity.ts';
 import type * as locksModule from './locks.ts';
 import * as model from './model.ts';
 import * as paths from './paths.ts';
-import type { RunContext } from './run-context.ts';
+import type { RunContext, RunGit } from './run-context.ts';
 
-export type ScratchGit = Pick<gitModule.Git, 'addDetachedWorktree' | 'detachedWorktrees' | 'pruneWorktrees'>;
+export type ScratchGit = Pick<RunGit, 'addDetachedWorktree' | 'detachedWorktrees' | 'pruneWorktrees'>;
 
 // The Visit's directory under the scratch root, named for its Execution, which starts with its Ticket, and its Visit.
 export const pathOf = (root: string, execution: string, { vertex, visit }: { vertex: string; visit: number }): string =>
@@ -59,9 +58,8 @@ export async function remove({
     rm(path);
     await git.pruneWorktrees(worktree);
   } catch (err) {
-    log(
-      `warning: the scratch directory ${path} was not removed (${effectErrors.errorText(err)}); the next gg run removes it`,
-    );
+    const why = effectErrors.errorText(err);
+    log(`warning: the scratch directory ${path} was not removed (${why}); the next gg run removes it`);
   }
 }
 
