@@ -63,8 +63,8 @@ The owner's reply to the last batch:
 {{inputs.reply.reply}}
 ```
 
-A test file the step that applied this reply changed that neither the reply nor a minor finding asks for or approves is
-a major finding.
+A test file the step that applied this reply changed that the reply does not ask for or approve is a major finding; a
+minor's test file counts only when the reply asks to fix that minor, and a line of the reply declining a change wins.
 {{/inputs.reply}}
 
 ## The red Visit's report

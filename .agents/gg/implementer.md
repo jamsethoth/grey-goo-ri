@@ -56,6 +56,6 @@ The orchestrator drives test-driven development through Visits and makes every c
   Never narrow the ticket's scope or a Definition of done line yourself: build the ticket as written and add the
   narrower reading as a `question`, or claim `blocked` with reason `needs-input` when it cannot be built as written.
 - `testFiles`, for green and fix Visits only: in a Visit that applies the owner's batch, each test file you changed,
-  with the line of the owner's reply or the finding that asks for or approves it in `notes`; a change to a test file
-  you do not name there is rolled back. Empty in any other Visit.
+  with the line of the owner's reply that asks for or approves it in `notes`; a change to a test file you do not name
+  there is rolled back. Empty in any other Visit.
 - `diagnosis`: empty unless your claim is `blocked`; then why the Visit cannot go on.
