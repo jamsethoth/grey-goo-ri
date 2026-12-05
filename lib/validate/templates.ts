@@ -35,7 +35,11 @@ const SECTION = {
   failure: referencePaths.ANY,
   recoverable: { type: 'boolean' },
 };
+// The Agent that ran the Visit's agent Action: its name (null for a Vertex's inline Agent), and the fallback entry that
+// picked it, null when the Vertex's own Agent ran (#611, ADR 0037 point 8).
 const AGENT = procedures.object({
+  name: procedures.STRING,
+  fallback: referencePaths.ANY,
   harness: procedures.STRING,
   model: procedures.STRING,
   effort: procedures.STRING,

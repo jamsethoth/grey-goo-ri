@@ -153,6 +153,10 @@ test('the PR body carries the marker line and provenance', async () => {
   assert.match(body, /- \[ \] Docs/);
 });
 
+// The Agent each call of the case below ran as, saved before record version 7 named it or the fallback entry that
+// picked it (#611 Q2 A).
+const UNNAMED_OPUS = { agent: null, fallback: null, harness: 'claude', model: 'opus', effort: 'high' };
+
 test('provenance counts one call per Attempt and a resumed Session once', () => {
   const markerAt = (vertex: string, action: string, recovery: number, attempt: number) =>
     marker.formatMarker({ execution: 'e1', vertex, visit: 1, action, recovery, run: 'r1', attempt });
@@ -200,9 +204,7 @@ test('provenance counts one call per Attempt and a resumed Session once', () => 
   };
   const row = (vertex: string, calls: number, tokens: ReturnType<typeof usage>) => ({
     vertex,
-    harness: 'claude',
-    model: 'opus',
-    effort: 'high',
+    ...UNNAMED_OPUS,
     persona: 'tdd.md',
     personaHash: 'abcdef012345',
     calls,
@@ -211,6 +213,78 @@ test('provenance counts one call per Attempt and a resumed Session once', () => 
   assert.deepEqual(render.provenance(executionRecord as unknown as record.ExecutionRecord), [
     row('red', 2, usage(130, 10, 13)),
     row('green', 2, usage(110, 0, 11)),
+  ]);
+});
+
+// ADR 0037 point 8, #611 Q2 A: one row for each Vertex and each Agent that ran there, read from each call's saved
+// evidence: the Agent's name and the fallback entry that picked it, null when the Vertex's own Agent ran.
+const TAKEN_ON_QUOTA = { from: 'implementer', entry: 0, matched: { 'failure.class': 'quota' } };
+const agentAs = (name: string, model: string, persona: string) => ({
+  name,
+  harness: 'fake',
+  model,
+  effort: 'high',
+  persona,
+  personaHash: `${persona}-hash-0123456789`,
+});
+// Attempt n of a Vertex's agent Action, by `agent`, picked by `fallback`: n calls' worth of tokens.
+const agentCall = (
+  vertex: string,
+  attempt: number,
+  agent: ReturnType<typeof agentAs>,
+  fallback: typeof TAKEN_ON_QUOTA | null,
+) => ({
+  step: 'evidence',
+  actionMarker: marker.formatMarker({
+    execution: 'e1',
+    vertex,
+    visit: 1,
+    action: vertex,
+    recovery: 0,
+    run: 'r1',
+    attempt,
+  }),
+  effect: 'call',
+  payload: null,
+  evidence: { usageDelta: { inputTokens: 10 * attempt, cacheReadTokens: 0, outputTokens: attempt }, agent, fallback },
+});
+
+test('provenance gives one row for each Vertex and Agent, with the Agent and the entry that picked it', () => {
+  const implementer = agentAs('implementer', 'model-x', 'implementer.md');
+  const backup = agentAs('backup', 'model-y', 'backup.md');
+  const reviewer = agentAs('reviewer', 'model-r', 'reviewer.md');
+  const executionRecord = {
+    sessions: {},
+    writeAheadLog: [
+      agentCall('green', 1, implementer, null),
+      agentCall('green', 2, backup, TAKEN_ON_QUOTA),
+      agentCall('green', 3, backup, TAKEN_ON_QUOTA),
+      agentCall('reviewer', 1, reviewer, null),
+    ],
+  };
+  const row = (
+    vertex: string,
+    agent: ReturnType<typeof agentAs>,
+    fallback: typeof TAKEN_ON_QUOTA | null,
+    [calls, inputTokens, outputTokens]: [number, number, number],
+  ) => ({
+    vertex,
+    agent: agent.name,
+    fallback,
+    harness: 'fake',
+    model: agent.model,
+    effort: 'high',
+    persona: agent.persona,
+    personaHash: agent.personaHash.slice(0, 12),
+    calls,
+    inputTokens,
+    cacheReadTokens: 0,
+    outputTokens,
+  });
+  assert.deepEqual(render.provenance(executionRecord as unknown as record.ExecutionRecord), [
+    row('green', implementer, null, [1, 10, 1]),
+    row('green', backup, TAKEN_ON_QUOTA, [2, 50, 5]),
+    row('reviewer', reviewer, null, [1, 10, 1]),
   ]);
 });
 

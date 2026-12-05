@@ -221,9 +221,13 @@ ${marker.markerTrailer(actionMarker)}
 `;
 }
 
-// One provenance row: a Vertex's Agent and Persona, and the calls and tokens its Attempts spent.
+// One provenance row: a Vertex's Agent and Persona, and the calls and tokens its Attempts spent. From record version 7,
+// one row for each Agent that ran at the Vertex, by name (null for an inline Agent or a call saved before it), with the
+// fallback entry that picked it, null when the Vertex's own Agent ran (#611 Q2 A, ADR 0037 point 8).
 export interface ProvenanceRow {
   vertex: string;
+  agent: string | null;
+  fallback: writeAhead.TakenEntry | null;
   harness: string;
   model: string | null;
   effort: string | null;
@@ -244,11 +248,16 @@ function agentOf(
   key: string,
   evidence: writeAhead.CallEvidence,
 ): ProvenanceAgent | null {
-  if (evidence.agent) return { vertex, ...evidence.agent, personaHash: evidence.agent.personaHash.slice(0, 12) };
+  if (evidence.agent) {
+    const { name: _name, ...agent } = evidence.agent;
+    return { vertex, agent: null, fallback: null, ...agent, personaHash: agent.personaHash.slice(0, 12) };
+  }
   const session = executionRecord.sessions[key];
   if (!session) return null;
   return {
     vertex,
+    agent: null,
+    fallback: null,
     harness: session.harness,
     model: session.model,
     effort: session.effort,
