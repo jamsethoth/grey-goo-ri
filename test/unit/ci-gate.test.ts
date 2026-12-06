@@ -64,6 +64,17 @@ test('the gate script is a test path, so an agent cannot change what the gate ru
   );
 });
 
+// The waits are configuration, so each is written out where the repository sets it (#518 D1 A).
+test("this repository's ci command runs the gate with every argument written out, at the gate's defaults", () => {
+  const settings = JSON.parse(readFileSync(new URL('../../.agents/gg/gg.json', import.meta.url), 'utf8')) as {
+    commands: Record<string, string>;
+  };
+  const [program, script, ...argv] = (settings.commands.ci ?? '').split(' ');
+  assert.deepEqual([program, script], ['node', 'scripts/ci-gate.ts'], JSON.stringify(settings.commands));
+  assert.deepEqual(argv.filter((word) => word.startsWith('--')).sort(), Object.values(ciGate.FLAGS).sort());
+  assert.deepEqual(ciGate.parseArguments(argv), ciGate.DEFAULTS);
+});
+
 test('a mergeable PR at the head whose run passed passes the gate', async () => {
   const world = fakeCi.fakeCi({ runs: [fakeCi.ciRun({ completedAt: 0 })] });
   const result = await ciGate.main([], world.deps);

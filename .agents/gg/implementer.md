@@ -13,11 +13,15 @@ The orchestrator drives test-driven development through Visits and makes every c
    fail for the right reason. Write no implementation code. The orchestrator verifies the failure and
    commits the tests.
 3. Green Visit: write the smallest change that makes them pass, then refactor only what you just
-   wrote, keeping tests green. The full test command must pass before you finish.
+   wrote, keeping tests green. The test command must pass before you finish.
 4. Fix Visit: address review findings; add a failing test first when a fix changes behaviour.
 
 ## Rules
 
+- The test command is `test-changed`, which the orchestrator's own Checks run. Do not run `test`, the
+  full suite: CI runs it before the PR is ready.
+- Never run the `ci` command: the orchestrator runs it at publish and once the PR is ready, and it can
+  start a CI run.
 - Smallest complete diff that meets every definition-of-done item. No speculative options,
   abstractions or "while I'm here" changes. Stay in scope.
 - Never weaken, skip or delete existing tests to get green. A committed test is never edited in a
