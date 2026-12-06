@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import * as checksModule from '../../lib/checks.ts';
 import * as interpreter from '../../lib/interpreter.ts';
 import * as outcome from '../../lib/outcome.ts';
+import * as addSuite from './add-suite.ts';
 import * as approvalFlow from './approval-flow.ts';
 import * as exampleRun from './example-run.ts';
 import type * as fakeHarnessModule from './fake-harness.ts';
@@ -103,6 +104,25 @@ export async function runAnswering(fixture: RepositoryFixture, answers: Answer[]
   return { result, events: fixture.readEvents() };
 }
 
+// How a passing Execution ends: publish marks the PR ready, then ready-check runs the CI gate again (#580 Q1 A).
+export const PASSED = ['publish', 'ready-check', 'ready-for-qa'];
+
+// Answers the CI gate's command in place of the suite and returns its runs as they come: whether the PR was a draft at
+// each. Every run passes but run number `failing`, whose output is `lastLine`.
+export function gateRuns(fixture: RepositoryFixture, { failing = 0, lastLine = '' } = {}) {
+  const { exec } = fixture.options.deps;
+  const runs: { draft: boolean | undefined }[] = [];
+  const runShell: typeof exec.runShell = async (command, options) => {
+    if (!command.startsWith('node scripts/ci-gate.ts')) return exec.runShell(command, options);
+    runs.push({ draft: fixture.gh.pr()?.isDraft });
+    const failed = runs.length === failing;
+    const output = failed ? lastLine : 'passed: every condition holds';
+    return { code: failed ? 1 : 0, output, containment: 'job', cleanup: addSuite.CONFIRMED };
+  };
+  fixture.options.deps.exec = { ...exec, runShell };
+  return runs;
+}
+
 // A Clarify option as the clarify schema holds it: its how (`text`) and the other four fields of the decision rules.
 const option = (id: string, topic: string) => ({
   id,
@@ -170,6 +190,12 @@ export const buildPass = (review: object, green: object = greenResponse()) => ({
   [exampleRun.call('red', 1, 'red')]: { files: exampleRun.ADDS_TEST, response: exampleRun.redResponse() },
   [exampleRun.call('green', 1, 'green')]: { files: exampleRun.ADD, response: green },
   [exampleRun.call('reviewer', 1, 'review')]: { files: {}, response: review },
+});
+
+// The scripted Attempts of a pass with nothing for the owner: Clarify asks nothing and the first review passes.
+export const cleanPass = () => ({
+  [exampleRun.call('clarify', 1, 'clarify')]: { files: {}, response: clarifyResponse([]) },
+  ...buildPass(reviewResponse('ok')),
 });
 
 // Clarify's Visit `visit` asking one question, numbered by its Visit.
