@@ -8,7 +8,7 @@ import * as interpreter from '../../lib/interpreter.ts';
 import * as marker from '../../lib/marker.ts';
 import * as outcome from '../../lib/outcome.ts';
 import type * as referencePaths from '../../lib/reference-paths.ts';
-import { attemptsOf, loadTicket } from '../support/execution-reads.ts';
+import { attemptMarker, attemptsOf, loadTicket } from '../support/execution-reads.ts';
 import type * as fakeHarness from '../support/fake-harness.ts';
 import * as golden from '../support/golden.ts';
 import { RIGHT_ADD, WRONG_ADD, greenFixture, stopReason } from '../support/golden-run.ts';
@@ -300,4 +300,27 @@ test('the Attempt after a hand-off may ask the handed-off Session through gg ask
   assert.deepEqual(asks(first!.tools), [], 'before a hand-off there is no Session to ask');
   assert.equal(asks(next!.tools).length, 1, JSON.stringify(next!.tools));
   assert.ok(next!.brief!.includes('gg ask-session fake-session-2'), 'the Brief names the command and the Session');
+});
+
+// A completed Attempt is never run again: a resumed Action passes a retry's saved result to its next Attempt. One that
+// saved no evidence has no Resolution to pass, so the Execution faults naming it rather than calling the Agent again.
+test('a completed retry that saved no Resolution faults on resume, naming it, and no Agent runs again', async (t) => {
+  const fixture = await budgetedFixture(t, { [greenAt(1)]: handOff(NOTE), [greenAt(2)]: finishing(RIGHT_ADD) });
+  const handedOff = attemptMarker(fixture, 'green', 1, 'green', 0, 1);
+  await assert.rejects(
+    interpreter.runExecution({ ...fixture.options, crashAt: { marker: handedOff, point: 'after-completion' } }),
+    (err) => err instanceof interpreter.CrashError,
+  );
+  const resumed = loadTicket(fixture);
+  resumed.writeAheadLog = resumed.writeAheadLog.filter(
+    (entry) => entry.actionMarker !== handedOff || entry.step !== 'evidence',
+  );
+  assert.equal(fixture.harness.calls.length, 2, 'red, then the handed-off green');
+
+  const result = await interpreter.runExecution({ ...fixture.options, record: resumed });
+
+  assert.equal(result.fault, true, JSON.stringify(result));
+  const ticketEnd = fixture.readEvents().find((event) => event.type === 'ticket_end');
+  assert.match(String(ticketEnd?.error), /the completed call green saved no Resolution/);
+  assert.equal(fixture.harness.calls.length, 2, 'green is not called again');
 });

@@ -74,12 +74,13 @@ export async function agent(runContext: RunContext, running: visitScope.Running)
   }
 }
 
-// A complete Attempt's saved result, as attempt.run gives it, which no walk precedes: it reads nothing of the Visit's
-// Agents. Null for one that has none to give.
+// A complete Attempt's saved result, which no walk precedes: it reads nothing of the Visit's Agents. Null for one
+// that is not complete; a complete one is never called again, so one that saved no Resolution fails.
 function savedCall(runContext: RunContext, actionIdentity: marker.ActionIdentity): ActionResolution | null {
   if (!attempt.complete(runContext, actionIdentity)) return null;
   const evidence = writeAhead.findEntry(runContext.record, runContext.markerOf(actionIdentity), 'evidence')?.evidence;
-  return evidence?.usageDelta === undefined ? null : evidence;
+  if (evidence?.usageDelta !== undefined) return evidence;
+  throw new Error(`the completed call ${actionIdentity.action} saved no Resolution`);
 }
 
 // A recovery Brief's sections: each Check that failed in the pass before, with its output and how it failed (T4b). A
@@ -130,7 +131,7 @@ async function briefOf(runContext: RunContext, briefed: Attempt, commands: Recor
   return agentHandoff.withSection(text, handoff, runContext.harnessOf(briefed.runningAgent.agent)!);
 }
 
-// One Attempt. A completed one is never run again: runVisit routes every saved result but a retry's, which ends here.
+// One Attempt not yet complete: runVisit routes every saved result but a retry's, which agent() reads (savedCall).
 // The Brief is made before the Attempt starts; the call, with its response's validation, runs busy.
 function callAttempt(runContext: RunContext, running: Attempt): Promise<ActionResolution> {
   const executionRecord = runContext.record;
@@ -140,10 +141,6 @@ function callAttempt(runContext: RunContext, running: Attempt): Promise<ActionRe
     actionIdentity,
     busy: true,
     settle: running.settle,
-    resumed: (evidence): ActionResolution => {
-      if (evidence?.usageDelta !== undefined) return evidence;
-      throw new Error(`the completed call ${actionIdentity.action} saved no Resolution`);
-    },
     prepare: async (actionMarker): Promise<Prepared> => {
       // Each call gets its own copy: a Harness that edits its call must not change the next one.
       const pinned = structuredClone(executionRecord.configurationSnapshot!);
