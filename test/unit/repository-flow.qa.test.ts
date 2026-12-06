@@ -241,6 +241,14 @@ test("QA's next Brief holds its own earlier findings and items and the owner's r
     assert.ok(brief.includes(shown), `${shown} in:\n${brief}`);
 });
 
+// The review holds a changed test file to the reply, which may answer one of QA's minors or items.
+test("the review after an applied batch reads QA's findings and items beside the owner's reply", async (t) => {
+  const { fixture } = await runSharedBatch(t);
+  const brief = exampleRun.briefOf(fixture, 'reviewer', 2) || '(no such Visit)';
+  for (const shown of ['the error text is vague', UNCHECKED.text, 'Fix the error text; the help text reads well.'])
+    assert.ok(brief.includes(shown), `${shown} in:\n${brief}`);
+});
+
 test("QA's Brief holds the Ticket, the change, the named test, the implementer's QA steps and test-file", async (t) => {
   const fixture = await repositoryFlow.repositoryFixture(t, repositoryFlow.cleanPass());
   await repositoryFlow.runAnswering(fixture, []);

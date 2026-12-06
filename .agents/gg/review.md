@@ -64,9 +64,22 @@ Restate in your `forOwner` each item below that neither the owner's reply nor th
 - {{kind}}: {{text}}
   Evidence: {{evidence}}
 {{/inputs.earlier.forOwner}}
+{{#inputs.qa}}
+
+## The last QA round
+Claim {{inputs.qa.claim}}: {{inputs.qa.summary}}
+{{/inputs.qa}}
+{{#inputs.qa.findings}}
+- {{severity}} in {{file}}: {{issue}}
+  Fix: {{fix}}
+{{/inputs.qa.findings}}
+{{#inputs.qa.forOwner}}
+- {{kind}}: {{text}}
+  Evidence: {{evidence}}
+{{/inputs.qa.forOwner}}
 {{#inputs.reply}}
 
-The owner's reply to the last batch:
+The owner's reply to the last batch, which showed the review's and QA's minor findings and items:
 
 ```
 {{inputs.reply.reply}}

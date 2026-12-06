@@ -36,14 +36,26 @@ You are on branch {{ticket.branch}}, created from {{baseBranch}}. Work only here
 - {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
 {{/inputs.findings}}
+{{#inputs.qaFindings.length}}
+
+## QA findings
+{{/inputs.qaFindings.length}}
+{{#inputs.qaFindings}}
+- {{severity}} in {{file}}: {{issue}}
+  Fix: {{fix}}
+{{/inputs.qaFindings}}
 {{#inputs.reply}}
 
-## The owner's decisions on the review
-The owner read the review's minor findings and the items flagged for them:
+## The owner's decisions on the review and QA
+The owner read the minor findings of the review and QA, and the items flagged for them:
 {{#inputs.items}}
 - {{kind}}: {{text}}
   Evidence: {{evidence}}
 {{/inputs.items}}
+{{#inputs.qaItems}}
+- {{kind}}: {{text}}
+  Evidence: {{evidence}}
+{{/inputs.qaItems}}
 
 and replied:
 

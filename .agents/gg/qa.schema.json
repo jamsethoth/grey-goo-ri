@@ -1,0 +1,53 @@
+{
+  "type": "object",
+  "properties": {
+    "claim": { "type": "string", "enum": ["ok", "changes", "blocked"] },
+    "reason": { "type": "string", "enum": ["none", "misscoped", "needs-input", "environment"] },
+    "summary": { "type": "string" },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "item": { "type": "string" },
+          "expected": { "type": "string" },
+          "observed": { "type": "string" },
+          "result": { "type": "string", "enum": ["pass", "fail", "unverified"] }
+        },
+        "required": ["item", "expected", "observed", "result"],
+        "additionalProperties": false
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "severity": { "type": "string", "enum": ["blocker", "major", "minor"] },
+          "file": { "type": "string" },
+          "issue": { "type": "string" },
+          "fix": { "type": "string" },
+          "testFile": { "type": "string" }
+        },
+        "required": ["severity", "file", "issue", "fix", "testFile"],
+        "additionalProperties": false
+      }
+    },
+    "forOwner": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": { "type": "string", "enum": ["choice", "question"] },
+          "text": { "type": "string" },
+          "evidence": { "type": "string" }
+        },
+        "required": ["kind", "text", "evidence"],
+        "additionalProperties": false
+      }
+    },
+    "diagnosis": { "type": "string" }
+  },
+  "required": ["claim", "reason", "summary", "checks", "findings", "forOwner", "diagnosis"],
+  "additionalProperties": false
+}
