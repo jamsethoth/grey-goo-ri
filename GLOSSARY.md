@@ -243,6 +243,11 @@ What an Agent asks for in the abstract, such as read-only or workspace-write acc
 translates into its own mechanisms.
 _Avoid_: permissions (the translated rules), allowlist
 
+**Scratch directory**:
+A copy of the Ticket's worktree, outside the repository, that gg makes for one Visit of a Procedure that sets
+`scratch`, sends to each of its Attempts and removes when the Visit ends.
+_Avoid_: scratch copy, sandbox
+
 **Protected File**:
 A path an agent may never change because the next Action could consume it: agent and tool configuration,
 repository instructions, and CI workflow definitions, which gg's push would run.

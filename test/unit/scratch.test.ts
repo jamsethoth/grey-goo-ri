@@ -84,20 +84,37 @@ test('a link in the worktree is copied as its files, so removing the copy leaves
   assert.equal(readFileSync(join(target, 'kept.txt'), 'utf8'), 'kept\n', "the link's target is untouched");
 });
 
-test('a link with no target, or one to its own ancestor, is left out of the copy', async (t) => {
+test('a link with no target, or to a directory the copy entered on its way, is left out of the copy', async (t) => {
   const repo = await ticketRepo(t);
-  const gone = join(repo.root, 'gone');
+  const modules = join(repo.worktree, 'node_modules');
+  const [gone, outside] = [join(repo.root, 'gone'), join(repo.root, 'outside-cycle')];
   mkdirSync(gone);
-  symlinkSync(gone, join(repo.worktree, 'node_modules', 'dead'), 'junction');
+  symlinkSync(gone, join(modules, 'dead'), 'junction');
   rmSync(gone, { recursive: true });
-  symlinkSync(repo.worktree, join(repo.worktree, 'node_modules', 'self'), 'junction');
+  mkdirSync(outside);
+  symlinkSync(modules, join(outside, 'back'), 'junction');
+  for (const [link, target] of [
+    ['self', repo.worktree],
+    ['loop', modules],
+    ['out', outside],
+    ['alias', join(modules, 'pkg')],
+  ])
+    symlinkSync(target, join(modules, link), 'junction');
   const path = scratchOf(repo);
 
   await scratch.create({ git: repo.git, worktree: repo.worktree, path });
 
-  assert.ok(existsSync(join(path, 'node_modules', 'pkg', 'index.js')), 'the rest of the folder is copied');
-  for (const link of ['dead', 'self'])
-    assert.equal(existsSync(join(path, 'node_modules', link)), false, `the copy holds no ${link}`);
+  // Each row: a link's path in the copy, and whether the copy holds it.
+  const rows: [string, boolean][] = [
+    ['dead', false], // no target
+    ['self', false], // the worktree
+    ['loop', false], // the directory holding it
+    ['out/back', false], // a directory the copy entered, through one outside the worktree
+    ['out', true], // the outside directory itself, no cycle
+    ['alias/index.js', true], // a sibling, kept as its files
+    ['pkg/index.js', true],
+  ];
+  for (const [link, held] of rows) assert.equal(existsSync(join(path, 'node_modules', link)), held, link);
 });
 
 test('removal deletes the copy and prunes its git worktree entry', async (t) => {
