@@ -2,7 +2,7 @@
 // Procedure's Agent may write in. It is a git worktree of its own, detached at the worktree's HEAD, so git in the copy
 // never touches the Ticket's index; it is made when the Visit starts its Actions and removed when the Visit ends.
 import { cpSync, existsSync, lstatSync, rmSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import * as effectErrors from './effect-errors.ts';
 import * as integrity from './integrity.ts';
 import type * as locksModule from './locks.ts';
@@ -35,9 +35,11 @@ export async function create({ git, worktree, path }: { git: ScratchGit; worktre
     await git.pruneWorktrees(worktree);
   }
   await git.addDetachedWorktree(worktree, path);
-  const gitFile = resolve(worktree, '.git');
-  const filter = (source: string) => resolve(source) !== gitFile && copied(source, worktree);
-  cpSync(worktree, path, { recursive: true, dereference: true, filter });
+  // The worktree's own path may be a link, which cpSync refuses to copy from and copied() would walk above.
+  const from = paths.canonical(worktree);
+  const gitFile = resolve(from, '.git');
+  const filter = (source: string) => resolve(source) !== gitFile && copied(source, from);
+  cpSync(from, path, { recursive: true, dereference: true, filter });
 }
 
 // A link with no target, or one to a directory that holds one the copy entered on its way to the link, the worktree
@@ -48,7 +50,7 @@ function copied(source: string, worktree: string) {
   const target = paths.pathKey(source);
   for (let entered = dirname(source); ; entered = dirname(entered)) {
     const below = relative(target, paths.pathKey(entered));
-    if (!below.startsWith('..') && !isAbsolute(below)) return false;
+    if (below !== '..' && !below.startsWith(`..${sep}`) && !isAbsolute(below)) return false;
     if (resolve(entered) === resolve(worktree)) return true;
   }
 }

@@ -93,7 +93,11 @@ test('a link with no target, or to a directory the copy entered on its way, is l
   rmSync(gone, { recursive: true });
   mkdirSync(outside);
   symlinkSync(modules, join(outside, 'back'), 'junction');
+  const dotted = join(repo.root, 'b', '..c');
+  mkdirSync(dotted, { recursive: true });
+  symlinkSync(join(repo.root, 'b'), join(dotted, 'd'), 'junction');
   for (const [link, target] of [
+    ['x', dotted],
     ['self', repo.worktree],
     ['loop', modules],
     ['out', outside],
@@ -110,11 +114,30 @@ test('a link with no target, or to a directory the copy entered on its way, is l
     ['self', false], // the worktree
     ['loop', false], // the directory holding it
     ['out/back', false], // a directory the copy entered, through one outside the worktree
+    ['x/d', false], // a directory the copy entered, whose name starts with two dots
     ['out', true], // the outside directory itself, no cycle
     ['alias/index.js', true], // a sibling, kept as its files
     ['pkg/index.js', true],
   ];
   for (const [link, held] of rows) assert.equal(existsSync(join(path, 'node_modules', link)), held, link);
+});
+
+test('a worktree whose own path is a link is copied as its files', async (t) => {
+  const repo = await ticketRepo(t);
+  const linked = join(repo.root, 'linked-ticket-7');
+  symlinkSync(repo.worktree, linked, 'junction');
+  symlinkSync(join(repo.worktree, 'node_modules', 'pkg'), join(repo.worktree, 'alias'), 'junction');
+  const path = scratchOf(repo);
+
+  await scratch.create({ git: repo.git, worktree: linked, path });
+
+  for (const file of ['notes.txt', 'node_modules/pkg/index.js', 'alias/index.js'])
+    assert.ok(existsSync(join(path, file)), `the copy holds ${file}`);
+  assert.notEqual(
+    readFileSync(join(path, '.git'), 'utf8'),
+    readFileSync(join(repo.worktree, '.git'), 'utf8'),
+    "the copy's .git file is not the worktree's",
+  );
 });
 
 test('removal deletes the copy and prunes its git worktree entry', async (t) => {
