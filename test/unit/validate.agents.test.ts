@@ -711,3 +711,31 @@ for (const { form, path } of [
       [],
     );
   });
+
+for (const malformed of ['x', 7, true, [], null])
+  test(`a fallback naming an Agent that is ${JSON.stringify(malformed)} does not differ in access from it`, () => {
+    const config = exampleSource.config();
+    exampleSource.putAt(config.agents.implementer, ['fallback'], [to('bad')]);
+    exampleSource.putAt(config.agents, ['bad'], malformed);
+    const at = 'agents.bad';
+    assert.deepEqual(exampleSource.firedRules(exampleSource.check(config).errors), [
+      ...(malformed === null ? [{ at, code: 'null-value' }] : []),
+      { at, code: 'not-an-object' },
+    ]);
+  });
+
+// One Problem for each field: two that read the same are printed once (report.dedupe).
+for (const stop of fallback.NEVER_CAUGHT)
+  test(`a when naming ${stop} in both its fields is one error for each`, () => {
+    const config = exampleSource.config();
+    exampleSource.putAt(
+      config.agents.implementer,
+      ['fallback'],
+      [to('senior', { 'failure.class': stop, outcome: stop })],
+    );
+    const at = 'agents.implementer.fallback[0].when';
+    assert.deepEqual(reported(exampleSource.check(config).errors), [
+      { at, code: 'fallback-never-caught', params: { field: 'failure.class', value: stop } },
+      { at, code: 'fallback-never-caught', params: { field: 'outcome', value: stop } },
+    ]);
+  });

@@ -65,7 +65,7 @@ function checkValue(
   const { name, type } = field;
   const value = String(condition);
   if (['failure.class', 'outcome'].includes(name) && fallback.NEVER_CAUGHT.includes(value)) {
-    const message = `${value} stops the Visit before a fallback is read, so no entry catches it`;
+    const message = `${name} ${value} stops the Visit before a fallback is read, so no entry catches it`;
     report.error(problems, location, 'fallback-never-caught', message, { field: name, value });
   } else if (type && !fits(type, condition)) {
     const message =
@@ -103,9 +103,10 @@ function declaredAgent(agents: unknown, name: string): Value {
   return referencePaths.isRecord(agent) ? agent : {};
 }
 
-// A fallback runs with its Agent's access (ADR 0037 point 5), read-only when left out; one that is not a Permission
-// Intent is reported at its own Agent.
+// A fallback runs with its Agent's access (ADR 0037 point 5), read-only when left out; an access that is not a
+// Permission Intent, and an Agent that is not an object, is reported at its own path.
 function checkAccess(problems: report.Report, location: string, use: string, { name, agents }: Owner) {
+  if (!referencePaths.isRecord((agents as Value)[use])) return;
   const [access, expected] = [use, name].map((agent) => {
     const { access: written = 'read-only' } = declaredAgent(agents, agent);
     return agentChecks.PERMISSION_INTENTS.find((intent) => intent === written);

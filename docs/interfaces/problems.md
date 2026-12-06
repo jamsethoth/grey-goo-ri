@@ -274,9 +274,9 @@ checks reports an error, a null in it among them.
 4. `unreachable-vertex` and `optional-input-unsure`, while any Vertex of the Flow waits as in 3, or the route map or
    the entry is unknown as in 3: a route left out would make them appear falsely.
 5. `access-conflict`, while the Vertex's Agent is refused: the access it asks for is unknown.
-6. `fallback-access-differs`, while the `access` of either Agent is refused, and `rule-condition-mismatch` on a
-   fallback's `vertex`, while the `flows` of its `gg.json` is malformed, or the `vertices` of any Flow there is
-   missing or malformed: the Vertex ids are unknown.
+6. `fallback-access-differs`, while either Agent is not an object or its `access` is refused, and
+   `rule-condition-mismatch` on a fallback's `vertex`, while the `flows` of its `gg.json` is malformed, or the
+   `vertices` of any Flow there is missing or malformed: the Vertex ids are unknown.
 
 ## Their params
 
