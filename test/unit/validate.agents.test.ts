@@ -5,6 +5,7 @@ import * as claude from '../../lib/harnesses/claude.ts';
 import * as contract from '../../lib/harnesses/contract.ts';
 import * as outcome from '../../lib/outcome.ts';
 import * as agentChecks from '../../lib/validate/agents.ts';
+import type * as report from '../../lib/validate/report.ts';
 import * as exampleSource from '../support/example-source.ts';
 
 // The Agent keys the validator checks (#386). A case about a rule asserts which one fired and where.
@@ -316,7 +317,7 @@ test('a Vertex whose Procedure recovers, on a Harness that cannot resume a Sessi
 });
 
 // Q1 A of #611: an Agent's fallback is a list of { use, when }, `use` a declared Agent, `when` a Rule Table condition
-// over ADR 0037's six fields; #610 adds the other refusals. Each Agent a Vertex's Agent reaches through the lists
+// over ADR 0037's six fields; #610's other refusals are below. Each Agent a Vertex's Agent reaches through the lists
 // resolves at the Vertex, as declared at agents.<name>.
 test("a declared Agent's fallback list is accepted, and each Agent it reaches resolves at a Vertex", () => {
   const config = exampleSource.config();
@@ -443,4 +444,230 @@ test('a when may read each field ADR 0037 lists', () => {
   assert.deepEqual(Object.keys(when), fallback.WHEN_FIELDS);
   exampleSource.putAt(config.agents.implementer, ['fallback'], [{ use: 'senior', when }]);
   assert.deepEqual(exampleSource.check(config).errors, []);
+});
+
+// #610: what the validator holds a fallback to beside its shape (ADR 0037 points 2 to 5).
+const reported = (problems: report.Problem[]) => problems.map(({ at, code, params }) => ({ at, code, params }));
+const agentWarnings = (warnings: report.Problem[]) => warnings.filter((warning) => warning.at.startsWith('agents.'));
+const to = (use: string, when: Record<string, unknown> = QUOTA) => ({ use, when });
+const WRITING = { persona: 'implementer.md', access: 'workspace-write', harness: 'fake' };
+
+test('a chain of Agents only fallbacks name, one reached by two entries, gives no error and no warning', () => {
+  const config = exampleSource.config();
+  exampleSource.putAt(config.agents.implementer, ['fallback'], [to('one'), to('two', { 'run.quota': true })]);
+  exampleSource.putAt(config.agents, ['one'], { ...WRITING, fallback: [to('two', { visit: { '>=': 3 } })] });
+  exampleSource.putAt(config.agents, ['two'], WRITING);
+  const { errors, warnings } = exampleSource.check(config);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(agentWarnings(warnings), []);
+});
+
+// Q2 A: an Agent a Vertex's Agent reaches through the lists is used; one only an unused Agent names never runs.
+test('an Agent no Vertex reaches, even through fallbacks, is still unused, and one a Vertex reaches is not', () => {
+  const config = exampleSource.config();
+  exampleSource.putAt(config.agents.implementer, ['fallback'], [to('reached')]);
+  exampleSource.putAt(config.agents, ['reached'], WRITING);
+  exampleSource.putAt(config.agents, ['spare'], { ...WRITING, fallback: [to('spare-backup'), to('reached')] });
+  exampleSource.putAt(config.agents, ['spare-backup'], WRITING);
+  assert.deepEqual(reported(agentWarnings(exampleSource.check(config).warnings)), [
+    { at: 'agents.spare', code: 'unused-agent', params: { agent: 'spare' } },
+    { at: 'agents.spare-backup', code: 'unused-agent', params: { agent: 'spare-backup' } },
+  ]);
+});
+
+// Point 3: a cycle is refused whatever its length and conditions, once, at the Agent on it declared first. The Agents
+// are declared in the order implementer, reviewer, senior, backup, spare, and a Vertex uses each of the first three.
+const CYCLES: {
+  form: string;
+  lists: Record<string, { use: string; when: Record<string, unknown> }[]>;
+  cycles: string[][];
+  resolves: boolean;
+}[] = [
+  {
+    form: 'an Agent naming itself',
+    lists: { implementer: [to('implementer')] },
+    cycles: [['implementer']],
+    resolves: false,
+  },
+  {
+    form: 'two Agents whose conditions never hold together',
+    lists: { implementer: [to('senior', { vertex: 'red' })], senior: [to('implementer', { vertex: 'green' })] },
+    cycles: [['implementer', 'senior']],
+    resolves: false,
+  },
+  {
+    form: "three Agents, through a list's second entry",
+    lists: { implementer: [to('senior')], senior: [to('spare'), to('backup')], backup: [to('implementer')] },
+    cycles: [['implementer', 'senior', 'backup']],
+    resolves: false,
+  },
+  {
+    form: "two Agents a Vertex's Agent leads to and is not on",
+    lists: { implementer: [to('senior')], senior: [to('backup')], backup: [to('senior')] },
+    cycles: [['senior', 'backup']],
+    resolves: false,
+  },
+  {
+    form: 'two Agents no Vertex reaches',
+    lists: { backup: [to('spare')], spare: [to('backup')] },
+    cycles: [['backup', 'spare']],
+    resolves: true,
+  },
+  {
+    form: 'one Agent, beside a second cycle apart from it',
+    lists: { implementer: [to('implementer')], backup: [to('spare')], spare: [to('backup')] },
+    cycles: [['implementer'], ['backup', 'spare']],
+    resolves: false,
+  },
+];
+for (const { form, lists, cycles, resolves } of CYCLES)
+  test(`a fallback cycle is one error at the list of its first declared Agent: ${form}`, () => {
+    const config = exampleSource.config();
+    for (const name of ['backup', 'spare']) exampleSource.putAt(config.agents, [name], { ...WRITING });
+    for (const [name, list] of Object.entries(lists)) exampleSource.putAt(config.agents, [name, 'fallback'], list);
+    const { errors, flows } = exampleSource.check(config);
+    assert.deepEqual(
+      reported(errors),
+      cycles.map((cycle) => ({ at: `agents.${cycle[0]}.fallback`, code: 'fallback-cycle', params: { cycle } })),
+    );
+    assert.equal(flows.default !== undefined, resolves);
+  });
+
+// Point 5: every entry of every declared Agent's list, used or not. An Agent that writes no access is read-only.
+test("a fallback whose access differs from its Agent's is an error at its entry, none written being read-only", () => {
+  const config = exampleSource.config();
+  exampleSource.putAt(config.agents.implementer, ['fallback'], [to('senior'), to('reviewer')]);
+  const { access: _writes, ...noAccess } = WRITING;
+  const reading = { ...noAccess, access: 'read-only' };
+  const everyAccess = [to('to-none'), to('to-reading'), to('to-writing')];
+  exampleSource.putAt(config.agents, ['from-none'], { ...noAccess, fallback: everyAccess });
+  exampleSource.putAt(config.agents, ['from-reading'], { ...reading, fallback: everyAccess });
+  exampleSource.putAt(config.agents, ['from-writing'], { ...WRITING, fallback: everyAccess });
+  exampleSource.putAt(config.agents, ['to-none'], noAccess);
+  exampleSource.putAt(config.agents, ['to-reading'], reading);
+  exampleSource.putAt(config.agents, ['to-writing'], WRITING);
+  const code = 'fallback-access-differs';
+  const wider = { access: 'workspace-write', expected: 'read-only' };
+  const narrower = { access: 'read-only', expected: 'workspace-write' };
+  assert.deepEqual(reported(exampleSource.check(config).errors), [
+    { at: 'agents.implementer.fallback[1]', code, params: { agent: 'reviewer', ...narrower } },
+    { at: 'agents.from-none.fallback[2]', code, params: { agent: 'to-writing', ...wider } },
+    { at: 'agents.from-reading.fallback[2]', code, params: { agent: 'to-writing', ...wider } },
+    { at: 'agents.from-writing.fallback[0]', code, params: { agent: 'to-none', ...narrower } },
+    { at: 'agents.from-writing.fallback[1]', code, params: { agent: 'to-reading', ...narrower } },
+  ]);
+});
+
+// Q1 A: every value below is tried on every field ADR 0037 lists: each name the engine gives a failure, an Outcome or
+// a fixed row, each Vertex id, a mistyped one of each, and the other kinds of condition a Rule Table takes.
+const WHEN_VALUES: unknown[] = [
+  ...new Set<string>([
+    ...Object.keys(outcome.FAILURE_CLASSES),
+    ...outcome.ENGINE_OUTCOMES,
+    ...outcome.FIXED_ROWS.map(({ name }) => name),
+    ...Object.keys(exampleSource.config().flows.default.ticket.vertices),
+  ]),
+  ...['audit', 'qouta', 'harness-timeuot', 'gren', '3', 'true'],
+  ...[-1, 0, 1, 3, { '>=': 3 }, { '<': 1 }, true, false],
+];
+// The Problems at each value as a condition on `field`, one entry for each in implementer's list. A second Flow of the
+// same gg.json has the Vertex audit.
+function triedOn(field: string) {
+  const config = exampleSource.config();
+  const { ticket } = config.flows.default;
+  const audit = { procedure: 'base-check', route: { ok: 'red' } };
+  exampleSource.putAt(config.flows, ['second'], { ticket: { ...ticket, vertices: { ...ticket.vertices, audit } } });
+  const list = WHEN_VALUES.map((value) => to('senior', { [field]: value }));
+  exampleSource.putAt(config.agents.implementer, ['fallback'], list);
+  const { errors, warnings } = exampleSource.check(config);
+  const problemsAt = (problems: report.Problem[], index: number) =>
+    problems
+      .filter((problem) => problem.at === `agents.implementer.fallback[${index}].when`)
+      .map(({ code, params }) => ({ code: code as string, params: params as Record<string, unknown> }));
+  return WHEN_VALUES.map((value, index) => ({
+    field,
+    value,
+    errors: problemsAt(errors, index),
+    warnings: problemsAt(warnings, index),
+  }));
+}
+
+// What each field can hold of them. A comparison is not a value, so one no Visit meets (visit < 1) is left alone.
+const HELD: Record<string, unknown[]> = {
+  'failure.class': [
+    'transient',
+    'rate-limited',
+    'auth',
+    'quota',
+    'budget',
+    'permission',
+    'rejected',
+    'invalid',
+    'unknown',
+  ],
+  outcome: ['harness-timeout', 'harness-transient', 'harness-unparsed', 'harness-handoff'],
+  visit: [1, 3, { '>=': 3 }, { '<': 1 }],
+  vertex: [
+    'baseline',
+    'red',
+    'green',
+    'senior-green',
+    'reviewer',
+    'senior-red',
+    'implementer-fix',
+    'senior-dev',
+    'publish',
+    'audit',
+  ],
+  'run.quota': [true, false],
+  'run.unavailable': [true, false],
+};
+for (const field of fallback.WHEN_FIELDS)
+  test(`a when value ${field} can never hold is one error at its when, and each it can hold is accepted`, () => {
+    const tried = triedOn(field);
+    const accepted = tried.filter(({ errors }) => errors.length === 0);
+    assert.deepEqual(
+      accepted.map(({ value }) => value),
+      HELD[field],
+    );
+    // A stop no entry catches has its own code, below.
+    const mismatched = tried.filter(({ errors }) => errors.length > 0 && errors[0]!.code !== 'fallback-never-caught');
+    assert.deepEqual(
+      mismatched.map(({ errors }) => errors.map(({ code, params }) => [code, params.field, params.condition])),
+      mismatched.map(({ value }) => [['rule-condition-mismatch', field, value]]),
+    );
+  });
+
+// Point 4: both stop before the list is read, so no entry catches one, by whichever field names it.
+test('a when naming integrity-violation or cleanup-unconfirmed is refused as never caught, and no other is', () => {
+  const tried = fallback.WHEN_FIELDS.flatMap(triedOn);
+  const neverCaught = tried.filter(({ errors }) => errors.some(({ code }) => code === 'fallback-never-caught'));
+  assert.deepEqual(
+    neverCaught.map(({ errors }) => errors),
+    [
+      [{ code: 'fallback-never-caught', params: { field: 'failure.class', value: 'cleanup-unconfirmed' } }],
+      [{ code: 'fallback-never-caught', params: { field: 'failure.class', value: 'integrity-violation' } }],
+      [{ code: 'fallback-never-caught', params: { field: 'outcome', value: 'cleanup-unconfirmed' } }],
+      [{ code: 'fallback-never-caught', params: { field: 'outcome', value: 'integrity-violation' } }],
+    ],
+  );
+});
+
+// Point 4: a login or a spending limit fixes these, not another Agent. The entry is still taken.
+test('a when naming the Failure Class auth or budget is a warning and no error, and no other value warns', () => {
+  const warned = fallback.WHEN_FIELDS.flatMap(triedOn).filter(({ warnings }) => warnings.length > 0);
+  assert.deepEqual(warned, [
+    {
+      field: 'failure.class',
+      value: 'auth',
+      errors: [],
+      warnings: [{ code: 'fallback-user-fixed', params: { failureClass: 'auth' } }],
+    },
+    {
+      field: 'failure.class',
+      value: 'budget',
+      errors: [],
+      warnings: [{ code: 'fallback-user-fixed', params: { failureClass: 'budget' } }],
+    },
+  ]);
 });
