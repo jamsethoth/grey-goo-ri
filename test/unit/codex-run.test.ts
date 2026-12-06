@@ -120,6 +120,8 @@ test('a read-only scratch resume is discarded when its last turn could write mor
     ['example-green', 'scratch-1', 'read-only'],
     ['scratch-grant', 'scratch-other', 'read-only'],
     ['example-green', 'scratch-1', 'workspace-write'],
+    // The scratch is its first writable path, and the rest it could write still discards it.
+    ['example-green', '<recording>\\wt\\ticket-15', 'read-only'],
   ];
   for (const [rollout, scratch, access] of cases) {
     const codex = codexHome(t);
@@ -142,6 +144,12 @@ test('a read-only scratch resume is discarded when its last turn could write mor
       failure: 'resumed thread thread-0 could write <recording>\\scratch, not only scratch-other',
     },
     'example-green scratch-1 workspace-write': { response: { answer: 'heliotrope' }, failure: null },
+    'example-green <recording>\\wt\\ticket-15 read-only': {
+      response: null,
+      failure:
+        'resumed thread thread-0 could write <recording>\\wt\\ticket-15, special:slash_tmp, special:tmpdir, ' +
+        'not only <recording>\\wt\\ticket-15',
+    },
   });
 });
 

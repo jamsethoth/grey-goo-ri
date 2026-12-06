@@ -33,13 +33,17 @@ worktree, is never committed, and is removed after the Visit.
    starts its Actions in a gg process, after the dirty-worktree check, and removed when that Visit ends there, however it
    ends: its Outcome, a stop, an Integrity Violation, a hold or a fault. Every Attempt of the Visit is sent the same
    path. A Visit a later Run resumes, after gg's exit cut it off, gets a fresh copy at the same path.
-4. **A removal that fails leaves a leftover the next Run removes (Q5 A).** Removal deletes the directory, with the
-   retries gg uses for worktree files, then prunes its git worktree entry. On Windows a process whose working directory
-   is inside it blocks that; gg then prints a warning naming the path and goes on: the Visit's result stands, and the
-   Ticket is not held. At its start, each `gg run` removes every leftover scratch directory of the repository, which
-   git lists as a detached worktree under the scratch root, except one whose Ticket's lock another process holds: that
-   Ticket's Run is live and its Visit may be using it. A Pending cleanup hold's scratch directory is removed like any
-   other: a later Run confirms Command Cleanup by the containment it recorded, not by the directory.
+4. **A removal that fails leaves a leftover the next Run removes while git still lists it (Q5 A, #615 D7 A).** Removal
+   deletes the directory, with the retries gg uses for worktree files, then prunes its git worktree entry. On Windows a
+   process whose working directory is inside it blocks that; gg then prints a warning naming the path, which asks the
+   user to remove it by hand once nothing holds it, and goes on: the Visit's result stands, and the Ticket is not held.
+   At its start, each `gg run` removes every leftover scratch directory of the repository that git lists as a detached
+   worktree under the scratch root, except one whose Ticket's lock another process holds: that Ticket's Run is live and
+   its Visit may be using it. A leftover whose `.git` file the failed removal deleted loses its entry at the next prune
+   of any other copy, so no sweep finds it, and the warning covers it: the scratch root is shared by every repository,
+   so a sweep cannot remove a directory git does not list as this repository's. A Pending cleanup hold's scratch
+   directory is removed like any other: a later Run confirms Command Cleanup by the containment it recorded, not by the
+   directory.
 5. **The call carries the path.** `SentCall` gains `scratch`, the directory's path, or null for a Procedure that sets
    no `scratch`. `FAKE_HARNESS_VERSION` goes to 10 under AGENTS.md's freeze rule, since the contract's `SentCall`
    changed. Nothing is saved: the path follows from the Execution and the Visit, so the Execution Record and the Events
@@ -84,6 +88,7 @@ worktree, is never committed, and is removed after the Visit.
 ## Consequences
 
 A scratch Visit pays the copy: about 4 s and 72 MB with installed packages (#615's Clarify probe), and only on the
-Procedures that set the key, #616's QA Vertex first. A leftover keeps its git worktree entry until the next `gg run`
-removes both. A link in the worktree arrives in the copy as files, so a POSIX `node_modules/.bin` link becomes a copy of
-its script; a Declared Command that names its script's path, as this repository's do, is unaffected.
+Procedures that set the key, #616's QA Vertex first. A leftover git still lists is removed by the next `gg run`; one
+whose entry a prune dropped stays until the user removes it, as its warning asks. A link in the worktree arrives in the
+copy as files, so a POSIX `node_modules/.bin` link becomes a copy of its script; a Declared Command that names its
+script's path, as this repository's do, is unaffected.

@@ -300,7 +300,7 @@ async function runRepo(repo: admission.Repo, admitted: Admitted, options: RunOpt
 
 // Every scratch directory an earlier Run left in this repository, before any Ticket is admitted (ADR 0039).
 const sweepScratch = ({ deps, repo, log, scratchRoot }: admission.AdmissionContext) =>
-  scratch.sweep({ ...deps, mainRoot: repo.mainRoot, root: scratchRoot!, commonDir: repo.gitCommonDir, log });
+  scratch.sweep({ ...deps, mainRoot: repo.mainRoot, root: scratchRoot, commonDir: repo.gitCommonDir, log });
 
 async function runTicket(issue: github.Issue, context: admission.AdmissionContext): Promise<TicketResult> {
   const ticket = issue.number;

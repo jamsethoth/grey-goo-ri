@@ -127,6 +127,10 @@ test('a removal that fails warns with the path, never throws, and leaves the ent
 
   assert.equal(logged.length, 1, 'one warning');
   assert.ok(logged[0]!.includes(path), `the warning names ${path}: ${logged[0]}`);
+  assert.ok(
+    logged[0]!.endsWith('remove it by hand once nothing holds it'),
+    `it asks for a removal by hand: ${logged[0]}`,
+  );
   assert.deepEqual(await listed(repo), [paths.pathKey(path)], 'the entry the next sweep finds');
 });
 

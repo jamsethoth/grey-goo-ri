@@ -49,7 +49,8 @@ function copied(source: string) {
 }
 
 // Deletes the directory, then prunes its git worktree entry; a removal that fails warns with the path and never
-// throws, and leaves the entry for the next sweep (Q5 A).
+// throws. It leaves the entry for the next sweep (Q5 A), but another copy's prune drops it once the copy's .git file is
+// gone, which no sweep then finds, so the warning asks the user to remove it (#615 D7 A).
 export async function remove({
   git,
   worktree,
@@ -68,7 +69,7 @@ export async function remove({
     await git.pruneWorktrees(worktree);
   } catch (err) {
     const why = effectErrors.errorText(err);
-    log(`warning: the scratch directory ${path} was not removed (${why}); the next gg run removes it`);
+    log(`warning: the scratch directory ${path} was not removed (${why}); remove it by hand once nothing holds it`);
   }
 }
 
