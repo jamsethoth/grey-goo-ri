@@ -1,5 +1,4 @@
-// Append-only event log, schema 3: one row per Event in the events table of the State Database. lib/event-read.ts
-// reads it back, checked against the declarations here.
+// Append-only event log, schema 4: each Event a row of the State Database, read back checked by lib/event-read.ts.
 import type * as approvalAction from './approval-action.ts';
 import * as checks from './checks.ts';
 import * as eventDeclaration from './event-declaration.ts';
@@ -10,15 +9,16 @@ import type * as jsonValue from './json-value.ts';
 import type * as record from './record.ts';
 import * as stateDatabase from './state-database/index.ts';
 import type * as visit from './visit.ts';
+import type * as writeAhead from './write-ahead.ts';
 
 type Declaration<Fields> = eventDeclaration.Declaration<Fields>;
 type Declared<Fields, Shape> = eventDeclaration.Declared<Fields, Shape>;
 
 // The frozen Event schema version (docs/interfaces/events.md); a change to it needs a new ADR (#23).
-export const EVENT_SCHEMA_VERSION = 3;
+export const EVENT_SCHEMA_VERSION = 4;
 // A reader accepts the version before its own, without the fields its own added: a ReadEvent (ADR 0024, decision 8).
-export const PREVIOUS_EVENT_SCHEMA_VERSION = 2;
-export const ADDED_IN_VERSION = ['effectiveModel', 'effectiveEffort', 'repositoryDigest'] as const;
+export const PREVIOUS_EVENT_SCHEMA_VERSION = 3;
+export const ADDED_IN_VERSION = ['fallback'] as const;
 type Added = (typeof ADDED_IN_VERSION)[number];
 type Previous<Current> = Current extends unknown
   ? Omit<Current, 'schemaVersion' | Added> & { schemaVersion: typeof PREVIOUS_EVENT_SCHEMA_VERSION }
@@ -126,6 +126,7 @@ interface AgentFields {
   effectiveEffort: string | null;
   repositoryDigest: string | null;
   personaHash: string;
+  fallback: writeAhead.TakenEntry | null;
   tools: jsonValue.JsonValue;
   sessionInit: jsonValue.JsonValue;
   sessionId: string | null;
@@ -147,6 +148,7 @@ export const AGENT = {
   effectiveEffort: 'required',
   repositoryDigest: 'required',
   personaHash: 'required',
+  fallback: 'required',
   tools: 'required',
   sessionInit: 'required',
   sessionId: 'required',
@@ -348,7 +350,6 @@ export function eventLog<Base extends EventInput<EventType>>(
   };
 }
 
-// An agent Action's event adds the agent fields; a deterministic Action's has none of them, and `agent: false`.
 export function actionEvent(fields: EventInput<'action'>): EventBody<ActionEvent> {
   const agent = fields.agent === true;
   closed('action event', fields, agent ? [...ACTION_REQUIRED, ...AGENT_REQUIRED] : ACTION_REQUIRED, [
@@ -378,8 +379,7 @@ export function lifecycleEvent<Type extends LifecycleType>(type: Type, given?: E
   };
 }
 
-// Per-file line counts (git.diffStats; a binary file's are null) -> totals, split into test and non-test files by the
-// pinned testPaths.
+// Per-file line counts (git.diffStats; a binary file's are null) -> DiffStats, by the pinned testPaths.
 export function diffStats(
   files: { path: string; insertions: number | null; deletions: number | null }[],
   testPaths: string[],

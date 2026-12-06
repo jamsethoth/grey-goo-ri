@@ -12,8 +12,15 @@ import * as recordReadVisit from './record-read-visit.ts';
 import type * as visit from './visit.ts';
 
 // What an intent saves ahead of its effect: an Effect's payload (lib/effects/), a consumed Decision's, or an agent
-// Attempt's baseline.
-export type CallPayload = { baseline: integrity.IntegrityBaseline; containment?: CallContainment };
+// Attempt's baseline. From record version 7 an agent Attempt's also names the Agent it runs as and the fallback entry
+// that picked it, so a call gg's exit cuts off names the Agent that ran it, which a later Run's walk may not give
+// (#611 Q2 A); a version 6 row has neither.
+export type CallPayload = {
+  baseline: integrity.IntegrityBaseline;
+  containment?: CallContainment;
+  agent?: CutOffAgent;
+  fallback?: TakenEntry | null;
+};
 // What contains a call's processes, saved by a second write once its Harness has started: `job` (lib/containment.ts)
 // or `none`, an open string (#128 adds `cgroup`). A call with none saved is uncontained (N1).
 export type CallContainment = { kind: string };
@@ -23,20 +30,35 @@ export const readCallPayload: recordReadNode.Read<CallPayload> = recordReadNode.
   ...(has('containment') && {
     containment: recordReadNode.object((kind) => ({ kind: recordReadNode.text(kind('kind')) }))(field('containment')),
   }),
+  ...(has('agent') && { agent: recordReadVisit.cutOffAgent(field('agent')) }),
+  ...(has('fallback') && { fallback: recordReadNode.nullable(recordReadVisit.takenEntry)(field('fallback')) }),
 }));
 export type Payload = effects.Payload | approvalAction.Consumption | CallPayload;
 
 // What a side effect leaves as Evidence: an Effect's own (effects.Evidence: a sha, an id, a url), or an agent call's
 // completion: its Resolution, which the next Attempt reads, and the Usage the call spent (#23). A call gg's own exit
-// cut off keeps the Agent and Persona it ran as, since it has no Session to name them (#504 D2 A).
+// cut off keeps the Agent and Persona it ran as, since it has no Session to name them (#504 D2 A). From record
+// version 7 every call keeps the Agent that ran it, by name (null for a Vertex's inline Agent), and the fallback entry
+// that picked it, null when the Vertex's own Agent ran (#611 Q2 A); a version 6 row has neither.
 export interface CutOffAgent {
+  name?: string | null;
   harness: string;
   model: string | null;
   effort: string | null;
   persona: string;
   personaHash: string;
 }
-export type CallEvidence = visit.Resolution & { usageDelta: events.Usage; agent?: CutOffAgent };
+export type CallEvidence = visit.Resolution & {
+  usageDelta: events.Usage;
+  agent?: CutOffAgent;
+  fallback?: TakenEntry | null;
+};
+// The fallback entry that picked a call's Agent, as saved (fallback.Taken): its condition is configuration, so JSON.
+export interface TakenEntry {
+  from: string;
+  entry: number;
+  matched: jsonValue.JsonValue;
+}
 export type Evidence = effects.Evidence | CallEvidence;
 
 // One step of a side effect in the write-ahead log.

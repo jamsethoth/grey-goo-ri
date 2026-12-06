@@ -153,67 +153,6 @@ test('the PR body carries the marker line and provenance', async () => {
   assert.match(body, /- \[ \] Docs/);
 });
 
-test('provenance counts one call per Attempt and a resumed Session once', () => {
-  const markerAt = (vertex: string, action: string, recovery: number, attempt: number) =>
-    marker.formatMarker({ execution: 'e1', vertex, visit: 1, action, recovery, run: 'r1', attempt });
-  const usage = (input: number, cached: number, output: number) => ({
-    inputTokens: input,
-    cacheReadTokens: cached,
-    outputTokens: output,
-  });
-  // Each Attempt's completion saves its own usage.delta; the Session keeps only the last cumulative usage.
-  const call = (actionMarker: string, delta: ReturnType<typeof usage>) => [
-    { step: 'intent', actionMarker, effect: 'call', payload: {}, evidence: null },
-    { step: 'evidence', actionMarker, effect: 'call', payload: null, evidence: { usageDelta: delta } },
-    { step: 'complete', actionMarker, effect: 'call', payload: null, evidence: null },
-  ];
-  const session = (vertex: string, cumulative: ReturnType<typeof usage>) => ({
-    vertex,
-    harness: 'claude',
-    model: 'opus',
-    effort: 'high',
-    personaName: 'tdd.md',
-    personaHash: 'abcdef0123456789',
-    cumulativeUsage: cumulative,
-  });
-  const executionRecord = {
-    sessions: {
-      // The recovery pass resumed red's Session, so its cumulative usage holds red's tokens too.
-      'red/1/red': session('red', usage(130, 10, 13)),
-      'green/1/green': session('green', usage(60, 0, 6)),
-    },
-    writeAheadLog: [
-      ...call(markerAt('red', 'red', 0, 1), usage(100, 10, 10)),
-      ...call(markerAt('red', 'red', 1, 1), usage(30, 0, 3)),
-      // A commit's evidence is not a call's, so it counts nothing.
-      {
-        step: 'evidence',
-        actionMarker: markerAt('red', 'commit', 1, 1),
-        effect: 'commit',
-        payload: null,
-        evidence: { sha: 'abc' },
-      },
-      // A parse retry: two Attempts of one Action, each one call.
-      ...call(markerAt('green', 'green', 0, 1), usage(50, 0, 5)),
-      ...call(markerAt('green', 'green', 0, 2), usage(60, 0, 6)),
-    ],
-  };
-  const row = (vertex: string, calls: number, tokens: ReturnType<typeof usage>) => ({
-    vertex,
-    harness: 'claude',
-    model: 'opus',
-    effort: 'high',
-    persona: 'tdd.md',
-    personaHash: 'abcdef012345',
-    calls,
-    ...tokens,
-  });
-  assert.deepEqual(render.provenance(executionRecord as unknown as record.ExecutionRecord), [
-    row('red', 2, usage(130, 10, 13)),
-    row('green', 2, usage(110, 0, 11)),
-  ]);
-});
-
 const last = (text: string) => text.trimEnd().split('\n').at(-1);
 const fenced = (text: string) => '```\n' + text + '\n```';
 

@@ -9,11 +9,14 @@ import * as interpreter from '../../lib/interpreter.ts';
 import * as reconcile from '../../lib/reconcile.ts';
 import * as record from '../../lib/record.ts';
 import * as stateDatabase from '../../lib/state-database/index.ts';
+import type * as writeAhead from '../../lib/write-ahead.ts';
 import * as golden from '../support/golden.ts';
 import * as goldenRun from '../support/golden-run.ts';
 import * as crashResume from '../support/crash-resume.ts';
 import * as effectFixture from '../support/effect-fixture.ts';
 import * as executionReads from '../support/execution-reads.ts';
+import * as fallbackFlow from '../support/fallback-flow.ts';
+import * as firstVisit from '../support/first-visit.ts';
 import * as keys from '../support/keys.ts';
 import * as namedFlow from '../support/named-flow.ts';
 import * as pinnedValue from '../support/pinned-value.ts';
@@ -258,6 +261,66 @@ for (const [change, harnessNow] of CHANGES)
       });
     }
 
+// A call a fallback ran is on its own Agent's Harness, so the launch hold judges the Harness its intent names, not the
+// Vertex's Agent's (ADR 0037, #611 Q2 A).
+test("an interrupted call on a fallback's Harness is held when that Harness's launch changed", async (t) => {
+  const fixture = await golden.fixture(t);
+  const { pinned } = fixture.options;
+  const standby = { name: 'standby-headless', version: 1, confinement: 'none' };
+  stateDatabase.savePinnedConfiguration(fixture.commonDir, pinned.hash, {
+    ...pinned.configuration,
+    launchProfile: { fake: PINNED_FAKE, standby },
+  });
+  fixture.harness.run = () => Promise.reject(new interpreter.CrashError('gg died during the call'));
+  await assert.rejects(interpreter.runExecution(fixture.options), interpreter.CrashError);
+  const executionRecord = executionReads.loadTicket(fixture);
+  const intent = reconcile.interruptedAttempt(executionRecord)!;
+  const payload = intent.payload as { agent: { harness: string } };
+  payload.agent = { ...payload.agent, harness: 'standby' };
+  const launch = (harness: string) => (harness === 'standby' ? { ...standby, version: 2 } : PINNED_FAKE);
+
+  const decided = await reconcile.reconcile({ ...crashResume.reconcileOptions(fixture, executionRecord), launch });
+  assert.equal(decided.next, 'hold');
+  assert.match(decided.reason!, /entered with Harness standby's launch profile and confinement as they were then/);
+});
+
+// With no call open, the Agent that made the Visit's last call may resume its Session, so the launch hold judges its
+// Harness beside the Vertex's own (#611 review F4): here the backup, on Harness standby, failed Attempt 2.
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test("a resumed Visit whose last call a fallback made on another Harness is held when that Harness's launch changed", async (t) => {
+  const transient = { files: {}, response: null, failure: { failureClass: 'transient' as const, retryAfterMs: 0 } };
+  const attemptKey = (attempt: number) => keys.responseKey({ vertex: 'green', visit: 1, action: 'green', attempt });
+  const fixture = await golden.fixture(t, {
+    responses: firstVisit.firstVisitWith({ [attemptKey(1)]: transient, [attemptKey(2)]: transient }),
+  });
+  const backup = { name: 'backup', model: 'model-y', persona: { name: 'backup.md', bytes: '# backup\nStep in.\n' } };
+  fallbackFlow.withFallback(fixture, 'green', [{ use: 'backup', when: { 'failure.class': 'transient' } }], [backup]);
+  const { pinned } = fixture.options;
+  const standby = { name: 'standby-headless', version: 1, confinement: 'none' };
+  stateDatabase.savePinnedConfiguration(fixture.commonDir, pinned.hash, {
+    ...pinned.configuration,
+    launchProfile: { fake: PINNED_FAKE, standby },
+  });
+  const attempt3 = golden.markerOf(fixture.executionRecord, 'green', 1, 'green', 0, 3);
+  await assert.rejects(
+    interpreter.runExecution({ ...fixture.options, crashAt: { marker: attempt3, point: 'before-intent' } }),
+    interpreter.CrashError,
+  );
+  const executionRecord = executionReads.loadTicket(fixture);
+  // The backup runs on Harness standby: its pin and its call's evidence say so.
+  executionRecord.configurationSnapshot!.fallbacks!.backup!.agent.harness = 'standby';
+  for (const entry of executionRecord.writeAheadLog) {
+    const called = entry.step === 'evidence' ? (entry.evidence as writeAhead.CallEvidence | null) : null;
+    if (called?.agent?.name === 'backup') called.agent.harness = 'standby';
+  }
+  assert.equal(reconcile.interruptedAttempt(executionRecord), undefined, 'no call open');
+  const launch = (harness: string) => (harness === 'standby' ? { ...standby, version: 2 } : PINNED_FAKE);
+
+  const decided = await reconcile.reconcile({ ...crashResume.reconcileOptions(fixture, executionRecord), launch });
+  assert.equal(decided.next, 'hold');
+  assert.match(decided.reason!, /entered with Harness standby's launch profile and confinement as they were then/);
+});
+
 // gg work resume at the held Vertex starts a new Visit there with no Action yet and keeps the saved snapshot
 // (lib/work.ts), which is how a Ticket held for its Harness's launch gets out (#428 D3).
 test('a Visit resumed at the Vertex its launch hold stopped continues', async (t) => {
@@ -268,7 +331,7 @@ test('a Visit resumed at the Vertex its launch hold stopped continues', async (t
     launchProfile: { fake: PINNED_FAKE },
   });
   await crashResume.crashed(fixture, crashResume.EFFECTS.commit.place, 'after-completion');
-  const launch = { ...PINNED_FAKE, version: 2 };
+  const launch = () => ({ ...PINNED_FAKE, version: 2 });
   const decide = (executionRecord: record.ExecutionRecord) =>
     reconcile.reconcile({ ...crashResume.reconcileOptions(fixture, executionRecord), launch });
   const executionRecord = executionReads.loadTicket(fixture);

@@ -483,6 +483,20 @@ test('the launch entry of a Harness that declares no Capabilities pins a null co
   assert.deepEqual(entry, { name: null, version: null, confinement: null });
 });
 
+// A fallback's call runs on its own Harness, so the launch hold of a resumed call needs that Harness's entry (#611).
+test('the Config Hash pins the launch profile of each Harness a fallback the Vertex reaches uses', () => {
+  const backup = { harness: 'codex' };
+  const flow = { ticket: { vertices: { red: { agent: { harness: 'bare' }, fallbacks: { backup } }, publish: {} } } };
+  const bare = { launchProfile: null } as unknown as runContext.Harness;
+  const pinned = config.pinnedConfiguration({
+    flow: flow as unknown as model.ResolvedFlowJson,
+    files: {},
+    settings: { commands: {}, testPaths: [] } as unknown as config.Settings,
+    harnesses: { bare, codex },
+  });
+  assert.deepEqual(Object.keys(pinned.launchProfile!), ['bare', 'codex']);
+});
+
 // ADR 0027: the Config Hash pins, per Harness the Flow's Agents use, its launch profile and its confinement; Codex's
 // is the profile #481 names (codex-exec at version 1).
 test("the Config Hash pins Codex's launch profile with its confinement", () => {

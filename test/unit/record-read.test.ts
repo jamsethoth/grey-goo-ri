@@ -35,6 +35,8 @@ const READERS = {
   actionOutput: same<ValueOf<typeof recordReadVisit.actionOutput>, visit.ActionOutput>(true),
   usage: same<ValueOf<typeof recordReadVisit.usage>, events.Usage>(true),
   callEvidence: same<ValueOf<typeof recordReadVisit.callEvidence>, writeAhead.CallEvidence>(true),
+  cutOffAgent: same<ValueOf<typeof recordReadVisit.cutOffAgent>, writeAhead.CutOffAgent>(true),
+  takenEntry: same<ValueOf<typeof recordReadVisit.takenEntry>, writeAhead.TakenEntry>(true),
 };
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };

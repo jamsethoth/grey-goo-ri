@@ -225,8 +225,9 @@ const resolution = tagged(
   tableResolution,
 );
 
-// The Agent and Persona a cut-off call ran as (#504 D2 A).
-const cutOffAgent = object((field) => ({
+// The Agent and Persona a call ran as: a cut-off call's (#504 D2 A), and from version 7 every call's, by name (#611).
+export const cutOffAgent = object((field, has) => ({
+  ...(has('name') && { name: nullableText(field('name')) }),
   harness: text(field('harness')),
   model: nullableText(field('model')),
   effort: nullableText(field('effort')),
@@ -234,16 +235,24 @@ const cutOffAgent = object((field) => ({
   personaHash: text(field('personaHash')),
 }));
 
+// The fallback entry that picked a call's Agent (#611 Q2 A).
+export const takenEntry = object((field) => ({
+  from: text(field('from')),
+  entry: count(field('entry')),
+  matched: json(field('matched')),
+}));
+
 // An agent call's completion evidence: its Resolution, which the next Attempt reads, beside the Usage the call spent.
 export const callEvidence = (node: recordReadNode.Node) => {
   const { value, path } = node;
   // Only an object holding usageDelta is read as one (lib/record-read.ts); any other refuses as a Resolution would.
-  const { usageDelta, agent, ...settled } = referencePaths.isRecord(value) ? value : {};
+  const { usageDelta, agent, fallback, ...settled } = referencePaths.isRecord(value) ? value : {};
   const pathOf = (key: string) => (path ? `${path}.${key}` : key);
   return {
     ...resolution({ value: settled, path }),
     usageDelta: usage({ value: usageDelta, path: pathOf('usageDelta') }),
     ...(agent !== undefined && { agent: cutOffAgent({ value: agent, path: pathOf('agent') }) }),
+    ...(fallback !== undefined && { fallback: nullable(takenEntry)({ value: fallback, path: pathOf('fallback') }) }),
   };
 };
 
@@ -273,19 +282,25 @@ const vertexInput = object((field) => ({
   absent: flag(field('absent')),
 }));
 
-export const configurationSnapshot = object((field) => ({
+const snapshotAgent = open((agent, has) => ({
+  harness: text(agent('harness')),
+  model: nullableText(agent('model')),
+  effort: nullableText(agent('effort')),
+  persona: text(agent('persona')),
+  ...(has('network') && { network: flag(agent('network')) }),
+}));
+const persona = object((field) => ({
+  name: text(field('name')),
+  bytes: text(field('bytes')),
+  hash: text(field('hash')),
+}));
+
+export const configurationSnapshot = object((field, has) => ({
   vertex: text(field('vertex')),
   visit: count(field('visit')),
   configHash: text(field('configHash')),
-  agent: nullable(
-    open((agent, has) => ({
-      harness: text(agent('harness')),
-      model: nullableText(agent('model')),
-      effort: nullableText(agent('effort')),
-      persona: text(agent('persona')),
-      ...(has('network') && { network: flag(agent('network')) }),
-    })),
-  )(field('agent')),
+  ...(has('use') && { use: nullableText(field('use')) }),
+  agent: nullable(snapshotAgent)(field('agent')),
   access: text(field('access')),
   procedure: object((procedure) => ({ name: text(procedure('name')), hash: text(procedure('hash')) }))(
     field('procedure'),
@@ -296,13 +311,12 @@ export const configurationSnapshot = object((field) => ({
   inputs: keyed(vertexInput)(field('inputs')),
   commands: keyed(json)(field('commands')),
   testPaths: list(text)(field('testPaths')),
-  persona: nullable(
-    object((persona) => ({
-      name: text(persona('name')),
-      bytes: text(persona('bytes')),
-      hash: text(persona('hash')),
-    })),
-  )(field('persona')),
+  persona: nullable(persona)(field('persona')),
+  ...(has('fallbacks') && {
+    fallbacks: keyed(
+      object((fallback) => ({ agent: snapshotAgent(fallback('agent')), persona: persona(fallback('persona')) })),
+    )(field('fallbacks')),
+  }),
   files: keyed(object((file) => ({ bytes: text(file('bytes')), hash: text(file('hash')) })))(field('files')),
 }));
 

@@ -36,6 +36,9 @@ export interface AgentFields {
 export interface ResolvedVertexJson {
   use: string | null;
   agent: Agent | null;
+  // Each Agent the Vertex's Agent reaches through its fallback list, in turn through theirs, by name, as resolved at
+  // agents.<name> (ADR 0037, #611 Q1 A).
+  fallbacks?: Record<string, Agent>;
   procedure: string;
   access: string;
   tests: procedures.Procedure['tests'] | null;
@@ -60,7 +63,17 @@ export interface ResolvedFlowJson {
 // A Vertex as the interpreter reads it.
 export type Vertex = Pick<
   ResolvedVertexJson,
-  'agent' | 'access' | 'procedure' | 'outcomes' | 'approvalLabels' | 'route' | 'inputs' | 'max' | 'exhausted'
+  | 'use'
+  | 'agent'
+  | 'fallbacks'
+  | 'access'
+  | 'procedure'
+  | 'outcomes'
+  | 'approvalLabels'
+  | 'route'
+  | 'inputs'
+  | 'max'
+  | 'exhausted'
 >;
 
 // The fields the validator copies as declared, by where they sit; a Vertex's routing holds declared route targets. A
