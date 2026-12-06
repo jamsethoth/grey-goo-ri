@@ -1,0 +1,56 @@
+{
+  "type": "object",
+  "properties": {
+    "claim": { "type": "string", "enum": ["questions", "none", "blocked"] },
+    "reason": { "type": "string", "enum": ["none", "misscoped", "needs-input", "environment"] },
+    "summary": { "type": "string" },
+    "questions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "text": { "type": "string" },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "text": { "type": "string" },
+                "why": { "type": "string" },
+                "benefit": { "type": "string" },
+                "cost": { "type": "string" },
+                "probe": { "type": "string" }
+              },
+              "required": ["id", "text", "why", "benefit", "cost", "probe"],
+              "additionalProperties": false
+            }
+          },
+          "recommendation": { "type": "string" },
+          "evidence": { "type": "string" },
+          "alternatives": { "type": "string" }
+        },
+        "required": ["id", "text", "options", "recommendation", "evidence", "alternatives"],
+        "additionalProperties": false
+      }
+    },
+    "settled": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "question": { "type": "string" },
+          "choice": { "type": "string" },
+          "answer": { "type": "string" }
+        },
+        "required": ["id", "question", "choice", "answer"],
+        "additionalProperties": false
+      }
+    },
+    "diagnosis": { "type": "string" }
+  },
+  "required": ["claim", "reason", "summary", "questions", "settled", "diagnosis"],
+  "additionalProperties": false
+}

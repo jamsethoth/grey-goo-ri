@@ -22,8 +22,21 @@
         "additionalProperties": false
       }
     },
+    "forOwner": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": { "type": "string", "enum": ["choice", "question"] },
+          "text": { "type": "string" },
+          "evidence": { "type": "string" }
+        },
+        "required": ["kind", "text", "evidence"],
+        "additionalProperties": false
+      }
+    },
     "diagnosis": { "type": "string" }
   },
-  "required": ["claim", "reason", "summary", "definitionOfDoneMet", "redGreenEvidenceOk", "needsTest", "findings", "diagnosis"],
+  "required": ["claim", "reason", "summary", "definitionOfDoneMet", "redGreenEvidenceOk", "needsTest", "findings", "diagnosis", "forOwner"],
   "additionalProperties": false
 }

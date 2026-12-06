@@ -3,6 +3,15 @@ Read-only: do not modify files.
 
 ## Ticket (includes the definition of done)
 {{ticket.body}}
+{{#inputs.answers.settled.length}}
+
+## Decided before red
+The owner answered these questions about the ticket, in their words. They override the ticket where the two differ:
+hold the change to them.
+{{/inputs.answers.settled.length}}
+{{#inputs.answers.settled}}
+- {{id}} - {{question}}: {{choice}} (owner: "{{answer}}")
+{{/inputs.answers.settled}}
 
 ## Declared Commands
 {{#commands}}
@@ -37,6 +46,35 @@ Read-only: do not modify files.
 
 ## Implementer's report
 {{inputs.report}}
+{{#inputs.report.forOwner.length}}
+
+## Items the implementer flagged for the owner
+Copy into your `forOwner` each one the diff still leaves open:
+{{/inputs.report.forOwner.length}}
+{{#inputs.report.forOwner}}
+- {{kind}}: {{text}}
+  Evidence: {{evidence}}
+{{/inputs.report.forOwner}}
+{{#inputs.earlier}}
+
+## Items left for the owner by your earlier review
+Restate in your `forOwner` each item below that neither the owner's reply nor the diff has settled.
+{{/inputs.earlier}}
+{{#inputs.earlier.forOwner}}
+- {{kind}}: {{text}}
+  Evidence: {{evidence}}
+{{/inputs.earlier.forOwner}}
+{{#inputs.reply}}
+
+The owner's reply to the last batch:
+
+```
+{{inputs.reply.reply}}
+```
+
+A test file the step that applied this reply changed that the reply does not ask for or approve is a major finding; a
+minor's test file counts only when the reply asks to fix that minor, and a line of the reply declining a change wins.
+{{/inputs.reply}}
 
 ## The red Visit's report
 Claim {{inputs.redReport.claim}}, reason {{inputs.redReport.reason}}: {{inputs.redReport.summary}}
@@ -77,8 +115,11 @@ that the "test:" commit's tests failed before implementation and pass now (the e
 those tests actually exercise the ticket's behaviour and were not weakened afterwards. That evidence assumes each test is
 deterministic: report as a finding any new or changed test that depends on
 sleep, wall-clock time, randomness, network, test order or shared state.
-Return claim ok only if there are no blocker or major findings, changes otherwise. Set `needsTest: true` when the
-change needed a test that red did not write. Give each finding a `testFile`: the one test file its fix may add to or
-change, or `""` when the fix needs no test change; the fix may change no other test file. If the review cannot go on,
-claim blocked and say why in "diagnosis", with reason misscoped when the ticket itself is wrong or contradictory, or
-needs-input or environment when something outside the ticket is missing.
+Return claim ok only if there are no blocker or major findings, changes otherwise. In `forOwner`, list each choice
+the change made that the owner may reverse and each open question, the implementer's and your earlier review's still
+open among them. A choice is never a change to the ticket's scope or a Definition of done line: one built without the
+owner's answer is a major finding. Set
+`needsTest: true` when the change needed a test that red did not write. Give each finding a `testFile`: the one test
+file its fix may add to or change, or `""` when the fix needs no test change; the fix may change no other test file.
+If the review cannot go on, claim blocked and say why in "diagnosis", with reason misscoped when the ticket itself is
+wrong or contradictory, or needs-input or environment when something outside the ticket is missing.

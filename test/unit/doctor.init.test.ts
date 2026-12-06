@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import * as config from '../../lib/config.ts';
 import * as doctor from '../../lib/doctor.ts';
 import * as github from '../../lib/github.ts';
+import * as labels from '../../lib/labels.ts';
 import * as record from '../../lib/record.ts';
 import * as shipped from '../../lib/harnesses/shipped.ts';
 import * as exampleSource from '../support/example-source.ts';
@@ -254,32 +255,35 @@ test('gg init refuses a State Database it cannot read, telling the person to mov
   assert.deepEqual(readdirSync(join(commonDir, 'gg')), ['gg.db'], 'nothing is written beside it');
 });
 
-// This repository's configuration was merged by hand from gg init's output (#120), so it runs on the example's own
-// Flow.
-test(
-  "this repository's configuration is the example with its own commands and testPaths, " + 'and gg doctor accepts it',
-  async (t) => {
-    const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
-    const own = JSON.parse(readFileSync(join(repositoryDirectory(repoRoot), 'gg.json'), 'utf8')) as object;
-    const example = JSON.parse(exampleSource.fixtureText('gg.json')) as object;
-    assert.deepEqual(
-      { ...own, commands: undefined, testPaths: undefined },
-      { ...example, commands: undefined, testPaths: undefined },
-    );
-    for (const name of exampleSource.WRITTEN_NAMES.filter((name) => name !== 'gg.json'))
-      assert.equal(
-        readFileSync(join(repositoryDirectory(repoRoot), name), 'utf8'),
-        exampleSource.fixtureText(name),
-        name,
-      );
-    const { user } = initRoots(t);
-    mkdirSync(user, { recursive: true });
-    writeFileSync(join(user, 'gg.json'), JSON.stringify(MACHINE_SETTINGS));
-    const { text, exitCode } = await doctorOver(repoRoot, user);
-    assert.equal(exitCode, 0, text);
-    assert.match(text, /\n0 errors, 2 warnings\n$/);
-  },
-);
+// The labels this repository's owner gates request, which the owner authorised creating before #613's hand-back (Q5 A).
+const OWNER_GATE_LABELS = [
+  'gg:await:owner-questions',
+  'gg:decide:owner-questions:answered',
+  'gg:decide:owner-questions:replan',
+  'gg:await:owner-review',
+  'gg:decide:owner-review:apply',
+  'gg:decide:owner-review:accept',
+];
+
+// This repository's configuration began as gg init's output (#120) and adds its owner gates (#613), so it is no longer
+// the example; gg doctor reports no Problem on it, warnings included (#613 Q5 A).
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test("gg doctor reports no Problem on this repository's configuration once its owner gates' labels exist", async (t) => {
+  const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
+  const { user } = initRoots(t);
+  mkdirSync(user, { recursive: true });
+  writeFileSync(join(user, 'gg.json'), JSON.stringify(MACHINE_SETTINGS));
+  const repoLabels = [...labels.STATE_NAMES.map(labels.labelsFor().state), ...OWNER_GATE_LABELS];
+  const gh = github.createGh(fakeGh.fakeGh({ branch: 'b', ticket: 1, repoLabels }).gh);
+  const { text, exitCode } = await doctor.doctor({
+    config: config.loadSources(repoRoot, user),
+    harnesses: HARNESSES,
+    gh,
+    cwd: repoRoot,
+  });
+  assert.equal(exitCode, 0, text);
+  assert.match(text, /\n0 errors\n$/);
+});
 
 // The repository commits each Agent's harness, so gg init alone gives a Flow gg doctor accepts (ADR 0022).
 test("the example's Agents name a harness", () => {
@@ -303,7 +307,7 @@ interface NamedTestsSource {
   >;
 }
 // Each Vertex of the example whose Procedure frees the tests an input names, with that input: where a fix reads its
-// test files. The case above holds this repository's .agents/gg/ to the example.
+// test files.
 function namedTestInputs() {
   const source = JSON.parse(exampleSource.fixtureText('gg.json')) as NamedTestsSource;
   return Object.entries(source.flows).flatMap(([flowName, flow]) =>
