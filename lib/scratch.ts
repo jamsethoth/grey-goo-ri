@@ -69,9 +69,9 @@ export async function during<Result>(runContext: RunContext, work: () => Promise
   const path = visitPath(runContext);
   if (path === null) return work();
   const scratch = { git: runContext.git, worktree: runContext.record.worktree, path, log: runContext.log };
-  await create(scratch);
   let result: Result;
   try {
+    await create(scratch);
     result = await work();
   } catch (err) {
     if (!effectErrors.fatal(err)) await remove(scratch);

@@ -4,6 +4,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileS
 import { join } from 'node:path';
 import * as locks from '../../lib/locks.ts';
 import * as paths from '../../lib/paths.ts';
+import type * as runContext from '../../lib/run-context.ts';
 import * as scratch from '../../lib/scratch.ts';
 import * as fakeGit from '../support/fake-git.ts';
 import * as tempDirectory from '../support/temp-directory.ts';
@@ -111,6 +112,41 @@ test('a removal that fails warns with the path, never throws, and leaves the ent
   assert.equal(logged.length, 1, 'one warning');
   assert.ok(logged[0]!.includes(path), `the warning names ${path}: ${logged[0]}`);
   assert.deepEqual(await listed(repo), [paths.pathKey(path)], 'the entry the next sweep finds');
+});
+
+// ADR 0039 point 3: a copy that fails after its git worktree is made is removed like any other ending.
+test("a Visit's copy that fails after its git worktree is made is removed with its entry", async (t) => {
+  const repo = await ticketRepo(t);
+  const git = {
+    ...repo.git,
+    addDetachedWorktree: async (worktree: string, path: string) => {
+      await repo.git.addDetachedWorktree(worktree, path);
+      writeFileSync(join(path, 'lib'), 'a file where the copy needs a directory');
+    },
+  };
+  const scratchVisit = {
+    scratchRoot: repo.scratchRoot,
+    flow: { procedures: new Map([['qa', { scratch: true }]]) },
+    record: {
+      execution: '7.a1b2c3',
+      worktree: repo.worktree,
+      configurationSnapshot: { procedure: { name: 'qa' }, vertex: 'qa', visit: 1 },
+    },
+    git,
+    log: quiet,
+  } as unknown as runContext.RunContext;
+  let ran = false;
+
+  await assert.rejects(
+    scratch.during(scratchVisit, () => {
+      ran = true;
+      return Promise.resolve();
+    }),
+  );
+
+  assert.equal(ran, false, 'the work never starts');
+  assert.equal(existsSync(scratchOf(repo)), false, 'the half-made copy is gone');
+  assert.deepEqual(await listed(repo), [], 'and its entry');
 });
 
 test("a Run's sweep removes every leftover scratch directory but one whose Ticket a live Run holds", async (t) => {

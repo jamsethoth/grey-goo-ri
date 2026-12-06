@@ -2,10 +2,11 @@
 // detached at a ticket worktree's HEAD, the detached worktrees git lists, and the prune of a deleted one's entry.
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as gitModule from '../../../lib/git.ts';
 import * as paths from '../../../lib/paths.ts';
+import * as scratch from '../../../lib/scratch.ts';
 import * as fakeGitModule from '../../support/fake-git.ts';
 import * as gitShell from '../../support/git-shell.ts';
 import * as templateRepos from '../../support/template-repos.ts';
@@ -64,6 +65,22 @@ for (const [name, repoOf] of [
     assert.equal(await git.currentBranch(path), null);
     assert.equal(await git.writeTree(path), await git.treeOf(worktree));
   });
+
+  // gg's verb is `git worktree add --no-checkout`, so the copy is the worktree as it stands (Q2 A).
+  contract(
+    'a detached worktree holds only its .git file, so a deleted tracked file stays out of the copy',
+    async (repo) => {
+      const { git } = repo;
+      const { worktree, path } = await ticketWorktree(repo);
+      rmSync(join(worktree, 'a.txt'));
+      await git.addDetachedWorktree(worktree, path);
+      assert.deepEqual(readdirSync(path), ['.git'], 'no file is checked out');
+
+      await scratch.create({ git, worktree, path });
+
+      assert.equal(existsSync(join(path, 'a.txt')), false, 'the deleted file is not in the copy');
+    },
+  );
 
   contract("a change staged in a detached worktree leaves the ticket worktree's index alone", async (repo) => {
     const { git } = repo;

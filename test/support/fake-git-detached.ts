@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import * as paths from '../../lib/paths.ts';
 import * as fakeGitStore from './fake-git-store.ts';
 
-export function detachedVerbs({ store, placeAt, headOf, writeFiles }: fakeGitStore.Parts) {
+export function detachedVerbs({ store, placeAt, headOf }: fakeGitStore.Parts) {
   return {
     async addDetachedWorktree(worktree: string, path: string) {
       const place = placeAt(worktree);
@@ -14,7 +14,6 @@ export function detachedVerbs({ store, placeAt, headOf, writeFiles }: fakeGitSto
       const marker = `gitdir: fake ${fakeGitStore.sha1(`${paths.pathKey(path)}${++store.counter.order}`)}\n`;
       mkdirSync(path, { recursive: true });
       writeFileSync(join(path, '.git'), marker);
-      writeFiles(path, files);
       place.repo.worktrees.push({ path, branch: null, head, index: new Map(files), marker });
     },
     // git lists worktrees by their canonical paths, with forward slashes on Windows too.
