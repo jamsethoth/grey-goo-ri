@@ -1,7 +1,7 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, parse } from 'node:path';
 import * as locks from '../../lib/locks.ts';
 import * as paths from '../../lib/paths.ts';
 import type * as runContext from '../../lib/run-context.ts';
@@ -138,6 +138,21 @@ test('a worktree whose own path is a link is copied as its files', async (t) => 
     readFileSync(join(repo.worktree, '.git'), 'utf8'),
     "the copy's .git file is not the worktree's",
   );
+});
+
+test('a directory is held by a link target when it is the target or below it, and never on another drive', () => {
+  const root = paths.pathKey(parse(process.cwd()).root);
+  const key = (...parts: string[]) => paths.pathKey(join(root, ...parts));
+  const rows: [string, string, string, boolean][] = [
+    ['the target itself', key('b'), key('b'), true],
+    ['below it', key('b'), key('b', 'a'), true],
+    ['below it, named with two dots', key('b'), key('b', '..c'), true],
+    ['the filesystem root holds every path', root, key('b', 'a'), true],
+    ['a sibling', key('b'), key('bc'), false],
+    ['its parent', key('b', 'a'), key('b'), false],
+  ];
+  if (process.platform === 'win32') rows.push(['another drive', 'q:\\b', key('b'), false]);
+  for (const [name, target, directory, held] of rows) assert.equal(scratch.holds(target, directory), held, name);
 });
 
 test('removal deletes the copy and prunes its git worktree entry', async (t) => {

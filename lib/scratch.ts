@@ -49,10 +49,15 @@ function copied(source: string, worktree: string) {
   if (!existsSync(source)) return false;
   const target = paths.pathKey(source);
   for (let entered = dirname(source); ; entered = dirname(entered)) {
-    const below = relative(target, paths.pathKey(entered));
-    if (below !== '..' && !below.startsWith(`..${sep}`) && !isAbsolute(below)) return false;
+    if (holds(target, paths.pathKey(entered))) return false;
     if (resolve(entered) === resolve(worktree)) return true;
   }
+}
+
+// Whether a directory is the target or below it: no step up out of the target, and not on another drive.
+export function holds(target: string, directory: string) {
+  const below = relative(target, directory);
+  return below !== '..' && !below.startsWith(`..${sep}`) && !isAbsolute(below);
 }
 
 // Deletes the directory, then prunes its git worktree entry; a removal that fails warns with the path and never
