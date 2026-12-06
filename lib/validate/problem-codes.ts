@@ -42,6 +42,10 @@ export const PROBLEM_CODES = [
   'unsupported-agent-field',
   'unenforceable-permission-intent',
   'session-resume-unsupported',
+  'fallback-cycle',
+  'fallback-access-differs',
+  'fallback-never-caught',
+  'fallback-user-fixed',
   // A Procedure's Actions, Claim tokens and settings.
   'agent-action-not-first',
   'await-approval-not-last',
@@ -129,6 +133,7 @@ export type ProblemCode = (typeof PROBLEM_CODES)[number];
 // The codes gg reports only as a warning, and those it reports at either severity by where; every other is an error.
 export const WARNING_CODES = [
   'unused-agent',
+  'fallback-user-fixed',
   'overlapping-rows',
   'optional-input-unsure',
   'unreachable-vertex',

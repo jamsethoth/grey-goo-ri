@@ -68,6 +68,10 @@ interface ProblemParams {
   'unsupported-agent-field': { field: string; harness: string };
   'unenforceable-permission-intent': { field: string; harness: string; capability: string };
   'session-resume-unsupported': { procedure: string; harness: string };
+  'fallback-cycle': { cycle: string[] };
+  'fallback-access-differs': { agent: string; access: string; expected: string };
+  'fallback-never-caught': { field: string; value: string };
+  'fallback-user-fixed': { failureClass: string };
   'access-conflict': { procedure: string; agent?: string };
   'check-after-effect': { id?: unknown; effect: string; effectId?: unknown };
   'claim-enum-mismatch': { schema: string; enum?: string[]; tokens: string[] };

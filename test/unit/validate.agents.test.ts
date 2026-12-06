@@ -671,3 +671,43 @@ test('a when naming the Failure Class auth or budget is a warning and no error, 
     },
   ]);
 });
+
+test('two fallback cycles sharing an Agent are one error naming every Agent on them, at the first declared', () => {
+  const config = exampleSource.config();
+  exampleSource.putAt(config.agents.implementer, ['fallback'], [to('one'), to('two')]);
+  exampleSource.putAt(config.agents, ['one'], { ...WRITING, fallback: [to('implementer')] });
+  exampleSource.putAt(config.agents, ['two'], { ...WRITING, fallback: [to('implementer'), to('after')] });
+  exampleSource.putAt(config.agents, ['after'], WRITING);
+  assert.deepEqual(reported(exampleSource.check(config).errors), [
+    { at: 'agents.implementer.fallback', code: 'fallback-cycle', params: { cycle: ['implementer', 'one', 'two'] } },
+  ]);
+});
+
+// A value its own check refused is unknown, so what compares it waits (problems.md, What one run cannot report).
+test('an access that is no Permission Intent is one error at its Agent, and no fallback differs from it', () => {
+  const config = exampleSource.config();
+  exampleSource.putAt(config.agents.implementer, ['fallback'], [to('mistyped')]);
+  exampleSource.putAt(config.agents, ['mistyped'], { ...WRITING, access: 'read-write', fallback: [to('reviewer')] });
+  assert.deepEqual(reported(exampleSource.check(config).errors), [
+    { at: 'agents.mistyped.access', code: 'unknown-permission-intent', params: { access: 'read-write' } },
+  ]);
+});
+
+for (const { form, path } of [
+  { form: 'the Flows', path: ['flows'] },
+  { form: 'a Flow', path: ['flows', 'second'] },
+  { form: "a Flow's ticket", path: ['flows', 'second', 'ticket'] },
+  { form: "a Flow's Vertices", path: ['flows', 'second', 'ticket', 'vertices'] },
+])
+  test(`a when naming a Vertex is not refused while ${form} cannot be read`, () => {
+    const config = exampleSource.config();
+    exampleSource.putAt(config.flows, ['second'], structuredClone(config.flows.default));
+    exampleSource.putAt(config, path, 'malformed');
+    exampleSource.putAt(config.agents.implementer, ['fallback'], [to('senior', { vertex: 'audit' })]);
+    const { errors } = exampleSource.check(config);
+    assert.ok(errors.length > 0);
+    assert.deepEqual(
+      errors.filter(({ code }) => code === 'rule-condition-mismatch'),
+      [],
+    );
+  });

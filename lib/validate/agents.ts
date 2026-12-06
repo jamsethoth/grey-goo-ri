@@ -29,7 +29,7 @@ export const AGENT_KEYS = [
 ];
 // What an Agent asks for (Permission Intents). Integrity treats any access but read-only as a write, so a typo such as
 // read-write would run as workspace-write.
-const PERMISSION_INTENTS = ['read-only', 'workspace-write'];
+export const PERMISSION_INTENTS = ['read-only', 'workspace-write'];
 
 type Value = Record<string, unknown>;
 type Reported = report.Reported;
@@ -206,7 +206,7 @@ function checkedAgent(problems: report.Report, checking: Checking, name: string,
   checkPersona(problems, { agent: name }, agent.persona, location);
   const keys = checkAgentKeys(problems, location, agent);
   checkCapabilities(checks, { location, own: agent }, { harness, merged: agent, keys });
-  const fallback = fallbacks.checkList(problems, `${location}.fallback`, agent.fallback, checking.config.agents);
+  const fallback = fallbacks.checkList(problems, checking.config, name, agent.fallback);
   if (report.isReported(harness)) return harness;
   return report.reportedSince(problems, before) ?? { harness, keys, fallback: fallback as fallbacks.List };
 }
@@ -214,6 +214,7 @@ function checkedAgent(problems: report.Report, checking: Checking, name: string,
 // Every declared Agent is checked once, used or not; one refused holds only the Vertices that use it (H6 (d)).
 export function checkAgents(problems: report.Report, config: Value, harnesses: unknown, usedAgents: Set<unknown>) {
   const agents = new Map<string, CheckedAgent>();
+  const used = fallbacks.withNamed(usedAgents, config.agents);
   for (const [name, agent] of report.entries(config.agents)) {
     const location = `agents.${name}`;
     const named = report.checkedName(problems, location, name, { what: 'Agent', carried: false });
@@ -226,7 +227,7 @@ export function checkAgents(problems: report.Report, config: Value, harnesses: u
       const typed = checkedAgent(problems, { harnesses, config }, name, agent);
       agents.set(name, { declared: agent, typed: report.isReported(named) ? named : typed });
     }
-    if (!usedAgents.has(name))
+    if (!used.has(name))
       report.warn(problems, location, 'unused-agent', `agent ${name} is used by no Vertex`, { agent: name });
   }
   return { agents };

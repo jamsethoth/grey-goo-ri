@@ -62,24 +62,25 @@ An Agent is a named, declarative unit of work for one Agent CLI. Fields, all wit
 | `resolutionPolicy` | per-class retry budgets and the hand-off budget (3.4, ADR 0029); shipped default, overridable per budget. Outcome order is the Procedure's (ADR 0014) |
 | `contextBudget` | optional; past it the agent hands off: it ends its Attempt with a note of what remains, and the next Attempt starts a fresh Session with the note, the handed-off Session kept on the record for a question (ADR 0029); the harness compaction threshold stays set above it as a backstop; compaction count logged |
 | `timeouts` | optional stall and wall-clock overrides (3.5) |
+| `fallback` | optional ordered list of `{ use, when }`: the Agent that takes the next Attempt, and the condition it is taken on (Fallback, below; ADR 0037). A Vertex takes none of its own |
 
 Agents live in a shared `agents` library in each source's `gg.json`, and a Flow uses only its own source's. A vertex in a flow either inlines a definition or
 `use`s a library agent with field overrides. Provenance, stats, session state and the trace key on the vertex id and
 visit number.
 
-Fallback (ADR 0037; to come in #610 and #611, when the table above gains its row): an Agent's optional `fallback` is an
-ordered list of `{ use: <agent>, when: <condition> }`, the user's choice of which Agent takes the work and when.
-`when` is one Rule Table condition (3.4) over `failure.class` and `outcome` (the Visit's last Attempt's Failure Class,
-and its engine Outcome when that is `harness-transient`, `harness-timeout`, `harness-unparsed` or `harness-handoff`),
-`visit`, `vertex`, `run.quota` and `run.unavailable`. The two `run` fields are booleans about the Harness of the Agent
-whose list is read, false at each `gg run`'s start: `run.quota` is true once that Harness gave a `quota` failure
-earlier in the same `gg run`, `run.unavailable` once it failed preflight. Before every Attempt, from the Vertex's Agent,
-the first entry whose `when` holds picks the Agent, whose own list is read in turn; the validator refuses a cycle, and
-a fallback whose `access` differs from its Agent's. A failure is caught when, in that walk after it, an entry's `when`
-holds and the walk ends at an Agent other than the one that failed: that Agent runs the next Attempt, in the same
-Visit, in place of the failure's fixed row (3.4), after a writing Agent's work goes to a Rescue Ref and the worktree
-back to the Visit's baseline (ADR 0011), in a fresh Session, with no Approval. An Integrity Violation and
-`cleanup-unconfirmed` are never caught. `gg doctor` warns on an entry that names `auth` or `budget`. Preflight fails
+Fallback (ADR 0037): an Agent's optional `fallback` is an ordered list of `{ use: <agent>, when: <condition> }`, the
+user's choice of which Agent takes the work and when. `when` is one Rule Table condition (3.4) over `failure.class` and
+`outcome` (the Visit's last Attempt's Failure Class, and its engine Outcome when that is `harness-transient`,
+`harness-timeout`, `harness-unparsed` or `harness-handoff`), `visit`, `vertex`, `run.quota` and `run.unavailable`. The
+two `run` fields are booleans about the Harness of the Agent whose list is read, false at each `gg run`'s start:
+`run.quota` is true once that Harness gave a `quota` failure earlier in the same `gg run`, `run.unavailable` once it
+failed preflight. The validator refuses a value its field can never hold (ADR 0040). Before every Attempt, from the
+Vertex's Agent, the first entry whose `when` holds picks the Agent, whose own list is read in turn; the validator
+refuses a cycle, and a fallback whose `access` differs from its Agent's. A failure is caught when, in that walk after
+it, an entry's `when` holds and the walk ends at an Agent other than the one that failed: that Agent runs the next
+Attempt, in the same Visit, in place of the failure's fixed row (3.4), after a writing Agent's work goes to a Rescue Ref
+and the worktree back to the Visit's baseline (ADR 0011), in a fresh Session, with no Approval. An Integrity Violation
+and `cleanup-unconfirmed` are never caught. `gg doctor` warns on an entry that names `auth` or `budget`. Preflight fails
 an Agent on a Harness that failed it unless an entry whose `when` holds with `run.unavailable` true and no failure yet
 names an Agent on a passing Harness.
 

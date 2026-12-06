@@ -585,7 +585,8 @@ test("the request's Procedure table lists exactly the keys of a Procedure and a 
 });
 
 test("the request's Agent table lists exactly the keys an Agent accepts", () => {
-  assert.deepEqual(requestTables.firstColumn('| Field | Meaning |'), [...validate.AGENT_KEYS].sort());
+  // A declared Agent takes a fallback beside the keys a Vertex takes too (ADR 0037 point 1).
+  assert.deepEqual(requestTables.firstColumn('| Field | Meaning |'), [...validate.AGENT_KEYS, 'fallback'].sort());
 });
 
 // A Procedure's hash is of the Procedure as declared, names and all, so a case comparing two namings leaves it out.
