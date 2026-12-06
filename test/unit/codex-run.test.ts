@@ -95,6 +95,23 @@ test('a resume sends the Brief alone, and one whose rollout is missing discards 
   assert.match(failure?.message ?? '', /rollout of resumed thread thread-0 is missing/);
 });
 
+// #615's recorded scratch-grant rollout: its read-only call's profile ran as workspace-write, the scratch writable.
+test('a read-only resume keeps its output on a scratch profile rollout, discarded without a scratch', async (t) => {
+  const ended: Record<string, unknown> = {};
+  for (const scratch of [null, 'scratch-1']) {
+    const codex = codexHome(t);
+    const directory = join(codex.home, 'sessions', '2026', '12', '05');
+    mkdirSync(directory, { recursive: true });
+    copyFileSync(new URL('scratch-grant.rollout.jsonl', FIXTURES), join(directory, `rollout-x-${THREAD}.jsonl`));
+    const { response, failure } = await codexRun.run(codex.runner, codex.runs, { ...call('thread-0'), scratch }, hooks);
+    ended[String(scratch)] = { response, failure: failure?.message ?? null };
+  }
+  assert.deepEqual(ended, {
+    null: { response: null, failure: `resumed thread thread-0 ran under workspace-write, not read-only` },
+    'scratch-1': { response: { answer: 'heliotrope' }, failure: null },
+  });
+});
+
 // The listings run under the call's cancel signal, so a cancel ends the call there (F15).
 test('a call cancelled while its launch lists is killed and starts no command', async (t) => {
   const controller = new AbortController();

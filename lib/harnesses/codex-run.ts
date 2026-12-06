@@ -75,10 +75,11 @@ function unstarted(
 
 // A resume or a fork recomputes its sandbox from its own flags (openai/codex#40149), so its rollout's last turn says
 // what it ran under: a rollout missing, or under another sandbox than the call asked, discards the output (ported,
-// feature-flow 89e1d67 lib/adapters.mjs:74-78,111).
+// feature-flow 89e1d67 lib/adapters.mjs:74-78,111). A read-only call with a scratch directory runs under its
+// permission profile, which Codex 0.171 records as workspace-write with the scratch its one writable root (#615).
 function resumeFailure(call: RunCall, rollout: codexStream.Rollout | null): visit.HarnessFailure | null {
   if (call.resume === null) return null;
-  const access = call.access === 'workspace-write' ? 'workspace-write' : 'read-only';
+  const access = call.access === 'workspace-write' || call.scratch != null ? 'workspace-write' : 'read-only';
   if (rollout === null) return unknownFailure(`the rollout of resumed thread ${call.resume} is missing`);
   if (rollout.sandbox === access) return null;
   return unknownFailure(
