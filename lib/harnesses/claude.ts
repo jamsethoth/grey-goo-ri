@@ -21,7 +21,7 @@ export const name = 'claude';
 
 // The launch profile the Config Hash pins: its name and version (request 3.2, decision 8 of #424). A change to the
 // argv, environment or settings file launchArgs builds bumps the version.
-export const launchProfile = { name: 'claude-headless', version: 3 };
+export const launchProfile = { name: 'claude-headless', version: 4 };
 
 // Decision 1 of #424, with the reporting the recordings showed (#425). No profile turns Claude's sandbox on, so every
 // platform runs in Trusted-Command Mode (ADR 0025).
@@ -65,6 +65,8 @@ export interface ClaudeCall {
   runDirectory: string;
   access: string;
   network?: boolean;
+  // The Visit's scratch directory, the one place a read-only Agent may write, or null (ADR 0039).
+  scratch?: string | null;
   // Resume a copy of the Session, leaving the Session itself as it was (gg ask-session, #430 Q1 A).
   fork?: boolean;
 }
@@ -153,16 +155,33 @@ const AUTOCOMPACT_RANGE = { least: 100_000, most: 1_000_000 };
 const autocompactAt = (budget: number) =>
   Math.min(AUTOCOMPACT_RANGE.most, Math.max(AUTOCOMPACT_RANGE.least, Math.ceil((budget * AUTOCOMPACT_PERCENT) / 100)));
 
+// A directory as an absolute rule path over everything under it: Claude matches it in POSIX form after `//`, a Windows
+// drive as its lowercase letter (Claude Code's permissions docs, read 2026-12-05).
+function rulePathOf(directory: string) {
+  const posix = directory.replaceAll('\\', '/');
+  const drive = /^([A-Za-z]):\//.exec(posix)?.[1];
+  return `/${drive === undefined ? posix : `/${drive.toLowerCase()}${posix.slice(2)}`}/**`;
+}
+
+// A read-only Agent may edit and write in its scratch directory alone; manual mode with no prompt refuses the rest
+// (ADR 0039 point 6). A writer's acceptEdits already covers a directory --add-dir adds.
+function scratchGrant(call: ClaudeCall, tools: ClaudeTools) {
+  if (call.access === 'workspace-write' || call.scratch == null) return { offered: tools.tools, allow: tools.allow };
+  const rule = rulePathOf(call.scratch);
+  return { offered: [...tools.tools, 'Edit', 'Write'], allow: [...tools.allow, `Edit(${rule})`, `Write(${rule})`] };
+}
+
 // The argv and environment of the launch profile (request 3.2, bullets 1-3), and the files they name.
 export function launchArgs(call: ClaudeCall, tools: ClaudeTools): Launch {
   const readOnly = call.access !== 'workspace-write';
   const { model: modelName, effort, contextBudget } = call.agent;
+  const { offered, allow } = scratchGrant(call, tools);
   // Past its budget an Agent is asked to hand off (#430); its hook keeps each Session's last ask in the Run directory.
   const hooks =
     typeof contextBudget === 'number' &&
     claudeHandoffHook.settings(contextBudget, join(call.runDirectory, 'handoff-hook'));
   const settings = JSON.stringify({
-    permissions: { allow: tools.allow, deny: tools.deny, blockWritesOutsideWorkingDirectories: true },
+    permissions: { allow, deny: tools.deny, blockWritesOutsideWorkingDirectories: true },
     ...(hooks && { hooks }),
   });
   const settingsPath = join(call.runDirectory, `claude-settings-${sha256(settings)}.json`);
@@ -170,6 +189,7 @@ export function launchArgs(call: ClaudeCall, tools: ClaudeTools): Launch {
   const argv = [
     '-p',
     ...['--setting-sources', '', '--strict-mcp-config', '--settings', settingsPath],
+    ...(call.scratch == null ? [] : ['--add-dir', call.scratch]),
     ...tools.pluginDirectories.flatMap((directory) => ['--plugin-dir', directory]),
     ...(readOnly ? ['--restricted', '--disallowedTools', 'mcp__*'] : []),
     ...['--permission-mode', readOnly ? 'manual' : 'acceptEdits', '--permission-prompts', 'none'],
@@ -177,7 +197,7 @@ export function launchArgs(call: ClaudeCall, tools: ClaudeTools): Launch {
     ...['--output-format', 'stream-json', '--verbose', '--json-schema', JSON.stringify(call.schema)],
     ...(modelName == null ? [] : ['--model', modelName]),
     ...(effort == null ? [] : ['--effort', effort]),
-    ...['--tools', tools.tools.join(',')],
+    ...['--tools', offered.join(',')],
     ...(typeof contextBudget === 'number' ? ['--autocompact', String(autocompactAt(contextBudget))] : []),
     ...(call.resume === null ? [] : ['--resume', call.resume, ...(call.fork === true ? ['--fork-session'] : [])]),
   ];

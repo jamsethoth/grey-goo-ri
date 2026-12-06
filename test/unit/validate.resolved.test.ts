@@ -298,3 +298,18 @@ for (const [what, [edit, fired]] of Object.entries(REFUSED))
     assert.ok(declared.default, 'the Flow is declared');
     assert.equal(flows.default, undefined);
   });
+
+// Only a Procedure that sets scratch carries it, so a Flow that sets none keeps its Config Hash (ADR 0039, 1).
+test('the Resolved Flow carries scratch: true only on a Procedure that sets it', () => {
+  const source = exampleSource.config();
+  exampleSource.putAt(source.procedures.implement, ['scratch'], true);
+  const { errors, flows } = exampleSource.check(source, exampleSource.schemas());
+  assert.deepEqual(exampleSource.firedRules(errors), []);
+
+  const scratchOf = Object.entries(flows.default!.procedures).map(([name, procedure]) => [
+    name,
+    Object.hasOwn(procedure, 'scratch') ? procedure.scratch : 'absent',
+  ]);
+  const expected = Object.keys(flows.default!.procedures).map((name) => [name, name === 'implement' || 'absent']);
+  assert.deepEqual(scratchOf, expected);
+});

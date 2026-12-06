@@ -22,6 +22,7 @@ const NOT_HARNESSES = [
   'claude-plugins.ts',
   'codex-doctor.ts',
   'codex-handoff-hook.ts',
+  'codex-keys.ts',
   'codex-listings.ts',
   'codex-plugins.ts',
   'codex-skills.ts',
@@ -160,8 +161,8 @@ test('each shipped Harness keeps its launch profile, and the fake declares none'
       codex: built.codex!.launchProfile,
       fake: ((await fakeHarness()) as Record<string, unknown>).launchProfile,
     },
-    // The hand-off hook joined gg's settings file at version 3 (#430).
-    { claude: { name: 'claude-headless', version: 3 }, codex: { name: 'codex-exec', version: 2 }, fake: null },
+    // The hand-off hook joined gg's settings file at version 3 (#430); a scratch directory moved both (ADR 0039).
+    { claude: { name: 'claude-headless', version: 4 }, codex: { name: 'codex-exec', version: 3 }, fake: null },
   );
 });
 

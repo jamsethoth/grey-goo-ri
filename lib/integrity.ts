@@ -68,7 +68,7 @@ export interface IntegrityGit {
 
 // A virus scanner or an indexer holding a file for a moment raises EBUSY or EPERM on Windows; fs.rm retries those only
 // when asked.
-const RM_OPTIONS = { recursive: true, force: true, maxRetries: 5, retryDelay: 100 };
+export const RM_OPTIONS = { recursive: true, force: true, maxRetries: 5, retryDelay: 100 };
 
 type RepoLocks = Pick<locksModule.Locks, 'withLock'>;
 // The writes restoreUntracked makes: node:fs/promises', or a test's that crashes one of them.

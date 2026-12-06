@@ -289,6 +289,20 @@ const MALFORMED: [string, (config: exampleSource.Source) => void, exampleSource.
     },
     [{ at: 'procedures.review.access', code: 'invalid-procedure-access' }],
   ],
+  ...[false, 'yes', 1].map((scratch): (typeof MALFORMED)[number] => [
+    `a Procedure scratch of ${JSON.stringify(scratch)}, not true`,
+    (config) => {
+      exampleSource.putAt(config, ['procedures', 'review', 'scratch'], scratch);
+    },
+    [{ at: 'procedures.review.scratch', code: 'invalid-procedure-scratch' }],
+  ]),
+  [
+    'scratch on a Procedure with no agent Action',
+    (config) => {
+      exampleSource.putAt(config, ['procedures', 'base-check', 'scratch'], true);
+    },
+    [{ at: 'procedures.base-check.scratch', code: 'needs-agent-action' }],
+  ],
   [
     'a reuse other than tree',
     (config) => {

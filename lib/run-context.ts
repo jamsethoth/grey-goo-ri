@@ -38,6 +38,9 @@ export type RunGit = reconcile.ReconcileGit &
     rescueTree(worktree: string, options: { within?: integrity.Within }): Promise<string>;
     rescueCommit(worktree: string, commit: { tree: string; parent: string; message: string }): Promise<string>;
     createRef(worktree: string, ref: string, sha: string): Promise<boolean>;
+    addDetachedWorktree(worktree: string, path: string): Promise<void>;
+    detachedWorktrees(mainRoot: string): Promise<string[]>;
+    pruneWorktrees(mainRoot: string): Promise<void>;
     withGuard?: (guard: (verb: string, args: unknown[], unlocked: RunGit) => Promise<unknown>) => RunGit;
   } & AdmissionGit;
 
@@ -195,6 +198,8 @@ export interface ExecutionOptions {
   crashAt?: sideEffect.EffectContext['crashAt'];
   fault?: unknown;
   admission?: Admission | null;
+  // Where a scratch Procedure's Visits get their copy of the worktree, `<user directory>/scratch` (ADR 0039).
+  scratchRoot?: string;
 }
 
 // The Run context: the options with each dep under its own name, as the effects, Terminals and Reconciliation read

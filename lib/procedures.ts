@@ -83,6 +83,8 @@ export interface Procedure {
   claimTokens: Record<string, ClaimToken>;
   tests: 'frozen' | 'write' | { named: string };
   access: 'read-only' | null;
+  // Present only on a Procedure that sets it, so a Flow that sets none keeps its Config Hash (ADR 0039).
+  scratch?: true;
   recover: { max: number; brief: string } | null;
   passed: rules.RuleRow[];
   failed: rules.RuleRow[];

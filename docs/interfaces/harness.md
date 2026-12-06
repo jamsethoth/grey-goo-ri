@@ -90,12 +90,14 @@ backgroundWork
 ## `run(call, hooks)`
 
 The call gg passes is `SentCall` (`lib/agent-action.ts`): `{ marker, vertex, visit, phase, attempt?, agent, persona:
-{ name, bytes, hash }, brief, schema, cwd, resume, previousUsage, runDirectory, access, network?, tools, timeouts, env }`.
+{ name, bytes, hash }, brief, schema, cwd, scratch, resume, previousUsage, runDirectory, access, network?, tools, timeouts,
+env }`.
 `agent` is the pinned Agent with its keys (`harness`, `persona`, `model`, `effort`, `network?`, and any other the Agent
 declares); `resume` is the Session to resume, or null; `previousUsage` is that Session's cumulative Usage as gg saved it
 after its last call, or null when `resume` is null, so the Harness can give this call's share; `runDirectory` is the
 Run's directory, `<common dir>/gg/runs/<run>`, where a Harness keeps what it writes for the Run's calls, such as a
-persona file (request 3.2); `timeouts` is the Agent's own, as configured (`{ stallMs, wallMs }`), or `{}`. The Harness
+persona file (request 3.2); `scratch` is the Visit's scratch directory, a copy of the worktree the Agent may write
+in, or null for a Procedure that sets no `scratch` (ADR 0039); `timeouts` is the Agent's own, as configured (`{ stallMs, wallMs }`), or `{}`. The Harness
 receives the Persona bytes, never a path. Every path of the call:
 
 ```text paths:SentCall
@@ -140,6 +142,7 @@ schema.enum[]: string
 schema.min?: number (referencePaths.SchemaNode)
 schema.max?: number (referencePaths.SchemaNode)
 cwd: string
+scratch: string | null
 resume: string | null
 previousUsage: object | null
 previousUsage.inputTokens: number | null (events.Usage)
@@ -353,7 +356,7 @@ is refused (`events.Usage`, `events.md`).
 ## The fake harness
 
 `test/support/fake-harness.ts` stands in for a Harness in every test: it never spawns anything, and a test scripts it.
-Its scripting version is `FAKE_HARNESS_VERSION = 9`, and every scripting key below is frozen with it. Its
+Its scripting version is `FAKE_HARNESS_VERSION = 10`, and every scripting key below is frozen with it. Its
 `launchProfile` is `null`, which a test replaces on the object it builds. Its result holds null for `repositoryDigest`,
 `agentCliVersion`, `effectiveModel` and `effectiveEffort` unless a script gives one.
 

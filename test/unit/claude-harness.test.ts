@@ -3,6 +3,7 @@ import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import * as claude from '../../lib/harnesses/claude.ts';
 import type * as model from '../../lib/model.ts';
 import * as recordedCli from '../support/recorded-cli.ts';
@@ -592,4 +593,70 @@ test('the version check passes a CLI at or above 2.1.328, comparing each part as
     passed.push([version, checks.find(({ name }) => name === 'version')?.ok === true]);
   }
   assert.deepEqual(passed, VERSIONS);
+});
+
+// --- A Visit's scratch directory (ADR 0039 points 6 and 7)
+
+// A scratch directory under gg's user directory, on each platform the launch sites build for.
+const SCRATCH = {
+  win32: String.raw`C:\Users\person\.agents\gg\scratch\e1.review.1`,
+  linux: '/home/person/.agents/gg/scratch/e1.review.1',
+} as const;
+// The same directory as an absolute rule path: Claude matches a Windows path in POSIX form, its drive as /c
+// (Claude Code's permissions docs, read 2026-12-05).
+const SCRATCH_RULE = {
+  win32: '//c/Users/person/.agents/gg/scratch/e1.review.1/**',
+  linux: '//home/person/.agents/gg/scratch/e1.review.1/**',
+} as const;
+
+test('every launch with a scratch directory adds it with --add-dir, and a null one leaves the launch as it was', () => {
+  const wrong = LAUNCH_SITES.flatMap(({ agent, resume, platform, contextBudget }) => {
+    const budgeted = contextBudget === undefined ? agent : { ...agent, contextBudget };
+    const site = `${agent.access} network ${agent.network} resume ${resume} on ${platform} budget ${contextBudget}`;
+    const without = launched({ agent: budgeted, call: { resume }, platform });
+    const unset = launched({ agent: budgeted, call: { resume, scratch: null }, platform });
+    const granted = launched({ agent: budgeted, call: { resume, scratch: SCRATCH[platform] }, platform });
+    return [
+      ...(isDeepStrictEqual(unset, without) ? [] : [`${site}: a null scratch changed the launch`]),
+      ...(flagValue(granted.argv, '--add-dir') === SCRATCH[platform] ? [] : [`${site}: no --add-dir of the scratch`]),
+    ];
+  });
+  assert.deepEqual(wrong, []);
+});
+
+// The grant is Edit and Write under the scratch directory and nothing else: the Declared Commands and read-only git
+// keep their rules, so a command runs in the copy as in the worktree (Q3 A), and the mode stays manual with no prompt,
+// which refuses an edit anywhere else.
+test('a read-only call with a scratch directory may edit and write only there, under the same command rules', () => {
+  const found = (['win32', 'linux'] as const).map((platform) => {
+    const before = launched({ agent: READER, platform });
+    const granted = launched({ agent: READER, call: { scratch: SCRATCH[platform] }, platform });
+    const [was, is] = [settingsOf(before).permissions, settingsOf(granted).permissions];
+    return {
+      platform,
+      toolsAdded: [...offered(granted)].filter((tool) => !offered(before).has(tool)).sort(),
+      allowAdded: is.allow.filter((rule) => !was.allow.includes(rule)).sort(),
+      allowDropped: was.allow.filter((rule) => !is.allow.includes(rule)),
+      denySame: isDeepStrictEqual(is.deny, was.deny),
+      mode: flagValue(granted.argv, '--permission-mode'),
+      prompts: flagValue(granted.argv, '--permission-prompts'),
+      restricted: granted.argv.includes('--restricted'),
+    };
+  });
+  const expected = (platform: 'win32' | 'linux') => ({
+    platform,
+    toolsAdded: ['Edit', 'Write'],
+    allowAdded: [`Edit(${SCRATCH_RULE[platform]})`, `Write(${SCRATCH_RULE[platform]})`],
+    allowDropped: [],
+    denySame: true,
+    mode: 'manual',
+    prompts: 'none',
+    restricted: true,
+  });
+  assert.deepEqual(found, [expected('win32'), expected('linux')]);
+});
+
+// A scratch call adds to the argv and the settings file, so the profile the Config Hash pins moves (ADR 0039 point 6).
+test('the launch profile is claude-headless at version 4', () => {
+  assert.deepEqual(claude.launchProfile, { name: 'claude-headless', version: 4 });
 });

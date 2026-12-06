@@ -6,6 +6,7 @@ import * as referencePaths from '../reference-paths.ts';
 import type * as runContext from '../run-context.ts';
 import * as codexDoctor from './codex-doctor.ts';
 import * as codexHandoffHook from './codex-handoff-hook.ts';
+import * as codexKeys from './codex-keys.ts';
 import * as codexListings from './codex-listings.ts';
 import * as codexPlugins from './codex-plugins.ts';
 import * as codexRun from './codex-run.ts';
@@ -25,7 +26,7 @@ export const name = 'codex';
 
 // The launch profile the Config Hash pins: its name and version (ADR 0031). A change to the argv or environment of a
 // call this version admits bumps the version; argv added for an Agent it refused at preflight does not (ADR 0033).
-export const launchProfile: runContext.LaunchProfile = { name: 'codex-exec', version: 2 };
+export const launchProfile: runContext.LaunchProfile = { name: 'codex-exec', version: 3 };
 
 // The Capabilities #479's recordings show, a field not shown exact unsupported (Q15 A, ADR 0031 point 5). The call runs
 // in Codex's own sandbox, which is its confinement.
@@ -76,6 +77,8 @@ export interface CodexCall {
   fork?: boolean;
   runDirectory: string;
   access: string;
+  // The Visit's scratch directory, the one place a read-only Agent may write, or null (ADR 0039).
+  scratch?: string | null;
 }
 
 // A launch: the argv after the executable, the environment gg adds, the files it names by path, which the Harness
@@ -195,42 +198,6 @@ const callSkills = (home: string, declared: codexSkills.Skill[], plugins: Instal
   ),
 ];
 
-// Codex takes a -c value as TOML: a JSON string is a TOML basic string once DEL is escaped (ported, feature-flow
-// 89e1d67 lib/toolkit.mjs:139-141).
-const tomlString = (text: string) => JSON.stringify(text).replace(/\u007f/g, '\\u007f');
-
-// One inline table of `entries`, each id a quoted key, since Codex splits a -c key on every '.' (D11 A).
-const table = (key: string, entries: [string, boolean][]) =>
-  `${key}={${entries.map(([id, enabled]) => `${tomlString(id)}={enabled=${enabled}}`).join(',')}}`;
-
-// Every key an empty start needs, set on every call (ADR 0031 point 2, D10 A, Q18 A).
-const profileKeys = (cwd: string, hooks: boolean) => [
-  'approval_policy="never"',
-  'windows.sandbox="mxc"',
-  // A server's OAuth login stays in the OS keyring, never in a file in gg's Codex home (ADR 0035 point 3).
-  'mcp_oauth_credentials_store="keyring"',
-  `projects={${tomlString(cwd)}={trust_level="untrusted"}}`,
-  `features.hooks=${hooks}`,
-  'features.apps=false',
-  'features.tool_suggest=false',
-  'check_for_update_on_startup=false',
-  'project_doc_max_bytes=0',
-  'skills.include_instructions=false',
-  'allow_login_shell=false',
-];
-
-// The keys of an Agent with a contextBudget (#485): the hand-off hook, its command its commandWindows too (request
-// 3.2), which keeps each thread's last ask in the Run directory, and compaction at 125% of the budget as the backstop
-// behind it (ADR 0029 point 1; #479 `compaction` shows the key compacts).
-function handoffKeys(budget: number, runDirectory: string) {
-  const command = tomlString(codexHandoffHook.command(budget, join(runDirectory, 'handoff-hook')));
-  const handler = `{type="command",command=${command},commandWindows=${command},timeout=30}`;
-  return [
-    `hooks={PostToolUse=[{matcher=".*",hooks=[${handler}]}]}`,
-    `model_auto_compact_token_limit=${Math.ceil(budget * 1.25)}`,
-  ];
-}
-
 // The argv and environment of the launch profile (ADR 0031), and the files they name. A listing Codex lacks a tool
 // in fails here, before any spawn, as does a listed server holding a token since preflight (ADR 0031 point 7).
 function launchArgsIn(homes: Homes, call: CodexCall, tools: CodexTools, listings: Listings): Launch {
@@ -250,16 +217,18 @@ function launchArgsIn(homes: Homes, call: CodexCall, tools: CodexTools, listings
   // The Run's Tickets share its directory, so each call's final message has a file of its own.
   const lastMessage = join(call.runDirectory, `codex-last-message-${config.sha256(call.marker)}.json`);
   const enabled = new Set(plugins.map(({ pluginId }) => pluginId));
+  const sandbox = codexKeys.sandboxOf(call, access);
   const overrides = [
-    ...(modelName == null ? [] : [`model=${tomlString(modelName)}`]),
-    ...(effort == null ? [] : [`model_reasoning_effort=${tomlString(effort)}`]),
-    ...profileKeys(call.cwd, budget !== null),
-    ...(budget === null ? [] : handoffKeys(budget, call.runDirectory)),
+    ...(modelName == null ? [] : [`model=${codexKeys.tomlString(modelName)}`]),
+    ...(effort == null ? [] : [`model_reasoning_effort=${codexKeys.tomlString(effort)}`]),
+    ...codexKeys.profileKeys(call.cwd, budget !== null),
+    ...sandbox.keys,
+    ...(budget === null ? [] : codexKeys.handoffKeys(budget, call.runDirectory)),
     ...(enabled.size
       ? [
           // Without `_default` a store plugin's own `enabled=true` outranks its entry here, so its tool servers load;
           // with it, only an entry saying true turns a plugin on, one installed after the listing too (#481 D6 A).
-          table('plugins', [
+          codexKeys.table('plugins', [
             ['_default', false],
             ...listings.plugins.map(({ pluginId }): [string, boolean] => [pluginId, enabled.has(pluginId)]),
           ]),
@@ -267,7 +236,7 @@ function launchArgsIn(homes: Homes, call: CodexCall, tools: CodexTools, listings
       : []),
     ...(listings.mcp.length
       ? [
-          table(
+          codexKeys.table(
             'mcp_servers',
             listings.mcp.map(({ name: server }) => [server, tools.mcp.includes(server)]),
           ),
@@ -277,9 +246,9 @@ function launchArgsIn(homes: Homes, call: CodexCall, tools: CodexTools, listings
   ];
   const argv = [
     'exec',
-    ...['-s', access, '-C', call.cwd],
-    // Resume and fork take exec's -s and -C only before them, and their turn runs under them (ADR 0031 point 3, #479
-    // D18 A).
+    ...[...sandbox.flags, '-C', call.cwd],
+    // Resume and fork take exec's -s, --add-dir and -C only before them, and their turn runs under them (ADR 0031
+    // point 3, #479 D18 A).
     ...(call.resume === null ? [] : [call.fork === true ? 'fork' : 'resume', call.resume]),
     ...overrides.flatMap((override) => ['-c', override]),
     // Without it no hook fires, silently (#479 `hooks-untrusted`); the project stays untrusted, so its hooks stay out.
