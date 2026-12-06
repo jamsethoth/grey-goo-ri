@@ -61,9 +61,13 @@ test(
       'red',
       'green',
       'reviewer',
+      'ci-check',
+      'qa',
       'owner-review',
       'apply-decisions',
       'reviewer',
+      'ci-check',
+      'qa',
       ...repositoryFlow.PASSED,
     ]);
   },
@@ -135,6 +139,8 @@ test('an accepted batch publishes with no further review', async (t) => {
     'red',
     'green',
     'reviewer',
+    'ci-check',
+    'qa',
     'owner-review',
     ...repositoryFlow.PASSED,
   ]);
@@ -170,12 +176,18 @@ test('a passing review with minors after two applied batches publishes without a
     'red',
     'green',
     'reviewer',
+    'ci-check',
+    'qa',
     'owner-review',
     'apply-decisions',
     'reviewer',
+    'ci-check',
+    'qa',
     'owner-review',
     'apply-decisions',
     'reviewer',
+    'ci-check',
+    'qa',
     ...repositoryFlow.PASSED,
   ]);
 });
@@ -199,22 +211,21 @@ test('a Clarify round reaches the owner with 1 to 5 questions and never with 6',
   ]);
 });
 
-// The routing of review's passed table before #613, which Q5 A keeps, with Q3 A's batch: a passing review that holds a
-// minor or an item for the owner goes to the batch.
-function routedBefore({ response, repeatPassed }: repositoryFlow.ReviewCase) {
+// Where each kind of review goes: the routing before #613, which its Q5 A keeps, but a passing review, whatever it
+// holds for the owner, goes to the CI gate before QA (#616 Q1 A).
+function afterReview({ response, repeatPassed }: repositoryFlow.ReviewCase) {
   const severities = response.findings.map(({ severity }) => severity);
   const passing =
     response.claim === 'ok' &&
     response.definitionOfDoneMet &&
     response.redGreenEvidenceOk &&
     severities.every((severity) => severity === 'minor');
-  if (passing) return severities.length || response.forOwner.length ? 'batch' : 'ok';
-  if (!repeatPassed) return 'repeat';
-  return response.needsTest ? 'retest' : 'changes';
+  if (passing) return 'ci-check';
+  if (!repeatPassed) return 'senior-dev';
+  return response.needsTest ? 'red' : 'implementer-fix';
 }
 
-// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
-test("review's Outcome for every kind of review is the routing before #613, a pass holding something for the owner a batch", () => {
+test('every kind of passing review goes to the CI gate before QA, and every other kind where it went before', () => {
   const procedure = repositoryFlow.procedureAt('reviewer');
   assert.ok(procedure, 'the reviewer Vertex runs a Procedure');
   const cases = repositoryFlow.reviewCases();
@@ -222,8 +233,11 @@ test("review's Outcome for every kind of review is the routing before #613, a pa
   const wrong = cases
     .map((reviewCase) => ({
       ...reviewCase,
-      expected: routedBefore(reviewCase),
-      got: repositoryFlow.visitOutcome(procedure, reviewCase.response, { othersPass: reviewCase.repeatPassed }),
+      expected: afterReview(reviewCase),
+      got: repositoryFlow.nextVertex(
+        'reviewer',
+        repositoryFlow.visitOutcome(procedure, reviewCase.response, { othersPass: reviewCase.repeatPassed }),
+      ),
     }))
     .filter(({ expected, got }) => expected !== got);
   assert.deepEqual(wrong, []);
@@ -231,13 +245,10 @@ test("review's Outcome for every kind of review is the routing before #613, a pa
 
 // Each Agent answers in the schemas of the agent Actions its Vertices run; its Persona's report asks for exactly those
 // fields, so a field such as forOwner is never left for the Agent to guess (#613).
-// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
-test("each field a repository Agent's schemas hold is asked for by its Persona, and nothing else, Clarify's too", () => {
+test("each field a repository Agent's schemas hold is asked for by its Persona, and nothing else, QA's too", () => {
   const reports = repositoryFlow.agentReports();
-  assert.ok(
-    reports.some(({ vertices }) => vertices.includes('clarify')),
-    `an Agent runs clarify: ${JSON.stringify(reports.map(({ name, vertices }) => [name, vertices]))}`,
-  );
+  const placed = reports.flatMap(({ vertices }) => vertices);
+  assert.ok(placed.includes('clarify') && placed.includes('qa'), `an Agent runs clarify and qa: ${placed.join(', ')}`);
   for (const { name, fields, asked } of reports)
     assert.deepEqual(asked, fields, `${name}'s Persona asks for its schemas' fields`);
 });
@@ -292,6 +303,12 @@ test('an owner decision is read only where it pairs with what its Approval Reque
   });
   assert.ok(gates.includes('owner-review.ask.decision'), `the batch decision is read: ${JSON.stringify(gates)}`);
   assert.deepEqual(misread, []);
+  assert.deepEqual(sources(vertices['owner-review']).sort(), [
+    'qa.qa.response.findings',
+    'qa.qa.response.forOwner',
+    'reviewer.review.response.findings',
+    'reviewer.review.response.forOwner',
+  ]);
   const unread = readers.flatMap(([name, vertex]) => {
     const read = sources(vertex);
     const gates = sources(vertex).filter((path) => path.endsWith('.ask.decision'));
@@ -339,7 +356,7 @@ test('a failed apply retries on the senior Agent with the owner reply and the it
   });
   const { result } = await repositoryFlow.runAnswering(fixture, [answer('owner-review', 'apply', 'Reject NaN.')]);
   assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
-  assert.deepEqual(exampleRun.visited(fixture).slice(5, 9), [
+  assert.deepEqual(exampleRun.visited(fixture).slice(7, 11), [
     'owner-review',
     'apply-decisions',
     'senior-apply',
@@ -488,9 +505,13 @@ test('an owner-only batch whose apply step changes a test it names publishes wit
     'red',
     'green',
     'reviewer',
+    'ci-check',
+    'qa',
     'owner-review',
     'apply-decisions',
     'reviewer',
+    'ci-check',
+    'qa',
     ...repositoryFlow.PASSED,
   ]);
 });
@@ -520,25 +541,28 @@ test("baseline runs the full suite, each agent's step the changed tests, and eve
   assert.deepEqual(others.flatMap(commandsOf), expected);
 });
 
-test('the test command is the full suite and test-changed is the changed stage', () => {
+// QA follows test-file with a path, so a probe runs only the test that should catch it (#616 Q2 A).
+test("the test command is the full suite, test-changed the changed stage and test-file node's test runner", () => {
   const { commands } = repositoryFlow.source();
   assert.equal(commands.test, 'node scripts/run-suite.ts');
   assert.equal(commands['test-changed'], 'node scripts/run-suite.ts changed');
+  assert.equal(commands['test-file'], 'node --test --test-timeout=180000');
 });
 
-// The gate skips the merge state on a draft, so it runs again once the PR is ready (#608 Q2 A, #580 Q1 A).
-test('the CI gate runs on the draft PR before publish marks it ready, then on the ready PR', async (t) => {
+// QA runs on a head CI passed (#616 Q1 A). The gate skips the merge state on a draft, so it runs again once the PR is
+// ready (#608 Q2 A, #580 Q1 A).
+test('the CI gate runs on the draft PR before QA and at publish, then on the ready PR', async (t) => {
   const fixture = await repositoryFlow.repositoryFixture(t, repositoryFlow.cleanPass());
   const gateRuns = repositoryFlow.gateRuns(fixture);
   const { result } = await repositoryFlow.runAnswering(fixture, []);
   assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
-  assert.deepEqual(gateRuns, [{ draft: true }, { draft: false }]);
+  assert.deepEqual(gateRuns, [{ draft: true }, { draft: true }, { draft: false }]);
 });
 
 test('a CI gate that fails at publish ends at needs-human with its reason on the Ticket, the PR a draft', async (t) => {
   const fixture = await repositoryFlow.repositoryFixture(t, repositoryFlow.cleanPass());
   const lastLine = 'failed: condition 1, mergeable: PR #7 reads CONFLICTING';
-  repositoryFlow.gateRuns(fixture, { failing: 1, lastLine });
+  repositoryFlow.gateRuns(fixture, { failing: 2, lastLine });
   const { result } = await repositoryFlow.runAnswering(fixture, []);
   assert.equal(result.outcome, 'needs-human', JSON.stringify(result));
   assert.deepEqual(exampleRun.visited(fixture).slice(-2), ['publish', 'needs-human']);
@@ -549,14 +573,15 @@ test('a CI gate that fails at publish ends at needs-human with its reason on the
 test("a ready PR whose merge is blocked ends at needs-human with the gate's reason on the Ticket", async (t) => {
   const fixture = await repositoryFlow.repositoryFixture(t, repositoryFlow.cleanPass());
   const lastLine = 'failed: condition 5, merge state: PR #7 reads BLOCKED';
-  repositoryFlow.gateRuns(fixture, { failing: 2, lastLine });
+  repositoryFlow.gateRuns(fixture, { failing: 3, lastLine });
   const { result } = await repositoryFlow.runAnswering(fixture, []);
   assert.equal(result.outcome, 'needs-human', JSON.stringify(result));
   assert.deepEqual(exampleRun.visited(fixture).slice(-3), ['publish', 'ready-check', 'needs-human']);
   assert.equal(repositoryFlow.ticketComments(fixture, lastLine).length, 1, 'one Ticket comment gives the reason');
 });
 
-// Every Brief lists every Declared Command, so each Agent's Persona says which it runs (#580 Q2 A).
+// Every Brief lists every Declared Command, so each Agent's Persona says which it runs (#580 Q2 A), and when the
+// orchestrator runs the gate, before QA too (#616 Q1 A).
 test('every Agent is told never to run ci, and each that writes to run test-changed and not test', () => {
   const told = Object.entries(repositoryFlow.source().agents).map(([name, { persona, access }]) => {
     // Persona lines wrap, so each is read as one line.
@@ -569,14 +594,16 @@ test('every Agent is told never to run ci, and each that writes to run test-chan
     return {
       name,
       neverCi: /\bnever run the `ci` command\b/i.test(text),
+      gateBeforeQa: /\bthe orchestrator runs it before QA\b/.test(text),
       ...(access === 'workspace-write' ? testCommand : {}),
     };
   });
-  const writes = { neverCi: true, testChanged: true, notTest: true, fullTestCommand: false };
+  const writes = { neverCi: true, gateBeforeQa: true, testChanged: true, notTest: true, fullTestCommand: false };
   assert.deepEqual(told, [
     { name: 'implementer', ...writes },
-    { name: 'reviewer', neverCi: true },
+    { name: 'reviewer', neverCi: true, gateBeforeQa: true },
     { name: 'senior', ...writes },
-    { name: 'clarifier', neverCi: true },
+    { name: 'clarifier', neverCi: true, gateBeforeQa: true },
+    { name: 'qa', neverCi: true, gateBeforeQa: true },
   ]);
 });

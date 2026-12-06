@@ -11,9 +11,11 @@ import * as approvalFlow from './approval-flow.ts';
 import * as exampleRun from './example-run.ts';
 import type * as fakeHarnessModule from './fake-harness.ts';
 import * as golden from './golden.ts';
+import * as tempDirectory from './temp-directory.ts';
 
 const DIRECTORY = new URL('../../.agents/gg/', import.meta.url);
-const text = (name: string) => readFileSync(new URL(name, DIRECTORY), 'utf8');
+// A file of the repository's configuration.
+export const text = (name: string) => readFileSync(new URL(name, DIRECTORY), 'utf8');
 
 export interface RepositoryAgent {
   persona: string;
@@ -72,13 +74,15 @@ export function repositoryConfig(): golden.GoldenConfig {
 }
 
 // The golden fixture configured as this repository, its Execution at the Flow's entry, on the requires suite, with
-// approvalFlow.OWNER holding write permission. It runs nothing.
+// approvalFlow.OWNER holding write permission and a scratch root for QA's Visits. A QA Visit `responses` does not
+// script passes with nothing to report. It runs nothing.
 export async function repositoryFixture(t: TestContext, responses: fakeHarnessModule.ScriptedResponses) {
-  const fixture = await exampleRun.exampleFixture(t, { responses });
+  const fixture = await exampleRun.exampleFixture(t, { responses: { ...qaPasses(4), ...responses } });
   const configured = repositoryConfig();
   golden.configure(fixture, (goldenConfig) => Object.assign(goldenConfig, configured));
   fixture.files = configured.files;
   fixture.gh.permissions.set(approvalFlow.OWNER, 'write');
+  Object.assign(fixture.options, { scratchRoot: tempDirectory.tempDirectory(t, 'gg-scratch-root-') });
   return fixture;
 }
 export type RepositoryFixture = Awaited<ReturnType<typeof repositoryFixture>>;
@@ -184,6 +188,33 @@ export const minor = (issue: string) => ({
   testFile: '',
 });
 
+// QA's Structured Response (#616): the rows of its report, its findings in the review's finding shape, and its items
+// for the owner.
+export const qaCheck = (item: string, result: 'pass' | 'fail' | 'unverified' = 'pass') => ({
+  item,
+  expected: `what ${item} should give`,
+  observed: `what ${item} gave`,
+  result,
+});
+export const qaResponse = (
+  claim: string,
+  {
+    checks = [qaCheck('add returns the sum')],
+    findings = [],
+    items = [],
+  }: { checks?: ReturnType<typeof qaCheck>[]; findings?: object[]; items?: ReturnType<typeof forOwner>[] } = {},
+) => ({ claim, reason: 'none', summary: `QA says ${claim}.`, checks, findings, forOwner: items, diagnosis: '' });
+// QA's Visit `visit` answering `response`.
+export const qaAnswers = (visit: number, response: object) => ({
+  [exampleRun.call('qa', visit, 'qa')]: { files: {}, response },
+});
+// QA passing with nothing to report at each of its Visits 1 to `visits`.
+const qaPasses = (visits: number) =>
+  Object.assign({}, ...Array.from({ length: visits }, (_, index) => qaAnswers(index + 1, qaResponse('ok')))) as Record<
+    string,
+    fakeHarnessModule.ScriptedResponse
+  >;
+
 // The scripted Attempts of a pass from red to the first review, after Clarify settled: red, green and the reviewer's
 // `review`.
 export const buildPass = (review: object, green: object = greenResponse()) => ({
@@ -271,7 +302,8 @@ export interface ReviewCase {
   repeatPassed: boolean;
 }
 const FINDING_SETS = [[], ['minor'], ['major'], ['minor', 'blocker']];
-const product = <Item>(lists: Item[][]): Item[][] =>
+// Every combination of one item from each list.
+export const product = <Item>(lists: Item[][]): Item[][] =>
   lists.reduce<Item[][]>((combos, list) => combos.flatMap((combo) => list.map((item) => [...combo, item])), [[]]);
 export function reviewCases(): ReviewCase[] {
   const flags = [true, false];
@@ -291,12 +323,19 @@ export function reviewCases(): ReviewCase[] {
   );
 }
 
+// The Vertex an Outcome of `vertex` enters while its Bounds last, or undefined when it names none.
+export function nextVertex(vertex: string, outcomeName: string | null): string | undefined {
+  const route = source().flows.default!.ticket.vertices[vertex]?.route as Record<string, unknown> | undefined;
+  const target = route?.[outcomeName ?? ''];
+  return typeof target === 'string' ? target : (target as { to?: string } | undefined)?.to;
+}
+
 // The Outcome a Visit of `procedure` decides for an agent response that parsed: each response Check judged on it, as
-// the Visit runs it, and every other Check (a repeat) passed or failed as `othersPass` says.
+// the Visit runs it, and every other Check (a repeat) passed or failed as `othersPass` says. `inputs` are the Vertex's.
 export function visitOutcome(
   procedure: RepositoryProcedure,
   response: { claim: string; [field: string]: unknown },
-  { othersPass = true } = {},
+  { othersPass = true, inputs = {} }: { othersPass?: boolean; inputs?: Record<string, unknown> } = {},
 ) {
   const checks = procedure.actions
     .filter((action) => action.do === 'check')
@@ -311,6 +350,7 @@ export function visitOutcome(
   const scope = {
     response,
     claim: response.claim,
+    inputs,
     check: Object.fromEntries(checks.map(({ name, passed }) => [name, passed ? 'passed' : 'failed'])),
   };
   const token = { requires: [], ...procedure.claimTokens?.[response.claim] };
