@@ -10,8 +10,8 @@ import * as tempDirectory from '../support/temp-directory.ts';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const launcherUrl = new URL('../../scripts/run-suite.ts', import.meta.url);
-// The machine's own cap, as the launcher computes it; the cases assert the rest of the command line literally.
-const concurrency = `--test-concurrency=${Math.min(12, Math.max(1, availableParallelism() - 1))}`;
+// The machine's own cap off CI, as the launcher computes it; the cases assert the rest of the command line literally.
+const concurrency = `--test-concurrency=${Math.min(4, Math.max(1, availableParallelism() - 1))}`;
 // ADR 0018: Prettier, ESLint and tsc run as node plus each package's own bin script, before the tests, in every stage.
 const checks = [
   ['node_modules/prettier/bin/prettier.cjs', '--check', '.'],
@@ -21,11 +21,16 @@ const checks = [
 // Each test step gives every case the one case timeout (#600, D5 A).
 const caseLimit = ['--test-timeout=900000'];
 
-test('the full stage runs node --test over the whole suite in the repo root, at most twelve files at once', () => {
+test('the full stage runs node --test over the whole suite in the repo root, at most four files at once off CI', () => {
   const suite = runSuite.suiteCommand({}, []);
   assert.equal(suite.command, process.execPath);
   assert.deepEqual(suite.steps.at(-1), [...caseLimit, '--test', concurrency]);
   assert.equal(resolve(suite.cwd), resolve(root));
+});
+
+test('on CI a stage runs up to twelve files at once, one fewer than the cores', () => {
+  const onCi = `--test-concurrency=${Math.min(12, Math.max(1, availableParallelism() - 1))}`;
+  assert.deepEqual(runSuite.suiteCommand({ CI: 'true' }, []).steps.at(-1), [...caseLimit, '--test', onCi]);
 });
 
 test('the full stage runs the format check, lint and the type check before the tests', () => {

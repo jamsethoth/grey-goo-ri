@@ -168,8 +168,9 @@ export function suiteCommand(env: Record<string, string | undefined>, argv: stri
   });
   // Saturating the machine slows every test: on a 20-core machine the suite took 680 s at 2 files at once, 440 s at 4,
   // 345 s at 8 and 339 s at 12 (grey-goo-ri issue #143), against 652 s at the default 19 (grey-goo-ri PR #141). Small
-  // CI runners keep their default of one fewer than their cores.
-  const concurrency = Math.min(12, Math.max(1, availableParallelism() - 1));
+  // CI runners keep their default of one fewer than their cores. Off CI a stage takes at most 4, so the machine it
+  // shares stays usable (docs/testing.md, Priority).
+  const concurrency = Math.min(env.CI ? 12 : 4, Math.max(1, availableParallelism() - 1));
   const base = { command: process.execPath, cwd: root, env: { ...Object.fromEntries(kept), ...GIT_CONFIG } };
   // The check job and the suite stages already run CHECKS, so the coverage stage runs only the measured tests.
   if (argv[0] === 'coverage') {

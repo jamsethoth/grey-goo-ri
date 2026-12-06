@@ -228,6 +228,13 @@ base priority 6, still ahead, and leave the freeze. That evidence is Windows' al
 milder nice 10: on Linux a nice-10 thread gets about a tenth of a core it shares with a nice-0 thread, where nice 19
 would give it under 2%.
 
+The idle class alone did not end the freezes. With up to twelve files at once, a full stage beside a check left 170 to
+230 threads ready on that machine's four efficient cores, and freezes of 0.6 to 2.3 s came back: taking turns at
+priority 4 behind that queue still kept the compositor's thread waiting, and the starvation boost lifts only a few
+starved threads each pass. So off CI a stage runs at most four test files at once (`CI` unset); CI keeps up to twelve,
+one fewer than its cores. Four at once cost the full suite about 100 s on a 20-core machine, 440 s against 339 s at
+twelve (grey-goo-ri issue #143).
+
 The cost is time on a busy machine. At the idle class a stage's thread runs only when no thread at normal priority wants
 its core, or once Windows' starvation boost runs it after about 4 s of waiting. Two fixed 5 s clocks no longer depend on
 prompt scheduling (#594): the launch stall clock's cases move their own clock, and the census settles at normal
