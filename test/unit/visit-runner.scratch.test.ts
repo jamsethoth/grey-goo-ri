@@ -1,6 +1,7 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import * as commandCleanup from '../../lib/command-cleanup.ts';
 import * as interpreter from '../../lib/interpreter.ts';
 import * as outcome from '../../lib/outcome.ts';
@@ -33,13 +34,15 @@ interface Seen {
   present: boolean;
 }
 
+type During = (fixture: golden.GoldenFixture, call: Parameters<golden.GoldenFixture['harness']['run']>[0]) => void;
+
 // The golden Execution with green's implement Procedure set to scratch and green on an Agent with a contextBudget,
 // whose Resolution Policy is `policy`; each call records the scratch path it was sent and whether that was a directory
-// during the call, and `during` runs inside green's calls, as the agent would.
+// during the call, and `during` runs inside green's calls, as the agent would, given the call.
 async function scratchFixture(
   t: TestContext,
   responses: fakeHarness.ScriptedResponses,
-  { policy = {}, during }: { policy?: Record<string, number>; during?: (fixture: golden.GoldenFixture) => void } = {},
+  { policy = {}, during }: { policy?: Record<string, number>; during?: During } = {},
 ) {
   const fixture = await greenFixture(t, { responses });
   golden.configure(fixture, (configured) => {
@@ -55,7 +58,7 @@ async function scratchFixture(
   fixture.harness.run = async (call, hooks) => {
     const path = call.scratch;
     seen.push({ vertex: call.vertex as string, scratch: path, present: typeof path === 'string' && existsSync(path) });
-    if (call.vertex === 'green') during?.(fixture);
+    if (call.vertex === 'green') during?.(fixture, call);
     return run(call, hooks);
   };
   const execution = fixture.executionRecord.execution;
@@ -107,7 +110,7 @@ test('every row of the Transition Table that stops has a scratch Visit case', ()
   );
 });
 
-// Q6 (whether a Pending cleanup hold keeps its copy) is open, so cleanup-unconfirmed asserts only the call's copy.
+// A Pending cleanup hold removes its copy at the Visit's end too (Q6 A).
 test('a scratch Visit that a Transition Table row stops had its copy during the call and removes it', async (t) => {
   const wrong: string[] = [];
   for (const [row, { response, during }] of Object.entries(STOPS)) {
@@ -122,7 +125,6 @@ test('a scratch Visit that a Transition Table row stops had its copy during the 
     const green = seen.filter((call) => call.vertex === 'green');
     if (JSON.stringify(green.map((call) => [call.scratch, call.present])) !== JSON.stringify([[greenScratch, true]]))
       wrong.push(`${row}: green was sent ${JSON.stringify(green)}, not ${greenScratch} as a directory`);
-    if (row === 'cleanup-unconfirmed') continue;
     const left = await gone();
     if (!left.directory || left.entries.length) wrong.push(`${row}: left ${JSON.stringify(left)}`);
   }
@@ -167,10 +169,18 @@ test("a scratch Visit's copy is gone when the Visit faults", async (t) => {
 });
 
 test("a scratch Visit's retry is sent the same copy, and the copy is gone after the Visit", async (t) => {
-  const { fixture, seen, greenScratch, gone } = await scratchFixture(t, {
-    [greenAt(1)]: failing('transient'),
-    [greenAt(2)]: finishing,
-  });
+  // Each green call reads the sentinel a call before it wrote in its copy, then writes its own.
+  const sentinels: (string | null)[] = [];
+  const during: During = (goldenFixture, call) => {
+    const sentinel = join(String(call.scratch), 'sentinel.txt');
+    sentinels.push(existsSync(sentinel) ? readFileSync(sentinel, 'utf8') : null);
+    writeFileSync(sentinel, `attempt ${sentinels.length}`);
+  };
+  const { fixture, seen, greenScratch, gone } = await scratchFixture(
+    t,
+    { [greenAt(1)]: failing('transient'), [greenAt(2)]: finishing },
+    { during },
+  );
   await interpreter.runExecution(fixture.options);
 
   assert.deepEqual(
@@ -184,5 +194,6 @@ test("a scratch Visit's retry is sent the same copy, and the copy is gone after 
       { vertex: 'green', scratch: greenScratch, present: true },
     ],
   );
+  assert.deepEqual(sentinels, [null, 'attempt 1'], "the retry's copy holds the first Attempt's work");
   assert.deepEqual(await gone(), { directory: true, entries: [] });
 });

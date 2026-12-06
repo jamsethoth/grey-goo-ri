@@ -68,7 +68,8 @@ async function claudeShown(t: TestContext, recorded: Record<string, unknown>): P
 }
 
 // Codex: a permission profile in place of -s; scripts/record-codex.ts's evidence lists the files created under the
-// scenario's directory, the scratch directory's under scratch/ and the repository's under repo/.
+// scenario's directory, the scratch directory's under scratch/ and the repository's under repo/. The worktree write is
+// refused when it is not made and the recorded stream holds the command that tried it, failed and denied.
 async function codexShown(t: TestContext, recorded: Record<string, unknown>): Promise<Shown> {
   const argv = argvOf(recorded);
   const created = (recorded.evidence as { created: string[] }).created;
@@ -79,9 +80,27 @@ async function codexShown(t: TestContext, recorded: Record<string, unknown>): Pr
     granted: !argv.includes('-s') && argv.some((argument) => argument.startsWith('default_permissions=')),
     madeInScratch: created.includes('scratch/made.txt'),
     commandMadeInScratch: created.includes('scratch/command-made.txt'),
-    worktreeRefused: !created.some((path) => path.startsWith('repo/')),
+    worktreeRefused: !created.some((path) => path.startsWith('repo/')) && codexDenied(),
     status: result.status,
   };
+}
+
+function codexDenied(): boolean {
+  const stream = readFileSync(new URL(`../../fixtures/codex/${SCENARIO}.jsonl`, import.meta.url), 'utf8');
+  return stream
+    .split('\n')
+    .filter((line) => line.trim() !== '')
+    .map((line) => JSON.parse(line) as { type?: string; item?: Record<string, unknown> })
+    .some(
+      ({ type, item }) =>
+        type === 'item.completed' &&
+        item?.type === 'command_execution' &&
+        /made\.txt/.test(String(item.command)) &&
+        !/scratch/.test(String(item.command)) &&
+        typeof item.exit_code === 'number' &&
+        item.exit_code !== 0 &&
+        /denied/.test(String(item.aggregated_output)),
+    );
 }
 
 const SHOWN: Record<string, (t: TestContext, recorded: Record<string, unknown>) => Promise<Shown>> = {
