@@ -2,6 +2,8 @@
   "commands": {
     "setup": "npm ci",
     "test": "node scripts/run-suite.ts",
+    "test-changed": "node scripts/run-suite.ts changed",
+    "ci": "node scripts/ci-gate.ts --workflow ci --dispatch-after 5 --find-cap 20 --poll 1 --unstable-wait 20 --deadline 28",
     "lint": "node node_modules/eslint/bin/eslint.js .",
     "typecheck": "node node_modules/typescript/bin/tsc -p tsconfig.json",
     "format": "node node_modules/prettier/bin/prettier.cjs --check ."
@@ -63,8 +65,8 @@
       },
       "actions": [
         { "id": "red", "do": "agent", "brief": "red.md", "schema": "red.schema.json" },
-        { "id": "red-check", "do": "check", "kind": "tests-fail", "command": "test", "testNames": "response.tests",
-          "recoverBrief": "tests-fail-recovery.md" },
+        { "id": "red-check", "do": "check", "kind": "tests-fail", "command": "test-changed",
+          "testNames": "response.tests", "recoverBrief": "tests-fail-recovery.md" },
         { "id": "commit", "do": "commit", "type": "test" }
       ],
       "recover": { "max": 1, "brief": "recover.md" },
@@ -83,7 +85,7 @@
       },
       "actions": [
         { "id": "green", "do": "agent", "brief": "green.md", "schema": "implement.schema.json" },
-        { "id": "test", "do": "check", "kind": "command", "command": "test", "recoverBrief": "command-recovery.md" },
+        { "id": "test", "do": "check", "kind": "command", "command": "test-changed", "recoverBrief": "command-recovery.md" },
         { "id": "commit", "do": "commit", "type": "feat" },
         { "id": "push", "do": "push" },
         { "id": "pr", "do": "pr-upsert", "body": "pr-body.md",
@@ -105,7 +107,7 @@
       },
       "actions": [
         { "id": "fix", "do": "agent", "brief": "fix.md", "schema": "implement.schema.json" },
-        { "id": "test", "do": "check", "kind": "command", "command": "test", "recoverBrief": "command-recovery.md" },
+        { "id": "test", "do": "check", "kind": "command", "command": "test-changed", "recoverBrief": "command-recovery.md" },
         { "id": "commit", "do": "commit", "type": "fix" },
         { "id": "push", "do": "push" },
         { "id": "pr", "do": "pr-upsert", "body": "pr-body.md",
@@ -126,7 +128,7 @@
       },
       "actions": [
         { "id": "fix", "do": "agent", "brief": "apply.md", "schema": "implement.schema.json" },
-        { "id": "test", "do": "check", "kind": "command", "command": "test", "recoverBrief": "command-recovery.md" },
+        { "id": "test", "do": "check", "kind": "command", "command": "test-changed", "recoverBrief": "command-recovery.md" },
         { "id": "commit", "do": "commit", "type": "fix" },
         { "id": "push", "do": "push" },
         { "id": "pr", "do": "pr-upsert", "body": "pr-body.md",
@@ -177,10 +179,17 @@
     },
     "publish": {
       "actions": [
-        { "id": "test", "do": "check", "kind": "command", "command": "test" },
+        { "id": "test", "do": "check", "kind": "command", "command": "ci" },
         { "id": "pr", "do": "pr-upsert", "body": "pr-body.md",
           "with": { "report": "inputs.report", "red": "inputs.red", "green": "inputs.green", "redReport": "inputs.redReport" } },
         { "id": "pr-ready", "do": "pr-ready" }
+      ],
+      "passed": [],
+      "failed": []
+    },
+    "ready-check": {
+      "actions": [
+        { "id": "ci", "do": "check", "kind": "command", "command": "ci" }
       ],
       "passed": [],
       "failed": []
@@ -376,6 +385,10 @@
               "redReport": { "from": ["red.red.response", "senior-red.red.response"] },
               "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence", "apply-decisions.test.evidence", "senior-apply.test.evidence"] }
             },
+            "route": { "ok": "ready-check" }
+          },
+          "ready-check": {
+            "procedure": "ready-check",
             "route": { "ok": { "end": "ready-for-qa" } }
           }
         }

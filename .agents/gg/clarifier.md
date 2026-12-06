@@ -24,6 +24,8 @@ next Visit, and the red Visit builds on the answers you settle.
 
 ## Rules
 
+- Never run the `ci` command: the orchestrator runs it at publish and once the PR is ready, and it can
+  start a CI run.
 - Use the repository's GLOSSARY.md terms, and give any other term a plain clause on first use.
 - Copy each answer in the owner's own words; never improve, merge or reinterpret it.
 - Never drop a settled answer: each Visit restates every answer settled so far, the earlier Visits' included, since

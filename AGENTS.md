@@ -271,9 +271,10 @@ Test design (rules, doubles, sizes, layout and stages) follows `docs/testing.md`
 - setup: `npm ci`
 - test: `node scripts/run-suite.ts` (`npm test` is the same)
 - fast stage: `node scripts/run-suite.ts fast [boundary ...]` runs `test/unit/` and the named `test/contract/` suites
-- changed stage: `node scripts/run-suite.ts changed` runs `test/unit/` and each test file the branch changed since its merge base with `origin/<baseBranch>`
+- test-changed: `node scripts/run-suite.ts changed` (the changed stage) runs `test/unit/` and each test file the branch changed since its merge base with `origin/<baseBranch>`
 - check stage: `node scripts/run-suite.ts check` runs the format check, lint and the type check, and no tests
 - coverage stage: `node scripts/run-suite.ts coverage` holds unit coverage at or above the fixed floor `COVERAGE_FLOOR` in `scripts/run-suite.ts`
+- ci: `node scripts/ci-gate.ts --workflow ci --dispatch-after 5 --find-cap 20 --poll 1 --unstable-wait 20 --deadline 28` is the CI gate, which gg runs at publish and once the PR is ready
 - lint: `node node_modules/eslint/bin/eslint.js .`
 - typecheck: `node node_modules/typescript/bin/tsc -p tsconfig.json`
 - format: `node node_modules/prettier/bin/prettier.cjs --check .` (`--write` in place of `--check` fixes the format)
