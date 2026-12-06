@@ -1,8 +1,8 @@
 // A Visit's scratch directory (ADR 0039): a copy of the Ticket's worktree, outside the repository, that a scratch
 // Procedure's Agent may write in. It is a git worktree of its own, detached at the worktree's HEAD, so git in the copy
 // never touches the Ticket's index; it is made when the Visit starts its Actions and removed when the Visit ends.
-import { cpSync, existsSync, rmSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { cpSync, existsSync, lstatSync, rmSync } from 'node:fs';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import * as effectErrors from './effect-errors.ts';
 import * as integrity from './integrity.ts';
 import type * as locksModule from './locks.ts';
@@ -36,7 +36,16 @@ export async function create({ git, worktree, path }: { git: ScratchGit; worktre
   }
   await git.addDetachedWorktree(worktree, path);
   const gitFile = resolve(worktree, '.git');
-  cpSync(worktree, path, { recursive: true, dereference: true, filter: (source) => resolve(source) !== gitFile });
+  const filter = (source: string) => resolve(source) !== gitFile && copied(source);
+  cpSync(worktree, path, { recursive: true, dereference: true, filter });
+}
+
+// A link with no target, or one to its own directory or above it (a cycle), has no files to copy, so it is left out.
+function copied(source: string) {
+  if (!lstatSync(source).isSymbolicLink()) return true;
+  if (!existsSync(source)) return false;
+  const [target, parent] = [paths.pathKey(source), paths.pathKey(dirname(source))];
+  return parent !== target && !parent.startsWith(target + sep);
 }
 
 // Deletes the directory, then prunes its git worktree entry; a removal that fails warns with the path and never

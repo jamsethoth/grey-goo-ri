@@ -1,6 +1,6 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as locks from '../../lib/locks.ts';
 import * as paths from '../../lib/paths.ts';
@@ -82,6 +82,22 @@ test('a link in the worktree is copied as its files, so removing the copy leaves
   assert.equal(lstatSync(join(path, 'linked')).isSymbolicLink(), false, 'as a directory, not a link');
   await scratch.remove({ git: repo.git, worktree: repo.worktree, path, log: quiet });
   assert.equal(readFileSync(join(target, 'kept.txt'), 'utf8'), 'kept\n', "the link's target is untouched");
+});
+
+test('a link with no target, or one to its own ancestor, is left out of the copy', async (t) => {
+  const repo = await ticketRepo(t);
+  const gone = join(repo.root, 'gone');
+  mkdirSync(gone);
+  symlinkSync(gone, join(repo.worktree, 'node_modules', 'dead'), 'junction');
+  rmSync(gone, { recursive: true });
+  symlinkSync(repo.worktree, join(repo.worktree, 'node_modules', 'self'), 'junction');
+  const path = scratchOf(repo);
+
+  await scratch.create({ git: repo.git, worktree: repo.worktree, path });
+
+  assert.ok(existsSync(join(path, 'node_modules', 'pkg', 'index.js')), 'the rest of the folder is copied');
+  for (const link of ['dead', 'self'])
+    assert.equal(existsSync(join(path, 'node_modules', link)), false, `the copy holds no ${link}`);
 });
 
 test('removal deletes the copy and prunes its git worktree entry', async (t) => {
