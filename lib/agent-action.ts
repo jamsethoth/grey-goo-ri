@@ -1,6 +1,7 @@
 // The agent Action: its Attempts, each with its Brief and Session, a call to the pinned Agent's Harness (agent-call),
 // and the result the Transition Table makes of its Signals.
 import * as agentCall from './agent-call.ts';
+import * as agentEventFields from './agent-event-fields.ts';
 import * as agentHandoff from './agent-handoff.ts';
 import * as agentSession from './agent-session.ts';
 import * as attempt from './attempt.ts';
@@ -11,13 +12,13 @@ import type * as commandCleanup from './command-cleanup.ts';
 import * as config from './config.ts';
 import * as fallback from './fallback.ts';
 import type * as integrity from './integrity.ts';
-import * as jsonValue from './json-value.ts';
 import * as marker from './marker.ts';
 import * as paths from './paths.ts';
 import * as outcome from './outcome.ts';
 import * as record from './record.ts';
 import * as render from './render.ts';
 import * as rescue from './rescue.ts';
+import * as scratch from './scratch.ts';
 import type { Harness, HarnessResult, RunContext } from './run-context.ts';
 import * as terminal from './terminal.ts';
 import type * as visit from './visit.ts';
@@ -73,12 +74,13 @@ export async function agent(runContext: RunContext, running: visitScope.Running)
   }
 }
 
-// A complete Attempt's saved result, as attempt.run gives it, which no walk precedes: it reads nothing of the Visit's
-// Agents. Null for one that has none to give.
+// A complete Attempt's saved result, which no walk precedes: it reads nothing of the Visit's Agents. Null for one
+// that is not complete; a complete one is never called again, so one that saved no Resolution fails.
 function savedCall(runContext: RunContext, actionIdentity: marker.ActionIdentity): ActionResolution | null {
   if (!attempt.complete(runContext, actionIdentity)) return null;
   const evidence = writeAhead.findEntry(runContext.record, runContext.markerOf(actionIdentity), 'evidence')?.evidence;
-  return evidence?.usageDelta === undefined ? null : evidence;
+  if (evidence?.usageDelta !== undefined) return evidence;
+  throw new Error(`the completed call ${actionIdentity.action} saved no Resolution`);
 }
 
 // A recovery Brief's sections: each Check that failed in the pass before, with its output and how it failed (T4b). A
@@ -129,7 +131,7 @@ async function briefOf(runContext: RunContext, briefed: Attempt, commands: Recor
   return agentHandoff.withSection(text, handoff, runContext.harnessOf(briefed.runningAgent.agent)!);
 }
 
-// One Attempt. A completed one is never run again: runVisit routes every saved result but a retry's, which ends here.
+// One Attempt not yet complete: runVisit routes every saved result but a retry's, which agent() reads (savedCall).
 // The Brief is made before the Attempt starts; the call, with its response's validation, runs busy.
 function callAttempt(runContext: RunContext, running: Attempt): Promise<ActionResolution> {
   const executionRecord = runContext.record;
@@ -139,10 +141,6 @@ function callAttempt(runContext: RunContext, running: Attempt): Promise<ActionRe
     actionIdentity,
     busy: true,
     settle: running.settle,
-    resumed: (evidence): ActionResolution => {
-      if (evidence?.usageDelta !== undefined) return evidence;
-      throw new Error(`the completed call ${actionIdentity.action} saved no Resolution`);
-    },
     prepare: async (actionMarker): Promise<Prepared> => {
       // Each call gets its own copy: a Harness that edits its call must not change the next one.
       const pinned = structuredClone(executionRecord.configurationSnapshot!);
@@ -196,6 +194,7 @@ function callOf(
     brief,
     schema,
     cwd: runContext.record.worktree,
+    scratch: scratch.visitPath(runContext),
     resume,
     previousUsage: resume ? (session?.cumulativeUsage ?? null) : null,
     runDirectory: paths.runDirectory(runContext.record.commonDir, runContext.run),
@@ -242,10 +241,10 @@ function settleAttempt(
   return {
     resolution: done,
     fields: {
-      ...agentFields(own, call.tools),
+      ...agentEventFields.agentFields(own, call.tools),
       // A fresh Session after a hand-off descends from the handed-off one, a recovery pass's from its agent Action's.
-      ...harnessFields(result, handoff?.sessionId ?? (actionIdentity.recovery ? action.id : null)),
-      ...decisionFields(resolution, { result, claim, integrityRows }),
+      ...agentEventFields.harnessFields(result, handoff?.sessionId ?? (actionIdentity.recovery ? action.id : null)),
+      ...agentEventFields.decisionFields(resolution, { result, claim, integrityRows }),
     },
     // The evidence keeps its own copy of the Resolution, apart from the one the Visit settles on, and the Agent that
     // ran.
@@ -318,7 +317,7 @@ export async function completeHeld(
         resolution: decided.done,
         fields: {
           cleanup,
-          ...decisionFields(decided.resolution, {
+          ...agentEventFields.decisionFields(decided.resolution, {
             result: held.harnessResult,
             claim: held.claim,
             integrityRows: decided.integrityRows,
@@ -344,53 +343,3 @@ function heldAs(runContext: RunContext, identity: marker.ActionIdentity): fallba
     fallback: called.fallback as fallback.Taken,
   };
 }
-
-// The Action Event's agent fields: the Agent the call ran as, the entry that picked it and the tools its Harness
-// resolved.
-const agentFields = (
-  { agent: { harness, model, effort }, persona, fallback: taken }: Own,
-  tools: jsonValue.JsonValue,
-) => ({
-  ...{ agent: true, harness, model, effort },
-  personaHash: persona.hash,
-  fallback: taken as writeAhead.TakenEntry | null,
-  tools,
-});
-
-// What the Harness reported of the call's Session and process, and of its own run: null where it reported none.
-const harnessFields = (result: HarnessResult, sessionLineage: string | null) => ({
-  agentCliVersion: result.agentCliVersion ?? null,
-  effectiveModel: result.effectiveModel ?? null,
-  effectiveEffort: result.effectiveEffort ?? null,
-  repositoryDigest: result.repositoryDigest ?? null,
-  sessionInit: result.sessionInit ?? null,
-  sessionId: result.sessionId,
-  sessionLineage,
-  transcriptPath: result.transcriptPath,
-  usage: result.usage,
-  exitCode: result.exitCode ?? null,
-  exitSignal: result.exitSignal ?? null,
-  finalEventSubtype: result.finalEventSubtype ?? null,
-  permissionDenials: result.permissionDenials ?? null,
-  commandsRun: result.commandsRun ?? null,
-  cleanup: result.cleanup,
-});
-
-// How the Transition Table decided, and the Signals it read: the Harness Result, the Claim and the Integrity Assertion.
-const decisionFields = (
-  resolution: visit.TableResolution,
-  { result, claim, integrityRows }: { result: HarnessResult; claim: visit.ClaimSignal; integrityRows: IntegrityRow[] },
-) => ({
-  failureClass: resolution.failureClass,
-  outcome: resolution.outcome,
-  direction: resolution.direction,
-  rule: resolution.rule,
-  signals: {
-    harnessResult: { status: result.status, failureClass: resolution.failureClass },
-    claim,
-    checks: [],
-    integrity: integrityRows,
-  },
-  integrityViolations: integrityRows[0].violations.length ? integrityRows[0].violations : null,
-});
-type IntegrityRow = { name: string; passed: boolean; violations: integrity.IntegrityViolation[] };

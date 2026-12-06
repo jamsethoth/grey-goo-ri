@@ -64,7 +64,7 @@ test(
       'owner-review',
       'apply-decisions',
       'reviewer',
-      ...exampleRun.PASSED,
+      ...repositoryFlow.PASSED,
     ]);
   },
 );
@@ -136,7 +136,7 @@ test('an accepted batch publishes with no further review', async (t) => {
     'green',
     'reviewer',
     'owner-review',
-    ...exampleRun.PASSED,
+    ...repositoryFlow.PASSED,
   ]);
 });
 
@@ -176,7 +176,7 @@ test('a passing review with minors after two applied batches publishes without a
     'owner-review',
     'apply-decisions',
     'reviewer',
-    ...exampleRun.PASSED,
+    ...repositoryFlow.PASSED,
   ]);
 });
 
@@ -491,6 +491,92 @@ test('an owner-only batch whose apply step changes a test it names publishes wit
     'owner-review',
     'apply-decisions',
     'reviewer',
-    ...exampleRun.PASSED,
+    ...repositoryFlow.PASSED,
+  ]);
+});
+
+// Baseline proves the base branch with the full suite, an agent's step runs the changed tests, and CI runs the full
+// suite at publish (#518 Q1 D, Q3 A). Every Check that names a command is read from gg.json, so a Procedure added later
+// cannot keep the full suite unseen. Only baseline reuses a result: the CI gate must read GitHub at each run.
+test("baseline runs the full suite, each agent's step the changed tests, and every other Check the CI gate", () => {
+  const { flows, procedures } = repositoryFlow.source();
+  const { entry, vertices } = flows.default!.ticket;
+  const baseline = vertices[entry as string]!.procedure!;
+  const commandsOf = (name: string) =>
+    procedures[name]!.actions.filter((action) => action.command !== undefined).map(({ id, command, reuse }) => ({
+      check: `${name}.${id}`,
+      command,
+      reuse,
+    }));
+  assert.deepEqual(commandsOf(baseline), [
+    { check: 'base-check.setup', command: 'setup', reuse: undefined },
+    { check: 'base-check.test', command: 'test', reuse: 'tree' },
+  ]);
+  const others = Object.keys(procedures).filter((name) => name !== baseline);
+  const expected = others.flatMap((name) => {
+    const command = procedures[name]!.actions.some((action) => action.do === 'agent') ? 'test-changed' : 'ci';
+    return commandsOf(name).map(({ check }) => ({ check, command, reuse: undefined }));
+  });
+  assert.deepEqual(others.flatMap(commandsOf), expected);
+});
+
+test('the test command is the full suite and test-changed is the changed stage', () => {
+  const { commands } = repositoryFlow.source();
+  assert.equal(commands.test, 'node scripts/run-suite.ts');
+  assert.equal(commands['test-changed'], 'node scripts/run-suite.ts changed');
+});
+
+// The gate skips the merge state on a draft, so it runs again once the PR is ready (#608 Q2 A, #580 Q1 A).
+test('the CI gate runs on the draft PR before publish marks it ready, then on the ready PR', async (t) => {
+  const fixture = await repositoryFlow.repositoryFixture(t, repositoryFlow.cleanPass());
+  const gateRuns = repositoryFlow.gateRuns(fixture);
+  const { result } = await repositoryFlow.runAnswering(fixture, []);
+  assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
+  assert.deepEqual(gateRuns, [{ draft: true }, { draft: false }]);
+});
+
+test('a CI gate that fails at publish ends at needs-human with its reason on the Ticket, the PR a draft', async (t) => {
+  const fixture = await repositoryFlow.repositoryFixture(t, repositoryFlow.cleanPass());
+  const lastLine = 'failed: condition 1, mergeable: PR #7 reads CONFLICTING';
+  repositoryFlow.gateRuns(fixture, { failing: 1, lastLine });
+  const { result } = await repositoryFlow.runAnswering(fixture, []);
+  assert.equal(result.outcome, 'needs-human', JSON.stringify(result));
+  assert.deepEqual(exampleRun.visited(fixture).slice(-2), ['publish', 'needs-human']);
+  assert.equal(fixture.gh.pr()?.isDraft, true, 'the PR is still a draft');
+  assert.equal(repositoryFlow.ticketComments(fixture, lastLine).length, 1, 'one Ticket comment gives the reason');
+});
+
+test("a ready PR whose merge is blocked ends at needs-human with the gate's reason on the Ticket", async (t) => {
+  const fixture = await repositoryFlow.repositoryFixture(t, repositoryFlow.cleanPass());
+  const lastLine = 'failed: condition 5, merge state: PR #7 reads BLOCKED';
+  repositoryFlow.gateRuns(fixture, { failing: 2, lastLine });
+  const { result } = await repositoryFlow.runAnswering(fixture, []);
+  assert.equal(result.outcome, 'needs-human', JSON.stringify(result));
+  assert.deepEqual(exampleRun.visited(fixture).slice(-3), ['publish', 'ready-check', 'needs-human']);
+  assert.equal(repositoryFlow.ticketComments(fixture, lastLine).length, 1, 'one Ticket comment gives the reason');
+});
+
+// Every Brief lists every Declared Command, so each Agent's Persona says which it runs (#580 Q2 A).
+test('every Agent is told never to run ci, and each that writes to run test-changed and not test', () => {
+  const told = Object.entries(repositoryFlow.source().agents).map(([name, { persona, access }]) => {
+    // Persona lines wrap, so each is read as one line.
+    const text = readFileSync(new URL(`../../.agents/gg/${persona}`, import.meta.url), 'utf8').replace(/\s+/g, ' ');
+    const testCommand = {
+      testChanged: text.includes('The test command is `test-changed`'),
+      notTest: /\b(never|do not) run `test`/i.test(text),
+      fullTestCommand: text.includes('full test command'),
+    };
+    return {
+      name,
+      neverCi: /\bnever run the `ci` command\b/i.test(text),
+      ...(access === 'workspace-write' ? testCommand : {}),
+    };
+  });
+  const writes = { neverCi: true, testChanged: true, notTest: true, fullTestCommand: false };
+  assert.deepEqual(told, [
+    { name: 'implementer', ...writes },
+    { name: 'reviewer', neverCi: true },
+    { name: 'senior', ...writes },
+    { name: 'clarifier', neverCi: true },
   ]);
 });

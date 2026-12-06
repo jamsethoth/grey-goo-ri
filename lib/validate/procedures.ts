@@ -11,6 +11,7 @@ import * as claimTokenChecks from './claim-tokens.ts';
 import * as rules from '../rules.ts';
 import * as conditions from './conditions.ts';
 import * as nullValues from './null-values.ts';
+import * as procedureSettings from './procedure-settings.ts';
 import * as report from './report.ts';
 
 export type TableName = 'passed' | 'failed' | 'stopped';
@@ -33,7 +34,16 @@ const NO_TOKEN: Record<TableName, string> = {
   stopped: 'no Claim token stops',
 };
 
-export const PROCEDURE_KEYS = ['tests', 'access', 'claimTokens', 'actions', 'recover', ...TABLES, 'otherwise'];
+export const PROCEDURE_KEYS = [
+  'tests',
+  'access',
+  'scratch',
+  'claimTokens',
+  'actions',
+  'recover',
+  ...TABLES,
+  'otherwise',
+];
 type Value = Record<string, unknown>;
 type Reported = report.Reported;
 // A Procedure as the validator checked it. Its parts are as declared, so a later check reads what an earlier one
@@ -50,6 +60,7 @@ export interface CheckedProcedure {
   tokens: Record<TableName, string[]>;
   tests: unknown;
   access: unknown;
+  scratch: unknown;
   recover: unknown;
   tables: Record<TableName, unknown[]>;
   malformed: Set<TableName>;
@@ -71,6 +82,7 @@ export interface TypedProcedure {
   claimTokens: Record<string, procedures.ClaimToken> | Reported;
   tests: procedures.Procedure['tests'] | Reported | undefined;
   access: 'read-only' | null | Reported;
+  scratch?: true | Reported;
   recover: procedures.Procedure['recover'] | Reported;
   passed: rules.RuleRow[] | Reported | undefined;
   failed: rules.RuleRow[] | Reported | undefined;
@@ -93,69 +105,6 @@ const requiredOf = (
     .filter((id): id is string => checkIds.some((checkId) => checkId === id));
 export const requiredCheckIds = (procedure: HeldProcedure, token: string) =>
   requiredOf(procedure.claimTokens, procedure.checkIds, token);
-
-// The tests setting: frozen, write, or the path its named tests are read from. A named path that is not a string is
-// references.ts's to report.
-function checkTests(
-  problems: report.Report,
-  location: string,
-  tests: unknown,
-): procedures.Procedure['tests'] | Reported | undefined {
-  if (tests === 'frozen' || tests === 'write') return tests;
-  if (referencePaths.isRecord(tests) && Object.keys(tests).length === 1 && tests.named !== undefined)
-    return typeof tests.named === 'string' ? { named: tests.named } : undefined;
-  return report.error(
-    problems,
-    `${location}.tests`,
-    'invalid-tests-setting',
-    'tests must be frozen, write or { named: <reference path> }',
-  );
-}
-
-function checkRecover(
-  problems: report.Report,
-  location: string,
-  recover: unknown,
-  declared: actionChecks.DeclaredSoFar,
-) {
-  if (recover === undefined) return null;
-  if (
-    !referencePaths.isRecord(recover) ||
-    !report.isCount(recover.max) ||
-    !report.isName(recover.brief) ||
-    Object.keys(recover).length !== 2
-  )
-    return report.error(
-      problems,
-      `${location}.recover`,
-      'malformed-recover',
-      'recover is { max: <positive integer>, brief: <file> }',
-    );
-  if (!declared.agent)
-    return report.error(
-      problems,
-      `${location}.recover`,
-      'needs-agent-action',
-      'recover resumes the agent Action, which this Procedure lacks',
-    );
-  return { max: recover.max, brief: recover.brief };
-}
-
-function checkSettings(
-  problems: report.Report,
-  location: string,
-  declaration: Value,
-  declared: actionChecks.DeclaredSoFar,
-) {
-  const tests = declaration.tests === undefined ? 'frozen' : declaration.tests;
-  const typedTests = checkTests(problems, location, tests);
-  let access: 'read-only' | null | Reported = null;
-  if (declaration.access === 'read-only') access = 'read-only';
-  else if (declaration.access !== undefined)
-    access = report.error(problems, `${location}.access`, 'invalid-procedure-access', 'access may only be read-only');
-  const recover = checkRecover(problems, location, declaration.recover, declared);
-  return { tests, typed: { tests: typedTests, access, recover } };
-}
 
 // A row's conditions, or undefined when one is not a condition (rules.isCondition), which references.ts reports.
 function conditionsOf(when: Value) {
@@ -323,7 +272,7 @@ export function checkProcedure(
   const tokenContext = { location, declaration, declared, checkIds };
   const { checked: claimTokens, typed: typedTokens } = claimTokenChecks.checkClaimTokens(problems, tokenContext);
   const tokens = tokensOf(claimTokens, (token) => requiredOf(claimTokens, checkIds, token));
-  const settings = checkSettings(problems, location, declaration, declared);
+  const settings = procedureSettings.checkSettings(problems, location, declaration, declared);
   // A Decision takes the `passed` table's place (X1c), and otherwise's too where no Check can fail.
   const asking = !!procedures.approvalActionOf(actions);
   const tableTokens = asking ? { ...tokens, passed: [] } : tokens;
@@ -343,6 +292,7 @@ export function checkProcedure(
     tokens,
     tests: settings.tests,
     access: declaration.access ?? null,
+    scratch: declaration.scratch ?? null,
     recover: declaration.recover ?? null,
     tables,
     malformed,

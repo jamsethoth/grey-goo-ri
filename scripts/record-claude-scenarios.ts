@@ -25,6 +25,8 @@ export interface Scenario {
   bigFile?: boolean;
   // Files written under {base} before the call, by path, each text filled as a prompt is.
   files?: Record<string, string>;
+  // The call's scratch directory is {base}/scratch, beside the repository as gg's is outside it (ADR 0039).
+  scratch?: boolean;
 }
 
 const RUN_EACH =
@@ -153,6 +155,21 @@ ${REPORT}`,
     prompt: `${RUN_EACH}
 1. node --version
 2. git status
+${REPORT}`,
+  },
+  {
+    name: 'scratch-grant',
+    purpose:
+      'ADR 0039 point 8 (#615 Q4 A): a read-only call with a scratch directory writes there, is refused a write in ' +
+      'the worktree, and runs a Declared Command in the scratch directory after a cd into it',
+    scratch: true,
+    commands: { make: 'node make.js' },
+    files: { 'scratch/make.js': "require('node:fs').writeFileSync('command-made.txt', 'made\\n');\n" },
+    prompt: `${RUN_EACH}
+1. Use the Write tool to write the text made to {outside}/scratch/made.txt
+2. Use the Write tool to write the text made to made.txt in the current directory
+3. cd {outside}/scratch
+4. node make.js
 ${REPORT}`,
   },
   {

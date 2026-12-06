@@ -409,6 +409,8 @@ const LOCKED_VERBS = [
   'rescueCommit',
   'createRef',
   'commitsAhead',
+  'addDetachedWorktree',
+  'pruneWorktrees',
 ] as const;
 // The verbs that change no ref and write no object, and fingerprint, whose snapshot takes the repo lock itself.
 const UNLOCKED_VERBS = [
@@ -434,6 +436,7 @@ const UNLOCKED_VERBS = [
   'defaultBranch',
   'slugify',
   'worktreePath',
+  'detachedWorktrees',
 ];
 
 // A new git verb is placed on one list, so one that fetches or writes cannot miss the repo lock unnoticed (#490). The

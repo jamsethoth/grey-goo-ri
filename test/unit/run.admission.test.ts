@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import type * as events from '../../lib/events.ts';
 import * as run from '../../lib/run.ts';
 import * as runFixture from '../support/run-fixture.ts';
@@ -57,4 +57,29 @@ test('a Ticket in a repository reached through a linked directory reaches done a
   assert.ok(fixture.gh.labels.has('gg:state:ready-for-qa'));
   const published = JSON.stringify(fixture.gh.calls.map(({ args, input }) => [args, input]));
   assert.ok(!published.includes(basename(fixture.real)), `gh exposes ${basename(fixture.real)}: ${published}`);
+});
+
+// A Run sweeps the scratch directories earlier Runs left, and admission hands its scratch root on to each Visit
+// (ADR 0039).
+test("a Run removes an earlier Run's scratch leftover and gives a scratch Visit a path under its root", async (t) => {
+  const fixture = runFixture.fixture(t);
+  const scratchRoot = join(fixture.root, 'home', 'scratch');
+  const leftover = join(scratchRoot, `${TICKET + 1}.a1b2c3.qa.1`);
+  await fixture.options.deps.git.addDetachedWorktree(fixture.mainRoot, leftover);
+  (fixture.options.config.repository.procedures.implement as { scratch?: boolean }).scratch = true;
+  const sent: unknown[] = [];
+  const { run: harnessRun } = fixture.harness;
+  fixture.harness.run = async (call, hooks) => {
+    sent.push(call.scratch);
+    return harnessRun(call, hooks);
+  };
+
+  const results = await run.runTarget(fixture.options);
+
+  assert.equal(runFixture.ticketResult(results)?.outcome, 'ready-for-qa', JSON.stringify(results));
+  assert.equal(existsSync(leftover), false, 'the leftover is gone');
+  assert.deepEqual(await fixture.options.deps.git.detachedWorktrees(fixture.mainRoot), [], 'with its entry');
+  const scratchSent = sent.filter((path) => path !== null);
+  assert.equal(scratchSent.length, 1, `green's one call is sent its scratch directory: ${JSON.stringify(sent)}`);
+  assert.equal(dirname(scratchSent[0] as string), scratchRoot);
 });

@@ -59,6 +59,7 @@ export const PROBLEM_CODES = [
   'invalid-comment-target',
   'invalid-otherwise',
   'invalid-procedure-access',
+  'invalid-procedure-scratch',
   'access-conflict',
   'invalid-reuse',
   'invalid-tests-setting',

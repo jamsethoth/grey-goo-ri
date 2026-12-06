@@ -71,6 +71,7 @@ file-not-named
 invalid-comment-target
 invalid-otherwise
 invalid-procedure-access
+invalid-procedure-scratch
 access-conflict
 invalid-reuse
 invalid-tests-setting
@@ -189,12 +190,13 @@ The rule each code names, and its severity: an error unless the row says "(warni
 | `invalid-comment-target` | a `comment` Action's `target` is not `pr` or `ticket` |
 | `invalid-otherwise` | a Claim token's `otherwise` is not one it may name |
 | `invalid-procedure-access` | a Procedure's `access` is not `read-only` |
+| `invalid-procedure-scratch` | a Procedure's `scratch` is not `true` |
 | `access-conflict` | a Vertex's Agent asks for workspace-write on a read-only Procedure: set `"access": "read-only"` on the Vertex |
 | `invalid-reuse` | a Check's `reuse` is not `tree` |
 | `invalid-tests-setting` | `tests` is not `frozen`, `write` or `{ named }` |
 | `malformed-claim-token` | a Claim token is not of its declared shape |
 | `malformed-recover` | `recover` is not `{ max, brief }` |
-| `needs-agent-action` | a `commit` carries the agent Action's summary in a Procedure that has none |
+| `needs-agent-action` | what reads or serves the agent Action (a `commit` carrying its summary, `recover`, a `response` Check, `scratch`) is in a Procedure that has none |
 | `pr-ready-without-checks` | `pr-ready` publishes under a Claim token that requires no Check |
 | `repeated-action-id` | an Action id is repeated in a Procedure |
 | `repeated-decision` | a Decision is repeated |

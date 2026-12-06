@@ -509,6 +509,6 @@ test("the Config Hash pins Codex's launch profile with its confinement", () => {
   });
   assert.equal(typeof codex.capabilities.confinement, 'string');
   assert.deepEqual(pinned.launchProfile, {
-    codex: { name: 'codex-exec', version: 2, confinement: codex.capabilities.confinement },
+    codex: { name: 'codex-exec', version: 3, confinement: codex.capabilities.confinement },
   });
 });

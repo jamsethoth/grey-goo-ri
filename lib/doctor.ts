@@ -121,6 +121,8 @@ function vertexLines(
     `  procedure: ${shown(vertex.procedure ?? 'none')}`,
     `  agent: ${agent}`,
     `  access: ${shown(vertex.access)}${accessNote(vertex, procedure)}`,
+    // A scratch directory is a write grant, so it shows beside access (ADR 0039).
+    ...(procedure?.scratch === true ? ['  scratch: true'] : []),
     `  tests: ${testsLine(vertex.tests)}`,
   ];
   if (procedure) lines.push(...procedureLines(procedure));

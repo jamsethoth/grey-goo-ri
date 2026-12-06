@@ -185,8 +185,8 @@ test('no module outside lib/git.ts passes git a command line', async () => {
     [/from ['"`]\.\/git\.ts['"`]/, 'an import of lib/git.ts'],
   ];
   // lib/git.ts's helper modules, which it builds its verbs from, run git as it does.
-  const gitModules = ['lib/git.ts', 'lib/git-temp-index.ts', 'lib/git-default-branch.ts', 'lib/git-pathspecs.ts'];
-  const others = modules.filter((path) => !gitModules.includes(path));
+  const gitModules = ['git', 'git-temp-index', 'git-default-branch', 'git-pathspecs', 'git-detached-worktrees'];
+  const others = modules.filter((path) => !gitModules.some((name) => path === `lib/${name}.ts`));
   for (const path of [...others, 'bin/gg.ts', 'scripts/run-suite.ts']) {
     const text = await readFile(root + path, 'utf8');
     const checks = path === 'scripts/run-suite.ts' ? raw.filter(([, what]) => what !== 'a spawned git') : raw;

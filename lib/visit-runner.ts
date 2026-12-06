@@ -20,6 +20,7 @@ import * as procedures from './procedures.ts';
 import * as reconcile from './reconcile.ts';
 import type * as record from './record.ts';
 import * as rescue from './rescue.ts';
+import * as scratch from './scratch.ts';
 import type { RunContext } from './run-context.ts';
 import * as terminal from './terminal.ts';
 import type * as terminalReport from './terminal-report.ts';
@@ -180,7 +181,7 @@ export async function runVisit(runContext: RunContext, vertexId: string, visitNu
     if (held) return held;
   }
   const state = visitStateOf(executionRecord, resuming, procedure);
-  const ran = await runActions(runContext, state, resuming);
+  const ran = await scratch.during(runContext, () => runActions(runContext, state, resuming));
   return 'next' in ran ? ran : completeVisit(runContext, ran, state);
 }
 

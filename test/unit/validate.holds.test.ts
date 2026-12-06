@@ -420,8 +420,7 @@ const THROUGH_GREEN: Canary[] = [
 const MAP_THROUGH_GREEN: Canary[] = ['cycle through green', "green's input", 'pr-ready past green'];
 // implement runs green and senior-green.
 const THROUGH_IMPLEMENT: Canary[] = [...THROUGH_GREEN, "senior-green's commit", 'loop through senior-green'];
-// Every Vertex's routes fall back to the Flow's, so the whole map waits, and so does an unrouted Outcome; a commit
-// reads no route.
+// Each Vertex's routes fall back to the Flow's, so the whole map and an unrouted Outcome wait; a commit reads no route.
 const THROUGH_FLOW_ROUTES: Canary[] = [
   'cycle through green',
   "green's unrouted Outcome",
@@ -492,6 +491,7 @@ const ROUTE_KEY_SITES: Record<string, Site> = {
     keys: {
       tests: [7, THROUGH_IMPLEMENT],
       access: [7, THROUGH_IMPLEMENT],
+      scratch: [7, THROUGH_IMPLEMENT],
       claimTokens: [7, THROUGH_IMPLEMENT],
       // With no Actions, implement leaves none of the outputs reviewer and publish read: their inputs are refused too.
       actions: [7, [...CANARIES]],

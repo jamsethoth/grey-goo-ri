@@ -191,9 +191,10 @@ async function call(scenario: Scenario, base: string, from: Recorded | undefined
   const requests: string[] = [];
   const stub = scenario.stub ? await standIn.start(requests) : undefined;
   const values = { base: directories.base, repo: directories.repo, stub: stub?.url ?? '' };
-  const { argv, prompt, lastMessage } = (await harnessLaunch.launched(scenario, home, directories)) ?? {
+  const filled = { ...scenario, prompt: cliRecording.fill(scenario.prompt, values) };
+  const { argv, prompt, lastMessage } = (await harnessLaunch.launched(filled, home, directories)) ?? {
     argv: argvOf(scenario, directories, values, from),
-    prompt: scenario.prompt,
+    prompt: filled.prompt,
     lastMessage: join(directories.run, `${scenario.name}.last.txt`),
   };
   const env = { ...scenario.env, CODEX_HOME: home };
