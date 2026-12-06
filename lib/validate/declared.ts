@@ -67,13 +67,15 @@ function usedProcedures(
   const declared = new Map(report.entries(declaredProcedures));
   return Object.fromEntries(
     used.map((procedure) => {
-      const { actions, claimTokens, tests, access, recover, tables, otherwise, checkIds } = procedure;
+      const { actions, claimTokens, tests, access, scratch, recover, tables, otherwise, checkIds } = procedure;
       const hash = config.hashOf(declared.get(procedure.name));
       const resolved = {
         actions: declaredValue(actions) ?? [],
         claimTokens: declaredValue(claimTokens) ?? {},
         tests: declaredValue(tests) ?? null,
         access: declaredValue(access) ?? null,
+        // Absent when unset, as in the Resolved Flow, so a Procedure without it reads as before scratch (ADR 0039).
+        ...(scratch === true && { scratch: true as const }),
         recover: declaredValue(recover) ?? null,
         passed: declaredValue(tables.passed) ?? [],
         failed: declaredValue(tables.failed) ?? [],

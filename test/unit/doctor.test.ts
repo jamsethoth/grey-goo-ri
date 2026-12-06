@@ -137,6 +137,14 @@ test('gg doctor says tests name nothing when tests leaves out named', async () =
   assert.ok(text.includes('\n  tests: named nothing\n'), text);
 });
 
+test('gg doctor shows scratch: true after access on a Vertex whose Procedure sets scratch', async () => {
+  const config = example();
+  exampleSource.putAt(config.procedures.review, ['scratch'], true);
+  const { text } = await doctor.doctor({ config: sources(config), ...DEPS });
+  assert.match(text, /\n  access: read-only \(capped by the Procedure\)\n  scratch: true\n  tests: /);
+  assert.equal(text.match(/scratch: true/g)?.length, 1, text);
+});
+
 test("gg doctor says a Vertex's procedure is none when the Vertex leaves it out", async () => {
   const config = example();
   exampleSource.putAt(config.flows.default.ticket.vertices.baseline, ['procedure']);

@@ -60,6 +60,7 @@ export interface CheckedProcedure {
   tokens: Record<TableName, string[]>;
   tests: unknown;
   access: unknown;
+  scratch: unknown;
   recover: unknown;
   tables: Record<TableName, unknown[]>;
   malformed: Set<TableName>;
@@ -291,6 +292,7 @@ export function checkProcedure(
     tokens,
     tests: settings.tests,
     access: declaration.access ?? null,
+    scratch: declaration.scratch ?? null,
     recover: declaration.recover ?? null,
     tables,
     malformed,
