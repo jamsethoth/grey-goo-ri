@@ -240,7 +240,7 @@ type Admitted = Awaited<ReturnType<typeof admitConfiguration>> & { named: (messa
 async function runRepo(repo: admission.Repo, admitted: Admitted, options: RunOptions) {
   const { flows, selected, warnings, settings, named, unavailable } = admitted;
   const { target, harnesses, protectedPaths, testImmutability, deps, log } = options;
-  const { gh, git, exec, integrity, locks = locksModule, clock = clockModule.WALL_CLOCK } = deps;
+  const { gh, git, locks = locksModule, clock = clockModule.WALL_CLOCK } = deps;
   const { database = stateDatabase } = deps;
   const { flow, hash, source } = selected;
   const declared = [...flows.values()];
@@ -258,7 +258,6 @@ async function runRepo(repo: admission.Repo, admitted: Admitted, options: RunOpt
   // The first run stop of any Execution, which ends every other one before its next Action, and the cooldown every
   // remote Action of the Run waits for after any one of them backs off, and the signal every Harness call is given.
   const runState = sideEffect.createRunState();
-  const scratchRoot = join(dirname(options.config.userFile), 'scratch');
   const context: admission.AdmissionContext = {
     config: settings,
     flow,
@@ -269,13 +268,12 @@ async function runRepo(repo: admission.Repo, admitted: Admitted, options: RunOpt
     harnesses,
     protectedPaths,
     deps: {
+      ...deps,
       gh: runGh.labelEnsuring(gh, repo, settings, declared),
       git: lockedGitModule.lockedGit(git, repo.gitCommonDir, { locks }),
-      exec,
       locks,
       database,
       clock,
-      integrity,
     },
     testImmutability,
     log: runLog,
@@ -283,12 +281,12 @@ async function runRepo(repo: admission.Repo, admitted: Admitted, options: RunOpt
     runState,
     // One gg run's Run Fields, so a quota failure in one Ticket reaches every later one (ADR 0037 point 2).
     runFields: fallback.runFields(unavailable),
-    scratchRoot,
+    scratchRoot: join(dirname(options.config.userFile), 'scratch'),
     epic: subIssues.length ? issue.number : null,
     ...(options.resume && { resume: { ticket: target, vertex: options.resume.vertex } }),
   };
   try {
-    await sweepScratch(context, scratchRoot);
+    await sweepScratch(context);
     results.push(...(await mapConcurrently(tickets, settings.maxParallel, (ticket) => runTicket(ticket, context))));
   } finally {
     eventLog('run_end', {
@@ -301,8 +299,8 @@ async function runRepo(repo: admission.Repo, admitted: Admitted, options: RunOpt
 }
 
 // Every scratch directory an earlier Run left in this repository, before any Ticket is admitted (ADR 0039).
-const sweepScratch = ({ deps, repo, log }: admission.AdmissionContext, root: string) =>
-  scratch.sweep({ ...deps, mainRoot: repo.mainRoot, root, commonDir: repo.gitCommonDir, log });
+const sweepScratch = ({ deps, repo, log, scratchRoot }: admission.AdmissionContext) =>
+  scratch.sweep({ ...deps, mainRoot: repo.mainRoot, root: scratchRoot!, commonDir: repo.gitCommonDir, log });
 
 async function runTicket(issue: github.Issue, context: admission.AdmissionContext): Promise<TicketResult> {
   const ticket = issue.number;
