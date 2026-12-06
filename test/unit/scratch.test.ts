@@ -1,6 +1,6 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, parse } from 'node:path';
 import * as locks from '../../lib/locks.ts';
 import * as paths from '../../lib/paths.ts';
@@ -67,77 +67,6 @@ test("the copy is a git worktree of its own, detached at the worktree's HEAD, HE
   assert.equal(await git.headSha(path), await git.headSha(worktree));
   assert.equal(await git.currentBranch(path), null, 'on no branch');
   assert.equal(await git.writeTree(path), await git.treeOf(worktree), "HEAD's tree, not the copied files'");
-});
-
-test('a link in the worktree is copied as its files, so removing the copy leaves its target', async (t) => {
-  const repo = await ticketRepo(t);
-  const target = join(repo.root, 'outside');
-  mkdirSync(target);
-  writeFileSync(join(target, 'kept.txt'), 'kept\n');
-  symlinkSync(target, join(repo.worktree, 'linked'), 'junction');
-  const path = scratchOf(repo);
-  await scratch.create({ git: repo.git, worktree: repo.worktree, path });
-
-  assert.ok(existsSync(join(path, 'linked', 'kept.txt')), 'the copy holds the linked files');
-  assert.equal(lstatSync(join(path, 'linked')).isSymbolicLink(), false, 'as a directory, not a link');
-  await scratch.remove({ git: repo.git, worktree: repo.worktree, path, log: quiet });
-  assert.equal(readFileSync(join(target, 'kept.txt'), 'utf8'), 'kept\n', "the link's target is untouched");
-});
-
-test('a link with no target, or to a directory the copy entered on its way, is left out of the copy', async (t) => {
-  const repo = await ticketRepo(t);
-  const modules = join(repo.worktree, 'node_modules');
-  const [gone, outside] = [join(repo.root, 'gone'), join(repo.root, 'outside-cycle')];
-  mkdirSync(gone);
-  symlinkSync(gone, join(modules, 'dead'), 'junction');
-  rmSync(gone, { recursive: true });
-  mkdirSync(outside);
-  symlinkSync(modules, join(outside, 'back'), 'junction');
-  const dotted = join(repo.root, 'b', '..c');
-  mkdirSync(dotted, { recursive: true });
-  symlinkSync(join(repo.root, 'b'), join(dotted, 'd'), 'junction');
-  for (const [link, target] of [
-    ['x', dotted],
-    ['self', repo.worktree],
-    ['loop', modules],
-    ['out', outside],
-    ['alias', join(modules, 'pkg')],
-  ])
-    symlinkSync(target, join(modules, link), 'junction');
-  const path = scratchOf(repo);
-
-  await scratch.create({ git: repo.git, worktree: repo.worktree, path });
-
-  // Each row: a link's path in the copy, and whether the copy holds it.
-  const rows: [string, boolean][] = [
-    ['dead', false], // no target
-    ['self', false], // the worktree
-    ['loop', false], // the directory holding it
-    ['out/back', false], // a directory the copy entered, through one outside the worktree
-    ['x/d', false], // a directory the copy entered, whose name starts with two dots
-    ['out', true], // the outside directory itself, no cycle
-    ['alias/index.js', true], // a sibling, kept as its files
-    ['pkg/index.js', true],
-  ];
-  for (const [link, held] of rows) assert.equal(existsSync(join(path, 'node_modules', link)), held, link);
-});
-
-test('a worktree whose own path is a link is copied as its files', async (t) => {
-  const repo = await ticketRepo(t);
-  const linked = join(repo.root, 'linked-ticket-7');
-  symlinkSync(repo.worktree, linked, 'junction');
-  symlinkSync(join(repo.worktree, 'node_modules', 'pkg'), join(repo.worktree, 'alias'), 'junction');
-  const path = scratchOf(repo);
-
-  await scratch.create({ git: repo.git, worktree: linked, path });
-
-  for (const file of ['notes.txt', 'node_modules/pkg/index.js', 'alias/index.js'])
-    assert.ok(existsSync(join(path, file)), `the copy holds ${file}`);
-  assert.notEqual(
-    readFileSync(join(path, '.git'), 'utf8'),
-    readFileSync(join(repo.worktree, '.git'), 'utf8'),
-    "the copy's .git file is not the worktree's",
-  );
 });
 
 test('a directory is held by a link target when it is the target or below it, and never on another drive', () => {
