@@ -3,6 +3,15 @@ Read-only: do not modify files.
 
 ## Ticket (includes the definition of done)
 {{ticket.body}}
+{{#inputs.answers.settled.length}}
+
+## Decided before red
+The owner answered these questions about the ticket, in their words. They override the ticket where the two differ:
+hold the change to them.
+{{/inputs.answers.settled.length}}
+{{#inputs.answers.settled}}
+- {{id}} - {{question}}: {{choice}} (owner: "{{answer}}")
+{{/inputs.answers.settled}}
 
 ## Declared Commands
 {{#commands}}

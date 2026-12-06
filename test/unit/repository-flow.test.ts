@@ -98,6 +98,17 @@ test("red's Brief holds the answers of every question round, not only the last",
   assert.ok(brief.includes('B, ten rounds'), `round 2's answer in:\n${brief}`);
 });
 
+test("green's and the reviewer's Briefs hold Clarify's settled answers, and senior-green reads them too", async (t) => {
+  const { fixture } = await runScenario(t);
+  for (const vertex of ['green', 'reviewer']) {
+    const brief = exampleRun.briefOf(fixture, vertex, 1);
+    assert.ok(brief.includes('A, keep the old name'), `${vertex}'s Brief holds round 1's answer:\n${brief}`);
+    assert.ok(brief.includes('B, ten rounds'), `${vertex}'s Brief holds round 2's answer:\n${brief}`);
+  }
+  const seniorGreen = repositoryFlow.source().flows.default!.ticket.vertices['senior-green'];
+  assert.deepEqual(seniorGreen?.inputs?.answers, { from: 'clarify.clarify.response', optional: true });
+});
+
 test("the batch comment on the Ticket carries the review's minors and each item flagged for the owner", async (t) => {
   const { fixture } = await runScenario(t);
   const [comment, ...more] = repositoryFlow.ticketComments(fixture, 'the name add is vague');

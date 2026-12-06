@@ -233,6 +233,7 @@
             "use": "implementer",
             "procedure": "implement",
             "inputs": {
+              "answers": { "from": "clarify.clarify.response", "optional": true },
               "testFiles": { "from": ["red.commit.files", "senior-red.commit.files"], "optional": true },
               "red": { "from": ["red.red-check.evidence", "senior-red.red-check.evidence"], "optional": true },
               "findings": { "from": "reviewer.review.response.findings", "optional": true },
@@ -251,6 +252,7 @@
             "max": 1,
             "exhausted": { "end": "needs-human" },
             "inputs": {
+              "answers": { "from": "clarify.clarify.response", "optional": true },
               "testFiles": { "from": ["red.commit.files", "senior-red.commit.files"], "optional": true },
               "red": { "from": ["red.red-check.evidence", "senior-red.red-check.evidence"], "optional": true },
               "findings": { "from": "reviewer.review.response.findings", "optional": true },
@@ -266,6 +268,7 @@
             "use": "reviewer",
             "procedure": "review",
             "inputs": {
+              "answers": { "from": "clarify.clarify.response", "optional": true },
               "report": { "from": ["green.green.response", "senior-green.green.response", "implementer-fix.fix.response", "senior-dev.fix.response", "apply-decisions.fix.response", "senior-apply.fix.response"] },
               "red": { "from": ["red.red-check.evidence", "senior-red.red-check.evidence"], "optional": true },
               "redReport": { "from": ["red.red.response", "senior-red.red.response"] },
