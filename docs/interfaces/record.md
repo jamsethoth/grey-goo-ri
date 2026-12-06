@@ -7,9 +7,14 @@ here outside the Reserved section needs a new ADR under `docs/adr/` and a versio
 - Code source: `ExecutionRecord` and `EpicRecord` (`lib/record.ts`), saved as `ExecutionRecordJson` and `EpicRecordJson`
   (`lib/record-json.ts`), and read back field by field by `lib/record-read.ts`, which refuses any other shape. The
   types are the one declaration: tsc holds each reader to its type both ways (#402).
-- Version: `RECORD_SCHEMA_VERSION = 6`, saved as each row's `schemaVersion`. A row of version 5, the one before, still
+- Version: `RECORD_SCHEMA_VERSION = 7`, saved as each row's `schemaVersion`. A row of version 6, the one before, still
   reads: each field a version added is optional, so a row without it reads (ADR 0024). Every save writes the current
   version, whichever version the row was read at. A row of any other version is a corrupt row, never read as this one.
+- Version 7 added, for an Agent's fallback (#611, ADR 0038), the Agent that ran each call, `agent` on every call's
+  evidence with its `name`, and the fallback entry that picked it, `fallback`, each saved first on the call's intent
+  payload; the Vertex's Agent's name, `configurationSnapshot.use`, and the Agents a Visit pins for its Agent's
+  fallback list, `configurationSnapshot.fallbacks`; and each fallback Agent's own retries in an Action, under the
+  Action's key with its name after a slash.
 - Version 6 added the fixed row `interrupted`, the evidence the Run that finds an Interrupted Attempt saves for the
   call gg's own exit cut off, with null Usage, and the call evidence's optional `agent` it saves with it (#504, ADR
   0036).
@@ -339,6 +344,7 @@ configurationSnapshot: object | null (recordJson.ExecutionRecordJson)
 configurationSnapshot.vertex: string (visit.ConfigurationSnapshot)
 configurationSnapshot.visit: number (visit.ConfigurationSnapshot)
 configurationSnapshot.configHash: string (visit.ConfigurationSnapshot)
+configurationSnapshot.use?: string | null (visit.ConfigurationSnapshot)
 configurationSnapshot.agent: open object | null (visit.ConfigurationSnapshot)
 configurationSnapshot.agent.harness: string (model.Agent)
 configurationSnapshot.agent.persona: string (model.Agent)
@@ -368,6 +374,19 @@ configurationSnapshot.persona: object | null (visit.ConfigurationSnapshot)
 configurationSnapshot.persona.name: string
 configurationSnapshot.persona.bytes: string
 configurationSnapshot.persona.hash: string
+configurationSnapshot.fallbacks?: keyed (visit.ConfigurationSnapshot)
+configurationSnapshot.fallbacks.*: object
+configurationSnapshot.fallbacks.*.agent: open object
+configurationSnapshot.fallbacks.*.agent.harness: string (model.Agent)
+configurationSnapshot.fallbacks.*.agent.persona: string (model.Agent)
+configurationSnapshot.fallbacks.*.agent.model: string | null (model.Agent)
+configurationSnapshot.fallbacks.*.agent.effort: string | null (model.Agent)
+configurationSnapshot.fallbacks.*.agent.network?: boolean (model.Agent)
+configurationSnapshot.fallbacks.*.agent.*: JsonValue (model.Agent)
+configurationSnapshot.fallbacks.*.persona: object
+configurationSnapshot.fallbacks.*.persona.name: string
+configurationSnapshot.fallbacks.*.persona.bytes: string
+configurationSnapshot.fallbacks.*.persona.hash: string
 configurationSnapshot.files: keyed (visit.ConfigurationSnapshot)
 configurationSnapshot.files.*: object (config.SourceFiles)
 configurationSnapshot.files.*.bytes: string
@@ -478,6 +497,17 @@ writeAheadLog[].payload<writeAhead.CallPayload>.baseline.tests.*<integrity.Untra
 writeAheadLog[].payload<writeAhead.CallPayload>.baseline.tests.*<integrity.UntrackedBytes>.base64: string (integrity.UntrackedBytes)
 writeAheadLog[].payload<writeAhead.CallPayload>.containment?: object (writeAhead.CallPayload)
 writeAheadLog[].payload<writeAhead.CallPayload>.containment.kind: string (writeAhead.CallContainment)
+writeAheadLog[].payload<writeAhead.CallPayload>.agent?: object (writeAhead.CallPayload)
+writeAheadLog[].payload<writeAhead.CallPayload>.agent.name?: string | null (writeAhead.CutOffAgent)
+writeAheadLog[].payload<writeAhead.CallPayload>.agent.harness: string (writeAhead.CutOffAgent)
+writeAheadLog[].payload<writeAhead.CallPayload>.agent.model: string | null (writeAhead.CutOffAgent)
+writeAheadLog[].payload<writeAhead.CallPayload>.agent.effort: string | null (writeAhead.CutOffAgent)
+writeAheadLog[].payload<writeAhead.CallPayload>.agent.persona: string (writeAhead.CutOffAgent)
+writeAheadLog[].payload<writeAhead.CallPayload>.agent.personaHash: string (writeAhead.CutOffAgent)
+writeAheadLog[].payload<writeAhead.CallPayload>.fallback?: object | null (writeAhead.CallPayload)
+writeAheadLog[].payload<writeAhead.CallPayload>.fallback.from: string (writeAhead.TakenEntry)
+writeAheadLog[].payload<writeAhead.CallPayload>.fallback.entry: number (writeAhead.TakenEntry)
+writeAheadLog[].payload<writeAhead.CallPayload>.fallback.matched: JsonValue (writeAhead.TakenEntry)
 writeAheadLog[].evidence: commit.Evidence | push.Evidence | comment.Evidence | prUpsert.Evidence | prReady.Evidence | label.Evidence | close.Evidence | rescue.Evidence | reset.Evidence | visit.TableResolution | visit.EffectResolution | visit.ActionCapResolution | visit.RunStoppedResolution | visit.DecisionResolution | null (writeAhead.WriteAheadEntry)
 writeAheadLog[].evidence<commit.Evidence>.sha: string | null
 writeAheadLog[].evidence<push.Evidence>.remoteSha: string
@@ -522,11 +552,16 @@ writeAheadLog[].evidence<visit.TableResolution>.usageDelta.toolCalls: number | n
 writeAheadLog[].evidence<visit.TableResolution>.usageDelta.compactions: number | null (events.Usage)
 writeAheadLog[].evidence<visit.TableResolution>.usageDelta.costBasis?: "reported" | "priced" | null (events.Usage)
 writeAheadLog[].evidence<visit.TableResolution>.agent?: object
+writeAheadLog[].evidence<visit.TableResolution>.agent.name?: string | null (writeAhead.CutOffAgent)
 writeAheadLog[].evidence<visit.TableResolution>.agent.harness: string (writeAhead.CutOffAgent)
 writeAheadLog[].evidence<visit.TableResolution>.agent.model: string | null (writeAhead.CutOffAgent)
 writeAheadLog[].evidence<visit.TableResolution>.agent.effort: string | null (writeAhead.CutOffAgent)
 writeAheadLog[].evidence<visit.TableResolution>.agent.persona: string (writeAhead.CutOffAgent)
 writeAheadLog[].evidence<visit.TableResolution>.agent.personaHash: string (writeAhead.CutOffAgent)
+writeAheadLog[].evidence<visit.TableResolution>.fallback?: object | null
+writeAheadLog[].evidence<visit.TableResolution>.fallback.from: string (writeAhead.TakenEntry)
+writeAheadLog[].evidence<visit.TableResolution>.fallback.entry: number (writeAhead.TakenEntry)
+writeAheadLog[].evidence<visit.TableResolution>.fallback.matched: JsonValue (writeAhead.TakenEntry)
 writeAheadLog[].evidence<visit.EffectResolution>.row: "effect-completed"
 writeAheadLog[].evidence<visit.EffectResolution>.outcome: string
 writeAheadLog[].evidence<visit.EffectResolution>.direction: Direction
@@ -546,11 +581,16 @@ writeAheadLog[].evidence<visit.EffectResolution>.usageDelta.toolCalls: number | 
 writeAheadLog[].evidence<visit.EffectResolution>.usageDelta.compactions: number | null (events.Usage)
 writeAheadLog[].evidence<visit.EffectResolution>.usageDelta.costBasis?: "reported" | "priced" | null (events.Usage)
 writeAheadLog[].evidence<visit.EffectResolution>.agent?: object
+writeAheadLog[].evidence<visit.EffectResolution>.agent.name?: string | null (writeAhead.CutOffAgent)
 writeAheadLog[].evidence<visit.EffectResolution>.agent.harness: string (writeAhead.CutOffAgent)
 writeAheadLog[].evidence<visit.EffectResolution>.agent.model: string | null (writeAhead.CutOffAgent)
 writeAheadLog[].evidence<visit.EffectResolution>.agent.effort: string | null (writeAhead.CutOffAgent)
 writeAheadLog[].evidence<visit.EffectResolution>.agent.persona: string (writeAhead.CutOffAgent)
 writeAheadLog[].evidence<visit.EffectResolution>.agent.personaHash: string (writeAhead.CutOffAgent)
+writeAheadLog[].evidence<visit.EffectResolution>.fallback?: object | null
+writeAheadLog[].evidence<visit.EffectResolution>.fallback.from: string (writeAhead.TakenEntry)
+writeAheadLog[].evidence<visit.EffectResolution>.fallback.entry: number (writeAhead.TakenEntry)
+writeAheadLog[].evidence<visit.EffectResolution>.fallback.matched: JsonValue (writeAhead.TakenEntry)
 writeAheadLog[].evidence<visit.ActionCapResolution>.row: "action-cap"
 writeAheadLog[].evidence<visit.ActionCapResolution>.actionCap: number
 writeAheadLog[].evidence<visit.ActionCapResolution>.outcome: string
@@ -571,11 +611,16 @@ writeAheadLog[].evidence<visit.ActionCapResolution>.usageDelta.toolCalls: number
 writeAheadLog[].evidence<visit.ActionCapResolution>.usageDelta.compactions: number | null (events.Usage)
 writeAheadLog[].evidence<visit.ActionCapResolution>.usageDelta.costBasis?: "reported" | "priced" | null (events.Usage)
 writeAheadLog[].evidence<visit.ActionCapResolution>.agent?: object
+writeAheadLog[].evidence<visit.ActionCapResolution>.agent.name?: string | null (writeAhead.CutOffAgent)
 writeAheadLog[].evidence<visit.ActionCapResolution>.agent.harness: string (writeAhead.CutOffAgent)
 writeAheadLog[].evidence<visit.ActionCapResolution>.agent.model: string | null (writeAhead.CutOffAgent)
 writeAheadLog[].evidence<visit.ActionCapResolution>.agent.effort: string | null (writeAhead.CutOffAgent)
 writeAheadLog[].evidence<visit.ActionCapResolution>.agent.persona: string (writeAhead.CutOffAgent)
 writeAheadLog[].evidence<visit.ActionCapResolution>.agent.personaHash: string (writeAhead.CutOffAgent)
+writeAheadLog[].evidence<visit.ActionCapResolution>.fallback?: object | null
+writeAheadLog[].evidence<visit.ActionCapResolution>.fallback.from: string (writeAhead.TakenEntry)
+writeAheadLog[].evidence<visit.ActionCapResolution>.fallback.entry: number (writeAhead.TakenEntry)
+writeAheadLog[].evidence<visit.ActionCapResolution>.fallback.matched: JsonValue (writeAhead.TakenEntry)
 writeAheadLog[].evidence<visit.RunStoppedResolution>.row: "run-stopped"
 writeAheadLog[].evidence<visit.RunStoppedResolution>.failureClass: string
 writeAheadLog[].evidence<visit.RunStoppedResolution>.runStopTicket: number
@@ -598,11 +643,16 @@ writeAheadLog[].evidence<visit.RunStoppedResolution>.usageDelta.toolCalls: numbe
 writeAheadLog[].evidence<visit.RunStoppedResolution>.usageDelta.compactions: number | null (events.Usage)
 writeAheadLog[].evidence<visit.RunStoppedResolution>.usageDelta.costBasis?: "reported" | "priced" | null (events.Usage)
 writeAheadLog[].evidence<visit.RunStoppedResolution>.agent?: object
+writeAheadLog[].evidence<visit.RunStoppedResolution>.agent.name?: string | null (writeAhead.CutOffAgent)
 writeAheadLog[].evidence<visit.RunStoppedResolution>.agent.harness: string (writeAhead.CutOffAgent)
 writeAheadLog[].evidence<visit.RunStoppedResolution>.agent.model: string | null (writeAhead.CutOffAgent)
 writeAheadLog[].evidence<visit.RunStoppedResolution>.agent.effort: string | null (writeAhead.CutOffAgent)
 writeAheadLog[].evidence<visit.RunStoppedResolution>.agent.persona: string (writeAhead.CutOffAgent)
 writeAheadLog[].evidence<visit.RunStoppedResolution>.agent.personaHash: string (writeAhead.CutOffAgent)
+writeAheadLog[].evidence<visit.RunStoppedResolution>.fallback?: object | null
+writeAheadLog[].evidence<visit.RunStoppedResolution>.fallback.from: string (writeAhead.TakenEntry)
+writeAheadLog[].evidence<visit.RunStoppedResolution>.fallback.entry: number (writeAhead.TakenEntry)
+writeAheadLog[].evidence<visit.RunStoppedResolution>.fallback.matched: JsonValue (writeAhead.TakenEntry)
 writeAheadLog[].evidence<visit.DecisionResolution>.row: "decision"
 writeAheadLog[].evidence<visit.DecisionResolution>.outcome: string
 writeAheadLog[].evidence<visit.DecisionResolution>.direction: Direction
@@ -622,11 +672,16 @@ writeAheadLog[].evidence<visit.DecisionResolution>.usageDelta.toolCalls: number 
 writeAheadLog[].evidence<visit.DecisionResolution>.usageDelta.compactions: number | null (events.Usage)
 writeAheadLog[].evidence<visit.DecisionResolution>.usageDelta.costBasis?: "reported" | "priced" | null (events.Usage)
 writeAheadLog[].evidence<visit.DecisionResolution>.agent?: object
+writeAheadLog[].evidence<visit.DecisionResolution>.agent.name?: string | null (writeAhead.CutOffAgent)
 writeAheadLog[].evidence<visit.DecisionResolution>.agent.harness: string (writeAhead.CutOffAgent)
 writeAheadLog[].evidence<visit.DecisionResolution>.agent.model: string | null (writeAhead.CutOffAgent)
 writeAheadLog[].evidence<visit.DecisionResolution>.agent.effort: string | null (writeAhead.CutOffAgent)
 writeAheadLog[].evidence<visit.DecisionResolution>.agent.persona: string (writeAhead.CutOffAgent)
 writeAheadLog[].evidence<visit.DecisionResolution>.agent.personaHash: string (writeAhead.CutOffAgent)
+writeAheadLog[].evidence<visit.DecisionResolution>.fallback?: object | null
+writeAheadLog[].evidence<visit.DecisionResolution>.fallback.from: string (writeAhead.TakenEntry)
+writeAheadLog[].evidence<visit.DecisionResolution>.fallback.entry: number (writeAhead.TakenEntry)
+writeAheadLog[].evidence<visit.DecisionResolution>.fallback.matched: JsonValue (writeAhead.TakenEntry)
 writeAheadLog[].time: string (writeAhead.WriteAheadEntry)
 visits: keyed (recordJson.ExecutionRecordJson)
 visits.*: number

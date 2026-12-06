@@ -168,6 +168,9 @@ export interface ConfigurationSnapshot {
   visit: number;
   // The Config Hash the Visit entered under, which its Action Events carry though a later Run resumes it.
   configHash: string;
+  // The Vertex's Agent by its name, null for an inline Agent or none; pinned with it, so a Run that resumes the Visit
+  // under a Flow that renamed it names the Agent that runs (#611). A version 6 row has none.
+  use?: string | null;
   agent: model.Agent | null;
   access: string;
   procedure: { name: string; hash: string };
@@ -178,6 +181,9 @@ export interface ConfigurationSnapshot {
   commands: Record<string, jsonValue.JsonValue>;
   testPaths: string[];
   persona: { name: string; bytes: string; hash: string } | null;
+  // Each Agent the Vertex's Agent reaches through its fallback list, by name, with its Persona, pinned with the Agent
+  // at entry so a resumed Visit runs the same fallback (#611 Q2 A). A version 6 row has none.
+  fallbacks?: Record<string, { agent: model.Agent; persona: { name: string; bytes: string; hash: string } }>;
   // Each file the Procedure names, by bytes and hash, which every read in the Visit reads (request 3.5, #381).
   files: config.SourceFiles;
 }

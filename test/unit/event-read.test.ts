@@ -66,6 +66,7 @@ const SHAPES: Record<string, (log: ReturnType<typeof events.eventLog>) => void> 
       effectiveEffort: 'medium',
       repositoryDigest: 'sha256:d1',
       personaHash: 'p1',
+      fallback: { from: 'implementer', entry: 0, matched: { 'failure.class': 'quota' } },
       tools: ['Read'],
       sessionInit: { tools: ['Read'] },
       sessionId: 's1',
@@ -295,21 +296,21 @@ test('a row of another schemaVersion is refused by name', (t) => {
   assertRefused(commonDir, id, type, /unknown schemaVersion 1/);
 });
 
-// One Event of each shape as version 2 wrote it, every optional field given where it could be (SHAPES at version 2), so
-// none holds a field version 3 added.
-const VERSION_2 = JSON.parse(
-  readFileSync(new URL('../fixtures/events-version-2.json', import.meta.url), 'utf8'),
+// One Event of each shape as version 3 wrote it, every optional field given where it could be (SHAPES at version 3), so
+// none holds the agent Action Event's `fallback`, which version 4 added (ADR 0037 point 8).
+const VERSION_3 = JSON.parse(
+  readFileSync(new URL('../fixtures/events-version-3.json', import.meta.url), 'utf8'),
 ) as Record<string, unknown>[];
 
 // A reader accepts the version before its own, and a field new in its version is optional when absent (#422, decision
 // 8).
 test('an event of the previous schema version still reads', (t) => {
-  assert.equal(events.EVENT_SCHEMA_VERSION, 3, 'version 2 is the one before');
+  assert.equal(events.EVENT_SCHEMA_VERSION, 4, 'version 3 is the one before');
   const commonDir = tempDirectory.stateDatabaseDirectory(t, 'gg-event-read-');
   const insert = stateDatabase
     .open(commonDir)
     .prepare('INSERT INTO events (ts, type, run, execution, ticket, json) VALUES (?, ?, ?, ?, ?, ?)');
-  for (const event of VERSION_2) {
+  for (const event of VERSION_3) {
     const column = (name: string) => (event[name] ?? null) as string | number | null;
     insert.run(
       event.time as string,
@@ -323,23 +324,49 @@ test('an event of the previous schema version still reads', (t) => {
   assert.deepEqual(
     eventRead.readEvents(commonDir).map((event) => `${event.type} ${event.schemaVersion}`),
     [
-      'action 2',
-      'action 2',
-      'run_start 2',
-      'run_end 2',
-      'ticket_start 2',
-      'ticket_end 2',
-      'label_failed 2',
-      'visit_end 2',
-      'config_change 2',
-      'ticket_resolved 2',
-      'ticket_resumed 2',
+      'action 3',
+      'action 3',
+      'run_start 3',
+      'run_end 3',
+      'ticket_start 3',
+      'ticket_end 3',
+      'label_failed 3',
+      'visit_end 3',
+      'config_change 3',
+      'ticket_resolved 3',
+      'ticket_resumed 3',
     ],
   );
   const [first] = eventRead.readEvents(commonDir);
-  // @ts-expect-error a read Event may be of version 2, which lacks the fields version 3 added
-  const digest: unknown = first?.type === 'action' && first.agent ? first.repositoryDigest : null;
-  assert.equal(digest, undefined);
+  // @ts-expect-error a read Event may be of version 3, which lacks the field version 4 added
+  const taken: unknown = first?.type === 'action' && first.agent ? first.fallback : null;
+  assert.equal(taken, undefined);
+});
+
+// A reader accepts only the version before its own (ADR 0024 decision 8), so version 4 refuses a version 2 row.
+test('an event saved two schema versions back is refused by its version', (t) => {
+  const { commonDir, id, type } = plantEdited(t, 'run_start', (json) => {
+    json.schemaVersion = 2;
+  });
+  assertRefused(commonDir, id, type, /unknown schemaVersion 2/);
+});
+
+// ADR 0037 point 8: every version 4 agent Action Event holds `fallback`, the entry that picked its Agent or null.
+const TAKEN = { from: 'implementer', entry: 0, matched: { 'failure.class': 'quota' } };
+test('a version 4 agent Action Event reads with its fallback, and is refused without it', (t) => {
+  const { commonDir, id, type } = plantEdited(t, 'action agent', (json) => {
+    json.schemaVersion = 4;
+    json.fallback = TAKEN;
+  });
+  const [read] = eventRead.readEvents(commonDir) as unknown as Record<string, unknown>[];
+  assert.deepEqual(read?.fallback, TAKEN);
+  const without = plantEdited(t, 'action agent', (json) => {
+    json.schemaVersion = 4;
+    delete json.fallback;
+  });
+  assertRefused(without.commonDir, without.id, without.type, /missing field fallback/);
+  void id;
+  void type;
 });
 
 test('a row without its time is refused by name', (t) => {
@@ -401,7 +428,7 @@ test('a deterministic Action Event row holding an agent field is refused by name
 });
 
 // The fields gg's own readers use hold a string or null, in every shape that declares them (#350, Q1 B).
-const READ_FIELDS = ['failureClass', 'execution', 'run'];
+const READ_FIELDS = ['failureClass', 'execution', 'run', 'head', 'direction', 'outcome'];
 for (const shape of Object.keys(SHAPES)) {
   test(`a ${shape} row whose read fields hold a number is refused by name, field by field`, (t) => {
     const declared = Object.keys(JSON.parse(written(t, shape).row.json) as object).filter((key) =>

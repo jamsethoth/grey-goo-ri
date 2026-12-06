@@ -17,6 +17,15 @@ You are on branch {{ticket.branch}}, created from {{baseBranch}}. Work only here
 - Do not run git add, git commit, git push or gh: the orchestrator runs the tests, commits and handles GitHub.
 - Run Declared Commands plainly, without command substitution or heredocs: they are permission-checked.
 - Stay inside the ticket's scope.
+{{#inputs.answers.settled.length}}
+
+## Decided before red
+The owner answered these questions about the ticket, in their words. Build on them; they override the ticket where
+the two differ.
+{{/inputs.answers.settled.length}}
+{{#inputs.answers.settled}}
+- {{id}} - {{question}}: {{choice}} (owner: "{{answer}}")
+{{/inputs.answers.settled}}
 {{#history}}
 {{#first}}
 

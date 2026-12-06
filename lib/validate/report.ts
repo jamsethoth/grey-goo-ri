@@ -5,10 +5,12 @@ import * as outcome from '../outcome.ts';
 import * as problemCodes from './problem-codes.ts';
 
 export { entries, hasOwnKey, isCount, isName, shown, unique } from './configured-values.ts';
-export { EITHER_CODES, PROBLEM_CODES, WARNING_CODES } from './problem-codes.ts';
+
+export { PROBLEM_CODES, WARNING_CODES, EITHER_CODES } from './problem-codes.ts';
 export type ProblemCode = problemCodes.ProblemCode;
-type WarningCode = (typeof problemCodes.WARNING_CODES)[number] | (typeof problemCodes.EITHER_CODES)[number];
-type ErrorCode = Exclude<ProblemCode, (typeof problemCodes.WARNING_CODES)[number]>;
+const { WARNING_CODES, EITHER_CODES } = problemCodes;
+type WarningCode = (typeof WARNING_CODES)[number] | (typeof EITHER_CODES)[number];
+type ErrorCode = Exclude<ProblemCode, (typeof WARNING_CODES)[number]>;
 const isIn = (codes: readonly ProblemCode[], code: ProblemCode) => codes.includes(code);
 // A Procedure's problem found while typing it at a Vertex: the Flow and Vertex whose inputs exposed it.
 interface AtVertex {
@@ -102,8 +104,10 @@ interface ProblemParams {
   'invalid-command-line': { command: string; file: string };
   'invalid-glob': { glob: unknown; file: string };
   'harness-preflight-failed': { vertex: string; harness: string; reason: string };
+  'harness-preflight-covered': { vertex: string; harness: string; reason: string };
   'mcp-server-refused': { vertex: string; harness: string; server: string; key: string };
   'harness-doctor-failed': { harness: string; check: string; reason: string };
+  'harness-doctor-covered': { harness: string; check: string; reason: string };
   'repository-unread': { path: string; reason: string };
   'state-database-missing': { path: string };
   'unknown-flow': { name: string; declared: string[]; ticket?: number };
@@ -208,12 +212,12 @@ export function warn<C extends WarningCode>(report: Report, location: string, co
 // A problem a part found on its own, located where the caller says. Its code is not typed by severity there, so it is
 // checked here (#434).
 export function errorOf(report: Report, location: string, finding: Finding): Reported {
-  if (isIn(problemCodes.WARNING_CODES, finding.code)) throw new Error(`${finding.code} is reported only as a warning`);
+  if (isIn(WARNING_CODES, finding.code)) throw new Error(`${finding.code} is reported only as a warning`);
   report.errors.push(problemAt(location, finding));
   return Reported.one;
 }
 export function warnOf(report: Report, location: string, finding: Finding) {
-  if (!isIn(problemCodes.WARNING_CODES, finding.code) && !isIn(problemCodes.EITHER_CODES, finding.code))
+  if (!isIn(WARNING_CODES, finding.code) && !isIn(EITHER_CODES, finding.code))
     throw new Error(`${finding.code} is reported only as an error`);
   report.warnings.push(problemAt(location, finding));
 }

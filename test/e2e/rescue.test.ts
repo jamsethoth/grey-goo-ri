@@ -52,6 +52,8 @@ const redProvenance = (fixture: GoldenFixture) =>
 // The red row Provenance gives the golden Flow's Agent: its calls, and the tokens those that returned reported.
 const redRow = (calls: number, inputTokens: number, outputTokens: number): render.ProvenanceRow => ({
   vertex: 'red',
+  agent: 'implementer',
+  fallback: null,
   harness: 'fake',
   model: 'model-x',
   effort: 'high',

@@ -1,5 +1,5 @@
-// The Problem codes and the severity each is reported at, kept apart from lib/validate/report.ts, which alone imports
-// them, for its 400-line cap.
+// The closed list of Problem codes and the severity each is reported at, for lib/validate/report.ts alone, which
+// re-exports them (docs/interfaces/problems.md).
 
 // Which rule a Problem breaks, one code per rule however many sentences name it. Code that needs the kind of problem
 // reads this, never the message, whose wording may change. The decisions doc's ids (H7, R12c) stay out of it, so each
@@ -115,8 +115,10 @@ export const PROBLEM_CODES = [
   // The repository's commands, testPaths, GitHub owner/name and State Database, each Vertex's Harness and the Flow
   // gg run runs, which its preflight checks.
   'harness-preflight-failed',
+  'harness-preflight-covered',
   'mcp-server-refused',
   'harness-doctor-failed',
+  'harness-doctor-covered',
   'repository-unread',
   'state-database-missing',
   'invalid-command-line',
@@ -133,5 +135,7 @@ export const WARNING_CODES = [
   'unreachable-vertex',
   'repository-labels-missing',
   'repository-labels-unread',
+  'harness-preflight-covered',
+  'harness-doctor-covered',
 ] as const satisfies readonly ProblemCode[];
 export const EITHER_CODES = ['undeclared-command', 'harness-doctor-failed'] as const satisfies readonly ProblemCode[];

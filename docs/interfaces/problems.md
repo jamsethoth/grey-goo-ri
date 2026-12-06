@@ -119,8 +119,10 @@ write-without-commit
 repository-labels-missing
 repository-labels-unread
 harness-preflight-failed
+harness-preflight-covered
 mcp-server-refused
 harness-doctor-failed
+harness-doctor-covered
 repository-unread
 state-database-missing
 invalid-command-line
@@ -232,8 +234,10 @@ The rule each code names, and its severity: an error unless the row says "(warni
 | `repository-labels-missing` | the repository lacks labels the Flows can request (warning) |
 | `repository-labels-unread` | the repository's labels could not be read (warning) |
 | `harness-preflight-failed` | a Vertex's Harness failed its preflight |
+| `harness-preflight-covered` | a Vertex's Harness failed its preflight, and a fallback covers each Agent on it, so it is unavailable for the Run (warning) |
 | `mcp-server-refused` | a Vertex's Harness refused an MCP server its Agent lists, whose definition holds or forwards a token, named by server and key |
 | `harness-doctor-failed` | a check of a Harness's doctor failed, once for the Harness however many Vertices use it (error; a warning when the Harness's check is a warning) |
+| `harness-doctor-covered` | a check of a Harness's doctor failed as an error, and a fallback covers each Agent on it, so it is unavailable for the Run (warning) |
 | `repository-unread` | the repository's GitHub `owner/name` could not be read |
 | `state-database-missing` | the repository has no State Database: run `gg init` |
 | `invalid-command-line` | a Declared Command is not a valid command line |
@@ -496,6 +500,10 @@ harness-preflight-failed: object (report.ProblemParams)
 harness-preflight-failed.vertex: string
 harness-preflight-failed.harness: string
 harness-preflight-failed.reason: string
+harness-preflight-covered: object (report.ProblemParams)
+harness-preflight-covered.vertex: string
+harness-preflight-covered.harness: string
+harness-preflight-covered.reason: string
 mcp-server-refused: object (report.ProblemParams)
 mcp-server-refused.vertex: string
 mcp-server-refused.harness: string
@@ -505,6 +513,10 @@ harness-doctor-failed: object (report.ProblemParams)
 harness-doctor-failed.harness: string
 harness-doctor-failed.check: string
 harness-doctor-failed.reason: string
+harness-doctor-covered: object (report.ProblemParams)
+harness-doctor-covered.harness: string
+harness-doctor-covered.check: string
+harness-doctor-covered.reason: string
 repository-unread: object (report.ProblemParams)
 repository-unread.path: string
 repository-unread.reason: string

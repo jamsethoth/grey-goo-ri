@@ -7,6 +7,7 @@ import * as effectErrors from './effect-errors.ts';
 import * as effects from './effects/index.ts';
 import type * as sideEffect from './effects/side-effect.ts';
 import type * as events from './events.ts';
+import type * as fallback from './fallback.ts';
 import type * as github from './github.ts';
 import * as interpreter from './interpreter.ts';
 import * as labels from './labels.ts';
@@ -39,6 +40,8 @@ export interface AdmissionContext extends Pick<runContext.ExecutionOptions, 'scr
   log: (line: string) => void;
   events: ReturnType<typeof events.eventLog>;
   runState: sideEffect.RunState;
+  // The Run Fields every Execution of the Run shares (ADR 0037 point 2).
+  runFields: fallback.RunFields;
   epic: number | null;
   // gg work resume: the Ticket that re-enters its Execution at a new Visit of the Vertex before admission (#133).
   resume?: { ticket: number; vertex: string };
@@ -76,18 +79,6 @@ const stateOf = (outcome: string) => {
   if (outcome === 'abandoned') return labels.NEEDS_HUMAN;
   return (labels.END_STATES as readonly string[]).includes(outcome) ? outcome : undefined;
 };
-
-// Admission's hold, abandonment or fault is saved with every field, so a reader never meets a missing key.
-const declaredAdmissionStop = (decision: runContext.Admission): record.AdmissionStop => ({
-  kind: decision.kind,
-  name: decision.name ?? null,
-  terminalReasonText: decision.terminalReasonText ?? null,
-  fresh: decision.fresh ?? false,
-  advice: decision.advice ?? null,
-  detail: decision.detail ?? null,
-  inProgress: decision.inProgress ?? false,
-  error: decision.error ?? null,
-});
 
 const setLabels = (admitting: Admitting, change: github.LabelChange) =>
   admitting.context.deps.gh.setLabels(admitting.ticket, change, admitting.cwd, {
@@ -221,7 +212,7 @@ async function startTicket(
     base: context.config.baseBranch,
   });
   const executionRecord = admitting.executionRecord;
-  if (decision) executionRecord.admissionStop = declaredAdmissionStop(decision);
+  if (decision) executionRecord.admissionStop = record.admissionStopOf(decision);
   context.deps.database.save(executionRecord, () =>
     admitting.events('ticket_start', {
       run: context.runId,
@@ -371,6 +362,7 @@ async function runAdmitted(admitting: Admitting, decided: Decided): Promise<Tick
     fault: decided.fault,
     admission: decided.admission,
     runState: context.runState,
+    runFields: context.runFields,
     scratchRoot: context.scratchRoot,
   });
   return {

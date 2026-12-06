@@ -4,6 +4,15 @@ You are on branch {{ticket.branch}}, created from {{baseBranch}}. Work only here
 
 ## Ticket
 {{ticket.body}}
+{{#inputs.answers.settled.length}}
+
+## Decided before red
+The owner answered these questions about the ticket, in their words. Build on them; they override the ticket where
+the two differ.
+{{/inputs.answers.settled.length}}
+{{#inputs.answers.settled}}
+- {{id}} - {{question}}: {{choice}} (owner: "{{answer}}")
+{{/inputs.answers.settled}}
 
 ## Declared Commands
 {{#commands}}

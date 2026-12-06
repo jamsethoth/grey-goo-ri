@@ -7,6 +7,7 @@ import type * as config from './config.ts';
 import * as sideEffect from './effects/side-effect.ts';
 import * as events from './events.ts';
 import type * as exec from './exec.ts';
+import * as fallback from './fallback.ts';
 import type * as github from './github.ts';
 import * as integrity from './integrity.ts';
 import type * as jsonValue from './json-value.ts';
@@ -190,6 +191,8 @@ export interface ExecutionOptions {
   harnesses?: Record<string, Harness>;
   run?: string;
   runState?: sideEffect.RunState;
+  // The Run Fields every Execution of one gg run shares, which a fallback's `when` reads (ADR 0037 point 2).
+  runFields?: fallback.RunFields;
   testImmutability?: TestImmutability;
   publicText?: (text: string) => string;
   crashAt?: sideEffect.EffectContext['crashAt'];
@@ -216,8 +219,9 @@ export interface RunContext extends Omit<ExecutionOptions, 'deps'>, terminalRepo
   flow: model.ResolvedFlow;
   publicText: (text: string) => string;
   laterRunReport: boolean;
-  // The pinned Agent's Harness, or null for a Vertex without an Agent.
-  harnessOf: () => Harness | null;
+  runFields: fallback.RunFields;
+  // An Agent's Harness, by default the Vertex's own Agent's, or null for a Vertex without an Agent.
+  harnessOf: (agent?: { harness: string } | null) => Harness | null;
 }
 
 // A hold, fault or abandonment decided and saved, at admission or by a Terminal, whose ticket_end has not landed.
@@ -247,6 +251,7 @@ export function createRunContext(options: ExecutionOptions): RunContext {
     flow: options.pinned.flow,
     run: options.run ?? executionRecord.run,
     runState: options.runState ?? sideEffect.createRunState(),
+    runFields: options.runFields ?? fallback.runFields(),
     database: deps.database ?? stateDatabase,
     integrity: deps.integrity ?? integrity.createIntegrity(deps.git, undefined, deps.locks),
     testImmutability:
@@ -282,16 +287,15 @@ function profileOf(harness: Harness | null) {
 // their deterministic Actions record no confinement.
 function attachActionMethods(runContext: RunContext) {
   const { record: executionRecord, flow, clock } = runContext;
-  runContext.harnessOf = () => {
-    const agent = executionRecord.configurationSnapshot?.agent;
-    return agent == null ? null : (runContext.harnesses?.[agent.harness] ?? runContext.harness ?? null);
-  };
-  // Records one Action Event: the Action's identity (with its attempt), when it began, and its outcome and payload.
+  runContext.harnessOf = (agent = executionRecord.configurationSnapshot?.agent) =>
+    agent == null ? null : (runContext.harnesses?.[agent.harness] ?? runContext.harness ?? null);
+  // Records one Action Event: the Action's identity (with its attempt), when it began, and its outcome and payload. An
+  // agent Action's names the Harness of the Agent that ran it, which a fallback may have picked.
   runContext.emit = (actionIdentity, startedAt, fields) =>
     runContext.events('action', {
       flow: flow.name,
       configHash: executionRecord.configHash,
-      ...profileOf(runContext.harnessOf()),
+      ...profileOf(runContext.harnessOf(fields.harness == null ? undefined : { harness: fields.harness })),
       ticket: executionRecord.ticket,
       owner: executionRecord.owner,
       run: runContext.run,

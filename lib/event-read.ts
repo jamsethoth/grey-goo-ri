@@ -23,7 +23,7 @@ type EventRow = eventsTable.EventRow;
 // eventLog copies these fields to indexed columns, and a filtered read trusts the column, so each must equal its field.
 export const COLUMNS = ['type', 'run', 'execution', 'ticket'];
 // The fields gg's own readers use hold a string or null (#350); the declaration gives names, not value types.
-const READ_FIELDS = ['failureClass', 'execution', 'run', 'head'];
+const READ_FIELDS = ['failureClass', 'execution', 'run', 'head', 'direction', 'outcome'];
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);

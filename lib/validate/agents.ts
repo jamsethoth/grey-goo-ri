@@ -7,6 +7,7 @@ import * as referencePaths from '../reference-paths.ts';
 import * as capabilityChecks from './capabilities.ts';
 import type * as checked from './procedures.ts';
 import * as declaredFlows from './declared.ts';
+import * as fallbacks from './fallbacks.ts';
 import * as nullValues from './null-values.ts';
 import * as report from './report.ts';
 
@@ -59,10 +60,10 @@ export interface AgentKeys {
   timeouts: Timeouts | null | undefined | Reported;
   resolutionPolicy: Partial<outcome.ResolutionPolicy> | null | undefined | Reported;
 }
-// A declared Agent as written, null when it is not an object, and its harness and other keys as its checks typed
-// them, or Reported when it had an error.
-export type CheckedAgent =
-  { declared: null; typed: Reported } | { declared: Value; typed: { harness: string; keys: AgentKeys } | Reported };
+// A declared Agent as written, null when it is not an object, and its harness, other keys and fallback list (which a
+// Vertex does not take) as its checks typed them, or Reported when it had an error.
+type TypedAgent = { harness: string; keys: AgentKeys; fallback: fallbacks.List };
+export type CheckedAgent = { declared: null; typed: Reported } | { declared: Value; typed: TypedAgent | Reported };
 // What checking an Agent reads: the configuration's declared Agents, the registered harnesses, and each declared Agent
 // as checked.
 export interface AgentContext {
@@ -194,30 +195,20 @@ function checkHarness(
 }
 
 // One declared Agent's keys checked, typed when none reported, a null among them (#454, Q3 A).
-function checkedAgent(problems: report.Report, checking: Pick<AgentContext, 'harnesses'>, name: string, agent: Value) {
+type Checking = Omit<AgentContext, 'report' | 'agents'>;
+function checkedAgent(problems: report.Report, checking: Checking, name: string, agent: Value) {
   const location = `agents.${name}`;
   const before = problems.errors.length;
   nullValues.reportNulls(problems, agent, location);
-  report.unknownKeys(problems, agent, AGENT_KEYS, location);
-  const harness = checkHarness(
-    { report: problems, harnesses: checking.harnesses },
-    { agent: name },
-    agent.harness,
-    location,
-  );
+  report.unknownKeys(problems, agent, [...AGENT_KEYS, 'fallback'], location);
+  const checks = { report: problems, harnesses: checking.harnesses };
+  const harness = checkHarness(checks, { agent: name }, agent.harness, location);
   checkPersona(problems, { agent: name }, agent.persona, location);
   const keys = checkAgentKeys(problems, location, agent);
-  checkCapabilities(
-    { report: problems, harnesses: checking.harnesses },
-    { location, own: agent },
-    {
-      harness,
-      merged: agent,
-      keys,
-    },
-  );
+  checkCapabilities(checks, { location, own: agent }, { harness, merged: agent, keys });
+  const fallback = fallbacks.checkList(problems, `${location}.fallback`, agent.fallback, checking.config.agents);
   if (report.isReported(harness)) return harness;
-  return report.reportedSince(problems, before) ?? { harness, keys };
+  return report.reportedSince(problems, before) ?? { harness, keys, fallback: fallback as fallbacks.List };
 }
 
 // Every declared Agent is checked once, used or not; one refused holds only the Vertices that use it (H6 (d)).
@@ -232,7 +223,7 @@ export function checkAgents(problems: report.Report, config: Value, harnesses: u
         typed: report.error(problems, location, 'not-an-object', 'an Agent must be an object'),
       });
     else {
-      const typed = checkedAgent(problems, { harnesses }, name, agent);
+      const typed = checkedAgent(problems, { harnesses, config }, name, agent);
       agents.set(name, { declared: agent, typed: report.isReported(named) ? named : typed });
     }
     if (!usedAgents.has(name))
@@ -262,11 +253,13 @@ function agentOf(checking: AgentContext, name: string): CheckedAgent {
 }
 
 // What vertexAgent gives: the Agent as declared, as typed, and the access it asks for as typed. The typed Agent is
-// undefined where a null persona or network refused it, which is a null-value, reported apart.
+// undefined where a null persona or network refused it, which is a null-value, reported apart. `fallbacks` holds each
+// Agent the Agent it uses reaches through the fallback lists, as declared at agents.<name> (ADR 0037, #611 Q1 A).
 export interface VertexAgent {
   declared: Value | null;
   typed: model.Agent | null | undefined | Reported;
   access: string | undefined | Reported;
+  fallbacks?: Record<string, VertexAgent>;
 }
 const NO_AGENT: VertexAgent = { declared: null, typed: null, access: undefined };
 // Where a Vertex is: its id, and its location in the configuration.
@@ -372,7 +365,12 @@ function usedAgent(checking: AgentContext, place: VertexPlace, use: string, own:
   };
   const harness = ownHarness ?? agent.typed.harness;
   checkCapabilities(checking, { location: place.location, own: overrides }, { harness, merged, keys });
-  return agentWith(merged, harness, keys);
+  const reached = fallbacks.reached(use, checking.agents).map((name): [string, VertexAgent] => {
+    const { declared, typed } = agentOf(checking, name);
+    if (report.isReported(typed)) return [name, { ...NO_AGENT, typed }];
+    return [name, agentWith(declared!, typed.harness, typed.keys)];
+  });
+  return { ...agentWith(merged, harness, keys), fallbacks: Object.fromEntries(reached) };
 }
 
 // The Agent a Vertex runs, the declared Agent under the Vertex's own Agent keys, or null when it takes none.

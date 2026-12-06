@@ -1,24 +1,23 @@
 // The agent Action Event's fields, for lib/agent-action.ts alone: the Agent the call ran as, what its Harness reported,
 // and how the Transition Table decided.
+import type * as fallback from './fallback.ts';
 import type * as integrity from './integrity.ts';
 import type * as jsonValue from './json-value.ts';
 import type { HarnessResult } from './run-context.ts';
 import type * as visit from './visit.ts';
+import type * as writeAhead from './write-ahead.ts';
 
-type Agent = NonNullable<visit.ConfigurationSnapshot['agent']>;
-type Persona = NonNullable<visit.ConfigurationSnapshot['persona']>;
 type IntegrityRow = { name: string; passed: boolean; violations: integrity.IntegrityViolation[] };
 
-// The Agent the call ran as and the tools its Harness resolved.
+// The Action Event's agent fields: the Agent the call ran as, the entry that picked it and the tools its Harness
+// resolved.
 export const agentFields = (
-  { agent: pinned, persona }: { agent: Agent; persona: Persona },
+  { agent: { harness, model, effort }, persona, fallback: taken }: fallback.RunningAgent,
   tools: jsonValue.JsonValue,
 ) => ({
-  agent: true,
-  harness: pinned.harness,
-  model: pinned.model,
-  effort: pinned.effort,
+  ...{ agent: true, harness, model, effort },
   personaHash: persona.hash,
+  fallback: taken as writeAhead.TakenEntry | null,
   tools,
 });
 

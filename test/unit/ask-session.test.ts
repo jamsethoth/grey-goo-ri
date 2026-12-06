@@ -6,8 +6,10 @@ import * as askSession from '../../lib/harnesses/ask-session.ts';
 import * as claude from '../../lib/harnesses/claude.ts';
 import * as codex from '../../lib/harnesses/codex.ts';
 import * as contract from '../../lib/harnesses/contract.ts';
+import * as marker from '../../lib/marker.ts';
 import * as record from '../../lib/record.ts';
 import * as stateDatabase from '../../lib/state-database/index.ts';
+import * as writeAhead from '../../lib/write-ahead.ts';
 import * as caseEnv from '../support/case-env.ts';
 import * as recordedCli from '../support/recorded-cli.ts';
 import * as recordedCodexCli from '../support/recorded-codex-cli.ts';
@@ -199,4 +201,48 @@ test('gg ask-session refuses a Session no agent handed off, starting nothing', a
       new RegExp(`${sessionId} is not a Session an agent handed off`),
     );
   assert.deepEqual(cli.launches, []);
+});
+
+// The Session entry names the Action's latest Agent, which a fallback may have changed since the hand-off, so the
+// copy runs on the Agent the handed-off Session's call ran as, which its evidence keeps (#611 review F5).
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test('gg ask-session asks a handed-off Session on the model its call ran on, not a later Agent of its Action', async (t) => {
+  const { commonDir } = handedOffRecord(t);
+  const executionRecord = stateDatabase.loadAll(commonDir, 'ticket')[0]!;
+  const actionMarker = marker.formatMarker({
+    execution: executionRecord.execution,
+    vertex: 'green',
+    visit: 1,
+    action: 'green',
+    recovery: 0,
+    run: 'run-1',
+    attempt: 1,
+  });
+  const ranAs = {
+    name: 'implementer',
+    harness: 'claude',
+    model: 'sonnet',
+    effort: 'medium',
+    persona: 'implementer.md',
+  };
+  const evidence: writeAhead.CallEvidence = {
+    outcome: 'success',
+    direction: 'retry',
+    rule: { table: 'fixed', row: 'handed-off' },
+    row: 'handed-off',
+    check: null,
+    retryAfterMs: null,
+    retryKind: 'handoff',
+    failureClass: null,
+    sessionId: HANDED_OFF,
+    usageDelta: contract.emptyUsage(claude.capabilities),
+    agent: { ...ranAs, personaHash: 'a'.repeat(12) },
+    fallback: null,
+  };
+  executionRecord.writeAheadLog.push(writeAhead.entryOf('evidence', actionMarker, 'call', { evidence }));
+  stateDatabase.save(executionRecord);
+  const cli = answering();
+  await askSession.askSession({ runner: cli, commonDir, sessionId: HANDED_OFF, question: 'What remains?' });
+  const [launch] = cli.launches;
+  assert.deepEqual([flagValue(launch!.args, '--model'), flagValue(launch!.args, '--effort')], ['sonnet', 'medium']);
 });

@@ -1,21 +1,23 @@
 // The agent Action: its Attempts, each with its Brief and Session, a call to the pinned Agent's Harness (agent-call),
 // and the result the Transition Table makes of its Signals.
-import { existsSync } from 'node:fs';
 import * as agentCall from './agent-call.ts';
 import * as agentEventFields from './agent-event-fields.ts';
 import * as agentHandoff from './agent-handoff.ts';
+import * as agentSession from './agent-session.ts';
 import * as attempt from './attempt.ts';
 import * as bounds from './bounds.ts';
 import * as briefs from './briefs.ts';
 import * as cleanupHold from './cleanup-hold.ts';
 import type * as commandCleanup from './command-cleanup.ts';
 import * as config from './config.ts';
+import * as fallback from './fallback.ts';
 import type * as integrity from './integrity.ts';
 import * as marker from './marker.ts';
 import * as paths from './paths.ts';
 import * as outcome from './outcome.ts';
 import * as record from './record.ts';
 import * as render from './render.ts';
+import * as rescue from './rescue.ts';
 import * as scratch from './scratch.ts';
 import type { Harness, HarnessResult, RunContext } from './run-context.ts';
 import * as terminal from './terminal.ts';
@@ -28,76 +30,56 @@ type Agent = NonNullable<visit.ConfigurationSnapshot['agent']>;
 type Persona = NonNullable<visit.ConfigurationSnapshot['persona']>;
 type Attempt = agentCall.Attempt & { handoff?: agentHandoff.Handoff | null };
 
-// An agent Action's Session, which its recovery passes and retries resume.
-const sessionKey = (actionIdentity: { vertex: string; visit: number; action: string }) =>
-  `${actionIdentity.vertex}/${actionIdentity.visit}/${actionIdentity.action}`;
-// A Session cannot be resumed without its transcript.
-const resumable = (session: record.SessionEntry) => !!(session.transcriptPath && existsSync(session.transcriptPath));
-
 // Attempt retries (parse, timeout, transient) stay inside the Action: each is a new attempt of the same (action,
 // recovery). A resumed Action continues at the Attempt its cursor names, after the saved result of the one before.
+// The walk before each Attempt picks its Agent, whose Harness runs its whole call (ADR 0037 point 3); a change of
+// Agent starts clean, with no nudge or hand-off note for a Session it does not resume (#611 Q5 A).
 export async function agent(runContext: RunContext, running: visitScope.Running): Promise<ActionResolution> {
   const { actionIdentity } = running;
-  // The Harness is the Action's for all its Attempts, and each Attempt's own for its whole call.
-  const harness = runContext.harnessOf()!;
-  let resume = firstResume(runContext, running);
+  const first = runContext.record.cursor.attempt;
+  let resume = null;
   let nudge = null;
   let handoff = null;
-  for (let attempt = runContext.record.cursor.attempt; ; attempt++) {
+  for (let attempt = first; ; attempt++) {
+    const saved = savedCall(runContext, { ...actionIdentity, attempt });
+    const runningAgent = saved ? null : fallback.running(runContext, { ...actionIdentity, attempt });
+    if (attempt === first) resume = agentSession.firstResume(runContext, running, runningAgent);
     if (attempt > 1) {
-      const previous = previousAttempt(runContext, actionIdentity, attempt, resume);
-      handoff = agentHandoff.handoffOf(runContext.record, actionIdentity, previous);
-      if (harness.capabilities.sessionResume?.supported) resume = handoff ? null : (previous.sessionId ?? null);
-      nudge = previous.row === 'parse-retry' ? (previous.reason ?? null) : null;
+      if (runningAgent)
+        ({ resume, nudge, handoff } = agentSession.takenOver(runContext, {
+          actionIdentity,
+          attempt,
+          resume,
+          runningAgent,
+        }));
       const stopped = terminal.runStopped(runContext);
       if (stopped) return stopped;
       await runContext.enter({ ...actionIdentity, attempt });
       const over = bounds.capped(runContext);
       if (over) return over;
     }
-    const resolution = await callAttempt(runContext, {
-      ...running,
-      actionIdentity: { ...actionIdentity, attempt },
-      resume,
-      nudge,
-      handoff,
-    });
+    if (runningAgent?.changed) await rescue.startClean(runContext, runningAgent);
+    const resolution =
+      saved ??
+      (await callAttempt(runContext, {
+        ...running,
+        actionIdentity: { ...actionIdentity, attempt },
+        resume,
+        nudge,
+        handoff,
+        runningAgent: runningAgent!,
+      }));
     if (resolution.direction !== 'retry') return resolution;
     if (resolution.retryAfterMs) await runContext.clock.sleep(resolution.retryAfterMs);
   }
 }
 
-// A recovery pass resumes its agent Action's own Session, or without its transcript starts fresh with the Brief.
-function firstResume(runContext: RunContext, { actionIdentity, action }: visitScope.Running): string | null {
-  const executionRecord = runContext.record;
-  const parent = actionIdentity.recovery ? executionRecord.sessions[sessionKey(actionIdentity)] : null;
-  if (parent && !resumable(parent)) {
-    runContext.log(
-      `#${executionRecord.ticket} ${marker.actionKeyOf(actionIdentity)}: the ${action.id} transcript is missing, so ` +
-        `recovery ${actionIdentity.recovery} starts a fresh Session`,
-    );
-    return null;
-  }
-  return parent?.sessionId ?? null;
-}
-
-// The saved result of the Attempt before. A record saved before Attempts were write-ahead has none: its Session resumes
-// with the full Brief, or starts fresh without its transcript, and record.retries already holds its spent budget.
-function previousAttempt(
-  runContext: RunContext,
-  actionIdentity: visitScope.Running['actionIdentity'],
-  attemptNumber: number,
-  resume: string | null,
-): { sessionId?: string | null; row?: visit.Resolution['row']; reason?: string | null } {
-  const executionRecord = runContext.record;
-  const saved = executionRecord.sessions[sessionKey(actionIdentity)];
-  const previousMarker = runContext.markerOf({ ...actionIdentity, attempt: attemptNumber - 1 });
-  const evidence = writeAhead.findEntry(executionRecord, previousMarker, 'evidence')?.evidence;
-  if (evidence?.usageDelta !== undefined) return evidence;
-  // An Interrupted Attempt a version 5 recovery completed without evidence: its retry gets a fresh Session (ADR 0011).
-  if (attempt.complete(runContext, { ...actionIdentity, attempt: attemptNumber - 1 })) return { sessionId: null };
-  if (!saved) return { sessionId: resume };
-  return { sessionId: resumable(saved) ? saved.sessionId : null };
+// A complete Attempt's saved result, as attempt.run gives it, which no walk precedes: it reads nothing of the Visit's
+// Agents. Null for one that has none to give.
+function savedCall(runContext: RunContext, actionIdentity: marker.ActionIdentity): ActionResolution | null {
+  if (!attempt.complete(runContext, actionIdentity)) return null;
+  const evidence = writeAhead.findEntry(runContext.record, runContext.markerOf(actionIdentity), 'evidence')?.evidence;
+  return evidence?.usageDelta === undefined ? null : evidence;
 }
 
 // A recovery Brief's sections: each Check that failed in the pass before, with its output and how it failed (T4b). A
@@ -145,15 +127,15 @@ async function briefOf(runContext: RunContext, briefed: Attempt, commands: Recor
       return changed;
     },
   });
-  return agentHandoff.withSection(text, handoff, runContext.harnessOf()!);
+  return agentHandoff.withSection(text, handoff, runContext.harnessOf(briefed.runningAgent.agent)!);
 }
 
 // One Attempt. A completed one is never run again: runVisit routes every saved result but a retry's, which ends here.
 // The Brief is made before the Attempt starts; the call, with its response's validation, runs busy.
 function callAttempt(runContext: RunContext, running: Attempt): Promise<ActionResolution> {
   const executionRecord = runContext.record;
-  const { actionIdentity, action } = running;
-  const harness = runContext.harnessOf()!;
+  const { actionIdentity, runningAgent } = running;
+  const harness = runContext.harnessOf(runningAgent.agent)!;
   return attempt.run(runContext, {
     actionIdentity,
     busy: true,
@@ -166,9 +148,10 @@ function callAttempt(runContext: RunContext, running: Attempt): Promise<ActionRe
       // Each call gets its own copy: a Harness that edits its call must not change the next one.
       const pinned = structuredClone(executionRecord.configurationSnapshot!);
       const brief = await briefOf(runContext, running, pinned.commands);
-      const call = callOf(runContext, running, { pinned, brief, actionMarker, harness });
+      const { agent: ran, persona } = structuredClone(runningAgent);
+      const call = callOf(runContext, running, { pinned, brief, actionMarker, harness, agent: ran, persona });
       // The marker, Agent and Persona stay the Attempt's own: a Harness editing its call cannot change what is saved.
-      return { call, own: { actionMarker, agent: pinned.agent as Agent, persona: pinned.persona as Persona } };
+      return { call, own: { ...runningAgent, actionMarker } };
     },
     work: async ({ call }) => {
       const called = await agentCall.guardedCall(runContext, running, call, harness);
@@ -179,7 +162,11 @@ function callAttempt(runContext: RunContext, running: Attempt): Promise<ActionRe
     }),
     finish: (called, { call, own }) => {
       const settled = settleAttempt(runContext, running, { call, own, called });
-      saveSession(executionRecord, { ...running, result: called.result, row: settled.resolution.row }, own);
+      agentSession.saveSession(
+        executionRecord,
+        { ...running, result: called.result, row: settled.resolution.row },
+        own,
+      );
       return settled;
     },
   });
@@ -192,10 +179,9 @@ type Prepared = { call: SentCall; own: Own };
 function callOf(
   runContext: RunContext,
   { actionIdentity, action, resume }: Attempt,
-  { pinned, brief, actionMarker, harness }: CallParts,
+  { pinned, brief, actionMarker, harness, agent: agentPinned, persona }: CallParts,
 ) {
-  const agentPinned = pinned.agent as Agent;
-  const session = runContext.record.sessions[sessionKey(actionIdentity)];
+  const session = runContext.record.sessions[agentSession.sessionKey(actionIdentity)];
   const commands = agentHandoff.askable(session, pinned.commands as Record<string, string>, harness);
   const declared = JSON.parse(config.namedFile(pinned.files, action.schema));
   briefs.assertStrict(declared);
@@ -207,7 +193,7 @@ function callOf(
     phase: actionIdentity.recovery ? 'recover' : action.id,
     attempt: actionIdentity.attempt,
     agent: agentPinned,
-    persona: pinned.persona as Persona,
+    persona,
     brief,
     schema,
     cwd: runContext.record.worktree,
@@ -223,34 +209,16 @@ function callOf(
     env: {},
   };
 }
-type CallParts = { pinned: visit.ConfigurationSnapshot; brief: string; actionMarker: string; harness: Harness };
+type CallParts = {
+  pinned: visit.ConfigurationSnapshot;
+  brief: string;
+  actionMarker: string;
+  harness: Harness;
+  agent: Agent;
+  persona: Persona;
+};
 type SentCall = ReturnType<typeof callOf>;
-type Own = { actionMarker: string; agent: Agent; persona: Persona };
-
-// A fresh call's Session id is the one saved; a resumed call may report another, which never replaces it (request 3.2).
-// Its total is saved either way, so the next resume's previous Usage is this call's.
-function saveSession(
-  executionRecord: record.ExecutionRecord,
-  { actionIdentity, resume, result, row }: Pick<Attempt, 'actionIdentity' | 'resume'> & SessionResult,
-  { agent: pinned, persona }: Own,
-) {
-  const key = sessionKey(actionIdentity);
-  const before = executionRecord.sessions[key];
-  const stored = resume ? before?.sessionId : undefined;
-  executionRecord.sessions[key] = {
-    sessionId: stored ?? result.sessionId,
-    harness: pinned.harness,
-    personaHash: persona.hash,
-    transcriptPath: result.transcriptPath,
-    cumulativeUsage: record.sessionTotal(resume ? before?.cumulativeUsage : undefined, result.usage.cumulative),
-    vertex: actionIdentity.vertex,
-    model: pinned.model,
-    effort: pinned.effort,
-    personaName: persona.name,
-    ...agentHandoff.kept(before, { row, attempt: actionIdentity.attempt! }, result),
-  };
-}
-type SessionResult = { result: HarnessResult; row: visit.Resolution['row'] };
+type Own = fallback.RunningAgent & { actionMarker: string };
 
 // The Transition Table reads a call's three Signals as one flat result. A retry spends its budget in the Attempt's
 // completion, so a resume never spends it twice. A violation always stops (its row is first); runVisit rolls it back.
@@ -268,7 +236,11 @@ function settleAttempt(
     signal: { status: result.status, response, failure },
   };
   state.response = response;
-  const { done, resolution, integrityRows } = decideCall(runContext, { actionIdentity, state }, violations);
+  const { done, resolution, integrityRows } = decideCall(
+    runContext,
+    { actionIdentity, state, runningAgent: own },
+    violations,
+  );
   return {
     resolution: done,
     fields: {
@@ -277,22 +249,25 @@ function settleAttempt(
       ...agentEventFields.harnessFields(result, handoff?.sessionId ?? (actionIdentity.recovery ? action.id : null)),
       ...agentEventFields.decisionFields(resolution, { result, claim, integrityRows }),
     },
-    // The evidence keeps its own copy of the Resolution, apart from the one the Visit settles on.
-    evidence: structuredClone({ ...done, usageDelta: result.usage.delta }),
+    // The evidence keeps its own copy of the Resolution, apart from the one the Visit settles on, and the Agent that
+    // ran.
+    evidence: structuredClone({ ...done, usageDelta: result.usage.delta, ...fallback.calledAs(own) }),
   };
 }
 
-// The Transition Table's result for the Visit's saved call and these violations, with the retry it spends.
+// The Transition Table's result for the Visit's saved call and these violations, with the retry it spends: the running
+// Agent's own (#611 Q3 A). A quota failure puts its Harness in run.quota for the rest of the gg run, and a failure the
+// walk catches gives the next Attempt to the Agent it ends at in place of its fixed row, spending nothing (ADR 0037).
 function decideCall(
   runContext: RunContext,
-  { actionIdentity, state }: Pick<Attempt, 'actionIdentity' | 'state'>,
+  { actionIdentity, state, runningAgent }: Pick<Attempt, 'actionIdentity' | 'state' | 'runningAgent'>,
   violations: integrity.IntegrityViolation[],
 ) {
   const executionRecord = runContext.record;
   const { claim, signal, harnessResult } = state.call!;
   const integrityRows = [{ name: 'integrity', passed: violations.length === 0, violations }];
-  const key = marker.actionKeyOf(actionIdentity);
-  const { resolutionPolicy } = executionRecord.configurationSnapshot!.agent!;
+  const key = fallback.retryKey(marker.actionKeyOf(actionIdentity), runningAgent);
+  const { resolutionPolicy } = runningAgent.agent;
   const resolution = visitScope.settle(executionRecord, actionIdentity, state, {
     result: signal,
     claim,
@@ -301,7 +276,10 @@ function decideCall(
     policy: { ...outcome.DEFAULT_RESOLUTION_POLICY, ...(resolutionPolicy as Partial<outcome.ResolutionPolicy>) },
     cleanup: harnessResult.cleanup,
   });
-  if (resolution.retryKind)
+  if (resolution.failureClass === 'quota') runContext.runFields.quota.add(runningAgent.agent.harness);
+  if (fallback.pick(runContext, { agent: runningAgent.name, resolution }).caught)
+    Object.assign(resolution, { direction: 'retry', retryKind: null, retryAfterMs: null });
+  else if (resolution.retryKind)
     (executionRecord.retries[key] ??= {})[resolution.retryKind] =
       (executionRecord.retries[key][resolution.retryKind] ?? 0) + 1;
   const done = {
@@ -334,8 +312,9 @@ export async function completeHeld(
     outputs: (cleanup) => ({ outputs: { cleanup } }),
     finish: (cleanup) => {
       held.harnessResult.cleanup = cleanup;
-      const decided = decideCall(runContext, { actionIdentity: identity, state }, []);
-      const session = runContext.record.sessions[sessionKey(identity)]!;
+      const runningAgent = heldAs(runContext, identity);
+      const decided = decideCall(runContext, { actionIdentity: identity, state, runningAgent }, []);
+      const session = runContext.record.sessions[agentSession.sessionKey(identity)]!;
       Object.assign(session, agentHandoff.kept(session, { row: decided.done.row, ...identity }, held.harnessResult));
       return {
         resolution: decided.done,
@@ -350,5 +329,20 @@ export async function completeHeld(
       };
     },
   });
-  return done!.retryKind ? null : done;
+  return done!.direction === 'retry' ? null : done;
+}
+
+// The Agent a held call ran as, which its evidence names: a walk now would read this Run's Run Fields, not the call's.
+function heldAs(runContext: RunContext, identity: marker.ActionIdentity): fallback.RunningAgent {
+  const own = fallback.own(runContext);
+  const called = writeAhead.findEntry(runContext.record, runContext.markerOf(identity), 'evidence')?.evidence as
+    writeAhead.CallEvidence | undefined;
+  const name = called?.agent?.name;
+  if (!called?.fallback || !name || name === own.name) return own;
+  return {
+    ...own,
+    name,
+    ...runContext.record.configurationSnapshot!.fallbacks![name]!,
+    fallback: called.fallback as fallback.Taken,
+  };
 }

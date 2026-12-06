@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import * as fallback from '../../lib/fallback.ts';
 import * as claude from '../../lib/harnesses/claude.ts';
 import * as contract from '../../lib/harnesses/contract.ts';
 import * as outcome from '../../lib/outcome.ts';
@@ -312,4 +313,134 @@ test('a Vertex whose Procedure recovers, on a Harness that cannot resume a Sessi
   assert.ok(vertices.some(([, vertex]) => 'use' in vertex && !recovers(vertex)));
   assert.deepEqual(fired(false), recovering);
   assert.deepEqual(fired(true), []);
+});
+
+// Q1 A of #611: an Agent's fallback is a list of { use, when }, `use` a declared Agent, `when` a Rule Table condition
+// over ADR 0037's six fields; #610 adds the other refusals. Each Agent a Vertex's Agent reaches through the lists
+// resolves at the Vertex, as declared at agents.<name>.
+test("a declared Agent's fallback list is accepted, and each Agent it reaches resolves at a Vertex", () => {
+  const config = exampleSource.config();
+  exampleSource.putAt(config.agents, ['backup'], {
+    persona: 'implementer.md',
+    access: 'workspace-write',
+    harness: 'fake',
+    model: 'other-model',
+  });
+  const toSenior = [{ use: 'senior', when: { 'failure.class': 'quota' } }];
+  const toBackup = [{ use: 'backup', when: { visit: { '>=': 3 }, vertex: 'red' } }];
+  exampleSource.putAt(config.agents.implementer, ['fallback'], toSenior);
+  exampleSource.putAt(config.agents.senior, ['fallback'], toBackup);
+  const { errors, flows } = exampleSource.check(config);
+  assert.deepEqual(errors, []);
+  const red = flows.default!.ticket.vertices.red!;
+  assert.deepEqual(red.agent!.fallback, toSenior);
+  assert.deepEqual(red.fallbacks, {
+    senior: {
+      persona: 'implementer.md',
+      access: 'workspace-write',
+      harness: 'fake',
+      model: null,
+      effort: null,
+      fallback: toBackup,
+    },
+    backup: {
+      persona: 'implementer.md',
+      access: 'workspace-write',
+      harness: 'fake',
+      model: 'other-model',
+      effort: null,
+    },
+  });
+});
+
+// ADR 0037 point 1: a Vertex or a Flow names no fallback; its Agent's list is the one read.
+test("a Vertex's own fallback key stays an unknown key, where its Agent's is accepted", () => {
+  const config = exampleSource.config();
+  const list = [{ use: 'senior', when: { 'failure.class': 'quota' } }];
+  exampleSource.putAt(config.agents.implementer, ['fallback'], list);
+  exampleSource.putAt(config.flows.default.ticket.vertices.red, ['fallback'], list);
+  assert.deepEqual(exampleSource.firedRules(exampleSource.check(config).errors), [
+    { at: `${VERTICES}.red`, code: 'unknown-key' },
+  ]);
+});
+
+const QUOTA = { 'failure.class': 'quota' };
+// Each form names the params its Problem must carry, among any others.
+const FALLBACK_FORMS: { form: string; list: unknown; under: string; code: string; params: Record<string, unknown> }[] =
+  [
+    { form: 'not a list', list: { use: 'senior', when: QUOTA }, under: '', code: 'not-a-list', params: {} },
+    { form: 'an entry that is not an object', list: ['senior'], under: '[0]', code: 'not-an-object', params: {} },
+    {
+      form: 'an entry with no when',
+      list: [{ use: 'senior' }],
+      under: '[0]',
+      code: 'required-key-missing',
+      params: { key: 'when' },
+    },
+    {
+      form: 'an entry with no use',
+      list: [{ when: QUOTA }],
+      under: '[0]',
+      code: 'required-key-missing',
+      params: { key: 'use' },
+    },
+    {
+      form: 'an entry with a key besides use and when',
+      list: [{ use: 'senior', when: QUOTA, after: 2 }],
+      under: '[0]',
+      code: 'unknown-key',
+      params: { key: 'after' },
+    },
+    {
+      form: 'an entry naming an undeclared Agent',
+      list: [{ use: 'nobody', when: QUOTA }],
+      under: '[0]',
+      code: 'undeclared-agent',
+      params: { agent: 'nobody' },
+    },
+    {
+      form: 'a when that is not an object',
+      list: [{ use: 'senior', when: 'quota' }],
+      under: '[0].when',
+      code: 'not-an-object',
+      params: {},
+    },
+    {
+      form: 'a when reading a field ADR 0037 does not list',
+      list: [{ use: 'senior', when: { 'failure.kind': 'quota' } }],
+      under: '[0].when',
+      code: 'unknown-key',
+      params: { key: 'failure.kind' },
+    },
+    {
+      form: 'a when condition no Rule Table takes',
+      list: [{ use: 'senior', when: { visit: [3] } }],
+      under: '[0].when',
+      code: 'invalid-rule-condition',
+      params: { field: 'visit' },
+    },
+  ];
+for (const { form, list, under, code, params } of FALLBACK_FORMS)
+  test(`a fallback of ${form} is one error at agents.implementer.fallback${under}`, () => {
+    const config = exampleSource.config();
+    exampleSource.putAt(config.agents.implementer, ['fallback'], list);
+    const { errors } = exampleSource.check(config);
+    assert.deepEqual(exampleSource.firedRules(errors), [{ at: `agents.implementer.fallback${under}`, code }]);
+    const given = errors[0]!.params as Record<string, unknown>;
+    assert.deepEqual(Object.fromEntries(Object.keys(params).map((key) => [key, given[key]])), params);
+  });
+
+test('a when may read each field ADR 0037 lists', () => {
+  const config = exampleSource.config();
+  const when = {
+    'failure.class': 'quota',
+    outcome: 'harness-transient',
+    visit: { '>=': 3 },
+    vertex: 'red',
+    'run.quota': true,
+    'run.unavailable': false,
+  };
+  assert.deepEqual(Object.keys(when), fallback.WHEN_FIELDS);
+  exampleSource.putAt(config.agents.implementer, ['fallback'], [{ use: 'senior', when }]);
+  assert.deepEqual(exampleSource.check(config).errors, []);
 });

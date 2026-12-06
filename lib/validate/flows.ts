@@ -16,6 +16,7 @@ import * as checked from './procedures.ts';
 import * as references from './references.ts';
 import * as report from './report.ts';
 import * as declaredFlows from './declared.ts';
+import * as fallbacks from './fallbacks.ts';
 import * as routes from './routes.ts';
 import * as templates from './templates.ts';
 
@@ -46,6 +47,8 @@ export interface FlowContext {
 export interface TypedVertex {
   use: string | null | Reported;
   agent: model.Agent | null | undefined | Reported;
+  // Left out when the Vertex's Agent reaches no fallback (ADR 0037).
+  fallbacks?: Record<string, model.Agent> | undefined | Reported;
   procedure: string | Reported;
   access: string | Reported;
   route: Record<string, model.RouteTarget> | Reported;
@@ -222,7 +225,7 @@ function checkVertex(checking: FlowContext, state: FlowState, id: string, vertex
   if (procedure?.access === 'read-only' && agent.access === 'workspace-write')
     accessConflict(problems, location, procedure, use);
   capabilityChecks.checkSessionResume(checking, location, procedure, agent.declared);
-  state.personas.push(...procedures.filesAt('agent', agent.declared));
+  state.personas.push(...fallbacks.withReached(agent).flatMap(({ declared }) => procedures.filesAt('agent', declared)));
   const typed = inputs.checkInputs(problems, location, vertex.inputs, state.sources);
   const ownRefused = report.reportedSince(problems, before);
   const bound = routes.checkVertexRoutes(problems, location, vertex, state.vertices);
@@ -234,7 +237,8 @@ function checkVertex(checking: FlowContext, state: FlowState, id: string, vertex
   const resolved = { agent: agent.declared, inputs: typed.inputs, falls, approvalLabels };
   state.resolved.set(id, declaredFlows.declaredVertex(vertex, resolved, procedure));
   const access = procedure?.access === 'read-only' ? 'read-only' : (agent.access ?? 'read-only');
-  state.typed.set(id, { use, agent: agent.typed, procedure: procedureName, access, ...bound.typed });
+  const reached = fallbacks.typedReached(agent);
+  state.typed.set(id, { use, agent: agent.typed, ...reached, procedure: procedureName, access, ...bound.typed });
   state.vertexProcedures.set(id, procedure);
   state.fallsOf.set(id, falls);
   markWhole(checking, state, id, refused);

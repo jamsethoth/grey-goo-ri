@@ -39,7 +39,7 @@ const PUSH_EVENT = {
 } satisfies events.EventInput<'action'>;
 
 // An Event as the State Database gives it back: its header, then its body.
-const saved = <Body extends object>(body: Body) => ({ schemaVersion: 3 as const, time: 't', ...body });
+const saved = <Body extends object>(body: Body) => ({ schemaVersion: 4 as const, time: 't', ...body });
 
 test("an Execution's run stop is its first Action Event whose class reaches the run", () => {
   const event = (action: string, failureClass: string | null) =>
@@ -122,6 +122,19 @@ test('a refused row of the Execution is skipped and logged by name; the others g
     logs[0],
     new RegExp(`^#${support.TICKET} run stop: skipped corrupt event 1 \\(action\\): its JSON does not parse: .+`),
   );
+});
+
+// The read checks no Action Event's rule, so the run stop reads none (#611 review F9).
+test('a run-reach Action Event whose rule is corrupt gives the run stop by its Outcome', async (t) => {
+  const { context, executionRecord, logs, commonDir } = await support.executionContext(t);
+  context.events('action', { ...PUSH_EVENT, execution: executionRecord.execution, failureClass: 'auth' });
+  stateDatabase.open(commonDir).prepare("UPDATE events SET json = json_set(json, '$.rule', json('null'))").run();
+  let runStop: ReturnType<typeof terminalReport.runStopOf> = null;
+  assert.doesNotThrow(() => {
+    runStop = terminalReport.runStopOf(executionRecord, context.log, context.database);
+  });
+  assert.deepEqual(runStop, { failureClass: 'auth' });
+  assert.deepEqual(logs, []);
 });
 
 test('a Terminal lands once beside a refused row of its Execution, and the log names the row', async (t) => {

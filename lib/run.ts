@@ -2,13 +2,13 @@ import { randomBytes } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import * as admission from './admission.ts';
-import * as cleanupHold from './cleanup-hold.ts';
 import * as clockModule from './clock.ts';
 import * as config from './config.ts';
 import * as configurationCheck from './configuration-check.ts';
 import * as effectErrors from './effect-errors.ts';
 import * as sideEffect from './effects/side-effect.ts';
 import * as events from './events.ts';
+import * as fallback from './fallback.ts';
 import * as flowModule from './flow.ts';
 import * as github from './github.ts';
 import * as labels from './labels.ts';
@@ -16,6 +16,7 @@ import * as lockedGitModule from './locked-git.ts';
 import * as locksModule from './locks.ts';
 import * as model from './model.ts';
 import * as paths from './paths.ts';
+import * as runGh from './run-gh.ts';
 import type * as runContext from './run-context.ts';
 import * as scratch from './scratch.ts';
 import * as report from './validate/report.ts';
@@ -164,7 +165,8 @@ export async function admitConfiguration({
   }
   const admitted = [...checked.flows].filter(([name]) => !checked.misfits.has(name));
   const flows = new Map(admitted.map(([name, flow]) => [name, pin(name, flow, settings, harnesses)]));
-  return { flows, selected: flows.get(flowName)!, warnings: checked.warnings, settings };
+  const { warnings, unavailable } = checked;
+  return { flows, selected: flows.get(flowName)!, warnings, settings, unavailable };
 }
 
 // Every line and error a Run prints names its repository on its first line, so two gg processes can share a terminal or
@@ -212,38 +214,6 @@ async function readTickets(gh: github.Gh, target: number, repo: admission.Repo, 
   return { issue, subIssues, tickets };
 }
 
-// The gh a Run's Tickets share: a label update that adds a label first creates gg's State Labels, and the Await and
-// Decide Labels a cleanup hold and any declared Flow can write, since a resumed Execution runs the Flow its record
-// pins, once per Run, and again after a failed attempt.
-function labelEnsuringGh(
-  gh: github.Gh,
-  repo: admission.Repo,
-  settings: config.Settings,
-  flows: PinnedFlow[],
-): github.Gh {
-  const flowLabels = [
-    labels.labelsFor(settings.labelPrefix).await(cleanupHold.AWAIT_VERTEX),
-    ...new Set(flows.flatMap(({ flow }) => flowModule.approvalLabels(flow))),
-  ];
-  let ensuredLabels: Promise<void> | undefined;
-  return {
-    ...gh,
-    setLabels: (issue, change, cwd, report) =>
-      gh.setLabels(issue, change, cwd, {
-        ...report,
-        ...(change.add?.length && {
-          ensureLabels: () =>
-            (ensuredLabels ??= gh
-              .ensureLabels(repo.mainRoot, { prefix: settings.labelPrefix, flowLabels })
-              .catch((err) => {
-                ensuredLabels = undefined;
-                throw err;
-              })),
-        }),
-      }),
-  };
-}
-
 // The Run's directory with the Flow it runs, the Pinned Configuration of every declared Flow, which a resumed Execution
 // may run under, and the Run's log: each line goes to the run log and the caller's log, named.
 type RunStart = { flows: PinnedFlow[]; selected: PinnedFlow } & Required<Pick<runContext.Deps, 'clock' | 'database'>>;
@@ -268,7 +238,7 @@ function startRun(
 type Admitted = Awaited<ReturnType<typeof admitConfiguration>> & { named: (message: string) => string };
 
 async function runRepo(repo: admission.Repo, admitted: Admitted, options: RunOptions) {
-  const { flows, selected, warnings, settings, named } = admitted;
+  const { flows, selected, warnings, settings, named, unavailable } = admitted;
   const { target, harnesses, protectedPaths, testImmutability, deps, log } = options;
   const { gh, git, exec, integrity, locks = locksModule, clock = clockModule.WALL_CLOCK } = deps;
   const { database = stateDatabase } = deps;
@@ -299,7 +269,7 @@ async function runRepo(repo: admission.Repo, admitted: Admitted, options: RunOpt
     harnesses,
     protectedPaths,
     deps: {
-      gh: labelEnsuringGh(gh, repo, settings, declared),
+      gh: runGh.labelEnsuring(gh, repo, settings, declared),
       git: lockedGitModule.lockedGit(git, repo.gitCommonDir, { locks }),
       exec,
       locks,
@@ -311,6 +281,8 @@ async function runRepo(repo: admission.Repo, admitted: Admitted, options: RunOpt
     log: runLog,
     events: eventLog,
     runState,
+    // One gg run's Run Fields, so a quota failure in one Ticket reaches every later one (ADR 0037 point 2).
+    runFields: fallback.runFields(unavailable),
     scratchRoot,
     epic: subIssues.length ? issue.number : null,
     ...(options.resume && { resume: { ticket: target, vertex: options.resume.vertex } }),

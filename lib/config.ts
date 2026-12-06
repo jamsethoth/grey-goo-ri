@@ -204,8 +204,8 @@ export interface PinnedLaunchProfile {
 }
 
 // A Resolved Flow's Pinned Configuration: the files it uses, the repository contract's settings, and the launch profile
-// of only the Harnesses its Agents use, so another Harness's profile never moves its hash (#428 Q2 A). Preflight has
-// refused an Agent whose Harness is not registered.
+// of only the Harnesses its Agents and the fallbacks they reach use, so another Harness's profile never moves its hash
+// (#428 Q2 A, #611). Preflight has refused an Agent whose Harness is not registered.
 export function pinnedConfiguration({
   flow,
   files,
@@ -217,7 +217,9 @@ export function pinnedConfiguration({
   settings: Settings;
   harnesses: Record<string, unknown>;
 }): PinnedConfiguration {
-  const used = Object.values(flow.ticket.vertices).flatMap(({ agent }) => (agent ? [agent.harness] : []));
+  const used = Object.values(flow.ticket.vertices).flatMap(({ agent, fallbacks = {} }) =>
+    agent ? [agent, ...Object.values(fallbacks)].map(({ harness }) => harness) : [],
+  );
   const launchProfile = Object.fromEntries(
     used.map((harnessName): [string, PinnedLaunchProfile] => [
       harnessName,
