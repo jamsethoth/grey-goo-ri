@@ -248,6 +248,7 @@ test("the rollout gives the CLI version, the last turn's model, effort and sandb
     model: 'gpt-6-luna',
     effort: 'low',
     sandbox: 'workspace-write',
+    writable: ['<recording>\\repo', 'special:slash_tmp', 'special:tmpdir'],
     startContextTokens: 13_016,
     lastRecordAt: Date.parse('2026-11-22T17:25:08.442Z'),
   });

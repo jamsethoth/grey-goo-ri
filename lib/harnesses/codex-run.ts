@@ -6,6 +6,7 @@ import * as commandCleanup from '../command-cleanup.ts';
 import type * as events from '../events.ts';
 import type * as exec from '../exec.ts';
 import * as jsonValue from '../json-value.ts';
+import * as paths from '../paths.ts';
 import type * as runContext from '../run-context.ts';
 import type * as visit from '../visit.ts';
 import * as cliCall from './cli-call.ts';
@@ -76,11 +77,20 @@ function unstarted(
 // A resume or a fork recomputes its sandbox from its own flags (openai/codex#40149), so its rollout's last turn says
 // what it ran under: a rollout missing, or under another sandbox than the call asked, discards the output (ported,
 // feature-flow 89e1d67 lib/adapters.mjs:74-78,111). A read-only call with a scratch directory runs under its
-// permission profile, which Codex 0.171 records as workspace-write with the scratch its one writable root (#615).
+// permission profile, which Codex 0.171 records as workspace-write, as it does ordinary workspace-write, so it is kept
+// only when the scratch directory is the one path its last turn could write (#615).
 function resumeFailure(call: RunCall, rollout: codexStream.Rollout | null): visit.HarnessFailure | null {
   if (call.resume === null) return null;
-  const access = call.access === 'workspace-write' || call.scratch != null ? 'workspace-write' : 'read-only';
+  const scratch = call.access === 'read-only' ? call.scratch : undefined;
+  const access = call.access === 'workspace-write' || scratch != null ? 'workspace-write' : 'read-only';
   if (rollout === null) return unknownFailure(`the rollout of resumed thread ${call.resume} is missing`);
+  if (rollout.sandbox === access && scratch != null) {
+    const [only, ...more] = rollout.writable;
+    if (only !== undefined && more.length === 0 && paths.pathKey(only) === paths.pathKey(scratch)) return null;
+    return unknownFailure(
+      `resumed thread ${call.resume} could write ${rollout.writable.join(', ')}, not only ${scratch}`,
+    );
+  }
   if (rollout.sandbox === access) return null;
   return unknownFailure(
     `resumed thread ${call.resume} ran under ${rollout.sandbox ?? 'no recorded sandbox'}, not ${access}`,

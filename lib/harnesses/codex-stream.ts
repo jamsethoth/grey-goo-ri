@@ -24,16 +24,17 @@ export interface CodexStream {
   toolCalls: number;
 }
 
-// What a thread's rollout records: its path, the CLI version that wrote it, and the model, effort and sandbox of its
-// last turn, and the context its first request sent: the first token_count's input tokens, cached ones among them,
-// where a fresh Session starts (#497); and when its last record was written, by that record's own timestamp, since
-// Codex leaves the file's mtime at its creation (#553 Q2 A).
+// What a thread's rollout records: its path, the CLI version that wrote it, and the model, effort, sandbox and
+// writable paths of its last turn, and the context its first request sent: the first token_count's input tokens,
+// cached ones among them, where a fresh Session starts (#497); and when its last record was written, by that record's
+// own timestamp, since Codex leaves the file's mtime at its creation (#553 Q2 A).
 export interface Rollout {
   path: string;
   cliVersion: string | null;
   model: string | null;
   effort: string | null;
   sandbox: string | null;
+  writable: string[];
   startContextTokens: number | null;
   lastRecordAt: number | null;
 }
@@ -91,6 +92,19 @@ const linesOf = (lines: string[]) => lines.map(parsed).filter((line) => line !==
 const numberOf = (value: unknown) => (typeof value === 'number' ? value : null);
 const stringOf = (value: unknown) => (typeof value === 'string' ? value : null);
 const recordOf = (value: unknown): Line => (referencePaths.isRecord(value) ? value : {});
+
+// What a turn's file system policy lets it write: each `write` entry's path, or a special entry by its kind, since a
+// sandbox type no longer names the paths a permission profile resolved to (#615).
+function writableOf(turn: Line): string[] {
+  const entries = recordOf(turn.file_system_sandbox_policy).entries;
+  return (Array.isArray(entries) ? entries : [])
+    .map(recordOf)
+    .filter((entry) => entry.access === 'write')
+    .map((entry) => {
+      const target = recordOf(entry.path);
+      return target.type === 'path' ? String(target.path) : `special:${String(recordOf(target.value).kind)}`;
+    });
+}
 
 // Codex's input_tokens holds its cached and cache-write tokens, since Codex reads both from the API's
 // `input_tokens_details`, a breakdown of input_tokens (codex-rs/codex-api/src/sse/responses.rs at rust-v0.171.0), and
@@ -157,6 +171,7 @@ export function rollout(codexHome: string, threadId: string): Rollout | null {
     model: stringOf(turn.model),
     effort: stringOf(turn.effort),
     sandbox: stringOf(recordOf(turn.sandbox_policy).type),
+    writable: writableOf(turn),
     startContextTokens: starts.find((tokens) => tokens !== null) ?? null,
     lastRecordAt:
       lines.map((line) => Date.parse(String(line.timestamp))).findLast((time) => !Number.isNaN(time)) ?? null,

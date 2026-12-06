@@ -98,7 +98,7 @@ test('a resume sends the Brief alone, and one whose rollout is missing discards 
 // #615's recorded scratch-grant rollout: its read-only call's profile ran as workspace-write, the scratch writable.
 test('a read-only resume keeps its output on a scratch profile rollout, discarded without a scratch', async (t) => {
   const ended: Record<string, unknown> = {};
-  for (const scratch of [null, 'scratch-1']) {
+  for (const scratch of [null, '<recording>\\scratch']) {
     const codex = codexHome(t);
     const directory = join(codex.home, 'sessions', '2026', '12', '05');
     mkdirSync(directory, { recursive: true });
@@ -108,7 +108,40 @@ test('a read-only resume keeps its output on a scratch profile rollout, discarde
   }
   assert.deepEqual(ended, {
     null: { response: null, failure: `resumed thread thread-0 ran under workspace-write, not read-only` },
-    'scratch-1': { response: { answer: 'heliotrope' }, failure: null },
+    '<recording>\\scratch': { response: { answer: 'heliotrope' }, failure: null },
+  });
+});
+
+// ADR 0039 point 7: a read-only scratch call never writes the worktree, so a resume whose last turn could write more
+// than its scratch directory, or another one, is discarded; a workspace-write call's resume is judged by type alone.
+test('a read-only scratch resume is discarded when its last turn could write more than that scratch', async (t) => {
+  const ended: Record<string, unknown> = {};
+  const cases: [string, string, codexRun.RunCall['access']][] = [
+    ['example-green', 'scratch-1', 'read-only'],
+    ['scratch-grant', 'scratch-other', 'read-only'],
+    ['example-green', 'scratch-1', 'workspace-write'],
+  ];
+  for (const [rollout, scratch, access] of cases) {
+    const codex = codexHome(t);
+    const directory = join(codex.home, 'sessions', '2026', '12', '05');
+    mkdirSync(directory, { recursive: true });
+    copyFileSync(new URL(`${rollout}.rollout.jsonl`, FIXTURES), join(directory, `rollout-x-${THREAD}.jsonl`));
+    const resumed = { ...call('thread-0'), scratch, access };
+    const { response, failure } = await codexRun.run(codex.runner, codex.runs, resumed, hooks);
+    ended[`${rollout} ${scratch} ${access}`] = { response, failure: failure?.message ?? null };
+  }
+  assert.deepEqual(ended, {
+    'example-green scratch-1 read-only': {
+      response: null,
+      failure:
+        'resumed thread thread-0 could write <recording>\\wt\\ticket-15, special:slash_tmp, special:tmpdir, ' +
+        'not only scratch-1',
+    },
+    'scratch-grant scratch-other read-only': {
+      response: null,
+      failure: 'resumed thread thread-0 could write <recording>\\scratch, not only scratch-other',
+    },
+    'example-green scratch-1 workspace-write': { response: { answer: 'heliotrope' }, failure: null },
   });
 });
 
