@@ -165,7 +165,7 @@ The rule each code names, and its severity: an error unless the row says "(warni
 | `unknown-vertex` | a route names a Vertex that is not declared |
 | `harness-unregistered` | an Agent names a Harness that is not registered |
 | `harness-unset` | an Agent sets no Harness |
-| `undeclared-agent` | a Vertex uses an Agent that is not declared |
+| `undeclared-agent` | a Vertex uses, or a fallback entry names, an Agent that is not declared (ADR 0040) |
 | `unknown-permission-intent` | an `access` is not a Permission Intent |
 | `unused-agent` | a declared Agent is used by no Vertex: none names it, or reaches it through fallbacks (ADR 0040) (warning) |
 | `vertex-needs-agent` | a Vertex whose Procedure has an agent Action names no Agent |
