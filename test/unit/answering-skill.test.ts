@@ -4,7 +4,11 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as codexSkills from '../../lib/harnesses/codex-skills.ts';
 import * as labels from '../../lib/labels.ts';
+import * as marker from '../../lib/marker.ts';
+import * as render from '../../lib/render.ts';
 import * as run from '../../lib/run.ts';
+import * as terminalReport from '../../lib/terminal-report.ts';
+import * as exampleRun from '../support/example-run.ts';
 import * as repositoryFlow from '../support/repository-flow-run.ts';
 
 // The gg-answer skill (#614): its steps where Codex looks, and a pointer to them where Claude Code looks. These cases
@@ -130,8 +134,8 @@ test('the steps merge main, push it and run gg before they resume a Ticket that 
   assert.ok(sequence.includes('git merge > git push > gg run > gg work resume'), `in: ${sequence}`);
 });
 
-// A Ticket can carry more than one of these, and the first row that fits is taken: gg cannot resume a ready-for-qa one
-// or a label set by hand, and a stop outranks the request it interrupts.
+// A Ticket can carry more than one of these, and the first row that fits is taken: gg cannot resume a ready-for-qa one,
+// a label set by hand is left to the person who set it, and a stop outranks the request it interrupts.
 test('the steps read ready-for-qa, then a label set by hand, then a stop gg made, then a request', () => {
   const rows = [...read(STEPS).matchAll(/^\| (`gg:(?:state|await):[^|]*) \|/gm)].map(([, cell]) => cell);
   assert.deepEqual(rows, [
@@ -142,6 +146,66 @@ test('the steps read ready-for-qa, then a label set by hand, then a stop gg made
     '`gg:await:owner-review`',
   ]);
 });
+
+// The comment gg ends a Ticket with, for each end of the repository's Flows: gg's own, as an end, a hold and a fault,
+// and each comment a stop token names in its place. Each is named by its end and where its text comes from.
+async function endComments() {
+  const { flows, procedures } = repositoryFlow.source();
+  const ends = unique([...JSON.stringify(flows).matchAll(/"end":"([\w-]+)"/g)].map(([, end]) => end!));
+  const tokens = Object.values(procedures).flatMap((procedure) => Object.values(procedure.claimTokens ?? {}));
+  const templates = unique(tokens.flatMap((token) => ('comment' in token ? [String(token.comment)] : [])));
+  const reports = { end: null, hold: { held: true }, fault: { error: 'boom' } };
+  const markerOf = (end: string, stop: (typeof reports)[keyof typeof reports]) =>
+    marker.formatMarker({
+      ...terminalReport.terminalActionIdentity(end, stop)('comment'),
+      execution: '15.a1b2c3',
+      run: 'r1',
+      attempt: 1,
+    });
+  const reason = { text: 'why it ended' };
+  const comments = ends.flatMap((end) => [
+    ...Object.entries(reports).map(async ([report, stop]) => ({
+      end,
+      from: report,
+      body: await render.terminalComment({ end, reason, marker: markerOf(end, stop) }),
+    })),
+    ...templates.map(async (from) => ({
+      end,
+      from,
+      body: await render.publicBody(read(`.agents/gg/${from}`), { outcome: 'blocked' }, markerOf(end, null)),
+    })),
+  ]);
+  return { templates, comments: await Promise.all(comments) };
+}
+// Whether the steps take `body` as the comment of a stop gg made: they name how its first and last lines start.
+const readsAsStop = (body: string) =>
+  body.startsWith('### gg:') &&
+  (read(STEPS).match(/<!-- gg-action gg:<execution>:[\w-]+:/g) ?? []).some((start) =>
+    new RegExp(`^${start.replace('<execution>', '[^:]+')}`).test(body.trimEnd().split('\n').at(-1)!),
+  );
+
+// A stop token's comment has its own heading, so only the Action Marker names the end at every stop.
+test("the steps know the comment of every stop the repository's Flow can make, and not ready-for-qa's", async () => {
+  const { templates, comments } = await endComments();
+  assert.ok(templates.includes('blocked.md'), `the Flow's stop comments are found: ${templates.join(', ')}`);
+  const named = (list: typeof comments) => list.map(({ end, from }) => `${end} from ${from}`);
+  assert.deepEqual(
+    named(comments.filter(({ body }) => readsAsStop(body))),
+    named(comments.filter(({ end }) => end !== 'ready-for-qa')),
+  );
+});
+
+for (const reason of ['environment', 'misscoped'])
+  test(`the steps know the stop gg makes when an Agent is blocked: ${reason}`, async (t) => {
+    const response = { ...repositoryFlow.clarifyResponse([]), claim: 'blocked', reason, diagnosis: 'It cannot go on.' };
+    const fixture = await repositoryFlow.repositoryFixture(t, {
+      [exampleRun.call('clarify', 1, 'clarify')]: { files: {}, response },
+    });
+    await repositoryFlow.runAnswering(fixture, []);
+    const [body, ...rest] = repositoryFlow.ticketComments(fixture, '### gg:');
+    assert.deepEqual(rest, [], 'gg posts one comment');
+    assert.ok(readsAsStop(body ?? ''), body);
+  });
 
 // A gg run before the merge can publish the branch without main, where the owner chose a merge and a review (Q2 A).
 test('the steps run no gg before they merge main', () => {

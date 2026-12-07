@@ -52,14 +52,16 @@ Take the first row that fits:
 | The Ticket's labels | Do |
 | --- | --- |
 | `gg:state:ready-for-qa` | Leave it alone, even when main has moved: gg cannot resume it yet (#640). Tell the owner. |
-| `gg:state:needs-human` or `gg:state:needs-replan`, set by hand | Leave it alone, even with an Await Label: gg has no stop of its own to resume. Tell the owner. |
+| `gg:state:needs-human` or `gg:state:needs-replan`, set by hand | Leave it alone, even with an Await Label: a person stopped it, so it is theirs to take further. Tell the owner. |
 | `gg:state:needs-human` or `gg:state:needs-replan`, set by gg | It is stopped: step 2, after a stop. |
 | `gg:await:owner-questions` | Step 3. |
 | `gg:await:owner-review` | Step 2, then step 3. |
 | Anything else | Nothing waits for an answer. Tell the owner what the labels say, and end. |
 
-gg set the label only when gg's newest comment starts with `### gg: needs-human` or `### gg: needs-replan`, and neither
-`gg:state:in-progress` nor an Await Label is still there. Take any other as set by hand. Merge nothing and run no gg
+gg set the label only when the last line of gg's newest comment, its Action Marker, starts with
+`<!-- gg-action gg:<execution>:needs-human:` or `<!-- gg-action gg:<execution>:needs-replan:`, and neither
+`gg:state:in-progress` nor an Await Label is still there. Do not go by the comment's heading, which can be another word,
+such as `### gg: blocked` when an Agent could not go on. Take any other label as set by hand. Merge nothing and run no gg
 then, even when the owner says that the Ticket should go on: gg can take such a label for its own, and publish.
 
 The rest of this step is for the two Await rows only. When the Ticket already has a Decide Label for its request, the
