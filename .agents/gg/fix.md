@@ -30,7 +30,7 @@ You are on branch {{ticket.branch}}, created from {{baseBranch}}. Work only here
 {{/history}}
 {{#inputs.findings.length}}
 
-## Review findings
+## Findings of the review or QA
 {{/inputs.findings.length}}
 {{#inputs.findings}}
 - {{severity}} in {{file}}: {{issue}}

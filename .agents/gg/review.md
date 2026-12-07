@@ -64,9 +64,40 @@ Restate in your `forOwner` each item below that neither the owner's reply nor th
 - {{kind}}: {{text}}
   Evidence: {{evidence}}
 {{/inputs.earlier.forOwner}}
-{{#inputs.reply}}
+{{#inputs.qa}}
 
-The owner's reply to the last batch:
+## The last QA round
+Claim {{inputs.qa.claim}}: {{inputs.qa.summary}}
+{{/inputs.qa}}
+{{#inputs.qa.findings}}
+- {{severity}} in {{file}}: {{issue}}
+  Fix: {{fix}}
+{{/inputs.qa.findings}}
+{{#inputs.qa.forOwner}}
+- {{kind}}: {{text}}
+  Evidence: {{evidence}}
+{{/inputs.qa.forOwner}}
+{{#inputs.settled.length}}
+
+## What the owner settled in a batch
+Each finding or item of the review or QA that the owner decided, with their words; `""` is a minor their reply left as
+it is. Do not report again a minor they declined or left, or ask again about an item they settled:
+{{/inputs.settled.length}}
+{{#inputs.settled}}
+- {{item}} (owner: "{{answer}}")
+{{/inputs.settled}}
+{{#inputs.reply}}
+{{#inputs.earlier.findings.length}}
+
+Findings of your earlier review:
+{{/inputs.earlier.findings.length}}
+{{#inputs.earlier.findings}}
+- {{severity}} in {{file}}: {{issue}}
+  Fix: {{fix}}
+{{/inputs.earlier.findings}}
+
+The owner's reply to the last batch, which showed the review's and QA's minor findings and items. Where those above are
+newer than the reply, what the owner settled says which item each line of it answers:
 
 ```
 {{inputs.reply.reply}}

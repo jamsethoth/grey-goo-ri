@@ -36,14 +36,26 @@ You are on branch {{ticket.branch}}, created from {{baseBranch}}. Work only here
 - {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
 {{/inputs.findings}}
+{{#inputs.qaFindings.length}}
+
+## QA findings
+{{/inputs.qaFindings.length}}
+{{#inputs.qaFindings}}
+- {{severity}} in {{file}}: {{issue}}
+  Fix: {{fix}}
+{{/inputs.qaFindings}}
 {{#inputs.reply}}
 
-## The owner's decisions on the review
-The owner read the review's minor findings and the items flagged for them:
+## The owner's decisions on the review and QA
+The owner read the minor findings of the review and QA, and the items flagged for them:
 {{#inputs.items}}
 - {{kind}}: {{text}}
   Evidence: {{evidence}}
 {{/inputs.items}}
+{{#inputs.qaItems}}
+- {{kind}}: {{text}}
+  Evidence: {{evidence}}
+{{/inputs.qaItems}}
 
 and replied:
 
@@ -52,6 +64,16 @@ and replied:
 ```
 
 Apply what the reply decides. Leave a minor finding the reply does not ask to fix as it is.
+Give in `settled` each finding and item above that the reply decides: as its `item`, its line above without the dash,
+and as its `answer`, the owner's words for it. List a minor the reply leaves as it is too, with the words that decline
+it, or `""` when the reply does not mention it. Leave out a choice or question the reply does not answer.
+{{#inputs.settled.length}}
+Before those, restate each entry already settled as it is, once:
+{{/inputs.settled.length}}
+{{#inputs.settled}}
+- {{item}} (owner: "{{answer}}")
+{{/inputs.settled}}
+
 When you apply this reply, name in `testFiles` each test file you change, and give in "notes" the line of the owner's
 reply that asks for or approves each; a change to a test file you do not name is rolled back.
 {{/inputs.reply}}

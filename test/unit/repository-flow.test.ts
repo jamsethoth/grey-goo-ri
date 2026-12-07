@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import * as bounds from '../../lib/bounds.ts';
 import * as exampleRun from '../support/example-run.ts';
+import * as golden from '../support/golden.ts';
 import * as repositoryFlow from '../support/repository-flow-run.ts';
 
 // This repository's own Flow (.agents/gg/), run over the fakes: Clarify's question rounds before red, and the owner's
@@ -61,9 +63,13 @@ test(
       'red',
       'green',
       'reviewer',
+      'ci-check',
+      'qa',
       'owner-review',
       'apply-decisions',
       'reviewer',
+      'ci-check',
+      'qa',
       ...repositoryFlow.PASSED,
     ]);
   },
@@ -135,6 +141,8 @@ test('an accepted batch publishes with no further review', async (t) => {
     'red',
     'green',
     'reviewer',
+    'ci-check',
+    'qa',
     'owner-review',
     ...repositoryFlow.PASSED,
   ]);
@@ -170,14 +178,114 @@ test('a passing review with minors after two applied batches publishes without a
     'red',
     'green',
     'reviewer',
+    'ci-check',
+    'qa',
     'owner-review',
     'apply-decisions',
     'reviewer',
+    'ci-check',
+    'qa',
     'owner-review',
     'apply-decisions',
     'reviewer',
+    'ci-check',
+    'qa',
     ...repositoryFlow.PASSED,
   ]);
+});
+
+// The most Attempts one Visit of `procedure` takes to end with `outcome`, with no Harness retry: one an Action, after
+// each recovery pass it may take, which runs the Agent and every Check again. Only a command or tests-fail Check that a
+// Claim requires starts one. A failed or stopped Visit runs nothing after its Checks.
+function attemptsOf(procedure: repositoryFlow.RepositoryProcedure, outcome: string) {
+  const required = Object.values(procedure.claimTokens ?? {}).flatMap((token) => token.requires ?? []);
+  const recovers = procedure.actions.some(
+    (action) =>
+      required.includes(action.id) && ['command', 'tests-fail'].includes(action.kind!) && action.recoverable !== false,
+  );
+  const { max = 0 } = (recovers ? (procedure.recover ?? {}) : {}) as { max?: number };
+  const pass = procedure.actions.filter((action) => ['agent', 'check'].includes(action.do)).length;
+  const stopped = (procedure.stopped ?? []) as { outcome: string }[];
+  const ended = outcome === 'failed' || stopped.some((row) => row.outcome === outcome);
+  return max * pass + (ended ? pass : procedure.actions.length);
+}
+
+// The most Attempts this Flow's Bounds allow a Ticket, each Edge taken as a Run takes it (lib/bounds.ts).
+function longestPath() {
+  type Counts = Record<string, number>;
+  const { procedures } = repositoryFlow.source();
+  const flow = golden.resolve(repositoryFlow.repositoryConfig());
+  const { entry, routes, vertices } = flow.ticket;
+  const known = new Map<string, number>();
+  // The most Attempts from entering `name` on, after the bounded Visits and Edges counted so far. It ends, since every
+  // loop gg admits passes a Bound.
+  const from = (name: string, visits: Counts, traversals: Counts): number => {
+    const vertex = vertices.get(name);
+    if (!vertex) return 0;
+    const state = JSON.stringify([name, Object.entries(visits).sort(), Object.entries(traversals).sort()]);
+    const seen = known.get(state);
+    if (seen !== undefined) return seen;
+    const entered = vertex.max ? { ...visits, [name]: (visits[name] ?? 0) + 1 } : visits;
+    const ways = vertex.outcomes.map((outcome) => {
+      const record = {
+        configurationSnapshot: { vertex: name, outcomes: vertex.outcomes, route: vertex.route, routes },
+        visits: new Map(Object.entries(entered)),
+        traversals: new Map(Object.entries(traversals)),
+      };
+      const counted = { record, flow } as unknown as Parameters<typeof bounds.edge>[0];
+      const { next, key, count } = bounds.edge(counted, outcome);
+      const taken = key ? { ...traversals, [key]: count! } : traversals;
+      return attemptsOf(procedures[vertex.procedure]!, outcome) + from(next, entered, taken);
+    });
+    const longest = Math.max(...ways);
+    known.set(state, longest);
+    return longest;
+  };
+  return from(entry as string, {}, {});
+}
+
+// The count above against gg's own, in a Run whose every Visit takes each recovery pass it can: Clarify's Check starts
+// none, and the first green is stopped by its Claim.
+test('each Visit of a Run takes the Attempts the longest path counts for it', async (t) => {
+  const red = (text: string) => ({
+    files: { 'test/adds.test.mjs': exampleRun.requires('lib/add.mjs', text) },
+    response: exampleRun.redResponse(),
+  });
+  const unwritten = { files: {}, response: exampleRun.redResponse() };
+  const broken = { files: { 'lib/add.mjs': 'export const add = null;\n' }, response: repositoryFlow.greenResponse() };
+  const badTest = { ...repositoryFlow.greenResponse(), claim: 'blocked', reason: 'bad-test', diagnosis: 'wrong sum' };
+  const again = { recovery: 1 };
+  const fixture = await repositoryFlow.repositoryFixture(t, {
+    ...repositoryFlow.cleanPass(),
+    [call('red', 1, 'red')]: unwritten,
+    [call('red', 1, 'red', again)]: red('a - b'),
+    [call('green', 1, 'green')]: broken,
+    [call('green', 1, 'green', again)]: { files: { 'lib/add.mjs': 'a - b' }, response: badTest },
+    [call('red', 2, 'red')]: unwritten,
+    [call('red', 2, 'red', again)]: red('a + b'),
+    [call('green', 2, 'green')]: broken,
+    [call('green', 2, 'green', again)]: { files: exampleRun.ADD, response: repositoryFlow.greenResponse() },
+  });
+  const { result, events } = await repositoryFlow.runAnswering(fixture, []);
+  assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
+  const count = (vertex: string, visit: number) =>
+    events.filter((event) => event.type === 'action' && event.vertex === vertex && event.visit === visit).length;
+  const ended = events.filter((event) => event.type === 'visit_end');
+  assert.deepEqual(
+    ended.map(({ vertex, visit, outcome }) => [vertex, outcome, count(vertex, visit)]),
+    ended.map(({ vertex, outcome }) => [
+      vertex,
+      outcome,
+      attemptsOf(repositoryFlow.procedureAt(vertex)!, outcome as string),
+    ]),
+  );
+});
+
+// A Ticket inside every Bound must not end at the Action Cap, so a later Vertex or Bound may need a higher one (#616).
+test('actionCap covers the longest path the Bounds allow, each Visit with its recovery', () => {
+  const { actionCap } = repositoryFlow.source().flows.default!;
+  const longest = longestPath();
+  assert.ok(actionCap >= longest, `actionCap ${actionCap} is below the longest path, ${longest} Attempts`);
 });
 
 // The strict schema subset refuses maxItems, so a Check holds each round to 5 questions (#613).
@@ -199,22 +307,21 @@ test('a Clarify round reaches the owner with 1 to 5 questions and never with 6',
   ]);
 });
 
-// The routing of review's passed table before #613, which Q5 A keeps, with Q3 A's batch: a passing review that holds a
-// minor or an item for the owner goes to the batch.
-function routedBefore({ response, repeatPassed }: repositoryFlow.ReviewCase) {
+// Where each kind of review goes: the routing before #613, which its Q5 A keeps, but a passing review, whatever it
+// holds for the owner, goes to the CI gate before QA (#616 Q1 A).
+function afterReview({ response, repeatPassed }: repositoryFlow.ReviewCase) {
   const severities = response.findings.map(({ severity }) => severity);
   const passing =
     response.claim === 'ok' &&
     response.definitionOfDoneMet &&
     response.redGreenEvidenceOk &&
     severities.every((severity) => severity === 'minor');
-  if (passing) return severities.length || response.forOwner.length ? 'batch' : 'ok';
-  if (!repeatPassed) return 'repeat';
-  return response.needsTest ? 'retest' : 'changes';
+  if (passing) return 'ci-check';
+  if (!repeatPassed) return 'senior-dev';
+  return response.needsTest ? 'red' : 'implementer-fix';
 }
 
-// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
-test("review's Outcome for every kind of review is the routing before #613, a pass holding something for the owner a batch", () => {
+test('every kind of passing review goes to the CI gate before QA, and every other kind where it went before', () => {
   const procedure = repositoryFlow.procedureAt('reviewer');
   assert.ok(procedure, 'the reviewer Vertex runs a Procedure');
   const cases = repositoryFlow.reviewCases();
@@ -222,8 +329,11 @@ test("review's Outcome for every kind of review is the routing before #613, a pa
   const wrong = cases
     .map((reviewCase) => ({
       ...reviewCase,
-      expected: routedBefore(reviewCase),
-      got: repositoryFlow.visitOutcome(procedure, reviewCase.response, { othersPass: reviewCase.repeatPassed }),
+      expected: afterReview(reviewCase),
+      got: repositoryFlow.nextVertex(
+        'reviewer',
+        repositoryFlow.visitOutcome(procedure, reviewCase.response, { othersPass: reviewCase.repeatPassed }),
+      ),
     }))
     .filter(({ expected, got }) => expected !== got);
   assert.deepEqual(wrong, []);
@@ -231,13 +341,10 @@ test("review's Outcome for every kind of review is the routing before #613, a pa
 
 // Each Agent answers in the schemas of the agent Actions its Vertices run; its Persona's report asks for exactly those
 // fields, so a field such as forOwner is never left for the Agent to guess (#613).
-// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
-test("each field a repository Agent's schemas hold is asked for by its Persona, and nothing else, Clarify's too", () => {
+test("each field a repository Agent's schemas hold is asked for by its Persona, and nothing else, QA's too", () => {
   const reports = repositoryFlow.agentReports();
-  assert.ok(
-    reports.some(({ vertices }) => vertices.includes('clarify')),
-    `an Agent runs clarify: ${JSON.stringify(reports.map(({ name, vertices }) => [name, vertices]))}`,
-  );
+  const placed = reports.flatMap(({ vertices }) => vertices);
+  assert.ok(placed.includes('clarify') && placed.includes('qa'), `an Agent runs clarify and qa: ${placed.join(', ')}`);
   for (const { name, fields, asked } of reports)
     assert.deepEqual(asked, fields, `${name}'s Persona asks for its schemas' fields`);
 });
@@ -252,17 +359,15 @@ const entered = (value: unknown): string[] => {
 // Each Vertex that reads an owner's decision also reads what that Approval Request showed the owner, so a reply such
 // as "apply the second" reaches its Agent beside the items it answers (#613). gg pairs the two only on a Vertex entered
 // before what the gate showed runs again (D4 A): one every route into which comes from the gate or such a Vertex, or
-// the producer of what it showed, reading its own earlier output.
+// the first producer of what it showed on a route from the gate, reading its own earlier output. A producer behind that
+// one, as QA is behind the review, reads what the step that applied the reply settled instead (#616 D2 A).
 test('an owner decision is read only where it pairs with what its Approval Request showed, beside that', () => {
   const vertices = repositoryFlow.source().flows.default!.ticket.vertices;
   const sources = (vertex: repositoryFlow.RepositoryVertex | undefined) =>
     Object.values(vertex?.inputs ?? {}).flatMap(({ from }) => [from].flat());
-  const routesInto = (target: string) =>
-    Object.entries(vertices)
-      .filter(([, vertex]) =>
-        [...Object.values((vertex.route ?? {}) as object), vertex.exhausted].flatMap(entered).includes(target),
-      )
-      .map(([name]) => name);
+  const routesFrom = (name: string) =>
+    [...Object.values((vertices[name]?.route ?? {}) as object), vertices[name]?.exhausted].flatMap(entered);
+  const routesInto = (target: string) => Object.keys(vertices).filter((name) => routesFrom(name).includes(target));
   const readers = Object.entries(vertices).filter(([, vertex]) =>
     sources(vertex).some((path) => path.endsWith('.ask.decision')),
   );
@@ -272,6 +377,9 @@ test('an owner decision is read only where it pairs with what its Approval Reque
   const misread = gates.flatMap((decision) => {
     const gate = decision.split('.')[0]!;
     const producers = sources(vertices[gate]).map((path) => path.split('.')[0]!);
+    // What a walk from the gate meets when it stops at each producer; a Set's loop also visits what it adds.
+    const met = new Set(routesFrom(gate));
+    for (const name of met) if (!producers.includes(name)) for (const next of routesFrom(name)) met.add(next);
     const paired = new Set<string>();
     for (let grew = true; grew;) {
       grew = false;
@@ -285,13 +393,19 @@ test('an owner decision is read only where it pairs with what its Approval Reque
     const reading = readers.filter(([, vertex]) => sources(vertex).includes(decision)).map(([name]) => name);
     return [
       ...reading
-        .filter((name) => !paired.has(name) && !producers.includes(name))
+        .filter((name) => !paired.has(name) && !(producers.includes(name) && met.has(name)))
         .map((name) => `${name} reads ${decision}`),
       ...[...paired].filter((name) => !reading.includes(name)).map((name) => `${name} does not read ${decision}`),
     ];
   });
   assert.ok(gates.includes('owner-review.ask.decision'), `the batch decision is read: ${JSON.stringify(gates)}`);
   assert.deepEqual(misread, []);
+  assert.deepEqual(sources(vertices['owner-review']).sort(), [
+    'qa.qa.response.findings',
+    'qa.qa.response.forOwner',
+    'reviewer.review.response.findings',
+    'reviewer.review.response.forOwner',
+  ]);
   const unread = readers.flatMap(([name, vertex]) => {
     const read = sources(vertex);
     const gates = sources(vertex).filter((path) => path.endsWith('.ask.decision'));
@@ -339,7 +453,7 @@ test('a failed apply retries on the senior Agent with the owner reply and the it
   });
   const { result } = await repositoryFlow.runAnswering(fixture, [answer('owner-review', 'apply', 'Reject NaN.')]);
   assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
-  assert.deepEqual(exampleRun.visited(fixture).slice(5, 9), [
+  assert.deepEqual(exampleRun.visited(fixture).slice(7, 11), [
     'owner-review',
     'apply-decisions',
     'senior-apply',
@@ -488,9 +602,13 @@ test('an owner-only batch whose apply step changes a test it names publishes wit
     'red',
     'green',
     'reviewer',
+    'ci-check',
+    'qa',
     'owner-review',
     'apply-decisions',
     'reviewer',
+    'ci-check',
+    'qa',
     ...repositoryFlow.PASSED,
   ]);
 });
@@ -520,25 +638,28 @@ test("baseline runs the full suite, each agent's step the changed tests, and eve
   assert.deepEqual(others.flatMap(commandsOf), expected);
 });
 
-test('the test command is the full suite and test-changed is the changed stage', () => {
+// QA follows test-file with a path, so a probe runs only the test that should catch it (#616 Q2 A).
+test("the test command is the full suite, test-changed the changed stage and test-file node's test runner", () => {
   const { commands } = repositoryFlow.source();
   assert.equal(commands.test, 'node scripts/run-suite.ts');
   assert.equal(commands['test-changed'], 'node scripts/run-suite.ts changed');
+  assert.equal(commands['test-file'], 'node --test --test-timeout=180000');
 });
 
-// The gate skips the merge state on a draft, so it runs again once the PR is ready (#608 Q2 A, #580 Q1 A).
-test('the CI gate runs on the draft PR before publish marks it ready, then on the ready PR', async (t) => {
+// QA runs on a head CI passed (#616 Q1 A). The gate skips the merge state on a draft, so it runs again once the PR is
+// ready (#608 Q2 A, #580 Q1 A).
+test('the CI gate runs on the draft PR before QA and at publish, then on the ready PR', async (t) => {
   const fixture = await repositoryFlow.repositoryFixture(t, repositoryFlow.cleanPass());
   const gateRuns = repositoryFlow.gateRuns(fixture);
   const { result } = await repositoryFlow.runAnswering(fixture, []);
   assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
-  assert.deepEqual(gateRuns, [{ draft: true }, { draft: false }]);
+  assert.deepEqual(gateRuns, [{ draft: true }, { draft: true }, { draft: false }]);
 });
 
 test('a CI gate that fails at publish ends at needs-human with its reason on the Ticket, the PR a draft', async (t) => {
   const fixture = await repositoryFlow.repositoryFixture(t, repositoryFlow.cleanPass());
   const lastLine = 'failed: condition 1, mergeable: PR #7 reads CONFLICTING';
-  repositoryFlow.gateRuns(fixture, { failing: 1, lastLine });
+  repositoryFlow.gateRuns(fixture, { failing: 2, lastLine });
   const { result } = await repositoryFlow.runAnswering(fixture, []);
   assert.equal(result.outcome, 'needs-human', JSON.stringify(result));
   assert.deepEqual(exampleRun.visited(fixture).slice(-2), ['publish', 'needs-human']);
@@ -549,14 +670,15 @@ test('a CI gate that fails at publish ends at needs-human with its reason on the
 test("a ready PR whose merge is blocked ends at needs-human with the gate's reason on the Ticket", async (t) => {
   const fixture = await repositoryFlow.repositoryFixture(t, repositoryFlow.cleanPass());
   const lastLine = 'failed: condition 5, merge state: PR #7 reads BLOCKED';
-  repositoryFlow.gateRuns(fixture, { failing: 2, lastLine });
+  repositoryFlow.gateRuns(fixture, { failing: 3, lastLine });
   const { result } = await repositoryFlow.runAnswering(fixture, []);
   assert.equal(result.outcome, 'needs-human', JSON.stringify(result));
   assert.deepEqual(exampleRun.visited(fixture).slice(-3), ['publish', 'ready-check', 'needs-human']);
   assert.equal(repositoryFlow.ticketComments(fixture, lastLine).length, 1, 'one Ticket comment gives the reason');
 });
 
-// Every Brief lists every Declared Command, so each Agent's Persona says which it runs (#580 Q2 A).
+// Every Brief lists every Declared Command, so each Agent's Persona says which it runs (#580 Q2 A), and when the
+// orchestrator runs the gate, before QA too (#616 Q1 A).
 test('every Agent is told never to run ci, and each that writes to run test-changed and not test', () => {
   const told = Object.entries(repositoryFlow.source().agents).map(([name, { persona, access }]) => {
     // Persona lines wrap, so each is read as one line.
@@ -569,14 +691,16 @@ test('every Agent is told never to run ci, and each that writes to run test-chan
     return {
       name,
       neverCi: /\bnever run the `ci` command\b/i.test(text),
+      gateBeforeQa: /\bthe orchestrator runs it before QA\b/.test(text),
       ...(access === 'workspace-write' ? testCommand : {}),
     };
   });
-  const writes = { neverCi: true, testChanged: true, notTest: true, fullTestCommand: false };
+  const writes = { neverCi: true, gateBeforeQa: true, testChanged: true, notTest: true, fullTestCommand: false };
   assert.deepEqual(told, [
     { name: 'implementer', ...writes },
-    { name: 'reviewer', neverCi: true },
+    { name: 'reviewer', neverCi: true, gateBeforeQa: true },
     { name: 'senior', ...writes },
-    { name: 'clarifier', neverCi: true },
+    { name: 'clarifier', neverCi: true, gateBeforeQa: true },
+    { name: 'qa', neverCi: true, gateBeforeQa: true },
   ]);
 });

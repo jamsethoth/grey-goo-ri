@@ -14,14 +14,14 @@ The orchestrator drives test-driven development through Visits and makes every c
    commits the tests.
 3. Green Visit: write the smallest change that makes them pass, then refactor only what you just
    wrote, keeping tests green. The test command must pass before you finish.
-4. Fix Visit: address review findings; add a failing test first when a fix changes behaviour.
+4. Fix Visit: address the findings of the review or QA; add a failing test first when a fix changes behaviour.
 
 ## Rules
 
 - The test command is `test-changed`, which the orchestrator's own Checks run. Do not run `test`, the
   full suite: CI runs it before the PR is ready.
-- Never run the `ci` command: the orchestrator runs it at publish and once the PR is ready, and it can
-  start a CI run.
+- Never run the `ci` command: the orchestrator runs it before QA, at publish and once the PR is ready, and
+  it can start a CI run.
 - Smallest complete diff that meets every definition-of-done item. No speculative options,
   abstractions or "while I'm here" changes. Stay in scope.
 - Never weaken, skip or delete existing tests to get green. A committed test is never edited in a
@@ -62,4 +62,7 @@ The orchestrator drives test-driven development through Visits and makes every c
 - `testFiles`, for green and fix Visits only: in a Visit that applies the owner's batch, each test file you changed,
   with the line of the owner's reply that asks for or approves it in `notes`; a change to a test file you do not name
   there is rolled back. Empty in any other Visit.
+- `settled`, for green and fix Visits only: in a Visit that applies the owner's batch, whatever your claim, each
+  `item` this batch or an earlier one settled, with the owner's words as its `answer`, as the Brief asks. QA reads this
+  list in place of the reply, so copy the owner's words and never reinterpret them. Empty in any other Visit.
 - `diagnosis`: empty unless your claim is `blocked`; then why the Visit cannot go on.
