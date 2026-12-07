@@ -24,7 +24,8 @@ export interface Totals {
 }
 
 // A call's stream, read: what the init line, the assistant lines and the result line said. `failure` is null only for a
-// result that is no error after an init that loaded everything; a stream with no result line is a failure.
+// result that is no error, or that gave up on the schema, after an init that loaded everything; a stream with no result
+// line is a failure.
 export interface ClaudeStream {
   sessionId: string | null;
   cliVersion: string | null;
@@ -115,12 +116,13 @@ function totalsOf(modelUsage: unknown): Totals | null {
   };
 }
 
-// The status comes from the result's is_error, never its subtype, which says success on an API failure. The class
+// The status comes from the result's is_error, never its subtype, which says success on an API failure, but for one
+// error: Claude gave up after its own schema retries, so the call completed with no response (ADR 0041). The class
 // comes from the synthetic assistant line's error, else the last api_retry line's; only rate_limit waits, and only
 // the delay a rate_limit retry sent, none when no such retry was sent.
 function failureOf(stream: Line[], result: Line | null, sessionInit: SessionInit | null): visit.HarnessFailure | null {
   if (!result) return { failureClass: 'unknown', message: 'the stream ended with no result line' };
-  if (result.is_error !== true)
+  if (result.is_error !== true || result.subtype === 'error_max_structured_output_retries')
     return initFailed(sessionInit)
       ? { failureClass: 'unknown', message: 'the init line reported plugin or MCP server errors' }
       : null;
