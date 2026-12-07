@@ -69,6 +69,10 @@ Restate in your `forOwner` each item below that neither the owner's reply nor th
 ## The last QA round
 Claim {{inputs.qa.claim}}: {{inputs.qa.summary}}
 {{/inputs.qa}}
+{{#inputs.qa.checks}}
+- {{result}}: {{item}}
+  Observed: {{observed}}
+{{/inputs.qa.checks}}
 {{#inputs.qa.findings}}
 - {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
