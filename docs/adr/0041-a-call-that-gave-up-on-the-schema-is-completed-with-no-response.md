@@ -19,8 +19,10 @@ Claude example calls ended this way. The owner decided Clarify's Q1 A and Q2 A o
    make the give-up a failure, since it is not what ended the call.
 3. **The retry resumes the Session that gave up, with gg's parse-retry nudge (Q2 A)**, as after any malformed answer
    (request 3.4), so it repeats no work. It may give up again.
-4. **No version changes.** No field, value or Failure Class is added, and the fake harness scripts the case already, as
-   a null `response`. A saved row keeps the result it was saved with.
+4. **`FAKE_HARNESS_VERSION` goes to 11** under AGENTS.md's freeze rule, since the contract's `response` rule changed. The
+   fake's scripting keys are the same: it scripts the case already, as a null `response`. No field, value or Failure
+   Class is added to the Execution Record or the Events, so their versions stay, and a saved row keeps the result it was
+   saved with.
 
 An Agent's `fallback` (ADR 0037) therefore catches a give-up by `outcome: harness-unparsed`, once the `parse` budget is
 spent, and no longer by `failure.class: unknown`.

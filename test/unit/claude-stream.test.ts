@@ -465,7 +465,7 @@ test('every object holding a count, left out, null or a string, leaves each coun
   assert.deepEqual(broken, []);
 });
 
-// The status comes from is_error, never the subtype, which says success on an API failure.
+// An API failure's result line says subtype success: its is_error makes the call a failure.
 test('a result that is an error with no error line before it is unknown', () => {
   const result = withField(lineOf(SUCCESS, 'result/success'), 'is_error', true);
   const read = claudeStream.read([...SUCCESS.slice(0, -1), result]);
