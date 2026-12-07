@@ -145,11 +145,13 @@ test("the steps read ready-for-qa, then a stop in gg's record, then a label set 
     rowsOfStep1().map(({ state, label }) => `${state}: ${label}`),
     [
       '`ready-for-qa`: any',
-      '`needs-human`, `held` or `fault`: no `gg:state:` label but `gg:state:needs-human` or `gg:state:in-progress`',
-      '`needs-replan`: no `gg:state:` label but `gg:state:needs-replan` or `gg:state:in-progress`',
+      '`needs-human`, `held` or `fault`: `gg:state:needs-human`, with no other `gg:state:` label and no Await Label; ' +
+        'or no `gg:state:` label but `gg:state:in-progress`',
+      '`needs-replan`: `gg:state:needs-replan`, with no other `gg:state:` label and no Await Label; ' +
+        'or no `gg:state:` label but `gg:state:in-progress`',
       'any: a `gg:state:` label other than `gg:state:in-progress`',
-      '`active`: `gg:await:owner-questions`',
-      '`active`: `gg:await:owner-review`',
+      '`active`, with no reason: `gg:await:owner-questions`',
+      '`active`, with no reason: `gg:await:owner-review`',
       'any: any',
     ],
   );

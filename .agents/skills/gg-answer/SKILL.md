@@ -54,16 +54,19 @@ the labels and comments can be behind it: a stop after a resume can change neith
 node --input-type=module -e "import { load } from './lib/record.ts'; const r = load('.git', 'ticket', <ticket>); console.log(r?.state, '-', r?.terminalReason?.text, r?.terminalStop?.detail ?? '', r?.terminalStop?.error ?? '')"
 ```
 
+It prints `undefined` for a reason that is not there. An `active` record with a reason is an end gg has not finished: it
+takes no answer, even with an Await Label.
+
 Take the first row that fits:
 
 | gg's record | The Ticket's labels | Do |
 | --- | --- | --- |
 | `ready-for-qa` | any | Leave it alone, even when main has moved: gg cannot resume it yet (#640). Tell the owner. |
-| `needs-human`, `held` or `fault` | no `gg:state:` label but `gg:state:needs-human` or `gg:state:in-progress` | gg stopped it, even when an Await Label is there: step 2, after a stop. |
-| `needs-replan` | no `gg:state:` label but `gg:state:needs-replan` or `gg:state:in-progress` | The same. |
+| `needs-human`, `held` or `fault` | `gg:state:needs-human`, with no other `gg:state:` label and no Await Label; or no `gg:state:` label but `gg:state:in-progress` | gg stopped it, even when an Await Label is there: step 2, after a stop. |
+| `needs-replan` | `gg:state:needs-replan`, with no other `gg:state:` label and no Await Label; or no `gg:state:` label but `gg:state:in-progress` | The same. |
 | any | a `gg:state:` label other than `gg:state:in-progress` | Leave it alone, even with an Await Label: take the label as set by a person, so the Ticket is theirs to take further. Tell the owner. |
-| `active` | `gg:await:owner-questions` | Step 3. |
-| `active` | `gg:await:owner-review` | Step 2, then step 3. |
+| `active`, with no reason | `gg:await:owner-questions` | Step 3. |
+| `active`, with no reason | `gg:await:owner-review` | Step 2, then step 3. |
 | any | any | Nothing waits for an answer. Tell the owner what the record and the labels say, and end. |
 
 Where a row says to leave the Ticket alone, merge nothing and run no gg, even when the owner says that it should go on.
@@ -90,8 +93,8 @@ git -C <worktree> rev-list --count HEAD..origin/main
 - **There is no such worktree, or the status prints anything:** merge nothing, tell the owner, and end.
 - **The count is 0:** main has not moved. At `owner-review`, go to step 3. After a stop, show the owner why gg
   stopped, as the next line says, and end.
-- **After a stop:** first show the owner the reason step 1's command printed, and gg's newest comment when the stop's own
-  label is there; without that label, gg posted no comment for this stop. Go on when a merge of main can settle the
+- **After a stop:** first show the owner the reason step 1's command printed, and gg's newest comment. When the stop's
+  own label is not there, say that the comment can be from before this stop. Go on when a merge of main can settle the
   reason, such as a PR that conflicts with main. When something else has to be settled, or the owner stopped the Ticket
   themselves with a `replan` answer, go on only once they say that the Ticket should. When the branch has no PR
   (`gh pr list --head <branch>`), there is nothing to review yet, and gg refuses the resume below: end.
