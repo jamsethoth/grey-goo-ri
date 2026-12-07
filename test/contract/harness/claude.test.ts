@@ -5,7 +5,9 @@ import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import * as briefs from '../../../lib/briefs.ts';
 import * as contract from '../../../lib/harnesses/contract.ts';
+import * as outcome from '../../../lib/outcome.ts';
 import * as claudeOverFakeCli from '../../support/claude-over-fake-cli.ts';
 import * as storeAlias from '../../support/store-alias.ts';
 
@@ -82,6 +84,57 @@ test('a run without structured output is completed with a null response', async 
   const fake = fakeCli(t, { scenario: 'no-schema' });
   const { response, result } = await fake.harness.run(claudeCall(fake), hooksOf());
   assert.deepEqual({ status: result.status, response }, { status: 'completed', response: null });
+});
+
+// The review call of one of #615's example recordings: its five answers each failed the schema, so Claude ended it as
+// an error with exit code 1 (#634). gg reads it as the malformed answer it is (Q1 A), and reports the Session, which
+// the retry resumes (Q2 A).
+test('a call Claude gave up on after its own schema retries is completed with no response', async (t) => {
+  const fake = fakeCli(t, { scenario: 'gave-up' });
+  const { response, result, failure } = await fake.harness.run(claudeCall(fake), hooksOf());
+  assert.deepEqual(
+    {
+      status: result.status,
+      response,
+      failure,
+      exitCode: result.exitCode,
+      finalEventSubtype: result.finalEventSubtype,
+      sessionId: result.sessionId,
+      transcript: basename(String(result.transcriptPath)),
+    },
+    {
+      status: 'completed',
+      response: null,
+      failure: null,
+      exitCode: 1,
+      finalEventSubtype: 'error_max_structured_output_retries',
+      sessionId: 'ed3c6506-a36a-49bd-ab82-32da02f707f6',
+      transcript: 'ed3c6506-a36a-49bd-ab82-32da02f707f6.jsonl',
+    },
+  );
+});
+
+// The Transition Table's row and Outcome for the gave-up recording, replayed through the Harness, after `parse` retries
+// of the default budget's one.
+async function gaveUpAfter(t: TestContext, parse: number) {
+  const fake = fakeCli(t, { scenario: 'gave-up' });
+  const call = claudeCall(fake);
+  const { response, result, failure } = await fake.harness.run(call, hooksOf());
+  const { row, outcome: ended } = outcome.resolve({
+    result: { status: result.status, response, failure },
+    claim: briefs.validateResponse(call.schema as object, response),
+    checks: [],
+    retries: { parse },
+  });
+  return { row, outcome: ended };
+}
+
+test('a call Claude gave up on is a parse-retry while the parse budget lasts', async (t) => {
+  assert.deepEqual(await gaveUpAfter(t, 0), { row: 'parse-retry', outcome: 'parse-retry' });
+});
+
+test('a call Claude gave up on ends at harness-unparsed once the parse budget is spent', async (t) => {
+  assert.deepEqual(await gaveUpAfter(t, 1), { row: 'parse-exhausted', outcome: 'harness-unparsed' });
 });
 
 test('the brief goes to the CLI on stdin, never in its argv', async (t) => {
