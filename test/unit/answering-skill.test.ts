@@ -1,0 +1,182 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import * as codexSkills from '../../lib/harnesses/codex-skills.ts';
+import * as labels from '../../lib/labels.ts';
+import * as run from '../../lib/run.ts';
+import * as repositoryFlow from '../support/repository-flow-run.ts';
+
+// The gg-answer skill (#614): its steps where Codex looks, and a pointer to them where Claude Code looks. These cases
+// hold what its text names; that a session follows it, and asks when an answer is unclear, is review's and the live
+// round's to see.
+const root = fileURLToPath(new URL('../..', import.meta.url));
+const STEPS = '.agents/skills/gg-answer/SKILL.md';
+const POINTER = '.claude/skills/gg-answer/SKILL.md';
+// A command continued over lines is read as one line.
+const read = (path: string) => readFileSync(root + path, 'utf8').replace(/\\\r?\n\s*/g, ' ');
+
+// Every gh command, and the git and gg commands that change a branch or a Ticket, in the order the text names them,
+// each without its options: `git push`, `gg work resume`. `gh api` and an option before gh's verb stay as written, so
+// the closed list below refuses them.
+const COMMAND =
+  /\bgh\s+[^\s`]+\s+[^\s`]+|\bgit(?:\s+-\w\s+\S+)*\s+(?:merge|push)\b|\bgg(?:\.ts)?\s+(?:run|init|work\s+\w+)\b/g;
+const commandsIn = (text: string) =>
+  [...text.matchAll(COMMAND)].map(([command]) =>
+    command
+      .replace(/^git\s.*?(merge|push)$/s, 'git $1')
+      .replace(/^gg\.ts/, 'gg')
+      .replace(/\s+/g, ' '),
+  );
+const isRead = (command: string) => /^gh \w+ (?:view|list|status|diff|checks)$/.test(command);
+// The commands of the fenced blocks that are not reads, which a session runs in order, a repeated one once.
+const sequenceIn = (text: string) =>
+  [...text.matchAll(/^[ \t]*```\w*\r?\n([\s\S]*?)^[ \t]*```/gm)]
+    .flatMap(([, block]) => commandsIn(block!))
+    .filter((command) => !isRead(command))
+    .filter((command, index, all) => command !== all[index - 1])
+    .join(' > ');
+const unique = (names: string[]) => [...new Set(names)].sort();
+
+// The Decide Labels the repository's Flows can take: each decision of each Vertex that asks for an approval.
+function decideLabels() {
+  const { flows, procedures, labelPrefix } = repositoryFlow.source() as repositoryFlow.RepositorySource & {
+    labelPrefix: string;
+  };
+  return Object.values(flows)
+    .flatMap((flow) => Object.entries(flow.ticket.vertices))
+    .flatMap(([vertex, { procedure }]) =>
+      (procedures[procedure ?? '']?.actions ?? [])
+        .filter((action) => action.do === 'await-approval')
+        .flatMap((action) => action.decisions as string[])
+        .map((decision) => labels.labelsFor(labelPrefix).decide(vertex, decision)),
+    );
+}
+
+test('Codex and Claude Code each find the skill under the name gg-answer', () => {
+  const found = [STEPS, POINTER].map((path) => codexSkills.skillAt(root + path.replace('/SKILL.md', '')));
+  assert.deepEqual(
+    found.map((skill) => skill?.name),
+    ['gg-answer', 'gg-answer'],
+  );
+});
+
+test('the Claude Code file points to the one copy of the steps and holds none itself', () => {
+  const pointer = read(POINTER);
+  assert.deepEqual(pointer.match(/[\w./-]+\/SKILL\.md/g), [STEPS]);
+  assert.deepEqual(commandsIn(pointer), []);
+});
+
+test('Claude Code starts the skill only when the owner asks for it', () => {
+  const frontMatter = read(POINTER).split(/^---$/m)[1];
+  assert.match(frontMatter ?? '', /^disable-model-invocation: true$/m);
+});
+
+test('Codex starts the skill only when the owner asks for it', () => {
+  const policy = read('.agents/skills/gg-answer/agents/openai.yaml');
+  assert.match(policy, /^policy:\n {2}allow_implicit_invocation: false$/m);
+});
+
+test("the steps name each Decide Label the repository's Flow takes, and no other", () => {
+  const taken = decideLabels();
+  assert.ok(taken.includes('gg:decide:owner-review:apply'), `the Flow's gates are found: ${taken.join(', ')}`);
+  assert.deepEqual(unique(read(STEPS).match(/[\w-]+:decide:[\w-]+:[\w-]+/g) ?? []), unique(taken));
+});
+
+// The Definition of done: the skill writes nothing to GitHub that the owner's answer does not name. Each kind of write
+// the owner approved is here (Q1 C, Q2 A), and any other command that writes fails the case.
+test('the only writes the steps name are the answer, its label, a follow-up issue, a merge of main and gg', () => {
+  assert.deepEqual(unique(commandsIn(read(STEPS)).filter((command) => !isRead(command))), [
+    'gg run',
+    'gg work resume',
+    'gh issue comment',
+    'gh issue create',
+    'gh issue edit',
+    'git merge',
+    'git push',
+  ]);
+});
+
+// An edit of the Ticket's body would make the Approval Request stale, since the Approval Digest covers it.
+test('the steps edit an issue only to add a Decide Label', () => {
+  const edits = (read(STEPS).match(/gh issue edit[^\n`]*--?\w[^\n`]*/g) ?? []).map((edit) =>
+    edit.replace(/ --repo \S+/, ''),
+  );
+  assert.notDeepEqual(edits, [], 'the steps add the Decide Label');
+  assert.deepEqual(
+    edits.filter((edit) => !/^gh issue edit \S+ --add-label ["']?(?:gg:decide:|<)[^\s"',]+["']?$/.test(edit.trim())),
+    [],
+  );
+});
+
+test("the steps push only the Ticket's branch, never main and never by force", () => {
+  const pushes = read(STEPS).match(/\bgit(?:\s+-\w\s+\S+)*\s+push\b[^\n`]*/g) ?? [];
+  assert.notDeepEqual(pushes, [], 'the steps push the merge of main');
+  assert.deepEqual(
+    pushes.filter((push) => /\s(?:--force\S*|-f|--all|--mirror|\+\S+)|\bmain\b/.test(push)),
+    [],
+  );
+});
+
+// gg reads the comments when it takes the Decision, so a comment after the label could miss it.
+test('the steps post the answer, add its label, file the follow-ups and then run gg, in that order', () => {
+  const sequence = sequenceIn(read(STEPS));
+  assert.ok(sequence.includes('gh issue comment > gh issue edit > gh issue create > gg run'), `in: ${sequence}`);
+});
+
+// gg refuses to resume a Ticket that waits at owner-review, so gg run first stops it on its changed branch (Q2 A).
+test('the steps merge main, push it and run gg before they resume a Ticket that waits at owner-review', () => {
+  const sequence = sequenceIn(read(STEPS));
+  assert.ok(sequence.includes('git merge > git push > gg run > gg work resume'), `in: ${sequence}`);
+});
+
+// Step 1's table: gg's record and the Ticket's labels in each row, in the order a session reads them.
+const rowsOfStep1 = () =>
+  (read(STEPS).split(/^\| gg's record .*\r?\n.*\r?\n/m)[1] ?? '')
+    .split(/\r?\n\r?\n/)[0]!
+    .split('\n')
+    .map((row) => row.split('|').map((cell) => cell.trim()))
+    .map(([, state = '', label = '']) => ({ state, label }));
+
+// gg goes by its record, and a stop after a resume can leave the labels as they were. The first row that fits is taken:
+// gg cannot resume a ready-for-qa Ticket, and a label set by hand is left to the person who set it.
+test("the steps read ready-for-qa, then a stop in gg's record, then a label set by hand, then a request", () => {
+  assert.deepEqual(
+    rowsOfStep1().map(({ state, label }) => `${state}: ${label}`),
+    [
+      '`ready-for-qa`: any',
+      '`needs-human`, `held` or `fault`: `gg:state:needs-human`, with no other `gg:state:` label and no Await Label; ' +
+        'or no `gg:state:` label but `gg:state:in-progress`',
+      '`needs-replan`: `gg:state:needs-replan`, with no other `gg:state:` label and no Await Label; ' +
+        'or no `gg:state:` label but `gg:state:in-progress`',
+      'any: a `gg:state:` label other than `gg:state:in-progress`',
+      '`active`, with no reason: `gg:await:owner-questions`',
+      '`active`, with no reason: `gg:await:owner-review`',
+      'any: any',
+    ],
+  );
+});
+
+test("the steps have a row for each end of the repository's Flow, a hold and a fault", () => {
+  const ends = [...JSON.stringify(repositoryFlow.source().flows).matchAll(/"end":"([\w-]+)"/g)].map(([, end]) => end!);
+  const named = rowsOfStep1().flatMap(({ state }) => state.match(/[\w-]+(?=`)/g) ?? []);
+  assert.ok(ends.includes('needs-human'), `the Flow's ends are found: ${ends.join(', ')}`);
+  assert.deepEqual(unique(named), unique([...ends, 'active', 'held', 'fault']));
+});
+
+// A gg run before the merge can publish the branch without main, where the owner chose a merge and a review (Q2 A).
+test('the steps run no gg before they merge main', () => {
+  const sequence = sequenceIn(read(STEPS));
+  assert.ok(sequence.startsWith('git merge > git push > '), `in: ${sequence}`);
+});
+
+test('the steps name the exit code of a gg run that leaves a Ticket needing a human', () => {
+  const code = run.runExitCode([{ ticket: 15, outcome: 'abandoned', state: labels.NEEDS_HUMAN }]);
+  assert.match(read(STEPS), new RegExp(`exit code ${code}\\b`, 'i'));
+});
+
+test("the steps resume a Ticket only at reviewer, a Vertex of the repository's Flow", () => {
+  const entered = unique([...read(STEPS).matchAll(/--at[ =]([\w-]+)/g)].map(([, vertex]) => vertex!));
+  assert.deepEqual(entered, ['reviewer']);
+  assert.ok('reviewer' in repositoryFlow.source().flows.default!.ticket.vertices, 'the Flow has the Vertex');
+});
