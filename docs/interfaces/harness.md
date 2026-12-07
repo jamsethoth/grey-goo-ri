@@ -190,8 +190,10 @@ It resolves:
 ```
 
 - `response`: the unvalidated Structured Response object, or `null` when the agent returned none or unparsable output
-  (the malformed case). The orchestrator validates it. Its shape is the repository's response schema's, so gg reads it
-  as opaque JSON.
+  (the malformed case). A call its CLI ended because no answer fitted the schema, as Claude Code does after its own
+  retries, is that case too: `completed` with a `null` response and no failure, whatever its exit code, unless its
+  Harness fails it for another reason, such as a plugin that did not load (ADR 0041). The orchestrator validates the
+  response. Its shape is the repository's response schema's, so gg reads it as opaque JSON.
 - `result`: the Harness Result (`HarnessResult`, `lib/run-context.ts`) `{ status: 'completed' | 'failed' | 'timed-out'
   | 'killed', sessionId, transcriptPath, usage: { cumulative, delta }, exitCode?, exitSignal?, finalEventSubtype?,
   sessionInit?, permissionDenials?, commandsRun?, cleanup?, repositoryDigest?, agentCliVersion?, effectiveModel?,
@@ -356,7 +358,7 @@ is refused (`events.Usage`, `events.md`).
 ## The fake harness
 
 `test/support/fake-harness.ts` stands in for a Harness in every test: it never spawns anything, and a test scripts it.
-Its scripting version is `FAKE_HARNESS_VERSION = 10`, and every scripting key below is frozen with it. Its
+Its scripting version is `FAKE_HARNESS_VERSION = 11`, and every scripting key below is frozen with it. Its
 `launchProfile` is `null`, which a test replaces on the object it builds. Its result holds null for `repositoryDigest`,
 `agentCliVersion`, `effectiveModel` and `effectiveEffort` unless a script gives one.
 

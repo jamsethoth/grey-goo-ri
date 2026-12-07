@@ -269,7 +269,8 @@ test('records and events carry the frozen version constants', (t) => {
   assert.equal(events.EVENT_SCHEMA_VERSION, 4);
   // validate gives the MCP servers it refuses (#517).
   // SentCall gains the Visit's scratch directory (ADR 0039).
-  assert.equal(fakeHarness.FAKE_HARNESS_VERSION, 10);
+  // A call its CLI gave up on for the schema is completed with no response (ADR 0041).
+  assert.equal(fakeHarness.FAKE_HARNESS_VERSION, 11);
   const directory = tempDirectory.stateDatabaseDirectory(t, 'gg-freeze-');
   events.eventLog(directory)('run_start', { run: 'r' });
   assert.deepEqual(
