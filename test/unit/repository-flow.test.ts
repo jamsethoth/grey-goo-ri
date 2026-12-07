@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import * as bounds from '../../lib/bounds.ts';
 import * as exampleRun from '../support/example-run.ts';
+import * as golden from '../support/golden.ts';
 import * as repositoryFlow from '../support/repository-flow-run.ts';
 
 // This repository's own Flow (.agents/gg/), run over the fakes: Clarify's question rounds before red, and the owner's
@@ -194,50 +195,91 @@ test('a passing review with minors after two applied batches publishes without a
 });
 
 // The most Attempts one Visit of `procedure` takes to end with `outcome`, with no Harness retry: one an Action, after
-// each recovery pass it may take, which runs the Agent and every Check again. A failed Visit runs nothing after its
-// Checks, and one its Claim stopped nothing after the Agent.
+// each recovery pass it may take, which runs the Agent and every Check again. Only a command or tests-fail Check that a
+// Claim requires starts one. A failed or stopped Visit runs nothing after its Checks.
 function attemptsOf(procedure: repositoryFlow.RepositoryProcedure, outcome: string) {
-  const { max = 0 } = (procedure.recover ?? {}) as { max?: number };
+  const required = Object.values(procedure.claimTokens ?? {}).flatMap((token) => token.requires ?? []);
+  const recovers = procedure.actions.some(
+    (action) =>
+      required.includes(action.id) && ['command', 'tests-fail'].includes(action.kind!) && action.recoverable !== false,
+  );
+  const { max = 0 } = (recovers ? (procedure.recover ?? {}) : {}) as { max?: number };
   const pass = procedure.actions.filter((action) => ['agent', 'check'].includes(action.do)).length;
   const stopped = (procedure.stopped ?? []) as { outcome: string }[];
-  if (stopped.some((row) => row.outcome === outcome)) return max * pass + 1;
-  return max * pass + (outcome === 'failed' ? pass : procedure.actions.length);
+  const ended = outcome === 'failed' || stopped.some((row) => row.outcome === outcome);
+  return max * pass + (ended ? pass : procedure.actions.length);
 }
 
 // The most Attempts this Flow's Bounds allow a Ticket, each Edge taken as a Run takes it (lib/bounds.ts).
 function longestPath() {
   type Counts = Record<string, number>;
-  const { procedures, flows } = repositoryFlow.source();
-  const { entry, routes, vertices } = flows.default!.ticket;
-  const flow = { ticket: { vertices: new Map(Object.entries(vertices)) } };
+  const { procedures } = repositoryFlow.source();
+  const flow = golden.resolve(repositoryFlow.repositoryConfig());
+  const { entry, routes, vertices } = flow.ticket;
   const known = new Map<string, number>();
   // The most Attempts from entering `name` on, after the bounded Visits and Edges counted so far. It ends, since every
   // loop gg admits passes a Bound.
   const from = (name: string, visits: Counts, traversals: Counts): number => {
-    const vertex = vertices[name];
+    const vertex = vertices.get(name);
     if (!vertex) return 0;
     const state = JSON.stringify([name, Object.entries(visits).sort(), Object.entries(traversals).sort()]);
     const seen = known.get(state);
     if (seen !== undefined) return seen;
-    const entered = vertex.max === undefined ? visits : { ...visits, [name]: (visits[name] ?? 0) + 1 };
-    const route = vertex.route as Record<string, unknown>;
-    const ways = Object.keys(route).map((outcome) => {
+    const entered = vertex.max ? { ...visits, [name]: (visits[name] ?? 0) + 1 } : visits;
+    const ways = vertex.outcomes.map((outcome) => {
       const record = {
-        configurationSnapshot: { vertex: name, outcomes: Object.keys(route), route, routes },
+        configurationSnapshot: { vertex: name, outcomes: vertex.outcomes, route: vertex.route, routes },
         visits: new Map(Object.entries(entered)),
         traversals: new Map(Object.entries(traversals)),
       };
       const counted = { record, flow } as unknown as Parameters<typeof bounds.edge>[0];
       const { next, key, count } = bounds.edge(counted, outcome);
       const taken = key ? { ...traversals, [key]: count! } : traversals;
-      return attemptsOf(procedures[vertex.procedure!]!, outcome) + from(next, entered, taken);
+      return attemptsOf(procedures[vertex.procedure]!, outcome) + from(next, entered, taken);
     });
     const longest = Math.max(...ways);
     known.set(state, longest);
     return longest;
   };
-  return from(entry, {}, {});
+  return from(entry as string, {}, {});
 }
+
+// The count above against gg's own, in a Run whose every Visit takes each recovery pass it can: Clarify's Check starts
+// none, and the first green is stopped by its Claim.
+test('each Visit of a Run takes the Attempts the longest path counts for it', async (t) => {
+  const red = (text: string) => ({
+    files: { 'test/adds.test.mjs': exampleRun.requires('lib/add.mjs', text) },
+    response: exampleRun.redResponse(),
+  });
+  const unwritten = { files: {}, response: exampleRun.redResponse() };
+  const broken = { files: { 'lib/add.mjs': 'export const add = null;\n' }, response: repositoryFlow.greenResponse() };
+  const badTest = { ...repositoryFlow.greenResponse(), claim: 'blocked', reason: 'bad-test', diagnosis: 'wrong sum' };
+  const again = { recovery: 1 };
+  const fixture = await repositoryFlow.repositoryFixture(t, {
+    ...repositoryFlow.cleanPass(),
+    [call('red', 1, 'red')]: unwritten,
+    [call('red', 1, 'red', again)]: red('a - b'),
+    [call('green', 1, 'green')]: broken,
+    [call('green', 1, 'green', again)]: { files: { 'lib/add.mjs': 'a - b' }, response: badTest },
+    [call('red', 2, 'red')]: unwritten,
+    [call('red', 2, 'red', again)]: red('a + b'),
+    [call('green', 2, 'green')]: broken,
+    [call('green', 2, 'green', again)]: { files: exampleRun.ADD, response: repositoryFlow.greenResponse() },
+  });
+  const { result, events } = await repositoryFlow.runAnswering(fixture, []);
+  assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
+  const count = (vertex: string, visit: number) =>
+    events.filter((event) => event.type === 'action' && event.vertex === vertex && event.visit === visit).length;
+  const ended = events.filter((event) => event.type === 'visit_end');
+  assert.deepEqual(
+    ended.map(({ vertex, visit, outcome }) => [vertex, outcome, count(vertex, visit)]),
+    ended.map(({ vertex, outcome }) => [
+      vertex,
+      outcome,
+      attemptsOf(repositoryFlow.procedureAt(vertex)!, outcome as string),
+    ]),
+  );
+});
 
 // A Ticket inside every Bound must not end at the Action Cap, so a later Vertex or Bound may need a higher one (#616).
 test('actionCap covers the longest path the Bounds allow, each Visit with its recovery', () => {
