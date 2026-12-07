@@ -4,7 +4,7 @@ import { copyFile, mkdtemp, rm, stat, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type * as git from './git.ts';
-import type * as integrity from './integrity.ts';
+import * as integrity from './integrity.ts';
 
 // `read` over a copy of the index that `add -A` has staged into, with index flags cleared, so neither an unstaged edit
 // nor one that assume-unchanged or skip-worktree hides goes unseen.
@@ -46,7 +46,7 @@ async function inTempIndex<Result>(
     await git(['add', '-A'], worktree, { env });
     return await read(env);
   } finally {
-    await rm(tempDir, { recursive: true, force: true });
+    await rm(tempDir, integrity.RM_OPTIONS);
   }
 }
 
