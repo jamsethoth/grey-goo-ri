@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import * as bounds from '../../lib/bounds.ts';
 import * as exampleRun from '../support/example-run.ts';
 import * as repositoryFlow from '../support/repository-flow-run.ts';
 
@@ -190,6 +191,59 @@ test('a passing review with minors after two applied batches publishes without a
     'qa',
     ...repositoryFlow.PASSED,
   ]);
+});
+
+// The most Attempts one Visit of `procedure` takes to end with `outcome`, with no Harness retry: one an Action, after
+// each recovery pass it may take, which runs the Agent and every Check again. A failed Visit runs nothing after its
+// Checks, and one its Claim stopped nothing after the Agent.
+function attemptsOf(procedure: repositoryFlow.RepositoryProcedure, outcome: string) {
+  const { max = 0 } = (procedure.recover ?? {}) as { max?: number };
+  const pass = procedure.actions.filter((action) => ['agent', 'check'].includes(action.do)).length;
+  const stopped = (procedure.stopped ?? []) as { outcome: string }[];
+  if (stopped.some((row) => row.outcome === outcome)) return max * pass + 1;
+  return max * pass + (outcome === 'failed' ? pass : procedure.actions.length);
+}
+
+// The most Attempts this Flow's Bounds allow a Ticket, each Edge taken as a Run takes it (lib/bounds.ts).
+function longestPath() {
+  type Counts = Record<string, number>;
+  const { procedures, flows } = repositoryFlow.source();
+  const { entry, routes, vertices } = flows.default!.ticket;
+  const flow = { ticket: { vertices: new Map(Object.entries(vertices)) } };
+  const known = new Map<string, number>();
+  // The most Attempts from entering `name` on, after the bounded Visits and Edges counted so far. It ends, since every
+  // loop gg admits passes a Bound.
+  const from = (name: string, visits: Counts, traversals: Counts): number => {
+    const vertex = vertices[name];
+    if (!vertex) return 0;
+    const state = JSON.stringify([name, Object.entries(visits).sort(), Object.entries(traversals).sort()]);
+    const seen = known.get(state);
+    if (seen !== undefined) return seen;
+    const entered = vertex.max === undefined ? visits : { ...visits, [name]: (visits[name] ?? 0) + 1 };
+    const route = vertex.route as Record<string, unknown>;
+    const ways = Object.keys(route).map((outcome) => {
+      const record = {
+        configurationSnapshot: { vertex: name, outcomes: Object.keys(route), route, routes },
+        visits: new Map(Object.entries(entered)),
+        traversals: new Map(Object.entries(traversals)),
+      };
+      const counted = { record, flow } as unknown as Parameters<typeof bounds.edge>[0];
+      const { next, key, count } = bounds.edge(counted, outcome);
+      const taken = key ? { ...traversals, [key]: count! } : traversals;
+      return attemptsOf(procedures[vertex.procedure!]!, outcome) + from(next, entered, taken);
+    });
+    const longest = Math.max(...ways);
+    known.set(state, longest);
+    return longest;
+  };
+  return from(entry, {}, {});
+}
+
+// A Ticket inside every Bound must not end at the Action Cap, so a later Vertex or Bound may need a higher one (#616).
+test('actionCap covers the longest path the Bounds allow, each Visit with its recovery', () => {
+  const { actionCap } = repositoryFlow.source().flows.default!;
+  const longest = longestPath();
+  assert.ok(actionCap >= longest, `actionCap ${actionCap} is below the longest path, ${longest} Attempts`);
 });
 
 // The strict schema subset refuses maxItems, so a Check holds each round to 5 questions (#613).

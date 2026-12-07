@@ -140,8 +140,18 @@ test("QA's findings go twice to implementer-fix, then to senior-dev", async (t) 
     ...qaAnswers(2, qaResponse('changes', { findings: [major('second problem')] })),
     ...fixes('implementer-fix', 2),
     ...reviewed(3),
-    ...qaAnswers(3, qaResponse('changes', { findings: [major('third problem')] })),
-    ...fixes('senior-dev', 1),
+    ...qaAnswers(
+      3,
+      qaResponse('changes', { findings: [{ ...major('third problem'), testFile: 'test/adds.test.mjs' }] }),
+    ),
+    [call('senior-dev', 1, 'fix')]: {
+      files: {
+        'lib/add.mjs': 'export const add = (a, b) => a + b; // senior\n',
+        'test/adds.test.mjs':
+          exampleRun.requires('lib/add.mjs', 'a + b') + exampleRun.requires('lib/add.mjs', 'senior'),
+      },
+      response: repositoryFlow.greenResponse(),
+    },
     ...reviewed(4),
   });
   const { result } = await repositoryFlow.runAnswering(fixture, []);
@@ -149,6 +159,8 @@ test("QA's findings go twice to implementer-fix, then to senior-dev", async (t) 
   assert.deepEqual(fixVisits(fixture), ['implementer-fix', 'implementer-fix', 'senior-dev']);
   const brief = exampleRun.briefOf(fixture, 'senior-dev', 1);
   assert.ok(brief.includes('major in lib/add.mjs: third problem'), `QA's last finding in:\n${brief}`);
+  const written = readFileSync(`${fixture.worktree}/test/adds.test.mjs`, 'utf8');
+  assert.ok(written.includes('senior'), `the test file that finding names keeps the fix's change:\n${written}`);
 });
 
 test('a QA finding repeated exactly goes to senior-dev once, then ends at needs-human', async (t) => {
@@ -197,9 +209,12 @@ test('a CI gate that fails before QA ends at needs-human with its reason on the 
 });
 
 // The review and QA each with a minor and an item for the owner, in one batch the owner applies (Q1 A). QA's item is a
-// Definition of done line it could not check (Q3 A).
+// Definition of done line it could not check (Q3 A). The reply mentions neither the review's minor, settled with the
+// answer '', nor its choice, which stays open and comes back in a second batch.
 const UNCHECKED = forOwner('question', 'not checked: the help text reads well');
+const CHOICE = forOwner('choice', 'chose a plain function over a class');
 const SHARED_SETTLED = [
+  { item: 'minor in lib/add.mjs: the name add is vague', answer: '' },
   { item: 'minor in lib/add.mjs: the error text is vague', answer: 'Fix the error text' },
   { item: `question: ${UNCHECKED.text}`, answer: 'the help text reads well' },
 ];
@@ -210,15 +225,16 @@ async function runSharedBatch(t: TestContext) {
       files: {},
       response: reviewResponse('ok', {
         findings: [minor('the name add is vague')],
-        items: [forOwner('choice', 'chose a plain function over a class')],
+        items: [CHOICE],
       }),
     },
     ...qaAnswers(1, qaResponse('ok', { findings: [minor('the error text is vague')], items: [UNCHECKED] })),
     ...fixes('apply-decisions', 1, SHARED_SETTLED),
-    ...reviewed(2),
+    [call('reviewer', 2, 'review')]: { files: {}, response: reviewResponse('ok', { items: [CHOICE] }) },
   });
   const { result } = await repositoryFlow.runAnswering(fixture, [
     answer('owner-review', 'apply', 'Fix the error text; the help text reads well.'),
+    answer('owner-review', 'accept', 'Keep the function.'),
   ]);
   return { fixture, result };
 }
@@ -227,6 +243,8 @@ test("one batch comment shows the review's findings and items, then QA's under a
   const { fixture } = await runSharedBatch(t);
   const [comment = '', ...more] = repositoryFlow.ticketComments(fixture, 'the name add is vague');
   assert.equal(more.length, 0, 'one comment holds the batch');
+  const asked = repositoryFlow.ticketComments(fixture, CHOICE.text);
+  assert.equal(asked.length, 2, 'the choice the reply left open is in a second batch');
   const [review = '', ...fromQa] = comment.split(/^\*\*.*\bQA\b.*\*\*$/m);
   for (const shown of ['the name add is vague', 'chose a plain function over a class'])
     assert.ok(review.includes(shown), `${shown} before QA's heading in:\n${comment}`);
@@ -251,6 +269,7 @@ test("apply-decisions' Brief holds QA's findings and items beside the owner's re
 test("QA's next Brief holds its own earlier findings and items and what the owner settled of them", async (t) => {
   const { fixture } = await runSharedBatch(t);
   assertBrief(fixture, 'qa', 2, [
+    'Claim ok: QA says ok.',
     'minor in lib/add.mjs: the error text is vague\n  Fix: Rename it.',
     `question: ${UNCHECKED.text}\n  Evidence: ${UNCHECKED.evidence}`,
     ...SHARED_SETTLED.map(settledLine),
@@ -317,14 +336,23 @@ test("the review after an applied batch reads its own and QA's findings and item
   assertBrief(fixture, 'reviewer', 2, [
     'minor in lib/add.mjs: the name add is vague\n  Fix: Rename it.',
     'choice: chose a plain function over a class\n  Evidence: ',
+    'Claim ok: QA says ok.',
     'minor in lib/add.mjs: the error text is vague\n  Fix: Rename it.',
     `question: ${UNCHECKED.text}\n  Evidence: ${UNCHECKED.evidence}`,
     'Fix the error text; the help text reads well.',
   ]);
 });
 
-test("QA's Brief holds the Ticket, the change, the named test, the implementer's QA steps and test-file", async (t) => {
-  const fixture = await repositoryFlow.repositoryFixture(t, repositoryFlow.cleanPass());
+test("QA's Brief holds the Ticket, Clarify's answers, the change, its test, both reports and test-file", async (t) => {
+  const answers = [repositoryFlow.settled('Q1', 'keep the old name', 'Which name?', 'A')];
+  const fixture = await repositoryFlow.repositoryFixture(t, {
+    ...repositoryFlow.cleanPass(),
+    [call('clarify', 1, 'clarify')]: { files: {}, response: repositoryFlow.clarifyResponse([], answers) },
+    [call('reviewer', 1, 'review')]: {
+      files: {},
+      response: reviewResponse('ok', { findings: [minor('the name add is vague')] }),
+    },
+  });
   await repositoryFlow.runAnswering(fixture, []);
   const brief = exampleRun.briefOf(fixture, 'qa', 1) || '(no such Visit)';
   for (const shown of [
@@ -332,10 +360,21 @@ test("QA's Brief holds the Ticket, the change, the named test, the implementer's
     '+export const add = (a, b) => a + b;',
     'negative numbers',
     '- test-file: `node --test --test-timeout=180000`',
+    '- Q1 - Which name?: A (owner: "keep the old name")',
+    '- minor in lib/add.mjs: the name add is vague',
   ])
     assert.ok(brief.includes(shown), `${shown} in:\n${brief}`);
   // Red's named test, as a list item or a quoted name, and not the path of its file in the diff.
   assert.match(brief, /(?:^- |["`])adds(?:["`]|$)/m);
+});
+
+test("QA's Brief says why there is no named test when red claims none is needed", async (t) => {
+  const fixture = await repositoryFlow.repositoryFixture(t, {
+    ...repositoryFlow.cleanPass(),
+    [call('red', 1, 'red')]: { files: {}, response: exampleRun.noTestResponse() },
+  });
+  await repositoryFlow.runAnswering(fixture, []);
+  assertBrief(fixture, 'qa', 1, ['- (none: claim blocked, reason no-test-needed)']);
 });
 
 test("QA's report is one PR comment with a row per check, its result among pass, fail and unverified", async (t) => {
@@ -360,6 +399,7 @@ test("QA's report is one PR comment with a row per check, its result among pass,
   }
   for (const shown of ['the error text is vague', UNCHECKED.text])
     assert.ok(report.includes(shown), `${shown} in:\n${report}`);
+  assert.ok(report.includes('Verdict: ok'), `QA's verdict in:\n${report}`);
 });
 
 // Only QA's Procedure sets scratch, so the other read-only Agents keep nowhere to write (ADR 0039 point 1).
