@@ -47,22 +47,26 @@ Anyone may comment on a Ticket, and gg posts under the owner's login. So take a 
 `### gg:` and its `viewerDidAuthor` is true. When a waiting Ticket has no `### gg: Approval Request` comment like that,
 stop and tell the owner: your login is not the one gg runs under.
 
+Then read gg's own record of the Ticket: its state, and why gg stopped it. This only reads. gg goes by this record, and
+the labels and comments can be behind it: a stop after a resume can change neither.
+
+```
+node --input-type=module -e "import { load } from './lib/record.ts'; const r = load('.git', 'ticket', <ticket>); console.log(r?.state, '-', r?.terminalReason?.text, r?.terminalStop?.detail ?? '', r?.terminalStop?.error ?? '')"
+```
+
 Take the first row that fits:
 
-| The Ticket's labels | Do |
-| --- | --- |
-| `gg:state:ready-for-qa` | Leave it alone, even when main has moved: gg cannot resume it yet (#640). Tell the owner. |
-| `gg:state:needs-human` or `gg:state:needs-replan`, set by hand | Leave it alone, even with an Await Label: a person stopped it, so it is theirs to take further. Tell the owner. |
-| `gg:state:needs-human` or `gg:state:needs-replan`, set by gg | It is stopped: step 2, after a stop. |
-| `gg:await:owner-questions` | Step 3. |
-| `gg:await:owner-review` | Step 2, then step 3. |
-| Anything else | Nothing waits for an answer. Tell the owner what the labels say, and end. |
+| gg's record | The Ticket's labels | Do |
+| --- | --- | --- |
+| `ready-for-qa` | any | Leave it alone, even when main has moved: gg cannot resume it yet (#640). Tell the owner. |
+| `needs-human`, `held` or `fault` | no `gg:state:` label but `gg:state:needs-human` or `gg:state:in-progress` | gg stopped it, even when an Await Label is there: step 2, after a stop. |
+| `needs-replan` | no `gg:state:` label but `gg:state:needs-replan` or `gg:state:in-progress` | The same. |
+| any | a `gg:state:` label other than `gg:state:in-progress` | Leave it alone, even with an Await Label: take the label as set by a person, so the Ticket is theirs to take further. Tell the owner. |
+| `active` | `gg:await:owner-questions` | Step 3. |
+| `active` | `gg:await:owner-review` | Step 2, then step 3. |
+| any | any | Nothing waits for an answer. Tell the owner what the record and the labels say, and end. |
 
-gg set the label only when the last line of gg's newest comment, its Action Marker, starts with
-`<!-- gg-action gg:<execution>:needs-human:` or `<!-- gg-action gg:<execution>:needs-replan:`, and neither
-`gg:state:in-progress` nor an Await Label is still there. Do not go by the comment's heading, which can be another word,
-such as `### gg: blocked` when an Agent could not go on. Take any other label as set by hand. Merge nothing and run no gg
-then, even when the owner says that the Ticket should go on: gg can take such a label for its own, and publish.
+Where a row says to leave the Ticket alone, merge nothing and run no gg, even when the owner says that it should go on.
 
 The rest of this step is for the two Await rows only. When the Ticket already has a Decide Label for its request, the
 answer was given: skip step 2, tell the owner, and go to the gg run of step 5. When it has no such label but the owner's
@@ -84,10 +88,11 @@ git -C <worktree> rev-list --count HEAD..origin/main
 ```
 
 - **There is no such worktree, or the status prints anything:** merge nothing, tell the owner, and end.
-- **The count is 0:** main has not moved. At `owner-review`, go to step 3. After a stop, show the owner gg's newest
-  comment, which gives the Terminal Reason, and end.
-- **After a stop:** show the owner gg's newest comment first. Go on when a merge of main can settle its Terminal Reason,
-  such as a PR that conflicts with main. When something else has to be settled, or the owner stopped the Ticket
+- **The count is 0:** main has not moved. At `owner-review`, go to step 3. After a stop, show the owner why gg
+  stopped, as the next line says, and end.
+- **After a stop:** first show the owner the reason step 1's command printed, and gg's newest comment when the stop's own
+  label is there; without that label, gg posted no comment for this stop. Go on when a merge of main can settle the
+  reason, such as a PR that conflicts with main. When something else has to be settled, or the owner stopped the Ticket
   themselves with a `replan` answer, go on only once they say that the Ticket should. When the branch has no PR
   (`gh pr list --head <branch>`), there is nothing to review yet, and gg refuses the resume below: end.
 - **At `owner-review`:** show the owner the request first (step 3), and say that main has moved, so this request is
@@ -107,14 +112,14 @@ cannot tell how both hold, undo it with `git -C <worktree> merge --abort` and as
 never by force; when the push is refused, stop and tell the owner.
 
 At `owner-review` only, run gg now. gg refuses to resume a Ticket that waits, so this run stops the Ticket, because its
-branch was changed by hand, and leaves one needs-human comment:
+branch was changed by hand:
 
 ```
 node bin/gg.ts run <ticket>
 ```
 
-Read the Ticket again. Go on only when it has `gg:state:needs-human` and gg's newest comment says that the branch was
-changed by hand; otherwise stop and tell the owner.
+Run step 1's command again. Go on only when the record is `held` and its reason says that the branch was changed by
+hand; otherwise stop and tell the owner.
 
 After a stop, skip that run. In both cases, then hand it back to review:
 
@@ -156,8 +161,9 @@ next Agent nothing.
 
 ## 5. Post the answer and run gg
 
-Read the Ticket again, as in step 1. If its newest Approval Request is not the one you showed, or step 1's table gives
-another row, post nothing and go back to step 1. Do not check main again here: a merge now would lose the answer.
+Read the Ticket and gg's record again, as in step 1. If its newest Approval Request is not the one you showed, or step
+1's table gives another row, post nothing and go back to step 1. Do not check main again here: a merge now would lose the
+answer.
 
 Write the owner's answer to a file in the system's temporary directory, since a file in a worktree would make gg hold a
 Ticket. Use your file-writing tool, not a shell, which may change quotes and backslashes. The file holds the owner's
