@@ -217,7 +217,8 @@ test('a clean worktree is not rescued or reset', async (t) => {
     ...rescueFlow.rightSenior(),
   });
   const { outcome } = await interpreter.runExecution(fixture.options);
-  assert.equal(outcome, 'ready-for-qa');
+  const { terminalReason, terminalStop } = fixture.executionRecord;
+  assert.equal(outcome, 'ready-for-qa', JSON.stringify({ terminalReason, terminalStop }));
   assert.deepEqual(Object.fromEntries(fixture.executionRecord.visits), {
     red: 1,
     green: 1,
