@@ -77,9 +77,27 @@ Claim {{inputs.qa.claim}}: {{inputs.qa.summary}}
 - {{kind}}: {{text}}
   Evidence: {{evidence}}
 {{/inputs.qa.forOwner}}
-{{#inputs.reply}}
+{{#inputs.settled.length}}
 
-The owner's reply to the last batch, which showed the review's and QA's minor findings and items:
+## What the owner settled in a batch
+Each finding or item of the review or QA that the owner decided, with their words; `""` is a minor their reply left as
+it is. Do not report again a minor they declined or left, or ask again about an item they settled:
+{{/inputs.settled.length}}
+{{#inputs.settled}}
+- {{item}} (owner: "{{answer}}")
+{{/inputs.settled}}
+{{#inputs.reply}}
+{{#inputs.earlier.findings.length}}
+
+Findings of your earlier review:
+{{/inputs.earlier.findings.length}}
+{{#inputs.earlier.findings}}
+- {{severity}} in {{file}}: {{issue}}
+  Fix: {{fix}}
+{{/inputs.earlier.findings}}
+
+The owner's reply to the last batch, which showed the review's and QA's minor findings and items. Where those above are
+newer than the reply, what the owner settled says which item each line of it answers:
 
 ```
 {{inputs.reply.reply}}

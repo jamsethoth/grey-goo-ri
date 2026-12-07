@@ -60,16 +60,15 @@ The branch has changed since, so make every check again.
 - {{kind}}: {{text}}
   Evidence: {{evidence}}
 {{/inputs.earlier.forOwner}}
-{{#inputs.reply}}
+{{#inputs.settled.length}}
 
-The owner's reply to the last batch, which showed the review's and QA's minor findings and items:
-
-```
-{{inputs.reply.reply}}
-```
-
-Do not report again a minor the reply declined, or ask again about a line it settles.
-{{/inputs.reply}}
+## What the owner settled in a batch
+Each finding or item of the review or QA that the owner decided, with their words; `""` is a minor their reply left as
+it is. Do not report again a minor they declined or left, or ask again about a line they settled:
+{{/inputs.settled.length}}
+{{#inputs.settled}}
+- {{item}} (owner: "{{answer}}")
+{{/inputs.settled}}
 
 Check every definition-of-done line, named test, QA instruction and edge case by running it, and probe each changed
 behaviour's test in your scratch directory: run it unbroken, break the behaviour, and show that it fails.

@@ -7,7 +7,7 @@ import * as repositoryQa from '../support/repository-flow-qa.ts';
 
 // QA in this repository's own Flow (.agents/gg/), run over the fakes: after a passing review and the CI gate, before
 // the owner's batch, with a report on the PR (#616).
-const { answer, applies, call, forOwner, minor, qaAnswers, qaCheck, qaResponse, reviewResponse } = {
+const { answer, call, forOwner, minor, qaAnswers, qaCheck, qaResponse, reviewResponse } = {
   ...repositoryFlow,
   call: exampleRun.call,
 };
@@ -16,12 +16,22 @@ const major = (issue: string) => ({ ...minor(issue), severity: 'major' });
 const reviewed = (visit: number) => ({
   [call('reviewer', visit, 'review')]: { files: {}, response: reviewResponse('ok') },
 });
-const fixes = (vertex: string, visit: number) => ({
+// An item of a batch with the owner's words for it, as the step that applies the batch lists it, and its Brief line.
+interface Settled {
+  item: string;
+  answer: string;
+}
+const settledLine = ({ item, answer: words }: Settled) => `- ${item} (owner: "${words}")`;
+const fixes = (vertex: string, visit: number, ownerSettled: Settled[] = []) => ({
   [call(vertex, visit, 'fix')]: {
     files: { 'lib/add.mjs': `export const add = (a, b) => a + b; // ${vertex} ${visit}\n` },
-    response: repositoryFlow.greenResponse(),
+    response: repositoryFlow.greenResponse([], [], ownerSettled),
   },
 });
+const assertBrief = (fixture: repositoryFlow.RepositoryFixture, vertex: string, visit: number, lines: string[]) => {
+  const brief = exampleRun.briefOf(fixture, vertex, visit) || '(no such Visit)';
+  for (const shown of lines) assert.ok(brief.includes(shown), `${shown} in ${vertex}'s Brief ${visit}:\n${brief}`);
+};
 // The PR comments gg posted that hold `needle`.
 const prComments = (fixture: repositoryFlow.RepositoryFixture, needle: string) =>
   fixture.gh.comments.filter(({ target, body }) => target === 'pr' && body.includes(needle)).map(({ body }) => body);
@@ -189,6 +199,10 @@ test('a CI gate that fails before QA ends at needs-human with its reason on the 
 // The review and QA each with a minor and an item for the owner, in one batch the owner applies (Q1 A). QA's item is a
 // Definition of done line it could not check (Q3 A).
 const UNCHECKED = forOwner('question', 'not checked: the help text reads well');
+const SHARED_SETTLED = [
+  { item: 'minor in lib/add.mjs: the error text is vague', answer: 'Fix the error text' },
+  { item: `question: ${UNCHECKED.text}`, answer: 'the help text reads well' },
+];
 async function runSharedBatch(t: TestContext) {
   const fixture = await repositoryFlow.repositoryFixture(t, {
     ...repositoryFlow.cleanPass(),
@@ -200,7 +214,7 @@ async function runSharedBatch(t: TestContext) {
       }),
     },
     ...qaAnswers(1, qaResponse('ok', { findings: [minor('the error text is vague')], items: [UNCHECKED] })),
-    ...applies(1),
+    ...fixes('apply-decisions', 1, SHARED_SETTLED),
     ...reviewed(2),
   });
   const { result } = await repositoryFlow.runAnswering(fixture, [
@@ -234,19 +248,79 @@ test("apply-decisions' Brief holds QA's findings and items beside the owner's re
 });
 
 // So a minor the owner declined, or a line they said they checked, is not asked again.
-test("QA's next Brief holds its own earlier findings and items and the owner's reply to them", async (t) => {
+test("QA's next Brief holds its own earlier findings and items and what the owner settled of them", async (t) => {
   const { fixture } = await runSharedBatch(t);
-  const brief = exampleRun.briefOf(fixture, 'qa', 2) || '(no such Visit)';
-  for (const shown of ['the error text is vague', UNCHECKED.text, 'Fix the error text; the help text reads well.'])
-    assert.ok(brief.includes(shown), `${shown} in:\n${brief}`);
+  assertBrief(fixture, 'qa', 2, [
+    'minor in lib/add.mjs: the error text is vague\n  Fix: Rename it.',
+    `question: ${UNCHECKED.text}\n  Evidence: ${UNCHECKED.evidence}`,
+    ...SHARED_SETTLED.map(settledLine),
+  ]);
 });
 
-// The review holds a changed test file to the reply, which may answer one of QA's minors or items.
-test("the review after an applied batch reads QA's findings and items beside the owner's reply", async (t) => {
+// Two batches answered by position (D2 A). After the first, QA finds a major and a fix runs, so QA's and the review's
+// own earlier responses no longer hold what the reply answered. The second fails on apply-decisions, and the senior
+// Agent applies it.
+const FIRST_BATCH = [
+  { item: 'question: should add reject NaN?', answer: 'yes to the first question' },
+  { item: 'minor in lib/add.mjs: the error text is vague', answer: 'leave the minor' },
+];
+const SECOND_BATCH = [...FIRST_BATCH, { item: 'minor in lib/add.mjs: the usage line is long', answer: 'shorten it' }];
+async function runTwoBatches(t: TestContext) {
+  const breaks = {
+    files: { 'lib/add.mjs': 'export const add = (a, b) => a - b;\n' },
+    response: repositoryFlow.greenResponse([], [], FIRST_BATCH),
+  };
+  const fixture = await repositoryFlow.repositoryFixture(t, {
+    ...repositoryFlow.cleanPass(),
+    [call('reviewer', 1, 'review')]: {
+      files: {},
+      response: reviewResponse('ok', { items: [forOwner('question', 'should add reject NaN?')] }),
+    },
+    ...qaAnswers(1, qaResponse('ok', { findings: [minor('the error text is vague')] })),
+    ...fixes('apply-decisions', 1, FIRST_BATCH),
+    ...reviewed(2),
+    ...qaAnswers(2, qaResponse('changes', { findings: [major('add joins strings')] })),
+    ...fixes('implementer-fix', 1),
+    ...reviewed(3),
+    ...qaAnswers(3, qaResponse('ok', { findings: [minor('the usage line is long')] })),
+    [call('apply-decisions', 2, 'fix')]: breaks,
+    [call('apply-decisions', 2, 'fix', { recovery: 1 })]: { ...breaks, files: {} },
+    ...fixes('senior-apply', 1, SECOND_BATCH),
+    ...reviewed(4),
+  });
+  const { result } = await repositoryFlow.runAnswering(fixture, [
+    answer('owner-review', 'apply', 'yes to the first question, leave the minor'),
+    answer('owner-review', 'apply', 'shorten it'),
+  ]);
+  assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
+  return fixture;
+}
+
+test("after a batch, and after a later fix, QA and the review read each item beside the owner's words", async (t) => {
+  const fixture = await runTwoBatches(t);
+  for (const vertex of ['qa', 'reviewer'])
+    for (const visit of [2, 3]) assertBrief(fixture, vertex, visit, FIRST_BATCH.map(settledLine));
+});
+
+test("a second batch's apply steps read what the first settled, and QA reads the senior Agent's list", async (t) => {
+  const fixture = await runTwoBatches(t);
+  const asked = ['Give in `settled`', ...FIRST_BATCH.map(settledLine)];
+  assertBrief(fixture, 'apply-decisions', 2, asked);
+  assertBrief(fixture, 'senior-apply', 1, asked);
+  for (const vertex of ['qa', 'reviewer']) assertBrief(fixture, vertex, 4, SECOND_BATCH.map(settledLine));
+});
+
+// The review holds a changed test file to the reply, which may answer a minor or item of its own or of QA.
+test("the review after an applied batch reads its own and QA's findings and items beside the reply", async (t) => {
   const { fixture } = await runSharedBatch(t);
-  const brief = exampleRun.briefOf(fixture, 'reviewer', 2) || '(no such Visit)';
-  for (const shown of ['the error text is vague', UNCHECKED.text, 'Fix the error text; the help text reads well.'])
-    assert.ok(brief.includes(shown), `${shown} in:\n${brief}`);
+  // Each with its fix or evidence, which the settled list does not give.
+  assertBrief(fixture, 'reviewer', 2, [
+    'minor in lib/add.mjs: the name add is vague\n  Fix: Rename it.',
+    'choice: chose a plain function over a class\n  Evidence: ',
+    'minor in lib/add.mjs: the error text is vague\n  Fix: Rename it.',
+    `question: ${UNCHECKED.text}\n  Evidence: ${UNCHECKED.evidence}`,
+    'Fix the error text; the help text reads well.',
+  ]);
 });
 
 test("QA's Brief holds the Ticket, the change, the named test, the implementer's QA steps and test-file", async (t) => {

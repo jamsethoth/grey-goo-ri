@@ -62,4 +62,7 @@ The orchestrator drives test-driven development through Visits and makes every c
 - `testFiles`, for green and fix Visits only: in a Visit that applies the owner's batch, each test file you changed,
   with the line of the owner's reply that asks for or approves it in `notes`; a change to a test file you do not name
   there is rolled back. Empty in any other Visit.
+- `settled`, for green and fix Visits only: in a Visit that applies the owner's batch, whatever your claim, each
+  `item` this batch or an earlier one settled, with the owner's words as its `answer`, as the Brief asks. QA reads this
+  list in place of the reply, so copy the owner's words and never reinterpret them. Empty in any other Visit.
 - `diagnosis`: empty unless your claim is `blocked`; then why the Visit cannot go on.

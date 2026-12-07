@@ -174,8 +174,12 @@ export const forOwner = (kind: 'choice' | 'question', itemText: string) => ({
   evidence: `the evidence for ${itemText}`,
 });
 
-export const greenResponse = (items: ReturnType<typeof forOwner>[] = [], testFiles: string[] = []) =>
-  exampleRun.greenResponse({ forOwner: items, testFiles });
+// `ownerSettled` is what a Visit that applies the owner's batch lists: each item the reply decides, with their words.
+export const greenResponse = (
+  items: ReturnType<typeof forOwner>[] = [],
+  testFiles: string[] = [],
+  ownerSettled: { item: string; answer: string }[] = [],
+) => exampleRun.greenResponse({ forOwner: items, testFiles, settled: ownerSettled });
 export const reviewResponse = (
   claim: string,
   { findings = [], items = [] }: { findings?: object[]; items?: ReturnType<typeof forOwner>[] } = {},

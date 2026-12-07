@@ -263,17 +263,15 @@ const entered = (value: unknown): string[] => {
 // Each Vertex that reads an owner's decision also reads what that Approval Request showed the owner, so a reply such
 // as "apply the second" reaches its Agent beside the items it answers (#613). gg pairs the two only on a Vertex entered
 // before what the gate showed runs again (D4 A): one every route into which comes from the gate or such a Vertex, or
-// the producer of what it showed, reading its own earlier output.
+// the first producer of what it showed on a route from the gate, reading its own earlier output. A producer behind that
+// one, as QA is behind the review, reads what the step that applied the reply settled instead (#616 D2 A).
 test('an owner decision is read only where it pairs with what its Approval Request showed, beside that', () => {
   const vertices = repositoryFlow.source().flows.default!.ticket.vertices;
   const sources = (vertex: repositoryFlow.RepositoryVertex | undefined) =>
     Object.values(vertex?.inputs ?? {}).flatMap(({ from }) => [from].flat());
-  const routesInto = (target: string) =>
-    Object.entries(vertices)
-      .filter(([, vertex]) =>
-        [...Object.values((vertex.route ?? {}) as object), vertex.exhausted].flatMap(entered).includes(target),
-      )
-      .map(([name]) => name);
+  const routesFrom = (name: string) =>
+    [...Object.values((vertices[name]?.route ?? {}) as object), vertices[name]?.exhausted].flatMap(entered);
+  const routesInto = (target: string) => Object.keys(vertices).filter((name) => routesFrom(name).includes(target));
   const readers = Object.entries(vertices).filter(([, vertex]) =>
     sources(vertex).some((path) => path.endsWith('.ask.decision')),
   );
@@ -283,6 +281,9 @@ test('an owner decision is read only where it pairs with what its Approval Reque
   const misread = gates.flatMap((decision) => {
     const gate = decision.split('.')[0]!;
     const producers = sources(vertices[gate]).map((path) => path.split('.')[0]!);
+    // What a walk from the gate meets when it stops at each producer; a Set's loop also visits what it adds.
+    const met = new Set(routesFrom(gate));
+    for (const name of met) if (!producers.includes(name)) for (const next of routesFrom(name)) met.add(next);
     const paired = new Set<string>();
     for (let grew = true; grew;) {
       grew = false;
@@ -296,7 +297,7 @@ test('an owner decision is read only where it pairs with what its Approval Reque
     const reading = readers.filter(([, vertex]) => sources(vertex).includes(decision)).map(([name]) => name);
     return [
       ...reading
-        .filter((name) => !paired.has(name) && !producers.includes(name))
+        .filter((name) => !paired.has(name) && !(producers.includes(name) && met.has(name)))
         .map((name) => `${name} reads ${decision}`),
       ...[...paired].filter((name) => !reading.includes(name)).map((name) => `${name} does not read ${decision}`),
     ];

@@ -53,10 +53,23 @@
         "additionalProperties": false
       }
     },
+    "settled": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "item": { "type": "string" },
+          "answer": { "type": "string" }
+        },
+        "required": ["item", "answer"],
+        "additionalProperties": false
+      }
+    },
     "testFiles": { "type": "array", "items": { "type": "string" } },
     "diagnosis": { "type": "string" },
     "notes": { "type": "string" }
   },
-  "required": ["claim", "reason", "summary", "definitionOfDone", "qa", "diagnosis", "notes", "forOwner", "testFiles"],
+  "required": ["claim", "reason", "summary", "definitionOfDone", "qa", "diagnosis", "notes", "forOwner", "settled",
+    "testFiles"],
   "additionalProperties": false
 }

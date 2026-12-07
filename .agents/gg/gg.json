@@ -309,6 +309,7 @@
               "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence", "apply-decisions.test.evidence", "senior-apply.test.evidence"] },
               "earlier": { "from": "reviewer.review.response", "optional": true },
               "qa": { "from": "qa.qa.response", "optional": true },
+              "settled": { "from": ["apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
               "reply": { "from": "owner-review.ask.decision", "optional": true }
             },
             "route": {
@@ -332,7 +333,7 @@
               "findings": { "from": "reviewer.review.response.findings" },
               "items": { "from": "reviewer.review.response.forOwner" },
               "earlier": { "from": "qa.qa.response", "optional": true },
-              "reply": { "from": "owner-review.ask.decision", "optional": true }
+              "settled": { "from": ["apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true }
             },
             "route": {
               "ok": "publish",
@@ -408,6 +409,7 @@
               "items": { "from": "reviewer.review.response.forOwner", "optional": true },
               "qaFindings": { "from": "qa.qa.response.findings" },
               "qaItems": { "from": "qa.qa.response.forOwner" },
+              "settled": { "from": ["apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
               "previous": { "from": "apply-decisions.rescue", "optional": true }
             },
             "route": { "ok": "reviewer", "failed": "senior-apply" }
@@ -427,6 +429,7 @@
               "items": { "from": "reviewer.review.response.forOwner", "optional": true },
               "qaFindings": { "from": "qa.qa.response.findings" },
               "qaItems": { "from": "qa.qa.response.forOwner" },
+              "settled": { "from": ["apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
               "previous": { "from": "apply-decisions.rescue", "optional": true }
             },
             "route": { "ok": "reviewer" }
