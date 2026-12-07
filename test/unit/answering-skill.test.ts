@@ -130,22 +130,23 @@ test('the steps merge main, push it and run gg before they resume a Ticket that 
   assert.ok(sequence.includes('git merge > git push > gg run > gg work resume'), `in: ${sequence}`);
 });
 
-// A Ticket can carry more than one of these, and the first row that fits is taken: gg cannot resume a ready-for-qa one,
-// and a stop outranks the request it interrupts.
-test('the steps read ready-for-qa first, then a stop, then the request a Ticket waits at', () => {
+// A Ticket can carry more than one of these, and the first row that fits is taken: gg cannot resume a ready-for-qa one
+// or a label set by hand, and a stop outranks the request it interrupts.
+test('the steps read ready-for-qa, then a label set by hand, then a stop gg made, then a request', () => {
   const rows = [...read(STEPS).matchAll(/^\| (`gg:(?:state|await):[^|]*) \|/gm)].map(([, cell]) => cell);
   assert.deepEqual(rows, [
     '`gg:state:ready-for-qa`',
-    '`gg:state:needs-human` or `gg:state:needs-replan`',
+    '`gg:state:needs-human` or `gg:state:needs-replan`, set by hand',
+    '`gg:state:needs-human` or `gg:state:needs-replan`, set by gg',
     '`gg:await:owner-questions`',
     '`gg:await:owner-review`',
   ]);
 });
 
-// gg resumes only a stop its record holds, and the next gg run records a needs-human label set by hand.
-test('the steps run gg on a stopped Ticket before they merge main into its branch', () => {
+// A gg run before the merge can publish the branch without main, where the owner chose a merge and a review (Q2 A).
+test('the steps run no gg before they merge main', () => {
   const sequence = sequenceIn(read(STEPS));
-  assert.ok(sequence.startsWith('gg run > git merge > git push > '), `in: ${sequence}`);
+  assert.ok(sequence.startsWith('git merge > git push > '), `in: ${sequence}`);
 });
 
 test('the steps name the exit code of a gg run that leaves a Ticket needing a human', () => {
