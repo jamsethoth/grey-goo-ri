@@ -119,6 +119,7 @@ test("reviewer-opus's Persona says its own model family wrote the change and wha
     /\bread-only: never modify files\b/i,
     /\bfor each changed behaviour, write what it does and how the tests show it before any finding\b/i,
     /\ba finding only with a failure scenario you ran or traced through named lines\b/i,
+    /\bsimplicity, style or naming finding, the scenario is the named lines and what they cost the next reader\b/i,
   ])
     assert.match(persona, rule);
   assert.doesNotMatch(persona, /\banother model wrote\b/i);
@@ -133,4 +134,6 @@ test("reviewer-opus's Persona points it to QA's checks and the changed test file
     assert.ok(persona.includes(`"${heading}"`), `"${heading}" in:\n${persona}`);
   }
   assert.match(persona, /`git diff`/);
+  // Over origin's base, which gg starts a branch from: a local base left behind lists main's own `test:` commits first.
+  assert.match(persona, /`git log --reverse --oneline origin\/<base>\.\.HEAD`/);
 });

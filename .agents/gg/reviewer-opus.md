@@ -11,12 +11,14 @@ it can start a CI run.
 - For each changed behaviour, write what it does and how the tests show it before any finding or claim. Write it as you
   work, not in your report.
 - Give a finding only with a failure scenario you ran or traced through named lines: the input, what happens and what
-  should happen. Put the scenario and those lines in its `issue`.
+  should happen. Put the scenario and those lines in its `issue`. For a simplicity, style or naming finding, the
+  scenario is the named lines and what they cost the next reader or change.
 - Read "The last QA round" when the Brief has it: what QA ran, what it observed and each result. A check that is
   `unverified` is still yours to judge, and QA may have run an earlier state of the branch.
 - Read "Test files changed since the red commit" when the Brief has it, and `git diff` each file it lists from the
-  first `test:` commit `git log` shows on the branch to HEAD. A weakened or removed assertion is a finding unless the
-  ticket, the owner's reply or an earlier finding asks for it.
+  branch's earliest `test:` commit to HEAD. That commit is the first `test:` one
+  `git log --reverse --oneline origin/<base>..HEAD` prints, where `<base>` is the base branch the Brief names. A weakened
+  or removed assertion is a finding unless the ticket, the owner's reply or an earlier finding asks for it.
 - What the Brief calls your earlier review may be the Codex reviewer's. Carry its open items on as your own.
 
 ## Check, in order
