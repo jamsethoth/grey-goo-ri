@@ -10,7 +10,52 @@ type Replaced = {
   ) => ReturnType<containment.Kernel32[Name]>;
 };
 
-export const withKernel32 = (replaced: Replaced) => ({ ...realKernel32, ...replaced }) as containment.Kernel32;
+const ERROR_ACCESS_DENIED = 5;
+const STATUS_ACCESS_DENIED = 0xc000_0022;
+const STATUS_INFO_LENGTH_MISMATCH = 0xc000_0004;
+// A failed ntdll call's answer that gives no reason gg knows, as an int32.
+export const STATUS_UNSUCCESSFUL = 0xc000_0001 | 0;
+
+// An NtOpenProcess that answers as a replaced OpenProcess does, so a case that refuses an open refuses it through
+// either call (#638 Q1 A). A pid that does not really open keeps the real status; a refused one is access denied when
+// that is the error lastError gives, else unsuccessful.
+const ntOpenOver =
+  (open: NonNullable<Replaced['OpenProcess']>, lastError: () => number): Replaced['NtOpenProcess'] =>
+  (handle, access, attributes, client) => {
+    const status = realKernel32!.NtOpenProcess(handle, access, attributes, client);
+    if (status !== 0) return status;
+    const opened = handle as Buffer;
+    realKernel32!.CloseHandle(opened.readBigUInt64LE());
+    const answer = open(access, 0, Number((client as Buffer).readBigUInt64LE()));
+    opened.writeBigUInt64LE(answer);
+    if (answer) return 0;
+    return lastError() === ERROR_ACCESS_DENIED ? STATUS_ACCESS_DENIED | 0 : STATUS_UNSUCCESSFUL;
+  };
+
+export const withKernel32 = (replaced: Replaced) =>
+  ({
+    ...realKernel32,
+    ...(replaced.OpenProcess && {
+      NtOpenProcess: ntOpenOver(replaced.OpenProcess, replaced.GetLastError ?? (() => 0)),
+    }),
+    ...replaced,
+  }) as containment.Kernel32;
+
+// The system's process list as NtQuerySystemInformation reads it, for withKernel32: started runs as each read starts,
+// given its number from 1, and a read it gives a status fails with it, though the list was filled. A list refused for
+// its room is read again as the same read.
+export function eachListRead(
+  started: (read: number) => number | undefined,
+): NonNullable<Replaced['NtQuerySystemInformation']> {
+  let [read, again] = [0, false];
+  let failure: number | undefined;
+  return (...query) => {
+    if (!again) failure = started(++read);
+    const status = realKernel32!.NtQuerySystemInformation(...query);
+    again = status >>> 0 === STATUS_INFO_LENGTH_MISMATCH;
+    return again ? status : (failure ?? status);
+  };
+}
 
 // A kernel32 over base, the real one unless given, whose first OpenProcess, the one that puts a command's root in its
 // new job, waits until the root's console host has started, as a loaded machine lets it start first (#285, #564). The
@@ -55,19 +100,20 @@ export function afterConsoleHost(base: containment.Kernel32 = realKernel32!) {
 // A kernel32 that cannot create a job, as when the job object is refused.
 export const noJob = () => withKernel32({ CreateJobObjectW: () => 0n });
 
-// A kernel32 over the real one that, while calls.on, records each function called by name, and answers the one named
-// calls.failing with 0, a failed BOOL call's answer, so a case can fail each read a job's call makes in turn.
+// A kernel32 over the real one that, while calls.on, records each Windows function called by name, and answers the one
+// named calls.failing with 0, a failed BOOL call's answer, so a case can fail each read a job's call makes in turn. A
+// function of node:ffi's own beside them, which has no address in a Windows library, cannot fail and is left as it is.
 export function recordedCalls() {
   const calls = { on: false, names: [] as string[], failing: undefined as string | undefined };
   const real = realKernel32 as unknown as Record<string, (...args: unknown[]) => unknown>;
   const kernel32 = Object.fromEntries(
-    Object.entries(real).map(([name, call]) => [
-      name,
-      (...args: unknown[]) => {
+    Object.entries(real).map(([name, call]) => {
+      const recorded = (...args: unknown[]) => {
         if (calls.on) calls.names.push(name);
         return calls.on && name === calls.failing ? 0 : call(...args);
-      },
-    ]),
+      };
+      return [name, 'pointer' in call ? recorded : call];
+    }),
   );
   return { kernel32: kernel32 as unknown as containment.Kernel32, calls };
 }
@@ -79,7 +125,6 @@ export type Adoption = 'gg-job' | 'new-job' | 'terminate';
 const EXTENDED_LIMIT_INFORMATION = 9; // LimitFlags at byte 16
 const BREAKAWAY_OK = 0x800;
 const PROCESS_QUERY_LIMITED = 0x1000;
-const ERROR_ACCESS_DENIED = 5;
 // A handle as kernel32's functions take one.
 type Handle = Parameters<containment.Kernel32['CloseHandle']>[0];
 

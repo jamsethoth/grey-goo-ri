@@ -32,6 +32,7 @@ const SIGNATURES = {
 } as const;
 // kernel32 gives no other process's command line, nor the start of a process gg cannot open.
 const NTDLL = {
+  NtOpenProcess: { arguments: ['buffer', 'uint32', 'buffer', 'buffer'], return: 'int32' },
   NtQueryInformationProcess: { arguments: ['pointer', 'int32', 'buffer', 'uint32', 'pointer'], return: 'int32' },
   NtQuerySystemInformation: { arguments: ['int32', 'buffer', 'uint32', 'buffer'], return: 'int32' },
 } as const;
@@ -57,8 +58,7 @@ const STILL_ACTIVE = 259; // the exit code of a process not yet ending
 const COMMAND_LINE_INFORMATION = 60; // a UNICODE_STRING of 16 bytes, its characters following it
 const COMMAND_LINE_ROOM = 16 + 65_536;
 const FILETIME_TO_UNIX_MS = 11_644_473_600_000n; // a FILETIME counts 100 ns from 1601
-const ERROR_MORE_DATA = 234;
-const [ERROR_ACCESS_DENIED, ERROR_INVALID_PARAMETER] = [5, 87]; // an open refused, and a pid no process has
+const [ERROR_ACCESS_DENIED, ERROR_INVALID_PARAMETER, ERROR_MORE_DATA] = [5, 87, 234]; // closed, gone, list too small
 
 const failure = (kernel32: Kernel32, call: string) => new Error(`${call}: win32 error ${kernel32.GetLastError()}`);
 

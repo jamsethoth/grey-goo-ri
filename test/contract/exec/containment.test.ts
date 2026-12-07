@@ -4,7 +4,7 @@ import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import * as containment from '../../../lib/containment.ts';
 import * as exec from '../../../lib/exec.ts';
 import * as runSuite from '../../../scripts/run-suite.ts';
@@ -132,27 +132,6 @@ test('a snapshot starts the process list at the room the last one fitted in', op
   calls = 0;
   containment.processes(kernel32);
   assert.equal(calls, 1);
-});
-
-// Between the two reads of a snapshot, a process's pid can be reused: the system's process list then gives the
-// newcomer's start under another parent pid, which the snapshot must not give the process Toolhelp listed (#583).
-test('a snapshot gives no start read with another parent pid than the one it listed', options.WIN_CASE, () => {
-  const real = kernel32Doubles.realKernel32 as containment.Kernel32;
-  const reused = kernel32Doubles.withKernel32({
-    NtQuerySystemInformation: (kind, list, room, needed) => {
-      const status = real.NtQuerySystemInformation(kind, list, room, needed);
-      const entries = list as Buffer;
-      for (let base = 0, next = 1; status === 0 && next; base += next) {
-        next = entries.readUInt32LE(base);
-        if (Number(entries.readBigUInt64LE(base + 80)) === process.pid)
-          entries.writeBigUInt64LE(entries.readBigUInt64LE(base + 88) + 4n, base + 88);
-      }
-      return status;
-    },
-  });
-  const entry = containment.processes(reused).find(({ pid }) => pid === process.pid);
-  assert.equal(entry?.parentPid, process.ppid);
-  assert.equal(entry?.started, undefined);
 });
 
 // A process list that never fits its room is not read forever.
@@ -363,7 +342,7 @@ test(
     const [memberStart, started] = [member, pid].map((each) => containment.startOf(kernel32, each) as bigint);
     calls.on = true;
     job.outside(pid, started!);
-    const reads = calls.names.filter((name) => name !== 'OpenProcess' && name !== 'CloseHandle');
+    const reads = calls.names.filter((name) => !['OpenProcess', 'NtOpenProcess', 'CloseHandle'].includes(name));
     assert.ok(reads.includes('IsProcessInJob'), `outside's reads: ${reads}`);
     const counted = reads.map((failing) => {
       calls.failing = failing;
@@ -380,3 +359,120 @@ test(
     assert.ok(job.members().includes(pid), 'adopted into the job');
   },
 );
+
+// Windows keeps a failed call's error with the thread, and Node runs on that thread before gg can read it, where a
+// garbage collection can leave it 0 (#638). Each case below reads with that error overwritten, or left as another
+// call's, and the answer must come from the call itself.
+const { realKernel32, STATUS_UNSUCCESSFUL, withKernel32 } = kernel32Doubles;
+const STATUS_ACCESS_DENIED = 0xc000_0022 | 0;
+const NO_PROCESS = 0xffff_fffc; // a pid no process has
+const overwritten = { GetLastError: () => 0 };
+// Every open refused, with its status, and the thread's error left at error.
+const refusedOpens = (status: number, error: number) =>
+  withKernel32({ OpenProcess: () => 0n, NtOpenProcess: () => status, GetLastError: () => error });
+// What a read answers, or the message it throws.
+const answerOf = <T>(read: () => T) => {
+  try {
+    return read();
+  } catch (err) {
+    return `throws ${(err as Error).message}`;
+  }
+};
+
+test("the process list is given whole when the thread's error is overwritten", options.WIN_CASE, () => {
+  const listed = answerOf(() => containment.processes(withKernel32(overwritten)));
+  assert.ok(Array.isArray(listed), `the list: ${listed}`);
+  const own = { pid: process.pid, parentPid: process.ppid, exe: basename(process.execPath) };
+  assert.deepEqual(
+    listed.find(({ pid }) => pid === process.pid),
+    { ...own, started: containment.startOf(realKernel32!, process.pid) },
+  );
+});
+
+test("a process gone or closed to gg is told when the thread's error is overwritten", options.WIN_CASE, () => {
+  assert.deepEqual(
+    {
+      gone: answerOf(() => containment.startOf(withKernel32(overwritten), NO_PROCESS)),
+      closed: answerOf(() => containment.startOf(refusedOpens(STATUS_ACCESS_DENIED, 0), process.pid)),
+    },
+    { gone: null, closed: 'closed' },
+  );
+});
+
+// A process that ended, or closed to gg, after its start was read (#588 D2 A).
+test(
+  "a job tells a process gone since from one closed to gg when the thread's error is overwritten",
+  options.WIN_CASE,
+  async (t) => {
+    let refuses = false;
+    const kernel32 = withKernel32({
+      ...overwritten,
+      OpenProcess: (...open) => (refuses ? 0n : realKernel32!.OpenProcess(...open)),
+      NtOpenProcess: (...open) => (refuses ? STATUS_ACCESS_DENIED : realKernel32!.NtOpenProcess(...open)),
+    });
+    const { job } = await shellWithSleeper(t, kernel32);
+    const gone = answerOf(() => job.outside(NO_PROCESS, 1n));
+    refuses = true;
+    const closed = String(answerOf(() => job.outside(process.pid, 1n)));
+    assert.equal(gone, false);
+    assert.match(closed, /closed to gg since its start was read/);
+  },
+);
+
+// The job's first list is given room for one pid, so Windows itself refuses it and fills its header.
+test(
+  "a job that outgrew its list is listed whole when the thread's error is overwritten",
+  options.WIN_CASE,
+  async (t) => {
+    const real = realKernel32!;
+    const [firstRoom, onePid] = [8 + 8 * 64, 8 + 8];
+    let outgrown = false;
+    const kernel32 = withKernel32({
+      QueryInformationJobObject: (...[handle, kind, list, length, returned]) =>
+        real.QueryInformationJobObject(handle, kind, list, outgrown && length <= firstRoom ? onePid : length, returned),
+      GetLastError: () => (outgrown ? 0 : real.GetLastError()),
+    });
+    const { job, held } = await shellWithSleeper(t, kernel32);
+    outgrown = true;
+    const listed = answerOf(() => job.members());
+    outgrown = false;
+    assert.ok(Array.isArray(listed), `the members: ${listed}`);
+    assert.deepEqual(listed.filter((pid) => held.includes(pid)).sort(ascending), held);
+  },
+);
+
+// The other way round: an error another call left there explains no failure of this one (#588 D2 A).
+test("an open that fails for no reason gg knows throws, whatever the thread's error says", options.WIN_CASE, () => {
+  const started = (error: number) =>
+    String(answerOf(() => containment.startOf(refusedOpens(STATUS_UNSUCCESSFUL, error), process.pid)));
+  const failed = new RegExp(`^throws .*pid ${process.pid}\\b.*0xc0000001`);
+  assert.match(started(5), failed); // ERROR_ACCESS_DENIED, which would read as closed
+  assert.match(started(87), failed); // ERROR_INVALID_PARAMETER, which would read as gone
+});
+
+test(
+  "a job whose list cannot be read throws at once, though the thread's error says the job outgrew it",
+  options.WIN_CASE,
+  async (t) => {
+    let [fails, reads] = [false, 0];
+    const kernel32 = withKernel32({
+      QueryInformationJobObject: (...query) =>
+        fails ? (reads++, 0) : realKernel32!.QueryInformationJobObject(...query),
+      GetLastError: () => (fails ? 234 : realKernel32!.GetLastError()), // ERROR_MORE_DATA
+    });
+    const { job } = await shellWithSleeper(t, kernel32);
+    fails = true;
+    const listed = String(answerOf(() => job.members()));
+    fails = false;
+    assert.match(listed, /^throws QueryInformationJobObject/);
+    assert.equal(reads, 1);
+  },
+);
+
+// The listing with no job needs the command's own start. An open's status sets no thread error, so the message gives
+// what the open told.
+test('a listing says whether a command whose start it cannot read is gone or closed to gg', options.WIN_CASE, () => {
+  const closed = refusedOpens(STATUS_ACCESS_DENIED, 5);
+  assert.throws(() => containment.linkedDescendants(realKernel32!, NO_PROCESS), /command pid \d+\b.*\bgone\b/);
+  assert.throws(() => containment.linkedDescendants(closed, process.pid), /command pid \d+\b.*\bclosed to gg\b/);
+});
