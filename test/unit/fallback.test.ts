@@ -231,7 +231,7 @@ test('a fallback that fails the way its entry names is not caught, so it does no
   });
 });
 
-// #610 refuses a cycle; until then the walk stops at an Agent it has already visited, so a cycle cannot hang a Run.
+// The validator refuses a cycle; the walk also stops at an Agent it has already visited, so one cannot hang a Run.
 test('a cycle ends the walk at the last Agent before it would return to one already visited', () => {
   const choice = fallback.choose({
     start: 'implementer',
