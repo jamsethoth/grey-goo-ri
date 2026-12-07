@@ -1,0 +1,136 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as fallback from '../../lib/fallback.ts';
+import * as outcome from '../../lib/outcome.ts';
+import * as repositoryFlow from '../support/repository-flow-run.ts';
+
+// Who reviews in this repository's own Flow (.agents/gg/): Codex, and reviewer-opus, of the model family that wrote the
+// change, when Codex cannot run or has had its two reviews (#612).
+
+// The Agents as gg.json writes them, with the keys these cases read.
+const agents = () =>
+  repositoryFlow.source().agents as Record<
+    string,
+    repositoryFlow.RepositoryAgent & { model?: string; effort?: string; fallback?: fallback.Entry[] }
+  >;
+
+// The Agent that runs the review, by gg.json's own fallback lists, which the golden Run's Agents leave out. `failure`
+// is what the Visit's last Attempt, the reviewer's, failed with.
+function reviewing({
+  visit,
+  failure,
+  quota = [],
+  unavailable = [],
+}: {
+  visit?: number;
+  failure?: { failureClass: string } | { outcome: string };
+  quota?: string[];
+  unavailable?: string[];
+}) {
+  const start = repositoryFlow.source().flows.default!.ticket.vertices.reviewer!.use!;
+  const last = failure && ({ agent: start, resolution: failure } as unknown as NonNullable<fallback.Walk['last']>);
+  const run = { quota: new Set(quota), unavailable: new Set(unavailable) };
+  return fallback.choose({ start, agents: new Map(Object.entries(agents())), vertex: 'reviewer', visit, last, run })
+    .agent;
+}
+
+// Q2 A: the model and effort gg-ticket reviews with, so #617 compares like with like.
+test('the reviewer is gpt-6.1-sol on codex and reviewer-opus is opus on claude, both at high effort, read-only', () => {
+  const settings = ['reviewer', 'reviewer-opus'].map((name) => {
+    const { harness, model, effort, access } = agents()[name] ?? {};
+    return { name, harness, model, effort, access };
+  });
+  assert.deepEqual(settings, [
+    { name: 'reviewer', harness: 'codex', model: 'gpt-6.1-sol', effort: 'high', access: 'read-only' },
+    { name: 'reviewer-opus', harness: 'claude', model: 'opus', effort: 'high', access: 'read-only' },
+  ]);
+});
+
+test('reviewer-opus takes the review from the third Visit on', () => {
+  assert.deepEqual(
+    [1, 2, 3, 4].map((visit) => reviewing({ visit })),
+    ['reviewer', 'reviewer', 'reviewer-opus', 'reviewer-opus'],
+  );
+});
+
+test("reviewer-opus takes a first review once Codex's quota is spent in the Run, and not once Claude's is", () => {
+  assert.equal(reviewing({ visit: 1, quota: ['codex'] }), 'reviewer-opus');
+  assert.equal(reviewing({ visit: 1, quota: ['claude'] }), 'reviewer');
+});
+
+// Q3 A: preflight walks with no Visit number, and passes the reviewer only when this walk ends on another Harness.
+test('reviewer-opus takes the reviews of a Codex that failed preflight, so gg run still starts', () => {
+  assert.equal(reviewing({ unavailable: ['codex'] }), 'reviewer-opus', 'at preflight');
+  assert.equal(reviewing({ visit: 1, unavailable: ['codex'] }), 'reviewer-opus', 'at the first review');
+});
+
+// Any other failure keeps its fixed row: a login that fails mid-Run stops the Run (Q3 A), and an unknown failure is a
+// person's.
+test('of every Failure Class and harness Outcome, only a quota failure hands the Visit to reviewer-opus', () => {
+  const failures = [
+    ...Object.keys(outcome.FAILURE_CLASSES).map((failureClass) => ({ failureClass })),
+    ...outcome.HARNESS_OUTCOMES.map((name) => ({ outcome: name })),
+  ];
+  assert.deepEqual(
+    failures.filter((failure) => reviewing({ visit: 1, failure }) !== 'reviewer'),
+    [{ failureClass: 'quota' }],
+  );
+});
+
+// The fields of one `when` are joined by and, so an entry with several would need every state at once (ADR 0037 point
+// 1).
+test("each entry of the reviewer's fallback names reviewer-opus, on one state of its own", () => {
+  const entries = agents().reviewer!.fallback ?? [];
+  assert.deepEqual([...new Set(entries.map(({ use }) => use))], ['reviewer-opus']);
+  assert.deepEqual(
+    entries.filter(({ when }) => Object.keys(when).length !== 1),
+    [],
+  );
+});
+
+const personaOf = (name: string) => {
+  const { persona } = agents()[name] ?? {};
+  return persona ? repositoryFlow.text(persona) : `(no ${name} Agent)`;
+};
+
+// gg has no Persona include, so the two files share their checks, severities, claims and report by copy.
+test("reviewer-opus's Persona holds every section of the reviewer's, word for word", () => {
+  const sections = (persona: string) =>
+    persona
+      .split(/^(?=## )/m)
+      .slice(1)
+      .map((section) => section.trim());
+  const copied = sections(personaOf('reviewer-opus'));
+  const own = sections(personaOf('reviewer'));
+  assert.ok(own.length >= 4, `the reviewer's checks, severity, claim and report: ${own.length} sections`);
+  assert.deepEqual(
+    own.filter((section) => !copied.includes(section)).map((section) => section.split('\n')[0]),
+    [],
+  );
+});
+
+// gg-ticket's rules for a reviewer of the implementer's own model family, which rates that family's code more kindly
+// unless it reasons first. Q1 A: this Persona states the risk, since no warning does yet (#511).
+test("reviewer-opus's Persona says its own model family wrote the change and what it does about that", () => {
+  // Persona lines wrap, so it is read as one line.
+  const persona = personaOf('reviewer-opus').replace(/\s+/g, ' ');
+  for (const rule of [
+    /\byour own model family wrote this change\b/i,
+    /\bread-only: never modify files\b/i,
+    /\bfor each changed behaviour, write what it does and how the tests show it before any finding\b/i,
+    /\ba finding only with a failure scenario you ran or traced through named lines\b/i,
+  ])
+    assert.match(persona, rule);
+  assert.doesNotMatch(persona, /\banother model wrote\b/i);
+});
+
+// Q4 A, and gg's own list in place of gg-ticket's red-lock output.
+test("reviewer-opus's Persona points it to QA's checks and the changed test files by the Brief's headings", () => {
+  const persona = personaOf('reviewer-opus').replace(/\s+/g, ' ');
+  const brief = repositoryFlow.text('review.md');
+  for (const heading of ['The last QA round', 'Test files changed since the red commit']) {
+    assert.ok(brief.includes(`\n## ${heading}\n`), `${heading} is a heading of the review Brief`);
+    assert.ok(persona.includes(`"${heading}"`), `"${heading}" in:\n${persona}`);
+  }
+  assert.match(persona, /`git diff`/);
+});

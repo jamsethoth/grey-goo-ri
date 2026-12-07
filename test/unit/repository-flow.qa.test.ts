@@ -329,6 +329,27 @@ test("a second batch's apply steps read what the first settled, and QA reads the
   for (const vertex of ['qa', 'reviewer']) assertBrief(fixture, vertex, 4, SECOND_BATCH.map(settledLine));
 });
 
+// #612 Q4 A: what QA ran and saw, which its summary leaves out.
+test("the review after a QA round reads each of QA's checks with its result and what QA observed", async (t) => {
+  const checks = [
+    qaCheck('add returns the sum'),
+    qaCheck('add rejects strings', 'fail'),
+    qaCheck('the help text reads well', 'unverified'),
+  ];
+  const fixture = await repositoryFlow.repositoryFixture(t, {
+    ...repositoryFlow.cleanPass(),
+    ...qaAnswers(1, qaResponse('changes', { checks, findings: [BLOCKER] })),
+    ...fixes('implementer-fix', 1),
+    ...reviewed(2),
+  });
+  await repositoryFlow.runAnswering(fixture, []);
+  assertBrief(fixture, 'reviewer', 2, [
+    '- pass: add returns the sum\n  Observed: what add returns the sum gave',
+    '- fail: add rejects strings\n  Observed: what add rejects strings gave',
+    '- unverified: the help text reads well\n  Observed: what the help text reads well gave',
+  ]);
+});
+
 // The review holds a changed test file to the reply, which may answer a minor or item of its own or of QA.
 test("the review after an applied batch reads its own and QA's findings and items beside the reply", async (t) => {
   const { fixture } = await runSharedBatch(t);
