@@ -1,5 +1,5 @@
 // lib/git-temp-index.ts over real git: the removal of its temporary directory while another process is in it (#648).
-import { test, type TestContext } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHook } from 'node:async_hooks';
 import { spawn } from 'node:child_process';
@@ -34,8 +34,8 @@ function runnerWith(beforeRemoval: (directory: string) => Promise<void>): gitMod
 
 // Starts a process whose working directory is `directory`, which Windows then refuses to remove. It ends as fs.rm makes
 // its first retry timer, so after a removal that failed and before the next, or when the case ends. Whether a retry
-// ended it.
-async function holdUntilRetry(t: TestContext, directory: string) {
+// ended it. `onCaseEnd` is given the cleanup the case runs as it ends.
+async function holdUntilRetry(directory: string, onCaseEnd: (cleanUp: () => void) => void) {
   const script = `console.log('started'); setTimeout(() => {}, ${childScripts.LIVES_MS})`;
   const holder = spawn(process.execPath, ['-e', script], { cwd: directory, stdio: ['ignore', 'pipe', 'inherit'] });
   const pid = holder.pid!;
@@ -55,7 +55,7 @@ async function holdUntilRetry(t: TestContext, directory: string) {
       end();
     },
   });
-  t.after(() => {
+  onCaseEnd(() => {
     onTimer.disable();
     end();
     rmSync(directory, { recursive: true, force: true, maxRetries: 6, retryDelay: 100 });
@@ -70,7 +70,8 @@ test(
   'a snapshot whose temporary directory another process holds for a moment gives its result and leaves no directory',
   { skip: process.platform !== 'win32' && 'only Windows refuses to remove a directory a process is in' },
   async (t) => {
-    const root = tempDirectory.tempDirectory(t, 'gg-git-');
+    let endHold = () => {};
+    const root = tempDirectory.tempDirectory(t, 'gg-git-', undefined, () => endHold());
     const head = templateRepos.seedRepos(root);
     const mainRoot = join(root, 'main');
     const tree = gitShell.sh(mainRoot, 'rev-parse', 'HEAD^{tree}');
@@ -78,7 +79,7 @@ test(
     let retried = () => false;
     const runner = runnerWith(async (directory) => {
       held = directory;
-      retried = await holdUntilRetry(t, directory);
+      retried = await holdUntilRetry(directory, (cleanUp) => (endHold = cleanUp));
     });
 
     const [snapshot] = await Promise.allSettled([gitTempIndex.fingerprint(runner, mainRoot)]);
