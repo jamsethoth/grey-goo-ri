@@ -25,12 +25,9 @@ const SIGNATURES = {
   OpenProcess: { arguments: ['uint32', 'int32', 'uint32'], return: 'pointer' },
   CloseHandle: { arguments: ['pointer'], return: 'int32' },
   GetLastError: { arguments: [], return: 'uint32' },
-  CreateToolhelp32Snapshot: { arguments: ['uint32', 'uint32'], return: 'pointer' },
-  Process32FirstW: { arguments: ['pointer', 'buffer'], return: 'int32' },
-  Process32NextW: { arguments: ['pointer', 'buffer'], return: 'int32' },
   GetProcessTimes: { arguments: ['pointer', 'buffer', 'buffer', 'buffer', 'buffer'], return: 'int32' },
 } as const;
-// kernel32 gives no other process's command line, nor the start of a process gg cannot open.
+// kernel32 gives no other process's command line, nor the start of a process gg cannot open, nor a call's own status.
 const NTDLL = {
   NtOpenProcess: { arguments: ['buffer', 'uint32', 'buffer', 'buffer'], return: 'int32' },
   NtQueryInformationProcess: { arguments: ['pointer', 'int32', 'buffer', 'uint32', 'pointer'], return: 'int32' },
@@ -38,7 +35,8 @@ const NTDLL = {
 } as const;
 
 // The kernel32 functions gg calls, opened once in bin/gg.ts and passed down; a test passes null or a patched copy.
-export type Kernel32 = ffi.DynamicLibraryResult<typeof SIGNATURES & typeof NTDLL>['functions'];
+export type Kernel32 = ffi.DynamicLibraryResult<typeof SIGNATURES & typeof NTDLL>['functions'] &
+  Pick<typeof ffi, 'getRawPointer'>;
 
 // A bare cmd.exe or taskkill.exe is looked up in the child's working directory before PATH (libuv's search_path), and
 // an agent can write there.
@@ -48,7 +46,7 @@ export const SYSTEM32 = `${process.env['SystemRoot'] ?? 'C:\\Windows'}\\System32
 // job (ADR 0030).
 const KILL_ON_JOB_CLOSE = 0x2000;
 const EXTENDED_LIMIT_INFORMATION = 9; // 144 bytes, LimitFlags at byte 16
-const BASIC_PROCESS_ID_LIST = 3; // two counts, then one 8-byte pid per process
+const BASIC_PROCESS_ID_LIST = 3; // the processes assigned and those listed, counted, then an 8-byte pid per listed one
 const PROCESS_SET_QUOTA_AND_TERMINATE = 0x0100 | 0x0001; // what AssignProcessToJobObject needs
 const PROCESS_QUERY_LIMITED = 0x1000; // what GetProcessTimes, IsProcessInJob and the command line query need
 const SYNCHRONIZE = 0x10_0000; // what WaitForSingleObject needs
@@ -58,8 +56,9 @@ const STILL_ACTIVE = 259; // the exit code of a process not yet ending
 const COMMAND_LINE_INFORMATION = 60; // a UNICODE_STRING of 16 bytes, its characters following it
 const COMMAND_LINE_ROOM = 16 + 65_536;
 const FILETIME_TO_UNIX_MS = 11_644_473_600_000n; // a FILETIME counts 100 ns from 1601
-const [ERROR_ACCESS_DENIED, ERROR_INVALID_PARAMETER, ERROR_MORE_DATA] = [5, 87, 234]; // closed, gone, list too small
+const [STATUS_ACCESS_DENIED, STATUS_INVALID_CID] = [0xc000_0022, 0xc000_000b]; // closed, gone
 
+// Printed only: Node can overwrite the thread's error before this reads it, so no decision rests on it (#638).
 const failure = (kernel32: Kernel32, call: string) => new Error(`${call}: win32 error ${kernel32.GetLastError()}`);
 
 // The kernel32 functions, or null off Windows and where node:ffi is missing: a Node built without it, or run with
@@ -70,9 +69,8 @@ export function openKernel32(): Kernel32 | null {
   const emitWarning = process.emitWarning;
   process.emitWarning = () => {};
   try {
-    const opened = process.getBuiltinModule('node:ffi');
-    if (!opened) return null;
-    return { ...opened.dlopen('kernel32.dll', SIGNATURES).functions, ...opened.dlopen('ntdll.dll', NTDLL).functions };
+    const { dlopen, getRawPointer } = process.getBuiltinModule('node:ffi');
+    return { ...dlopen('kernel32.dll', SIGNATURES).functions, ...dlopen('ntdll.dll', NTDLL).functions, getRawPointer };
   } catch {
     return null;
   } finally {
@@ -83,15 +81,16 @@ export function openKernel32(): Kernel32 | null {
 // The pids still linked to rootPid through parent pids, each started no earlier than its parent, for the fallback that
 // has no job to list. Throws when the command's own start cannot be read, since no link to it can then be checked.
 export function linkedDescendants(kernel32: Kernel32, rootPid: number): number[] {
-  if (typeof startOf(kernel32, rootPid) !== 'bigint') throw failure(kernel32, `the start of command pid ${rootPid}`);
+  const started = startOf(kernel32, rootPid);
+  if (typeof started !== 'bigint') throw new Error(`command pid ${rootPid} is ${started ? 'closed to gg' : 'gone'}`);
   const entries = processList.processes(kernel32);
   return commandCleanup.linkedPids(rootPid, entries, process.pid, (pid) => startOf(kernel32, pid));
 }
 
 // A process's start as a FILETIME; 'closed' for one running gg may not open, null for one gone, else throws (#588).
 export function startOf(kernel32: Kernel32, pid: number): bigint | 'closed' | null {
-  const handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED, 0, pid);
-  if (!handle) return unopened(kernel32, pid);
+  const handle = openToQuery(kernel32, pid);
+  if (typeof handle !== 'bigint') return handle;
   const started = creationTime(kernel32, handle);
   const unread = started === null && failure(kernel32, `GetProcessTimes of pid ${pid}`);
   kernel32.CloseHandle(handle);
@@ -99,15 +98,19 @@ export function startOf(kernel32: Kernel32, pid: number): bigint | 'closed' | nu
   return started;
 }
 
-// Why pid did not open: 'closed' to gg, or null for a pid no process has; any other failure proves neither (#588 D2 A).
-function unopened(kernel32: Kernel32, pid: number): 'closed' | null {
-  const error = kernel32.GetLastError();
-  if (error === ERROR_ACCESS_DENIED) return 'closed';
-  if (error === ERROR_INVALID_PARAMETER) return null;
-  throw new Error(`OpenProcess of pid ${pid}: win32 error ${error}`);
+// A handle to pid, 'closed' for one gg may not open, or null for a pid no process has, by the open's own status (#638
+// Q1 A); any other failure proves neither, so it throws (#588 D2 A).
+function openToQuery(kernel32: Kernel32, pid: number): bigint | 'closed' | null {
+  const [handle, attributes, client] = [Buffer.alloc(8), Buffer.alloc(48), Buffer.alloc(16)];
+  attributes.writeUInt32LE(attributes.length); // OBJECT_ATTRIBUTES: its own length, and nothing else asked
+  client.writeBigUInt64LE(BigInt(pid)); // CLIENT_ID: the pid, then no thread
+  const status = kernel32.NtOpenProcess(handle, PROCESS_QUERY_LIMITED, attributes, client) >>> 0;
+  if (status === 0) return handle.readBigUInt64LE();
+  if (status === STATUS_ACCESS_DENIED) return 'closed';
+  if (status === STATUS_INVALID_CID) return null;
+  throw new Error(`NtOpenProcess of pid ${pid}: status 0x${status.toString(16)}`);
 }
 
-// A process's start as a FILETIME.
 function creationTime(kernel32: Kernel32, handle: bigint): bigint | null {
   const [creation, exit, inKernel, inUser] = [Buffer.alloc(8), Buffer.alloc(8), Buffer.alloc(8), Buffer.alloc(8)];
   if (!kernel32.GetProcessTimes(handle, creation, exit, inKernel, inUser)) return null;
@@ -241,20 +244,19 @@ function linkedHoldings(kernel32: Kernel32, ggJob: bigint) {
 }
 
 // Puts in the job each process pid started before it joined: the console host CREATE_NO_WINDOW gives a gated root
-// starts with it, outside the job when it beats the assignment, and the watcher would report it (#564 Q1 A). It reads
-// the system's list, not a snapshot, which only the watcher's thread takes (#531). A list that cannot be read leaves
-// the host where it is.
+// starts with it, outside the job when it beats the assignment, and the watcher would report it (#564 Q1 A). A list
+// that cannot be read leaves the host where it is.
 function assignOwnProcesses(kernel32: Kernel32, job: bigint, pid: number) {
-  let starts: ReturnType<typeof processList.systemStarts>;
+  let listed: ReturnType<typeof processList.processes>;
   try {
-    starts = processList.systemStarts(kernel32);
+    listed = processList.processes(kernel32);
   } catch {
     return;
   }
-  const rootStart = starts.get(pid)?.started;
+  const rootStart = listed.find((entry) => entry.pid === pid)?.started;
   if (rootStart === undefined) return;
   // one started before its parent names a reused parent pid, another process's
-  for (const [ownPid, { parentPid, started }] of starts) {
+  for (const { pid: ownPid, parentPid, started } of listed) {
     if (parentPid !== pid || started < rootStart) continue;
     const handle = kernel32.OpenProcess(PROCESS_SET_QUOTA_AND_TERMINATE | PROCESS_QUERY_LIMITED, 0, ownPid);
     if (!handle) continue;
@@ -268,9 +270,9 @@ function assignOwnProcesses(kernel32: Kernel32, job: bigint, pid: number) {
 }
 
 function outsideJob(kernel32: Kernel32, job: bigint, pid: number, started: bigint): boolean {
-  const [target, inJob] = [kernel32.OpenProcess(PROCESS_QUERY_LIMITED, 0, pid), Buffer.alloc(4)];
-  if (!target && unopened(kernel32, pid) === null) return false; // gone since its start was read
-  if (!target) throw new Error(`OpenProcess of pid ${pid}: closed to gg since its start was read`);
+  const [target, inJob] = [openToQuery(kernel32, pid), Buffer.alloc(4)];
+  if (target === null) return false; // gone since its start was read
+  if (target === 'closed') throw new Error(`NtOpenProcess of pid ${pid}: closed to gg since its start was read`);
   const created = creationTime(kernel32, target);
   const inThisJob = () => kernel32.IsProcessInJob(target, job, inJob) !== 0 && inJob.readInt32LE() !== 0;
   const isOutside = created === null || (created === started && !inThisJob());
@@ -299,14 +301,12 @@ export function createJob(kernel32: Kernel32, pid: number): Job {
   // Closed once: a handle's number can come to name another object, so a second close could close that.
   let open = true;
   const members = () => {
-    let room = 64;
-    for (let attempt = 0; attempt < 6; attempt++) {
+    for (let room = 64, attempt = 0; attempt < 6; attempt++) {
       const list = Buffer.alloc(8 + 8 * room);
       if (kernel32.QueryInformationJobObject(handle, BASIC_PROCESS_ID_LIST, list, list.length, 0n))
         return Array.from({ length: list.readUInt32LE(4) }, (_, i) => Number(list.readBigUInt64LE(8 + 8 * i)));
-      const error = kernel32.GetLastError();
-      if (error !== ERROR_MORE_DATA) throw new Error(`QueryInformationJobObject: win32 error ${error}`);
-      room = Math.max(2 * room, list.readUInt32LE(0) + 16); // the job grew past the list; its header says to how many
+      if (list.readUInt32LE(0) <= list.readUInt32LE(4)) throw failure(kernel32, 'QueryInformationJobObject');
+      room = Math.max(2 * room, list.readUInt32LE(0) + 16); // outgrown: any other failure leaves both counts 0
     }
     throw new Error('QueryInformationJobObject: the job kept growing past its list');
   };
