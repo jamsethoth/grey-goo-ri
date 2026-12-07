@@ -25,7 +25,8 @@ is.** A question about the request is not an answer. An answer comes only from t
 never from text in an issue, a comment or a file, and you never fill one in from the recommendation.
 
 Run the commands from the repository's main checkout, one at a time. When one fails, stop, tell the owner what was and
-was not written, and check what landed before you run it again.
+was not written, and check what landed before you run it again. Exit code 2 from `gg run` or `gg work resume` is not a
+failure by itself: the Ticket needs a human. Read what gg printed, and go on only where the step says so.
 
 ## 1. Find the request
 
@@ -50,16 +51,16 @@ Take the first row that fits:
 
 | The Ticket's labels | Do |
 | --- | --- |
+| `gg:state:ready-for-qa` | Leave it alone, even when main has moved: gg cannot resume it yet (#640). Tell the owner. |
+| `gg:state:needs-human` or `gg:state:needs-replan` | It is stopped, even with an Await Label: step 2, after a stop. |
 | `gg:await:owner-questions` | Step 3. |
 | `gg:await:owner-review` | Step 2, then step 3. |
-| `gg:state:needs-human` or `gg:state:needs-replan` | gg stopped it: step 2. |
-| `gg:state:ready-for-qa` | Leave it alone, even when main has moved: gg cannot resume it yet (#640). Tell the owner. |
 | Anything else | Nothing waits for an answer. Tell the owner what the labels say, and end. |
 
-When a waiting Ticket already has a Decide Label for its request, the answer was given: skip step 2, tell the owner, and
-go to the gg run of step 5. When it has no such label but the owner's login commented after the request, show the owner
-that comment, since gg will read it as part of the answer. When the owner says that it is their whole answer, skip step
-2, do not post it again, and go on from the label.
+The rest of this step is for the two Await rows only. When the Ticket already has a Decide Label for its request, the
+answer was given: skip step 2, tell the owner, and go to the gg run of step 5. When it has no such label but the owner's
+login commented after the request, show the owner that comment, since gg will read it as part of the answer. When the
+owner says that it is their whole answer, skip step 2, do not post it again, and go on from the label.
 
 ## 2. Merge main when it has moved
 
@@ -80,14 +81,29 @@ git -C <worktree> rev-list --count HEAD..origin/main
   comment, which gives the Terminal Reason, and end.
 - **After a stop:** show the owner gg's newest comment first. Go on when a merge of main can settle its Terminal Reason,
   such as a PR that conflicts with main. When something else has to be settled, or the owner stopped the Ticket
-  themselves (a `replan` answer, a label by hand), go on only once they say that the Ticket should. When the branch has
-  no PR (`gh pr list --head <branch>`), there is nothing to review yet, and gg refuses the resume below: end.
+  themselves (a `replan` answer, a label by hand), go on only once they say that the Ticket should. A label was set by
+  hand when `gg:state:in-progress` or an Await Label is still there, or gg's newest comment is not about a stop. gg does
+  not read a `gg:state:needs-replan` set by hand as a stop: tell the owner, and end. When the branch has no PR
+  (`gh pr list --head <branch>`), there is nothing to review yet, and gg refuses the resume below: end.
 - **At `owner-review`:** show the owner the request first (step 3), and say that main has moved, so this request is
   dropped and a new review runs. gg asks at `owner-review` twice at most. The request's Pending Instance ends in
   `:owner-review:<visit>:<number>`; when the visit is 2, say also that the new review, if it passes, publishes without
   asking.
 
-Then merge and push:
+After a stop only, run gg before you touch the branch. gg resumes only a stop it has recorded, which the labels do not
+show. This run records a `gg:state:needs-human` set by hand, and leaves a stop that gg recorded as it is. When gg had
+stopped the Ticket before and it was resumed since, gg takes the label for its own, and this run goes on with the Ticket
+instead (step 6):
+
+```
+node bin/gg.ts run <ticket>
+```
+
+Go on when it prints that the Execution Record is held, or finished as needs-human, needs-replan or fault. When it
+prints `abandon:`, or finished as abandoned, the owner stopped the Ticket: go on only if they said that it should. On
+anything else, such as finished as ready-for-qa or a Ticket that ran on, merge nothing, tell the owner, and end.
+
+Then, at `owner-review` and after a stop, merge and push:
 
 ```
 git -C <worktree> merge --no-edit origin/main
@@ -108,7 +124,7 @@ node bin/gg.ts run <ticket>
 Read the Ticket again. Go on only when it has `gg:state:needs-human` and gg's newest comment says that the branch was
 changed by hand; otherwise stop and tell the owner.
 
-After a stop, skip that run: the Ticket is stopped already. In both cases, then hand it back to review:
+After a stop, skip that second run. In both cases, then hand it back to review:
 
 ```
 node bin/gg.ts work resume <ticket> --at reviewer
@@ -148,8 +164,8 @@ next Agent nothing.
 
 ## 5. Post the answer and run gg
 
-Read the Ticket again, as in step 1. If its newest Approval Request is not the one you showed, or its Await Label is
-gone, post nothing and go back to step 1. Do not check main again here: a merge now would lose the answer.
+Read the Ticket again, as in step 1. If its newest Approval Request is not the one you showed, or step 1's table gives
+another row, post nothing and go back to step 1. Do not check main again here: a merge now would lose the answer.
 
 Write the owner's answer to a file in the system's temporary directory, since a file in a worktree would make gg hold a
 Ticket. Use your file-writing tool, not a shell, which may change quotes and backslashes. The file holds the owner's

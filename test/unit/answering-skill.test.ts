@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as codexSkills from '../../lib/harnesses/codex-skills.ts';
 import * as labels from '../../lib/labels.ts';
+import * as run from '../../lib/run.ts';
 import * as repositoryFlow from '../support/repository-flow-run.ts';
 
 // The gg-answer skill (#614): its steps where Codex looks, and a pointer to them where Claude Code looks. These cases
@@ -39,7 +40,9 @@ const unique = (names: string[]) => [...new Set(names)].sort();
 
 // The Decide Labels the repository's Flows can take: each decision of each Vertex that asks for an approval.
 function decideLabels() {
-  const { flows, procedures, labelPrefix } = repositoryFlow.source();
+  const { flows, procedures, labelPrefix } = repositoryFlow.source() as repositoryFlow.RepositorySource & {
+    labelPrefix: string;
+  };
   return Object.values(flows)
     .flatMap((flow) => Object.entries(flow.ticket.vertices))
     .flatMap(([vertex, { procedure }]) =>
@@ -125,6 +128,29 @@ test('the steps post the answer, add its label, file the follow-ups and then run
 test('the steps merge main, push it and run gg before they resume a Ticket that waits at owner-review', () => {
   const sequence = sequenceIn(read(STEPS));
   assert.ok(sequence.includes('git merge > git push > gg run > gg work resume'), `in: ${sequence}`);
+});
+
+// A Ticket can carry more than one of these, and the first row that fits is taken: gg cannot resume a ready-for-qa one,
+// and a stop outranks the request it interrupts.
+test('the steps read ready-for-qa first, then a stop, then the request a Ticket waits at', () => {
+  const rows = [...read(STEPS).matchAll(/^\| (`gg:(?:state|await):[^|]*) \|/gm)].map(([, cell]) => cell);
+  assert.deepEqual(rows, [
+    '`gg:state:ready-for-qa`',
+    '`gg:state:needs-human` or `gg:state:needs-replan`',
+    '`gg:await:owner-questions`',
+    '`gg:await:owner-review`',
+  ]);
+});
+
+// gg resumes only a stop its record holds, and the next gg run records a needs-human label set by hand.
+test('the steps run gg on a stopped Ticket before they merge main into its branch', () => {
+  const sequence = sequenceIn(read(STEPS));
+  assert.ok(sequence.startsWith('gg run > git merge > git push > '), `in: ${sequence}`);
+});
+
+test('the steps name the exit code of a gg run that leaves a Ticket needing a human', () => {
+  const code = run.runExitCode([{ ticket: 15, outcome: 'abandoned', state: labels.NEEDS_HUMAN }]);
+  assert.match(read(STEPS), new RegExp(`exit code ${code}\\b`, 'i'));
 });
 
 test("the steps resume a Ticket only at reviewer, a Vertex of the repository's Flow", () => {
