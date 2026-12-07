@@ -54,12 +54,11 @@ export interface Walk {
   run: RunFields;
 }
 
-// A failure the walk may catch: every fixed row an Attempt fails by, but cleanup-unconfirmed and an Integrity
-// Violation, which stop before the list is read (ADR 0037 point 4); `claimed` is no failure.
+// The fixed rows that stop before the list is read, so no entry catches one (ADR 0037 point 4).
+export const NEVER_CAUGHT = ['cleanup-unconfirmed', 'integrity-violation'];
+// A failure the walk may catch: every other fixed row an Attempt fails by; `claimed` is no failure.
 const CATCHABLE: ReadonlySet<string | null> = new Set(
-  outcome.FIXED_ROWS.map(({ name }) => name).filter(
-    (name) => !['cleanup-unconfirmed', 'integrity-violation', 'claimed'].includes(name),
-  ),
+  outcome.FIXED_ROWS.map(({ name }) => name).filter((name) => ![...NEVER_CAUGHT, 'claimed'].includes(name)),
 );
 
 // What a `when` reads at the Agent whose list it is (ADR 0037 point 2): the last Attempt's Failure Class and engine
@@ -76,7 +75,7 @@ function fieldsOf(walk: Walk, harness: string | undefined) {
 }
 
 // From the Vertex's Agent, the first entry whose `when` holds picks the next Agent, until none holds; an Agent the walk
-// already passed ends it, so a cycle (#610 refuses one) cannot hang a Run.
+// already passed ends it, so a cycle, which the validator refuses, cannot hang a Run.
 export function choose(walk: Walk): Choice {
   let agent = walk.start;
   let taken: Taken | null = null;

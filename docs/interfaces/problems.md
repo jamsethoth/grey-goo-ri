@@ -55,6 +55,10 @@ vertex-takes-no-agent
 unsupported-agent-field
 unenforceable-permission-intent
 session-resume-unsupported
+fallback-cycle
+fallback-access-differs
+fallback-never-caught
+fallback-user-fixed
 agent-action-not-first
 await-approval-not-last
 await-approval-with-agent
@@ -162,14 +166,18 @@ The rule each code names, and its severity: an error unless the row says "(warni
 | `unknown-vertex` | a route names a Vertex that is not declared |
 | `harness-unregistered` | an Agent names a Harness that is not registered |
 | `harness-unset` | an Agent sets no Harness |
-| `undeclared-agent` | a Vertex uses an Agent that is not declared |
+| `undeclared-agent` | a Vertex uses, or a fallback entry names, an Agent that is not declared (ADR 0040) |
 | `unknown-permission-intent` | an `access` is not a Permission Intent |
-| `unused-agent` | a declared Agent is used by no Vertex (warning) |
+| `unused-agent` | a declared Agent is used by no Vertex: none names it, or reaches it through fallbacks (ADR 0040) (warning) |
 | `vertex-needs-agent` | a Vertex whose Procedure has an agent Action names no Agent |
 | `vertex-takes-no-agent` | a Vertex whose Procedure has no agent Action names an Agent |
 | `unsupported-agent-field` | an Agent lists a field its Harness declares unsupported |
 | `unenforceable-permission-intent` | an Agent's `access` or `network` is one its Harness declares `hint` or `unsupported`, so it cannot enforce it |
 | `session-resume-unsupported` | a Vertex's Procedure declares `recover` on a Harness that cannot resume a Session |
+| `fallback-cycle` | Agents' `fallback` lists lead back to an Agent they started from |
+| `fallback-access-differs` | a fallback entry names an Agent whose `access` is not its own Agent's, `read-only` where left out |
+| `fallback-never-caught` | a fallback's `when` names `integrity-violation` or `cleanup-unconfirmed`, which no fallback catches |
+| `fallback-user-fixed` | a fallback's `when` names the Failure Class `auth` or `budget`, which a login or a spending limit fixes, not another Agent (warning) |
 | `agent-action-not-first` | the agent Action is not a Procedure's first Action |
 | `await-approval-not-last` | `await-approval` is not its Procedure's last Action |
 | `await-approval-with-agent` | `await-approval` sits in a Procedure with an agent Action |
@@ -217,7 +225,7 @@ The rule each code names, and its severity: an error unless the row says "(warni
 | `malformed-row` | a Rule Table row is not `{ when, outcome }` |
 | `never-firing-row` | a Rule Table row can never fire |
 | `overlapping-rows` | earlier rows partly take a Rule Table row (warning) |
-| `rule-condition-mismatch` | a Rule Table condition does not fit its field's type |
+| `rule-condition-mismatch` | a Rule Table condition does not fit its field's type, or a fallback's `when` gives its field a value it can never hold (ADR 0040) |
 | `rule-table-too-large` | a Rule Table's analysis passes the work limit |
 | `table-never-applies` | a Rule Table never applies, since no Claim token reaches it |
 | `undeclared-rule-field` | a Rule Table names a field its Procedure does not declare |
@@ -268,6 +276,9 @@ checks reports an error, a null in it among them.
 4. `unreachable-vertex` and `optional-input-unsure`, while any Vertex of the Flow waits as in 3, or the route map or
    the entry is unknown as in 3: a route left out would make them appear falsely.
 5. `access-conflict`, while the Vertex's Agent is refused: the access it asks for is unknown.
+6. `fallback-access-differs`, while either Agent is not an object or its `access` is refused, and
+   `rule-condition-mismatch` on a fallback's `vertex`, while the `flows` of its `gg.json` is malformed, or the
+   `vertices` of any Flow there is missing or malformed: the Vertex ids are unknown.
 
 ## Their params
 
@@ -338,6 +349,18 @@ unenforceable-permission-intent.capability: string
 session-resume-unsupported: object (report.ProblemParams)
 session-resume-unsupported.procedure: string
 session-resume-unsupported.harness: string
+fallback-cycle: object (report.ProblemParams)
+fallback-cycle.cycle: list
+fallback-cycle.cycle[]: string
+fallback-access-differs: object (report.ProblemParams)
+fallback-access-differs.agent: string
+fallback-access-differs.access: string
+fallback-access-differs.expected: string
+fallback-never-caught: object (report.ProblemParams)
+fallback-never-caught.field: string
+fallback-never-caught.value: string
+fallback-user-fixed: object (report.ProblemParams)
+fallback-user-fixed.failureClass: string
 access-conflict: object (report.ProblemParams)
 access-conflict.procedure: string
 access-conflict.agent?: string
