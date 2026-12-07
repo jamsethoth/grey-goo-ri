@@ -37,6 +37,7 @@ export interface RepositoryVertex {
 export interface RepositorySource {
   commands: Record<string, string>;
   testPaths: string[];
+  labelPrefix: string;
   agents: Record<string, RepositoryAgent>;
   procedures: Record<string, RepositoryProcedure>;
   flows: Record<string, golden.ConfiguredFlow & { ticket: { vertices: Record<string, RepositoryVertex> } }>;
