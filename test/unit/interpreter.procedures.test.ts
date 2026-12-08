@@ -1,9 +1,10 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as interpreter from '../../lib/interpreter.ts';
 import * as marker from '../../lib/marker.ts';
+import * as procedures from '../../lib/procedures.ts';
 import type * as record from '../../lib/record.ts';
 import type * as runContext from '../../lib/run-context.ts';
 import { signalsOf } from '../support/action-signals.ts';
@@ -24,6 +25,10 @@ type ClaimTokens = Record<string, Record<string, unknown>>;
 type Inputs = Record<string, unknown>;
 const GREEN_CALL = keys.responseKey({ vertex: 'green', visit: 1, action: 'green' });
 const GREEN_RECOVERY = keys.responseKey({ vertex: 'green', visit: 1, action: 'green', recovery: 1 });
+const RED_CALL = keys.responseKey({ vertex: 'red', visit: 1, action: 'red' });
+const RED_RECOVERY = keys.responseKey({ vertex: 'red', visit: 1, action: 'red', recovery: 1 });
+// A code block with nothing in it.
+const EMPTY_BLOCK = /```\s*```/;
 // The first Attempt of the agent Action `ask` at the first Visit of `vertex`.
 const askOf = (vertex: string) => keys.responseKey({ vertex, visit: 1, action: 'ask' });
 
@@ -305,6 +310,138 @@ test('a Check with recoverable: false is not recovered', async (t) => {
   assert.equal(fixture.harness.calls.length, 2, 'no recovery call');
   assert.deepEqual(greenTrace(fixture), ['green/0', 'test/0', 'green failed -> needs-human']);
   assert.deepEqual(fixture.executionRecord.terminalReason!.rule, { table: 'failed', row: null });
+});
+
+test("the default section of a Check that failed before its command ran gives the Check's reason", async (t) => {
+  const unwritten = { files: {}, response: golden.redResponse };
+  const fixture = await golden.fixture(t, { responses: { [RED_CALL]: unwritten, [RED_RECOVERY]: unwritten } });
+  golden.configure(fixture, (configured) => {
+    delete actionById(configured.procedures['tests-fail']!, 'red-check').recoverBrief;
+  });
+  await interpreter.runExecution(fixture.options);
+
+  const recovery = fixture.harness.calls[1]!.brief!;
+  assert.ok(recovery.includes('## The tests-fail Check red-check\n'), recovery);
+  assert.ok(recovery.includes("No file under testPaths changed since the Visit's baseline"), recovery);
+  assert.doesNotMatch(recovery, EMPTY_BLOCK);
+});
+
+// What a Visit asks its agent when every pass answers two items, one right and one wrong, and the Check `gate` judges
+// the answer: the Brief of each pass. `changes` edits the Procedure, which else has one recovery pass and a Claim that
+// requires `gate`.
+async function gatedBriefs(t: TestContext, gate: object, changes: object = {}) {
+  const answer = { files: {}, response: { claim: 'ok', items: [{ kind: 'right' }, { kind: 'wrong' }] } };
+  const pass = (recovery: number) => keys.responseKey({ vertex: 'list', visit: 1, action: 'ask', recovery });
+  const fixture = await golden.fixture(t, {
+    responses: { [pass(0)]: answer, [pass(1)]: answer, [pass(2)]: answer, [pass(3)]: answer },
+  });
+  golden.configure(fixture, (configured) => {
+    configured.files['plain.md'] = golden.sourceFile('Do the work.\n');
+    configured.files['again.md'] = golden.sourceFile('{{#sections}}\n{{.}}\n{{/sections}}\n');
+    configured.files['list.schema.json'] = golden.sourceFile(
+      JSON.stringify(
+        procedures.object({
+          claim: { type: 'string', enum: ['ok', 'blocked'] },
+          items: {
+            type: 'array',
+            items: procedures.object({ kind: { type: 'string', enum: ['right', 'wrong', 'best'] } }),
+          },
+        }),
+      ),
+    );
+    configured.procedures.list = {
+      actions: [
+        { id: 'ask', do: 'agent', brief: 'plain.md', schema: 'list.schema.json' },
+        { id: 'gate', do: 'check', kind: 'response', ...gate },
+      ],
+      claimTokens: { ok: { requires: ['gate'] }, blocked: { stop: true } },
+      recover: { max: 1, brief: 'again.md' },
+      ...changes,
+    };
+    configured.flows.golden!.ticket = {
+      entry: 'list',
+      routes: { '*': { end: 'needs-human' } },
+      vertices: { list: { use: 'implementer', procedure: 'list', access: 'read-only' } },
+    };
+  });
+  await interpreter.runExecution(fixture.options);
+  return fixture.harness.calls.map((made) => made.brief!);
+}
+
+// Every form a response Check's condition takes, each failing on gatedBriefs' answer, with the reasons it gives.
+const FAILING_CONDITIONS = [
+  { gate: { field: 'claim', is: 'blocked' }, reasons: ['claim is "ok", expected "blocked"'] },
+  {
+    gate: { none: 'items', where: { kind: 'wrong' } },
+    reasons: ['items has 1 of 2 items where kind is wrong; expected none'],
+  },
+  {
+    gate: { any: 'items', where: { kind: 'best' } },
+    reasons: ['items has 0 of 2 items where kind is best; expected at least one'],
+  },
+  {
+    gate: { all: 'items', where: { kind: 'right' } },
+    reasons: ['items has 1 of 2 items where kind is right; expected all'],
+  },
+  { gate: { count: 'items', where: {}, '<': 2 }, reasons: ['items has 2 of 2 items; expected < 2'] },
+  { gate: { count: 'items', where: {}, '<=': 1 }, reasons: ['items has 2 of 2 items; expected <= 1'] },
+  { gate: { count: 'items', where: {}, '>': 2 }, reasons: ['items has 2 of 2 items; expected > 2'] },
+  { gate: { count: 'items', where: {}, '>=': 3 }, reasons: ['items has 2 of 2 items; expected >= 3'] },
+  { gate: { count: 'items', where: {}, '=': 1 }, reasons: ['items has 2 of 2 items; expected = 1'] },
+  {
+    gate: {
+      allOf: [
+        { field: 'claim', is: 'blocked' },
+        { count: 'items', where: {}, '<': 1 },
+      ],
+    },
+    reasons: ['claim is "ok", expected "blocked"', 'items has 2 of 2 items; expected < 1'],
+  },
+];
+
+// A failed response Check starts the pass its Procedure declares, as command and tests-fail Checks do (#644 Q1 A).
+test('a failed response Check starts a recovery pass, whatever the form of its condition', async (t) => {
+  assert.deepEqual(
+    [...new Set(FAILING_CONDITIONS.flatMap(({ gate }) => Object.keys(gate)))].sort(),
+    [...procedures.CHECK_KEYS.response].sort(),
+    'the conditions use every key a response Check takes',
+  );
+  const unrecovered = [];
+  for (const { gate } of FAILING_CONDITIONS) {
+    const { length: passes } = await gatedBriefs(t, gate);
+    if (passes !== 2) unrecovered.push({ gate, passes });
+  }
+  assert.deepEqual(unrecovered, [], 'each takes its first pass and one recovery pass');
+});
+
+test('the recovery Brief gives each reason a response Check failed for, and no empty code block', async (t) => {
+  const untold = [];
+  for (const { gate, reasons } of FAILING_CONDITIONS) {
+    const [, brief = '(no recovery pass)'] = await gatedBriefs(t, gate);
+    if (!reasons.every((reason) => brief.includes(reason)) || EMPTY_BLOCK.test(brief)) untold.push({ gate, brief });
+  }
+  assert.deepEqual(untold, []);
+});
+
+test('a failed response Check its Claim requires is recovered up to recover.max, unless it opts out', async (t) => {
+  const tooMany = { count: 'items', where: {}, '<=': 1 };
+  const unrequired = { claimTokens: { ok: { requires: [] }, blocked: { stop: true } } };
+  const passes = {
+    required: (await gatedBriefs(t, tooMany)).length,
+    'required, recoverable: true': (await gatedBriefs(t, { ...tooMany, recoverable: true })).length,
+    'required, recover.max 2': (await gatedBriefs(t, tooMany, { recover: { max: 2, brief: 'again.md' } })).length,
+    'required, recoverable: false': (await gatedBriefs(t, { ...tooMany, recoverable: false })).length,
+    'required, no recover': (await gatedBriefs(t, tooMany, { recover: undefined })).length,
+    'not required': (await gatedBriefs(t, tooMany, unrequired)).length,
+  };
+  assert.deepEqual(passes, {
+    required: 2,
+    'required, recoverable: true': 2,
+    'required, recover.max 2': 3,
+    'required, recoverable: false': 1,
+    'required, no recover': 1,
+    'not required': 1,
+  });
 });
 
 test('Test Immutability is asserted after an agent Attempt of a write Vertex with no worktree Check', async (t) => {

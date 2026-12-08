@@ -350,21 +350,23 @@ test('a Check that passed and then failed in a recovery pass keeps no evidence o
   );
 });
 
-test('a command Check that times out is not recovered', async (t) => {
-  const fixture = await greenFixture(t, { responses: { [GREEN_CALL]: greenWrites({ 'lib/add.mjs': WRONG_ADD }) } });
-  // red's Check fails as red should; green's test command then times out.
-  const runs = [
-    { code: 1, output: golden.RED_OUTPUT, timedOut: false },
-    { code: null, output: 'killed after 30 min', timedOut: true },
-  ];
-  answerAll(fixture, () => runs.shift());
-  const { outcome } = await interpreter.runExecution(fixture.options);
+for (const [failure, run] of [
+  ['times out', { code: null, output: 'killed after 30 min', timedOut: true }],
+  ['could not start', { code: 127, output: 'no-such-runner: command not found', timedOut: false }],
+] as const) {
+  test(`a command Check that ${failure} is not recovered`, async (t) => {
+    const fixture = await greenFixture(t, { responses: { [GREEN_CALL]: greenWrites({ 'lib/add.mjs': WRONG_ADD }) } });
+    // red's Check fails as red should; green's test command then fails.
+    const runs = [{ code: 1, output: golden.RED_OUTPUT, timedOut: false }, run];
+    answerAll(fixture, () => runs.shift());
+    const { outcome } = await interpreter.runExecution(fixture.options);
 
-  assert.equal(outcome, 'needs-human');
-  assert.deepEqual(runs, [], 'the test command ran once in red and once in green');
-  assert.deepEqual(greenTrace(fixture), ['green/0', 'test/0', 'green failed -> needs-human']);
-  assert.deepEqual(fixture.executionRecord.terminalReason!.rule, { table: 'failed', row: null });
-});
+    assert.equal(outcome, 'needs-human');
+    assert.deepEqual(runs, [], 'the test command ran once in red and once in green');
+    assert.deepEqual(greenTrace(fixture), ['green/0', 'test/0', 'green failed -> needs-human']);
+    assert.deepEqual(fixture.executionRecord.terminalReason!.rule, { table: 'failed', row: null });
+  });
+}
 
 test('a failed Check produces no evidence output', async (t) => {
   const fixture = await greenFixture(t, { responses: { [GREEN_CALL]: greenWrites({ 'lib/add.mjs': WRONG_ADD }) } });
