@@ -265,11 +265,13 @@ function resumed({ context, executionRecord, fakeGh }: Awaited<ReturnType<typeof
   fakeGh.labels.add(support.IN_PROGRESS_LABEL);
 }
 
-// Each Action a stop's report may make, as docs/interfaces/events.md lists them; resolve is gg work done's.
-const STOP_ACTIONS = /^```text list:report-actions\n([\s\S]*?)^```$/m
+// Each Action a report may make, as docs/interfaces/events.md lists them: resolve is gg work done's, the rest a stop's.
+const REPORT_ACTIONS = /^```text list:report-actions\n([\s\S]*?)^```$/m
   .exec(readFileSync(new URL('../../docs/interfaces/events.md', import.meta.url), 'utf8').replaceAll('\r\n', '\n'))![1]!
   .split('\n')
-  .filter((id) => id && !id.startsWith('resolve-'));
+  .filter(Boolean);
+const STOP_ACTIONS = REPORT_ACTIONS.filter((id) => !id.startsWith('resolve-'));
+const DONE_ACTIONS = REPORT_ACTIONS.filter((id) => id.startsWith('resolve-'));
 
 // A stop at each end state, and one of each report that is not an end's, with the State Label it leaves on the issue.
 const STOPS: { name: string; stop: terminalReport.StopDeclaration; stateLabels: string[] }[] = [
@@ -313,6 +315,21 @@ test('a second stop of every kind makes each of its reporting Actions again, as 
     for (const action of first) seen.add(action);
   }
   assert.deepEqual([...seen].sort(), [...STOP_ACTIONS].sort(), 'the stops above make every reporting Action');
+});
+
+test('gg work done after a resume makes each of its reporting Actions again, as number 2 (#642)', async (t) => {
+  const given = await support.executionContext(t);
+  const { context, executionRecord, fakeGh: github } = given;
+  const reason = { decidedBy: { human: 'octo-human' }, outcome: null, rule: null, text: 'It is done.' };
+  const resolved = { human: 'octo-human', reason, close: true };
+  await terminalReport.resolve(context, resolved);
+  resumed(given);
+  await terminalReport.resolve(context, resolved);
+  assert.deepEqual(
+    support.actionEvents(executionRecord).map(({ action, visit: number }) => `${number}:${action}`),
+    [...DONE_ACTIONS.map((action) => `1:${action}`), ...DONE_ACTIONS.map((action) => `2:${action}`)],
+  );
+  assert.deepEqual([...github.labels], ['gg:state:done'], 'done alone');
 });
 
 // The two retries a remote Action has are saved under its identity, so stops that shared one would share them.
@@ -371,11 +388,21 @@ const shown = (fixture: runFixture.RunFixture) => ({
   stops: fixture
     .comments()
     .map((body) => marker.parseMarker(body)!)
-    .filter(({ action }) => /^(end|hold|fault)-comment$/.test(action))
+    .filter(({ action }) => /^(end|hold|fault|resolve)-comment$/.test(action))
     .map(({ vertex, visit: number, action }) => `${vertex}:${number}:${action}`),
 });
 const resumeAt = (fixture: runFixture.RunFixture, vertex: string) =>
   run.runTarget({ ...fixture.options, resume: { vertex } });
+const workDone = (fixture: runFixture.RunFixture) =>
+  work.done({
+    ticket: runFixture.TICKET,
+    commonDir: fixture.commonDir,
+    cwd: fixture.mainRoot,
+    labelPrefix: 'gg',
+    deps: { ...fixture.options.deps, locks },
+    close: true,
+    log: () => {},
+  });
 
 test('a waiting Ticket held, resumed and held again shows both holds and no Await Label (#642)', async (t) => {
   const fixture = await stoppedTicket.waitingForApproval(t);
@@ -500,10 +527,7 @@ test("a resumed Ticket's cut-off gg work done is not replaced by a hold (#642)",
   // The person merged the Ticket's PR by hand.
   fixture.gh.prs.get(runFixture.BRANCH)!.state = 'MERGED';
   const restarted = exitInReport(t, 'done');
-  const { commonDir, mainRoot: cwd } = fixture;
-  const deps = { ...fixture.options.deps, locks };
-  const done = { ticket: runFixture.TICKET, commonDir, cwd, labelPrefix: 'gg', deps, close: false, log: () => {} };
-  await assert.rejects(work.done(done), record.RecordSaveError);
+  await assert.rejects(workDone(fixture), record.RecordSaveError);
   restarted();
   await run.runTarget(fixture.options);
   assert.deepEqual(shown(fixture), {
@@ -513,4 +537,64 @@ test("a resumed Ticket's cut-off gg work done is not replaced by a hold (#642)",
   });
   const { terminalReason } = executionReads.loadTicket(fixture);
   assert.deepEqual(terminalReason?.decidedBy, { human: fakeGh.HUMAN_LOGIN }, 'the person still decided it');
+});
+
+// gg work done fails at its close, its comment posted and its label set.
+async function doneFailsAtClose(fixture: runFixture.RunFixture) {
+  fixture.gh.fail({ matches: (args) => args[0] === 'issue' && args[1] === 'close', status: 404 });
+  await assert.rejects(workDone(fixture), /404/);
+}
+
+test('a gg work done that failed, a resume that stops again, then gg work done shows the second (#642)', async (t) => {
+  const { fixture } = await stoppedTicket.stoppedAtPublish(t, () => {});
+  fixture.gh.prs.get(runFixture.BRANCH)!.state = 'CLOSED';
+  await doneFailsAtClose(fixture);
+  await resumeAt(fixture, 'publish');
+  await workDone(fixture);
+  assert.deepEqual(shown(fixture), {
+    state: 'done',
+    labels: ['gg:state:done'],
+    stops: [
+      'needs-human:1:end-comment',
+      'done:1:resolve-comment',
+      'needs-human:2:end-comment',
+      'done:2:resolve-comment',
+    ],
+  });
+});
+
+test('a gg work done that failed, a resume that waits again, then gg work done shows the second (#642)', async (t) => {
+  const fixture = await stoppedTicket.waitingForApproval(t);
+  stoppedTicket.commitByHand(fixture, 'by hand\n');
+  await run.runTarget(fixture.options);
+  fixture.gh.prs.get(runFixture.BRANCH)!.state = 'CLOSED';
+  await doneFailsAtClose(fixture);
+  await resumeAt(fixture, 'approve');
+  assert.ok(fixture.gh.labels.has(approvalFlow.AWAIT_LABEL), 'the resumed Ticket waits again');
+  await workDone(fixture);
+  assert.deepEqual(shown(fixture), {
+    state: 'done',
+    labels: ['gg:state:done'],
+    stops: ['needs-human:1:hold-comment', 'done:1:resolve-comment', 'done:2:resolve-comment'],
+  });
+});
+
+// Only a resume begins a new number: gg work done run again without one finishes the report it left.
+test('a second gg work done that failed too is finished by the next, its comment posted once (#642)', async (t) => {
+  const { fixture } = await stoppedTicket.stoppedAtPublish(t, () => {});
+  fixture.gh.prs.get(runFixture.BRANCH)!.state = 'CLOSED';
+  await doneFailsAtClose(fixture);
+  await resumeAt(fixture, 'publish');
+  await doneFailsAtClose(fixture);
+  await workDone(fixture);
+  assert.deepEqual(shown(fixture), {
+    state: 'done',
+    labels: ['gg:state:done'],
+    stops: [
+      'needs-human:1:end-comment',
+      'done:1:resolve-comment',
+      'needs-human:2:end-comment',
+      'done:2:resolve-comment',
+    ],
+  });
 });
