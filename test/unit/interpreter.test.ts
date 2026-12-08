@@ -776,3 +776,16 @@ test('a Run resumes, restarts, finishes the report of, or leaves each Execution 
     seededRecords.SHAPES.map(({ name, resumption }) => ({ shape: name, resumption })),
   );
 });
+
+// An earlier stop's ticket_end says nothing of what was decided after the person's gg work resume.
+test('a Run does the same with each Execution Record a person resumed after an earlier stop (#642)', (t) => {
+  const commonDir = tempDirectory.stateDatabaseDirectory(t, 'gg-resumption-');
+  const shapes = seededRecords.SHAPES.map((shape) => ({ ...shape, resumed: true }));
+  assert.deepEqual(
+    shapes.map((shape, index) => [
+      shape.name,
+      interpreter.resumption(seededRecords.seed(commonDir, index + 1, 'default', shape), stateDatabase),
+    ]),
+    shapes.map(({ name, resumption }) => [name, resumption]),
+  );
+});

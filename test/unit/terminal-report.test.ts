@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { type TestContext, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as effectErrors from '../../lib/effect-errors.ts';
@@ -7,16 +7,20 @@ import * as eventRead from '../../lib/event-read.ts';
 import * as events from '../../lib/events.ts';
 import * as interpreter from '../../lib/interpreter.ts';
 import * as labels from '../../lib/labels.ts';
+import * as locks from '../../lib/locks.ts';
 import * as marker from '../../lib/marker.ts';
+import * as record from '../../lib/record.ts';
 import * as run from '../../lib/run.ts';
 import * as stateDatabase from '../../lib/state-database/index.ts';
 import * as terminalReport from '../../lib/terminal-report.ts';
 import type * as visit from '../../lib/visit.ts';
+import * as work from '../../lib/work.ts';
 import * as approvalFlow from '../support/approval-flow.ts';
 import * as caseDatabase from '../support/case-database.ts';
 import * as corruptResumes from '../support/corrupt-resumes.ts';
 import * as support from '../support/execution-context.ts';
 import * as executionReads from '../support/execution-reads.ts';
+import * as fakeGh from '../support/fake-gh.ts';
 import * as golden from '../support/golden.ts';
 import * as keys from '../support/keys.ts';
 import * as remoteFailures from '../support/remote-failures.ts';
@@ -460,4 +464,53 @@ test('a waiting Ticket a person abandons, resumes and abandons again keeps only 
   fixture.gh.humanAddsLabel('gg:state:needs-human', approvalFlow.OWNER);
   await run.runTarget(fixture.options);
   assert.deepEqual(shown(fixture), { state: 'abandoned', labels: ['gg:state:needs-human'], stops: [] });
+});
+
+// gg exits in a Ticket's report, once the cursor is saved at the report's first Action and before that Action's intent.
+const exitInReport = (t: TestContext, report: 'needs-human' | 'done') =>
+  caseDatabase.failSaves(
+    t,
+    (saved) => !!saved && 'execution' in saved && saved.state === 'active' && saved.cursor.vertex === report,
+  );
+
+test("a resumed Ticket's cut-off fault is shown by the next Run, though a person commits first (#642)", async (t) => {
+  const fixture = runFixture.fixture(t);
+  remoteFailures.failBaseFetch(fixture, 6);
+  await run.runTarget(fixture.options);
+  const restarted = exitInReport(t, 'needs-human');
+  await resumeAt(fixture, 'publish');
+  restarted();
+  const cutOff = executionReads.loadTicket(fixture);
+  assert.equal(cutOff.state, 'active', 'the second fault has not landed');
+  assert.match(cutOff.terminalStop?.error ?? '', /git fetch/, 'and is saved');
+  stoppedTicket.commitByHand(fixture, 'after the fault\n');
+  await run.runTarget(fixture.options);
+  assert.deepEqual(shown(fixture), {
+    state: 'fault',
+    labels: ['gg:state:needs-human'],
+    stops: ['needs-human:1:fault-comment', 'needs-human:2:fault-comment'],
+  });
+});
+
+test("a resumed Ticket's cut-off gg work done is not replaced by a hold (#642)", async (t) => {
+  const fixture = await stoppedTicket.waitingForApproval(t);
+  stoppedTicket.commitByHand(fixture, 'by hand\n');
+  await run.runTarget(fixture.options);
+  await resumeAt(fixture, 'approve');
+  // The person merged the Ticket's PR by hand.
+  fixture.gh.prs.get(runFixture.BRANCH)!.state = 'MERGED';
+  const restarted = exitInReport(t, 'done');
+  const { commonDir, mainRoot: cwd } = fixture;
+  const deps = { ...fixture.options.deps, locks };
+  const done = { ticket: runFixture.TICKET, commonDir, cwd, labelPrefix: 'gg', deps, close: false, log: () => {} };
+  await assert.rejects(work.done(done), record.RecordSaveError);
+  restarted();
+  await run.runTarget(fixture.options);
+  assert.deepEqual(shown(fixture), {
+    state: 'active',
+    labels: [approvalFlow.AWAIT_LABEL, support.IN_PROGRESS_LABEL],
+    stops: ['needs-human:1:hold-comment'],
+  });
+  const { terminalReason } = executionReads.loadTicket(fixture);
+  assert.deepEqual(terminalReason?.decidedBy, { human: fakeGh.HUMAN_LOGIN }, 'the person still decided it');
 });

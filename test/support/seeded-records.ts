@@ -36,12 +36,14 @@ const ADMISSION_HOLD: record.AdmissionStop = {
   error: null,
 };
 
-// Each shape by the Resumption a Run gives it: the changes to a new record, and whether its ticket_end landed.
+// Each shape by the Resumption a Run gives it: the changes to a new record, whether its ticket_end landed, and whether
+// the Execution stopped once before and a person resumed it.
 export const SHAPES: {
   name: string;
   resumption: interpreter.Resumption;
   change: Partial<record.ExecutionRecord>;
   ended: boolean;
+  resumed?: boolean;
 }[] = [
   { name: 'an active record', resumption: 'resume', change: {}, ended: false },
   {
@@ -87,6 +89,20 @@ export const SHAPES: {
     change: { state: 'needs-human', terminalStop: terminalStop({ held: false, abandoned: true }) },
     ended: false,
   },
+  {
+    name: 'a fault whose report has not landed',
+    resumption: 'finish-report',
+    change: { terminalStop: terminalStop({ held: false, error: 'boom' }) },
+    ended: false,
+  },
+  {
+    name: 'a gg work done whose report has not landed',
+    resumption: 'finish-report',
+    change: {
+      terminalReason: { decidedBy: { human: 'octo-human' }, outcome: null, rule: null, text: 'It was resolved.' },
+    },
+    ended: false,
+  },
 ];
 
 // Ticket `ticket`'s record pinned to `flow`, in `shape`, saved in `commonDir`'s State Database.
@@ -112,12 +128,12 @@ export function seed(
     ...shape.change,
   };
   record.save(executionRecord);
-  if (shape.ended)
-    events.eventLog(commonDir, { run: RUN })('ticket_end', {
-      run: RUN,
-      execution: executionRecord.execution,
-      ticket,
-      owner: executionRecord.owner,
-    });
+  const log = events.eventLog(commonDir, { run: RUN });
+  const of = { run: RUN, execution: executionRecord.execution, ticket, owner: executionRecord.owner };
+  if (shape.resumed) {
+    log('ticket_end', of);
+    log('ticket_resumed', { ...of, human: 'octo-human', vertex: 'red', head: 'person-sha', superseded: [] });
+  }
+  if (shape.ended) log('ticket_end', of);
   return executionRecord;
 }

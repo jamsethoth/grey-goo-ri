@@ -6,6 +6,7 @@ import * as eventRead from '../../lib/event-read.ts';
 import * as events from '../../lib/events.ts';
 import * as contract from '../../lib/harnesses/contract.ts';
 import * as stateDatabase from '../../lib/state-database/index.ts';
+import * as corruptResumes from '../support/corrupt-resumes.ts';
 import * as tempDirectory from '../support/temp-directory.ts';
 
 const ROOT = new URL('../../', import.meta.url);
@@ -547,6 +548,62 @@ test('hasTicketEnd counts no ticket_end row that fails the check', (t) => {
   assert.equal(eventRead.hasTicketEnd(commonDir, 'e1'), false, 'not JSON');
   plant(commonDir, { ...row, json: row.json.replace('"execution":"e1"', '"execution":"e2"') });
   assert.equal(eventRead.hasTicketEnd(commonDir, 'e1'), false, "another Execution's JSON under this one's column");
+});
+
+// One Execution's stops and gg work resumes, as a Run appends them.
+function stopsAndResumes(t: TestContext) {
+  const commonDir = tempDirectory.stateDatabaseDirectory(t, 'gg-event-read-');
+  const log = events.eventLog(commonDir, { run: 'r1' });
+  const of = (execution: string) => ({ execution, ticket: 7, owner: { kind: 'ticket', number: 7 } as const });
+  return {
+    commonDir,
+    stop: () => log('ticket_end', { ...of('e1'), outcome: 'needs-human' }),
+    resume: (execution = 'e1') =>
+      log('ticket_resumed', { ...of(execution), human: 'h', vertex: 'green', head: 'person-sha', superseded: [] }),
+    ended: () => eventRead.hasTicketEnd(commonDir, 'e1'),
+  };
+}
+
+test('hasTicketEnd counts no ticket_end logged before the latest resume of its Execution (#642)', (t) => {
+  const { stop, resume, ended } = stopsAndResumes(t);
+  stop();
+  resume('e2');
+  assert.equal(ended(), true, "another Execution's resume changes nothing");
+  resume();
+  assert.equal(ended(), false, 'resumed, and not stopped since');
+  stop();
+  assert.equal(ended(), true, 'stopped again');
+  resume();
+  assert.equal(ended(), false, 'and resumed again');
+});
+
+// The clock can be set back between two Runs.
+test('hasTicketEnd takes a stop and a resume in the order they were logged, not by their times (#642)', (t) => {
+  const { commonDir, stop, resume, ended } = stopsAndResumes(t);
+  const timed = (type: string, time: string) =>
+    stateDatabase
+      .open(commonDir)
+      .prepare("UPDATE events SET ts = ?, json = json_set(json, '$.time', ?) WHERE type = ?")
+      .run(time, time, type);
+  stop();
+  resume();
+  timed('ticket_end', '2026-12-08T10:00:00.000Z');
+  timed('ticket_resumed', '2026-12-08T09:00:00.000Z');
+  assert.equal(ended(), false);
+});
+
+// A refused resume left out would give the earlier stop's ticket_end to the one after it, whose cut-off report would
+// then never be finished.
+test('a resume whose Event gg cannot read still parts the stops before and after it (#642)', (t) => {
+  for (const [name, change] of Object.entries(corruptResumes.ROW_CORRUPTIONS)) {
+    const { commonDir, stop, resume, ended } = stopsAndResumes(t);
+    stop();
+    resume();
+    stateDatabase.open(commonDir).prepare(`UPDATE events SET ${change} WHERE type = 'ticket_resumed'`).run();
+    assert.equal(ended(), false, `${name}: not stopped since`);
+    stop();
+    assert.equal(ended(), true, `${name}: stopped again`);
+  }
 });
 
 test('readEvents refuses the whole read when any row is refused', (t) => {
