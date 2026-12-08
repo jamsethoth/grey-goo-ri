@@ -1,6 +1,7 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import * as exampleRun from '../support/example-run.ts';
 import * as repositoryFlow from '../support/repository-flow-run.ts';
 import * as repositoryQa from '../support/repository-flow-qa.ts';
@@ -387,6 +388,23 @@ test("QA's Brief holds the Ticket, Clarify's answers, the change, its test, both
     assert.ok(brief.includes(shown), `${shown} in:\n${brief}`);
   // Red's named test, as a list item or a quoted name, and not the path of its file in the diff.
   assert.match(brief, /(?:^- |["`])adds(?:["`]|$)/m);
+});
+
+test("the review's and QA's Briefs show the Ticket's change alone when the local main is behind", async (t) => {
+  const fixture = await repositoryFlow.repositoryFixture(t, repositoryFlow.cleanPass());
+  const { git } = fixture.options.deps;
+  // The branch starts from a commit of origin's main that the local main lacks.
+  writeFileSync(join(fixture.worktree, 'merged.txt'), 'already merged\n');
+  await git.stageAll(fixture.worktree);
+  await git.push(fixture.worktree, 'main', (await git.commitStaged(fixture.worktree, 'merged on origin'))!);
+  await repositoryFlow.runAnswering(fixture, []);
+
+  const review = exampleRun.briefOf(fixture, 'reviewer', 1);
+  const qa = exampleRun.briefOf(fixture, 'qa', 1);
+  assert.match(review, /^\+export const add = /m, "the review's Brief shows the Ticket's change");
+  assert.match(qa, /^\+export const add = /m, "QA's Brief shows the Ticket's change");
+  assert.doesNotMatch(review, /already merged/, "the review's Brief leaves out what main already holds");
+  assert.doesNotMatch(qa, /already merged/, "QA's Brief leaves out what main already holds");
 });
 
 test("QA's Brief says why there is no named test when red claims none is needed", async (t) => {

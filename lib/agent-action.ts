@@ -116,8 +116,9 @@ async function briefOf(runContext: RunContext, briefed: Attempt, commands: Recor
     sections: sections!,
     reason: nudge,
     // The branch diff and every test file changed since the Execution's first test commit, including a fix's named
-    // ones, read git only for a Brief that names them.
-    diff: () => attempt.whileBusy(runContext, () => git.branchDiff(executionRecord.worktree, base!)),
+    // ones, read git only for a Brief that names them. The diff is against origin's base, where the branch starts: gg
+    // never moves the local one.
+    diff: () => attempt.whileBusy(runContext, () => git.branchDiff(executionRecord.worktree, `origin/${base!}`)),
     // A red Visit that needed no test committed none (N6), so no test file changed since.
     changedTestFiles: async () => {
       const first = executionRecord.testCommits.first;

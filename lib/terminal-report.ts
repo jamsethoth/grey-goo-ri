@@ -317,11 +317,14 @@ export async function report(
   // The Epic's planning Flow replans, so needs-replan posts the same comment there (W9).
   if (name === 'needs-replan' && executionRecord.epic)
     await postComment(context, reporting, { number: executionRecord.epic, effect: 'epic-comment' });
-  // Read outside the label's effect, which a Terminal resumed after it does not run again.
+  // Read outside the label's effect, which a Terminal resumed after it does not run again, and against origin's base,
+  // where the branch starts: gg never moves the local one.
   const diffStats =
     name === 'ready-for-qa'
       ? events.diffStats(
-          await attempt.whileBusy(context, () => context.git.diffStats(executionRecord.worktree, executionRecord.base)),
+          await attempt.whileBusy(context, () =>
+            context.git.diffStats(executionRecord.worktree, `origin/${executionRecord.base}`),
+          ),
           executionRecord.configurationSnapshot!.testPaths,
         )
       : null;
