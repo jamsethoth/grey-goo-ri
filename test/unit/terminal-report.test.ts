@@ -536,6 +536,27 @@ test("a resumed Ticket's cut-off fault is shown by the next Run, though a person
   });
 });
 
+// Whether the comment landed before gg exited is not known until it is looked for: a fault landed first could lose it.
+test("a resumed Ticket's cut-off fault stays pending while its comment cannot be looked for (#642)", async (t) => {
+  const fixture = runFixture.fixture(t);
+  remoteFailures.failBaseFetch(fixture, 6);
+  await run.runTarget(fixture.options);
+  const comment = async () => {
+    throw new effectErrors.CrashError('gg exits here');
+  };
+  const { deps } = fixture.options;
+  const cutOff = { ...deps, gh: { ...deps.gh, comment } };
+  await run.runTarget({ ...fixture.options, deps: cutOff, resume: { vertex: 'publish' } });
+  fixture.gh.fail({ matches: (args) => fakeGh.isCommentRead(args), status: 404 });
+  await run.runTarget(fixture.options);
+  await run.runTarget(fixture.options);
+  assert.deepEqual(shown(fixture), {
+    state: 'fault',
+    labels: ['gg:state:needs-human'],
+    stops: ['needs-human:1:fault-comment', 'needs-human:2:fault-comment'],
+  });
+});
+
 test("a resumed Ticket's cut-off gg work done is not replaced by a hold (#642)", async (t) => {
   const fixture = await stoppedTicket.waitingForApproval(t);
   stoppedTicket.commitByHand(fixture, 'by hand\n');
