@@ -606,6 +606,17 @@ test('a resume whose Event gg cannot read still parts the stops before and after
   }
 });
 
+// Else the next Run would finish a landed stop's report again.
+test('an Event gg cannot read that is no resume leaves a landed stop landed (#642)', (t) => {
+  const { commonDir, stop, ended } = stopsAndResumes(t);
+  stop();
+  stateDatabase
+    .open(commonDir)
+    .prepare("INSERT INTO events (ts, type, run, execution, ticket, json) VALUES ('t', 'action', 'r1', 'e1', 7, '{')")
+    .run();
+  assert.equal(ended(), true);
+});
+
 test('readEvents refuses the whole read when any row is refused', (t) => {
   const commonDir = tempDirectory.stateDatabaseDirectory(t, 'gg-event-read-');
   const log = events.eventLog(commonDir);
