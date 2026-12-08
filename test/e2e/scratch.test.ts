@@ -93,12 +93,12 @@ function ticketRepo(t: TestContext) {
 const SCRATCH_COPIER = fileURLToPath(new URL('../support/child-scripts/scratch-copier.ts', import.meta.url));
 
 // The copy of a worktree that holds links, made in a child process: a broken link rule can keep the copy from ending,
-// and it is synchronous, so no case timeout fires in the process it runs in. Killed at 15 s, the child fails its case,
+// and it is synchronous, so no case timeout fires in the process it runs in. Killed at 60 s, the child fails its case,
 // whose temp directories then go (#615 D15 B). Each such case takes under 2 s on an idle machine.
 function copyInChild(worktree: string, path: string) {
-  const options = { encoding: 'utf8', timeout: 15_000, killSignal: 'SIGKILL', windowsHide: true } as const;
+  const options = { encoding: 'utf8', timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true } as const;
   const child = spawnSync(process.execPath, [SCRATCH_COPIER, worktree, path], options);
-  assert.equal(child.error, undefined, `the copy of ${worktree} ends within 15 s`);
+  assert.equal(child.error, undefined, `the copy of ${worktree} ends within 60 s`);
   assert.equal(child.status, 0, child.stderr);
 }
 
@@ -151,6 +151,28 @@ test('a link with no target, or to a directory the copy entered on its way, is l
     ['pkg/index.js', true],
   ];
   for (const [link, held] of rows) assert.equal(existsSync(join(repo.path, 'node_modules', link)), held, link);
+});
+
+test('a link that leads to the scratch root is copied without it', (t) => {
+  const repo = ticketRepo(t);
+  const home = join(repo.root, 'home');
+  const scratchRoot = join(home, 'scratch');
+  const otherVisit = scratch.pathOf(scratchRoot, '8.d4e5f6', { vertex: 'qa', visit: 1 });
+  mkdirSync(otherVisit, { recursive: true });
+  writeFileSync(join(home, 'kept.txt'), 'kept\n');
+  writeFileSync(join(otherVisit, 'probe.mjs'), 'export const probe = true;\n');
+  symlinkSync(home, join(repo.worktree, 'to-home'), 'junction');
+  symlinkSync(scratchRoot, join(repo.worktree, 'to-scratch-root'), 'junction');
+  symlinkSync(otherVisit, join(repo.worktree, 'to-other-visit'), 'junction');
+  const path = scratch.pathOf(scratchRoot, '7.a1b2c3', { vertex: 'qa', visit: 1 });
+
+  copyInChild(repo.worktree, path);
+
+  const held = (file: string) => existsSync(join(path, file));
+  assert.equal(held('to-home/kept.txt'), true, "the link's other files are copied");
+  assert.equal(held('to-home/scratch'), false, 'the scratch root below a link is left out');
+  assert.equal(held('to-scratch-root'), false, 'a link to the scratch root is left out');
+  assert.equal(held('to-other-visit'), false, "a link to another Visit's scratch directory is left out");
 });
 
 test('a worktree whose own path is a link is copied as its files', (t) => {

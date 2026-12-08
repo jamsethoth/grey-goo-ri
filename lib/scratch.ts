@@ -1,7 +1,7 @@
 // A Visit's scratch directory (ADR 0039): a copy of the Ticket's worktree, outside the repository, that a scratch
 // Procedure's Agent may write in. It is a git worktree of its own, detached at the worktree's HEAD, so git in the copy
 // never touches the Ticket's index; it is made when the Visit starts its Actions and removed when the Visit ends.
-import { cpSync, existsSync, lstatSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import * as effectErrors from './effect-errors.ts';
 import * as integrity from './integrity.ts';
@@ -27,8 +27,9 @@ export function visitPath({ scratchRoot, flow, record }: Pick<RunContext, 'scrat
 }
 
 // The copy: a detached worktree at the worktree's HEAD, then every file of the worktree but its .git file, with no
-// link made: a link is copied as the files it points to, so removing the copy never reaches its target (#531). A copy
-// gg's exit left at the path is removed first.
+// link made: a link is copied as the files it points to, so removing the copy never reaches its target (#531). Left out
+// are a link copied() refuses and any directory at or below the scratch root, which a link may lead to. A copy gg's
+// exit left at the path is removed first.
 export async function create({ git, worktree, path }: { git: ScratchGit; worktree: string; path: string }) {
   if (existsSync(path)) {
     rmSync(path, integrity.RM_OPTIONS);
@@ -38,7 +39,11 @@ export async function create({ git, worktree, path }: { git: ScratchGit; worktre
   // The worktree's own path may be a link, which cpSync refuses to copy from and copied() would walk above.
   const from = paths.canonical(worktree);
   const gitFile = resolve(from, '.git');
-  const filter = (source: string) => resolve(source) !== gitFile && copied(source, from);
+  const scratchRoot = paths.pathKey(dirname(path));
+  // A link may lead to the scratch root, where the copy would read what it writes. Only directories are asked about,
+  // since each costs a real path read (#635).
+  const written = (source: string) => statSync(source).isDirectory() && holds(scratchRoot, paths.pathKey(source));
+  const filter = (source: string) => resolve(source) !== gitFile && copied(source, from) && !written(source);
   cpSync(from, path, { recursive: true, dereference: true, filter });
 }
 
