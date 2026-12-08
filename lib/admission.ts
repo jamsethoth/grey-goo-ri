@@ -8,6 +8,7 @@ import * as effects from './effects/index.ts';
 import type * as sideEffect from './effects/side-effect.ts';
 import type * as events from './events.ts';
 import type * as fallback from './fallback.ts';
+import * as flow from './flow.ts';
 import type * as github from './github.ts';
 import * as interpreter from './interpreter.ts';
 import * as labels from './labels.ts';
@@ -315,7 +316,10 @@ async function decide(admitting: Admitting, decided: Decided): Promise<TicketRes
       ({ worktree } = ready);
     }
     await startTicket(admitting, worktree, decided.admission);
-    if (!decided.admission && !labels.hasLabel(admitting.issueLabels, admitting.state('in-progress')))
+    // At an end only its report is left, whose label Action may be complete and would not take in-progress down (#656).
+    // gg work resume moves the cursor back to a Vertex, so a Ticket handed back is labelled.
+    const ending = executionRecord !== null && flow.isEnd(executionRecord.cursor.vertex);
+    if (!decided.admission && !ending && !labels.hasLabel(admitting.issueLabels, admitting.state('in-progress')))
       await setLabels(admitting, { add: [admitting.state('in-progress')] });
   } catch (err) {
     if (err instanceof record.RecordSaveError) throw err;
