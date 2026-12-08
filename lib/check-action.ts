@@ -121,12 +121,13 @@ async function testsFailCheck(runContext: RunContext, { actionIdentity, action, 
 const CHECK_KINDS: Record<procedures.CheckKind, CheckKind> = {
   command: { tree: true, run: commandCheck },
   'tests-fail': { tree: true, run: testsFailCheck },
-  // Conditions on the agent's response, `allOf` passing when each holds (R4a, P5d).
+  // Conditions on the agent's response, `allOf` passing when each holds (R4a, P5d). The agent can answer again, so
+  // every failure is recoverable (#644 Q1 A).
   response: {
     tree: false,
     async run(_runContext, { action, state }) {
       const { passed, reasons } = checks.responseCheck(state.response, action as checks.ResponseCondition);
-      return { passed, ran: false, reason: reasons.join('\n') || undefined };
+      return { passed, ran: false, recoverable: true, reason: reasons.join('\n') || undefined };
     },
   },
   // Fails when the list repeats one an earlier Visit of this Vertex recorded in this Execution (R4c); its hash is an
