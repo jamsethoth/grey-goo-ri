@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as cliDoctor from '../../lib/harnesses/cli-doctor.ts';
 import * as codex from '../../lib/harnesses/codex.ts';
@@ -13,9 +13,24 @@ import * as codexServerListing from '../support/codex-server-listing.ts';
 import * as recordedCodexCli from '../support/recorded-codex-cli.ts';
 import * as tempDirectory from '../support/temp-directory.ts';
 
-const { WRITER, READER, pluginList, codexCli, commandsOf, codexHomeWith } = codexPluginHome;
+const { WRITER, READER, RECORDED_PLUGINS, SESSION, pluginList, codexCli, commandsOf, codexHomeWith } = codexPluginHome;
 
 const START = new URL('../fixtures/codex/start.jsonl', import.meta.url);
+
+// A call gg sends for `agent`, run in `home`, changed by `call`.
+const sentFor = (agent: model.Agent, home: string, call: Partial<codex.CodexCall> = {}) => ({
+  ...codexPluginHome.callFor(agent, { cwd: home, runDirectory: home, ...call }),
+  persona: { bytes: 'PERSONA' },
+  brief: 'BRIEF',
+  previousUsage: null,
+  tools: codex.resolveTools(agent),
+  timeouts: {},
+  env: {},
+});
+
+const noHooks = () => ({ started: () => undefined, signal: new AbortController().signal });
+
+const LISTS_SUPERPOWERS: model.Agent = { ...READER, plugins: ['superpowers'] };
 
 // The Codex Harness's listings of gg's Codex home (#481 Q2 A).
 
@@ -59,20 +74,17 @@ test('the plugin listing runs as is and the server listing with the plugins feat
   ]);
 });
 
-// Each call lists afresh before it spawns, so a plugin gone since preflight fails that call (ADR 0031 point 7, D3 A).
-test("a call's run lists both before it starts codex exec, and the later slices' members throw", async (t) => {
-  const home = tempDirectory.tempDirectory(t, 'gg-codex-listings-');
+// A call of an Agent that lists a plugin lists both afresh before it spawns, so a plugin gone since preflight fails
+// that call (ADR 0031 point 7, D3 A).
+test("a plugin Agent's call lists both before it starts codex exec, and the later slices' members throw", async (t) => {
+  const home = codexHomeWith(t);
   const cli = cliReplay.replayLaunch((args) => ({
-    stdout: { plugin: '{"installed":[]}', mcp: '[]' }[args[0] ?? ''] ?? readFileSync(START, 'utf8'),
+    stdout: { plugin: RECORDED_PLUGINS, mcp: '[]' }[args[0] ?? ''] ?? readFileSync(START, 'utf8'),
     exitCode: 0,
   }));
   const harness = codex.createCli(cli, { codexHome: home, skillsHome: home });
-  const agent = { harness: 'codex', persona: 'reviewer.md', model: 'gpt-6-luna', effort: 'low', access: 'read-only' };
-  const call = { marker: 'marker-1', agent, schema: {}, cwd: '.', resume: null, runDirectory: home };
-  const sent = { ...call, access: 'read-only', persona: { bytes: 'PERSONA' }, brief: 'BRIEF', previousUsage: null };
-  const tools = { plugins: [], mcp: [], hinted: [] };
-  const hooks = { started: () => undefined, signal: new AbortController().signal };
-  await harness.run({ ...sent, tools, timeouts: {}, env: {} }, hooks);
+  const hooks = noHooks();
+  await harness.run(sentFor(LISTS_SUPERPOWERS, home), hooks);
   assert.deepEqual(
     cli.launches.map(({ args }) => args[0]),
     ['plugin', 'mcp', 'exec'],
@@ -333,4 +345,179 @@ test('each listing before a call lists afresh', async (t) => {
   await codex.list(cli, home);
   await codex.list(cli, home);
   assert.deepEqual(commandsOf(cli.launches).sort(), ['mcp list', 'mcp list', 'plugin list', 'plugin list']);
+});
+
+// --- An Agent that lists no plugin (#664)
+
+const WHOLE: cliReplay.Answer = { stdout: RECORDED_PLUGINS, exitCode: 0 };
+const SHORT: cliReplay.Answer = { stdout: codexPluginHome.shortPluginList('superpowers').stdout, exitCode: 0 };
+const FAILED: cliReplay.Answer = { stdout: '', exitCode: 1 };
+
+// The Codex CLI as recorded, with two servers configured, each plugin listing answering the next of `plugins`, and any
+// after the last the last.
+function cliListing(...plugins: cliReplay.Answer[]) {
+  let listed = 0;
+  return cliReplay.replayLaunch((args) =>
+    args[0] === 'plugin'
+      ? plugins[Math.min(listed++, plugins.length - 1)]!
+      : recordedCodexCli.answer(args, { servers: ['playwright', 'node_repl'] }),
+  );
+}
+
+const listingsOf = (launches: { args: string[] }[]) =>
+  commandsOf(launches).filter((command) => command.endsWith(' list'));
+
+// A Codex home that holds the plugins and, as a skills folder, the skill `tdd`.
+function homeWithSkill(t: TestContext) {
+  const home = codexHomeWith(t);
+  mkdirSync(join(home, 'tdd'));
+  writeFileSync(join(home, 'tdd', 'SKILL.md'), '---\nname: tdd\ndescription: Tests first.\n---\n');
+  return home;
+}
+
+// Every tool field an Agent that lists no plugin may set, and every kind of call gg sends for it.
+const NO_PLUGIN_AGENTS: Record<string, model.Agent> = {
+  'no tools': READER,
+  'no tools, workspace-write': WRITER,
+  'an empty plugin list': { ...READER, plugins: [] },
+  'an MCP server': { ...READER, mcp: ['playwright'] },
+  'a skill': { ...READER, skills: ['tdd'] },
+  'a contextBudget': { ...READER, contextBudget: 100_000 },
+};
+const CALLS: Record<string, Partial<codex.CodexCall>> = {
+  'a fresh call': {},
+  'a resume': { resume: SESSION },
+  'a fork': { resume: SESSION, fork: true },
+  'a call with a scratch directory': { scratch: join('gg home', 'scratch', 'e1.review.1') },
+};
+const NO_PLUGIN_CALLS = Object.entries(NO_PLUGIN_AGENTS).flatMap(([tools, agent]) =>
+  Object.entries(CALLS).map(([kind, call]) => ({ label: `${kind}, ${tools}`, agent, call })),
+);
+
+type Cli = ReturnType<typeof codex.createCli>;
+
+// What a member of the Harness does for an Agent that lists no plugin, and the listings it runs.
+interface Use {
+  label: string;
+  listings: string[];
+  made: (harness: Cli, home: string) => Promise<unknown>;
+}
+
+// Each member built over the CLI, with its uses for an Agent that lists no plugin; null for each not implemented until
+// its slice.
+const NO_PLUGIN_USES: Record<keyof Cli, Use[] | null> = {
+  run: NO_PLUGIN_CALLS.map(({ label, agent, call }) => ({
+    label,
+    listings: ['mcp list'],
+    made: (harness, home) => harness.run(sentFor(agent, home, call), noHooks()),
+  })),
+  validate: Object.entries(NO_PLUGIN_AGENTS).map(([label, agent]) => ({
+    label,
+    listings: agent.mcp === undefined ? [] : ['mcp list'],
+    made: (harness) => harness.validate(agent),
+  })),
+  // Its probes' Agents list no plugin.
+  doctor: [
+    { label: 'cheap', listings: [], made: (harness) => harness.doctor({ probe: false, agents: {} }) },
+    { label: '--probe', listings: ['mcp list'], made: (harness) => harness.doctor({ probe: true, agents: {} }) },
+  ],
+  interactiveArgs: null,
+  metrics: null,
+};
+
+// The plugin listing reads OpenAI's catalog, and gg uses nothing of it for an Agent that lists no plugin.
+test('no use of an Agent that lists no plugin runs the plugin listing or fails with it', async (t) => {
+  const home = homeWithSkill(t);
+  const homes = { codexHome: home, skillsHome: home };
+  assert.deepEqual(
+    Object.keys(NO_PLUGIN_USES).sort(),
+    Object.keys(codex.createCli(codexCli(), homes)).sort(),
+    'each member of the Harness has its uses or says why not',
+  );
+  const wrong: string[] = [];
+  for (const [member, uses] of Object.entries(NO_PLUGIN_USES))
+    for (const { label, listings, made } of uses ?? []) {
+      const cli = cliListing(FAILED);
+      const given = JSON.stringify(await made(codex.createCli(cli, homes), home));
+      const listed = listingsOf(cli.launches);
+      if (listed.join() !== listings.join())
+        wrong.push(`${member}, ${label}: ran ${listed.join(', ') || 'no listing'}`);
+      if (given.includes('codex plugin list')) wrong.push(`${member}, ${label}: failed with the plugin listing`);
+    }
+  assert.deepEqual(wrong, []);
+});
+
+// The launch profile's version stays, so the arguments are those a whole listing gives (ADR 0033 point 4).
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test('every call of an Agent that lists no plugin starts codex exec as over a whole plugin listing, when that listing fails', async (t) => {
+  const home = homeWithSkill(t);
+  const homes = { codexHome: home, skillsHome: home };
+  const whole = await codex.list(cliListing(WHOLE), home);
+  const started: Record<string, unknown> = {};
+  const expected: Record<string, unknown> = {};
+  for (const { label, agent, call } of NO_PLUGIN_CALLS) {
+    const cli = cliListing(FAILED);
+    const sent = sentFor(agent, home, call);
+    await codex.createCli(cli, homes).run(sent, noHooks());
+    started[label] = cli.launches.filter(({ args }) => args[0] === 'exec').map(({ args }) => args);
+    expected[label] = [codex.createCodex(homes).launchArgs(sent, sent.tools, whole).argv];
+  }
+  assert.deepEqual(started, expected);
+});
+
+test('a call of an Agent that lists an MCP server alone turns plugins and every other server off', async (t) => {
+  const home = codexHomeWith(t);
+  const cli = cliListing(FAILED);
+  const sent = sentFor({ ...READER, mcp: ['playwright'] }, home);
+  await codex.createCli(cli, { codexHome: home, skillsHome: home }).run(sent, noHooks());
+  const argv = cli.launches.find(({ args }) => args[0] === 'exec')?.args ?? [];
+  assert.deepEqual(
+    {
+      disabled: codexPluginHome.flagValue(argv, '--disable'),
+      tables: codexPluginHome.overrides(argv).filter((override) => /^(?:plugins|mcp_servers)=/.test(override)),
+    },
+    { disabled: 'plugins', tables: ['mcp_servers={"playwright"={enabled=true},"node_repl"={enabled=false}}'] },
+  );
+});
+
+test('a call of an Agent that lists a plugin starts no codex exec when the plugin listing fails', async (t) => {
+  const home = codexHomeWith(t);
+  const cli = cliListing(FAILED);
+  const harness = codex.createCli(cli, { codexHome: home, skillsHome: home });
+  const { failure } = await harness.run(sentFor(LISTS_SUPERPOWERS, home), noHooks());
+  assert.match(failure?.message ?? '', /codex plugin list --json failed/);
+  assert.deepEqual(commandsOf(cli.launches), ['plugin list', 'mcp list']);
+});
+
+// One preflight: `first`, then an Agent that lists a plugin, over plugin listings that answer `plugins`.
+async function preflight(t: TestContext, first: (harness: Cli) => Promise<unknown>, plugins: cliReplay.Answer[]) {
+  const home = codexHomeWith(t);
+  const cli = cliListing(...plugins);
+  const harness = codex.createCli(cli, { codexHome: home, skillsHome: home });
+  await first(harness);
+  const before = listingsOf(cli.launches);
+  const { errors } = await harness.validate(LISTS_SUPERPOWERS);
+  return { before, then: listingsOf(cli.launches).slice(before.length), errors };
+}
+
+// What the first use saves must not stand in for the plugin Agent's own listing: that Agent would spend its second
+// listing (#602) on it, and a short one would then read as a plugin not installed.
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test('an Agent that lists only an MCP server, or a doctor probe, leaves a later plugin Agent its listing and its second one', async (t) => {
+  const server = (harness: Cli) => harness.validate({ ...READER, mcp: ['playwright'] });
+  const probe = (harness: Cli) => harness.doctor({ probe: true, agents: {} });
+  assert.deepEqual(
+    {
+      server: await preflight(t, server, [WHOLE]),
+      serverThenShort: await preflight(t, server, [SHORT, WHOLE]),
+      probe: await preflight(t, probe, [WHOLE]),
+      probeThenShort: await preflight(t, probe, [SHORT, WHOLE]),
+    },
+    {
+      server: { before: ['mcp list'], then: ['plugin list'], errors: [] },
+      serverThenShort: { before: ['mcp list'], then: ['plugin list', 'plugin list'], errors: [] },
+      probe: { before: ['mcp list'], then: ['plugin list'], errors: [] },
+      probeThenShort: { before: ['mcp list'], then: ['plugin list', 'plugin list'], errors: [] },
+    },
+  );
 });

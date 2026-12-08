@@ -36,7 +36,16 @@ export interface Listings {
   pluginListing: PluginListing;
 }
 
+// What the plugin listing alone gives.
+type Installed = Omit<Listings, 'mcp'>;
+
 const PLUGIN_LIST = ['plugin', 'list', '--json'];
+
+// What stands for the plugin listing of an Agent that lists no plugin, which never runs.
+const NOT_LISTED: Installed = {
+  plugins: [],
+  pluginListing: { command: ['codex', ...PLUGIN_LIST].join(' '), stderr: '', again: false },
+};
 
 export type Runner = Pick<exec.Exec, 'launch' | 'childInJob'>;
 
@@ -112,21 +121,41 @@ function configuredServer(name: string, transport: unknown): ConfiguredServer {
   };
 }
 
-// The installed plugins and MCP servers, listed afresh, both at once. The server listing leaves out a plugin's servers,
-// which Q3 C refuses and whose launch entry failed Codex's configuration load in feature-flow (#481 D9 B).
-export async function list(runner: Runner, home: string, signal?: AbortSignal): Promise<Listings> {
-  const [plugins, servers] = await Promise.all([
-    listed(runner, home, PLUGIN_LIST, signal),
-    listed(runner, home, ['mcp', 'list', '--json', '-c', 'features.plugins=false'], signal),
-  ]);
-  const installed = installedOf(plugins, false);
+// The configured MCP servers, listed afresh. The listing leaves out a plugin's servers, which Q3 C refuses and whose
+// launch entry failed Codex's configuration load in feature-flow (#481 D9 B).
+async function configured(runner: Runner, home: string, signal?: AbortSignal): Promise<ConfiguredServer[]> {
+  const servers = await listed(runner, home, ['mcp', 'list', '--json', '-c', 'features.plugins=false'], signal);
   if (!Array.isArray(servers.data) || !servers.data.every((entry) => filled(entry, ['name'])))
     throw new Error(`${servers.command} printed an unexpected listing: expected servers, each named`);
-  return {
-    ...installed,
-    mcp: (servers.data as { name: string; transport?: unknown }[]).map((server) =>
-      configuredServer(server.name, server.transport),
-    ),
+  return (servers.data as { name: string; transport?: unknown }[]).map((server) =>
+    configuredServer(server.name, server.transport),
+  );
+}
+
+// The installed plugins and MCP servers, listed afresh, both at once, whatever an Agent lists.
+export async function list(runner: Runner, home: string, signal?: AbortSignal): Promise<Listings> {
+  const [plugins, mcp] = await Promise.all([
+    installed(runner, home, { again: false, signal }),
+    configured(runner, home, signal),
+  ]);
+  return { ...plugins, mcp };
+}
+
+// The listings for each Agent by the plugins it lists (`asked`), each taken once and saved: the servers for every
+// Agent, and the plugins only for one that lists a plugin, since their listing reads OpenAI's catalog (#664). The two
+// are saved apart, so an Agent that lists no plugin leaves nothing a later one reads as a plugin not installed.
+export function lister(runner: Runner, home: string, signal?: AbortSignal): (asked: string[]) => Promise<Listings> {
+  let plugins: Promise<Installed> | undefined;
+  let servers: Promise<ConfiguredServer[]> | undefined;
+  return async (asked) => {
+    const [held, mcp] = await Promise.all([
+      asked.length ? (plugins ??= installed(runner, home, { again: false, signal })) : NOT_LISTED,
+      (servers ??= configured(runner, home, signal)),
+    ]);
+    // A listing beside the server listing once left out a plugin the next one held, so it runs once more, alone, when
+    // it lacks one the Agent lists (#602 Q3 B).
+    const whole = asked.every((plugin) => held.plugins.some(isAsked(plugin)));
+    return { ...(whole ? held : await installed(runner, home, { again: true, signal })), mcp };
   };
 }
 
@@ -137,18 +166,6 @@ export const isAsked =
   ({ pluginId }: InstalledPlugin): boolean =>
     asked.includes('@') ? pluginId === asked : pluginId.split('@')[0] === asked;
 
-// `listings` when it holds every plugin `asked` names, else with the plugin listing run once more, alone: a listing
-// beside the server listing once left out a plugin the next one held (#602 Q3 B).
-export async function holding(
-  runner: Runner,
-  listings: Listings,
-  asked: string[],
-  { home, signal }: { home: string; signal?: AbortSignal },
-): Promise<Listings> {
-  if (asked.every((plugin) => listings.plugins.some(isAsked(plugin)))) return listings;
-  return { ...listings, ...installedOf(await listed(runner, home, PLUGIN_LIST, signal), true) };
-}
-
 // What the plugin listing held and printed on stderr, which an error naming a plugin it left out gives, so the next one
 // is diagnosed from the error (#602 Q1 A).
 export function described({ plugins, pluginListing: { command, stderr, again } }: Listings): string {
@@ -157,13 +174,18 @@ export function described({ plugins, pluginListing: { command, stderr, again } }
   return `${command}${again ? ', run again alone,' : ''} listed ${ids}, and printed ${printed}`;
 }
 
-// The installed plugins a plugin listing printed, and its report.
-function installedOf(plugins: Awaited<ReturnType<typeof listed>>, again: boolean) {
-  const installed = referencePaths.isRecord(plugins.data) ? plugins.data.installed : undefined;
-  if (!Array.isArray(installed) || !installed.every((entry) => filled(entry, PLUGIN_KEYS)))
+// The installed plugins, listed afresh, and the listing's report.
+async function installed(
+  runner: Runner,
+  home: string,
+  { again, signal }: { again: boolean; signal?: AbortSignal },
+): Promise<Installed> {
+  const plugins = await listed(runner, home, PLUGIN_LIST, signal);
+  const entries = referencePaths.isRecord(plugins.data) ? plugins.data.installed : undefined;
+  if (!Array.isArray(entries) || !entries.every((entry) => filled(entry, PLUGIN_KEYS)))
     throw new Error(`${plugins.command} printed an unexpected listing: expected installed plugins, each named`);
   return {
-    plugins: (installed as InstalledPlugin[]).map(({ pluginId, name: plugin, marketplaceName, version }) => ({
+    plugins: (entries as InstalledPlugin[]).map(({ pluginId, name: plugin, marketplaceName, version }) => ({
       pluginId,
       name: plugin,
       marketplaceName,

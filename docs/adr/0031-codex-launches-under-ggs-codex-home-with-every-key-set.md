@@ -43,9 +43,14 @@ and Clarify's Q1 to Q3 on 2026-11-23. Codex stays refused at preflight until #48
    admissible; a stronger Claude rule needs its own decision.
 7. **`validate` lists what Codex has installed (Q2 A).** Codex's `validate` is built from `exec` in `createCli`, and
    lists the installed plugins and configured MCP servers once per preflight, only for an Agent that lists one; `run`
-   (#482) lists again before each spawn. A failed listing, or one of an unexpected shape, is an error naming its
-   command; a listed plugin or server Codex lacks fails before spawn. `docs/interfaces/harness.md`'s `createCli`
-   sentence names `validate`, and `FAKE_HARNESS_VERSION` goes to 6 under AGENTS.md's freeze rule.
+   (#482) lists again before each spawn (amended by #664: the plugin listing, which reads OpenAI's catalog, runs only
+   for an Agent that lists a plugin, at most once per preflight and again before each of its calls; the MCP server
+   listing runs in `validate` for an Agent that lists a plugin or a server, at most once per preflight, and before
+   every call, since the launch switches off each configured server by name; `gg doctor --probe`, whose Agents list no
+   plugin, takes the MCP server listing alone; a listed plugin missing from the plugin listing has it run once more,
+   alone, #602). A failed listing, or one of an unexpected shape, is an error naming its command; a listed plugin or
+   server Codex lacks fails before spawn. `docs/interfaces/harness.md`'s `createCli` sentence names `validate`, and
+   `FAKE_HARNESS_VERSION` goes to 6 under AGENTS.md's freeze rule.
 8. **A listed plugin is switched by one `plugins` table and brings only its skills (Q3, reading 1 with the folder
    check).** Every installed plugin is named in one inline `plugins` table, `{enabled=true}` when the Agent lists it
    and `{enabled=false}` otherwise, or `--disable plugins` when it lists none (D11 A). The table opens with
