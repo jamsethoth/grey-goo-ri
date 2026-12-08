@@ -232,16 +232,33 @@ test('the skills list reaches the first prompt only, as the persona does', async
   );
 });
 
-// ADR 0031 point 7, #481 Q2 A: each call lists what Codex has installed afresh before it spawns, never the listing an
-// earlier call took.
-test('each call lists the plugins and MCP servers afresh before it spawns', async (t) => {
+// ADR 0031 point 7, #481 Q2 A: each call of an Agent that lists a plugin lists what Codex has installed afresh before
+// it spawns, never the listing an earlier call took.
+test('each call of a plugin Agent lists the plugins and MCP servers afresh before it spawns', async (t) => {
   const fake = fakeCli(t, { scenario: 'start' });
-  await fake.harness.run(codexCall(fake), hooksOf());
-  await fake.harness.run(codexCall(fake), hooksOf());
+  codexPluginHome.installedIn(fake.codexHome);
+  await fake.harness.run(codexCall(fake, LISTS_SUPERPOWERS), hooksOf());
+  await fake.harness.run(codexCall(fake, LISTS_SUPERPOWERS), hooksOf());
   const started = (command: string) => fake.launches.filter(({ args }) => args[0] === command).length;
   assert.deepEqual(
     { plugin: started('plugin'), mcp: started('mcp'), exec: started('exec') },
     { plugin: 2, mcp: 2, exec: 2 },
+  );
+});
+
+// #664: the plugin listing reads OpenAI's catalog, and gg uses nothing of it for an Agent that lists no plugin.
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test('each call of an Agent that lists no plugin lists the MCP servers alone and completes when the plugin listing would fail', async (t) => {
+  const fake = fakeCli(t, { scenario: 'start', pluginListings: [{ stdout: 'not JSON' }] });
+  const first = await fake.harness.run(codexCall(fake), hooksOf());
+  const second = await fake.harness.run(codexCall(fake), hooksOf());
+  assert.deepEqual(
+    {
+      statuses: [first.result.status, second.result.status],
+      launched: fake.launches.map(({ args }) => args[0]),
+    },
+    { statuses: ['completed', 'completed'], launched: ['mcp', 'exec', 'mcp', 'exec'] },
+    first.failure?.message ?? '',
   );
 });
 
