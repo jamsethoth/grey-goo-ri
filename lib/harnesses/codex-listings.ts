@@ -29,16 +29,15 @@ export interface PluginListing {
   again: boolean;
 }
 
-// The installed plugins, and the plugin listing's own report.
-interface Installed {
+// What Codex lists of its home: the installed plugins, the configured MCP servers, and the plugin listing's own report.
+export interface Listings {
   plugins: InstalledPlugin[];
+  mcp: ConfiguredServer[];
   pluginListing: PluginListing;
 }
 
-// What Codex lists of its home: the installed plugins with their listing's report, and the configured MCP servers.
-export interface Listings extends Installed {
-  mcp: ConfiguredServer[];
-}
+// What the plugin listing alone gives.
+type Installed = Omit<Listings, 'mcp'>;
 
 const PLUGIN_LIST = ['plugin', 'list', '--json'];
 
