@@ -63,8 +63,8 @@ test('activity brackets every launched process', async (t) => {
   );
   assert.deepEqual(
     [...new Set(fixture.activity.map((seen) => seen.generation))],
-    [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33],
-    "one busy generation per Action and per Vertex's clean check, rising by two",
+    [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33, 35],
+    "one busy generation per Action, per Vertex's clean check, and for ready-for-qa's fetch of main and its diff stats",
   );
   assert.equal(fixture.harness.calls.length, 2);
   assert.equal(fixture.activity.filter((seen) => seen.what === 'harness').length, 2);

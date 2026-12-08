@@ -37,7 +37,8 @@ export interface HoldEnding {
   advice?: string;
   detail?: string;
 }
-// Another Execution's run stop, found while this one waited: in a backoff (`retrying`) or for the repo lock.
+// Another Execution's run stop, found while this one waited: in a remote Action's backoff (`retrying`), before
+// another fetch of the base, or for the repo lock.
 export interface RunStoppedEnding {
   next: 'run-stopped';
   retrying: boolean;
@@ -77,15 +78,15 @@ export class EarlyTerminalError extends Error {
   }
 }
 
-// What a remote Action spent its retries on.
+// What a remote Action, or a fetch of the base (no effect), spent its retries on.
 export interface SpentRetries {
   failureClass: outcome.FailureClass;
   status: number | null;
   count: number;
   effect: string | null;
 }
-// A remote Action whose retry budget ran out on transient failures, so terminal.fault says the budget ran out rather
-// than that the fault was unexpected. `cause` is the last failure, whose message this error keeps.
+// A remote Action or a fetch of the base whose retries ran out on transient failures, so terminal.fault says the budget
+// ran out rather than that the fault was unexpected. `cause` is the last failure, whose message this error keeps.
 export class RetriesExhaustedError extends Error {
   name = 'RetriesExhaustedError';
   readonly spent: SpentRetries;

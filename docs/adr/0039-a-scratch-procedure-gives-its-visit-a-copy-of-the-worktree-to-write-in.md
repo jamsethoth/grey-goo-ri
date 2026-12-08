@@ -26,7 +26,10 @@ worktree, is never committed, and is removed after the Visit.
    and installed packages included. git run in the copy reads and writes the copy's own index and HEAD, never the
    Ticket's, which a plain copy's `.git` file would reach. No link is made: a junction or symbolic link in the worktree
    is copied as the files it points to, since an `rm -rf` that followed a probe copy's `node_modules` junction once
-   emptied a ticket worktree's (#531, gg-ticket's no-link rule).
+   emptied a ticket worktree's (#531, gg-ticket's no-link rule). Left out are a link with
+   no target, a link to a directory that holds one the copy entered on its way to the link (a cycle), and any directory
+   at or below the scratch root that a link leads to, where the copy would read what it writes or another Visit's files;
+   the files such a link leads to outside the scratch root are still copied (#635).
 3. **Where, and for how long.** At `<user directory>/scratch/<execution>.<vertex>.<visit>`, the user directory being
    `GG_HOME`'s (where the user's `gg.json` and gg's Codex home live), outside the repository: Codex keeps `.git`
    read-only even under a writable root, and node and git both walk up from where they start. It is made when the Visit

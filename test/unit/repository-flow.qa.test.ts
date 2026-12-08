@@ -1,6 +1,7 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import * as exampleRun from '../support/example-run.ts';
 import * as repositoryFlow from '../support/repository-flow-run.ts';
 import * as repositoryQa from '../support/repository-flow-qa.ts';
@@ -329,6 +330,27 @@ test("a second batch's apply steps read what the first settled, and QA reads the
   for (const vertex of ['qa', 'reviewer']) assertBrief(fixture, vertex, 4, SECOND_BATCH.map(settledLine));
 });
 
+// #612 Q4 A: what QA ran and saw, which its summary leaves out.
+test("the review after a QA round reads each of QA's checks with its result and what QA observed", async (t) => {
+  const checks = [
+    qaCheck('add returns the sum'),
+    qaCheck('add rejects strings', 'fail'),
+    qaCheck('the help text reads well', 'unverified'),
+  ];
+  const fixture = await repositoryFlow.repositoryFixture(t, {
+    ...repositoryFlow.cleanPass(),
+    ...qaAnswers(1, qaResponse('changes', { checks, findings: [BLOCKER] })),
+    ...fixes('implementer-fix', 1),
+    ...reviewed(2),
+  });
+  await repositoryFlow.runAnswering(fixture, []);
+  assertBrief(fixture, 'reviewer', 2, [
+    '- pass: add returns the sum\n  Observed: what add returns the sum gave',
+    '- fail: add rejects strings\n  Observed: what add rejects strings gave',
+    '- unverified: the help text reads well\n  Observed: what the help text reads well gave',
+  ]);
+});
+
 // The review holds a changed test file to the reply, which may answer a minor or item of its own or of QA.
 test("the review after an applied batch reads its own and QA's findings and items beside the reply", async (t) => {
   const { fixture } = await runSharedBatch(t);
@@ -366,6 +388,23 @@ test("QA's Brief holds the Ticket, Clarify's answers, the change, its test, both
     assert.ok(brief.includes(shown), `${shown} in:\n${brief}`);
   // Red's named test, as a list item or a quoted name, and not the path of its file in the diff.
   assert.match(brief, /(?:^- |["`])adds(?:["`]|$)/m);
+});
+
+test("the review's and QA's Briefs show the Ticket's change alone when the local main is behind", async (t) => {
+  const fixture = await repositoryFlow.repositoryFixture(t, repositoryFlow.cleanPass());
+  const { git } = fixture.options.deps;
+  // The branch starts from a commit of origin's main that the local main lacks.
+  writeFileSync(join(fixture.worktree, 'merged.txt'), 'already merged\n');
+  await git.stageAll(fixture.worktree);
+  await git.push(fixture.worktree, 'main', (await git.commitStaged(fixture.worktree, 'merged on origin'))!);
+  await repositoryFlow.runAnswering(fixture, []);
+
+  const review = exampleRun.briefOf(fixture, 'reviewer', 1);
+  const qa = exampleRun.briefOf(fixture, 'qa', 1);
+  assert.match(review, /^\+export const add = /m, "the review's Brief shows the Ticket's change");
+  assert.match(qa, /^\+export const add = /m, "QA's Brief shows the Ticket's change");
+  assert.doesNotMatch(review, /already merged/, "the review's Brief leaves out what main already holds");
+  assert.doesNotMatch(qa, /already merged/, "QA's Brief leaves out what main already holds");
 });
 
 test("QA's Brief says why there is no named test when red claims none is needed", async (t) => {

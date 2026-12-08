@@ -1,11 +1,16 @@
-import { test } from 'node:test';
+import { type TestContext, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type * as events from '../../lib/events.ts';
 import * as record from '../../lib/record.ts';
 import * as writeAhead from '../../lib/write-ahead.ts';
 import * as run from '../../lib/run.ts';
 import * as executionContext from '../support/execution-context.ts';
 import * as gitShell from '../support/git-shell.ts';
+import * as golden from '../support/golden.ts';
+import * as keys from '../support/keys.ts';
+import * as reviewFlow from '../support/review-flow.ts';
 import * as runFixture from '../support/run-fixture.ts';
 import * as suiteRuns from '../support/suite-runs.ts';
 
@@ -90,4 +95,55 @@ test('a Pending cleanup hold on a merge conflict is held: nothing can be fingerp
   const [later] = await run.runTarget(fixture.options);
   assert.equal(later!.state, 'needs-human', fixture.logs.join('\n'));
   assert.ok(fixture.logs.some((line) => line.includes('merge conflict')));
+});
+
+const reviewKey = (visit: number) => keys.responseKey({ vertex: 'reviewer', visit, action: 'review' });
+
+// A Ticket its first review stopped, whose branch then gained main's newest commit outside this repository, as GitHub's
+// "Update branch" merges it. Only the branch is pulled, so this repository's copy of origin's main lacks that commit.
+async function mainMergedElsewhere(t: TestContext) {
+  const fixture = runFixture.fixture(t, {
+    git: 'real',
+    fullFlow: true,
+    responses: {
+      ...structuredClone(golden.firstVisitResponses),
+      [reviewKey(1)]: reviewFlow.reviewed(reviewFlow.review('blocked', [], { diagnosis: 'Merge main first.' })),
+      [reviewKey(2)]: reviewFlow.reviewed(reviewFlow.review('ok')),
+    },
+  });
+  const [first] = await run.runTarget(fixture.options);
+  assert.equal(first!.outcome, 'needs-human', fixture.logs.join('\n'));
+
+  const elsewhere = join(fixture.root, 'elsewhere');
+  gitShell.sh(fixture.root, 'clone', '-q', gitShell.sh(fixture.mainRoot, 'remote', 'get-url', 'origin'), elsewhere);
+  gitShell.sh(elsewhere, 'config', 'user.name', 'person');
+  gitShell.sh(elsewhere, 'config', 'user.email', 'person@example.invalid');
+  gitShell.sh(elsewhere, 'checkout', '-q', 'main');
+  writeFileSync(join(elsewhere, 'merged.txt'), 'already merged\n');
+  gitShell.sh(elsewhere, 'add', '-A');
+  gitShell.sh(elsewhere, 'commit', '-qm', 'merged on origin');
+  gitShell.sh(elsewhere, 'checkout', '-q', BRANCH);
+  gitShell.sh(elsewhere, 'merge', '-q', '--no-edit', 'main');
+  gitShell.sh(elsewhere, 'push', '-q', 'origin', 'main', BRANCH);
+  gitShell.sh(fixture.worktree, 'pull', '-q', '--ff-only', 'origin', BRANCH);
+  return fixture;
+}
+
+test("a resumed review's Brief leaves out the main that was merged into the Ticket's branch elsewhere", async (t) => {
+  const fixture = await mainMergedElsewhere(t);
+  const [resumed] = await run.runTarget({ ...fixture.options, resume: { vertex: 'reviewer' } });
+
+  assert.equal(resumed!.outcome, 'ready-for-qa', fixture.logs.join('\n'));
+  const brief = fixture.harness.calls.at(-1)!.brief!;
+  assert.match(brief, /^\+export const add = /m, "the Ticket's change");
+  assert.doesNotMatch(brief, /already merged/, 'not what main gained');
+});
+
+test("a resumed Ticket's diff stats leave out the main that was merged into its branch elsewhere", async (t) => {
+  const fixture = await mainMergedElsewhere(t);
+  const [resumed] = await run.runTarget({ ...fixture.options, resume: { vertex: 'publish' } });
+
+  assert.equal(resumed!.outcome, 'ready-for-qa', fixture.logs.join('\n'));
+  const end = fixture.readEvents().findLast((event): event is events.TicketEndEvent => event.type === 'ticket_end')!;
+  assert.equal(end.diffStats!.files, 2, 'lib/add.mjs and its test, not merged.txt');
 });
