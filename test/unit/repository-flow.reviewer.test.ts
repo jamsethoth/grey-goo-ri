@@ -93,6 +93,10 @@ const personaOf = (name: string) => {
   return persona ? repositoryFlow.text(persona) : `(no ${name} Agent)`;
 };
 
+// Persona lines wrap, so each is read as one line. Give `rule` from its capital to its closing mark, so a "Do not"
+// before it or an "unless" after it fails.
+const says = (name: string, rule: string) => personaOf(name).replace(/\s+/g, ' ').includes(rule);
+
 // gg has no Persona include, so the two files share their checks, severities, claims and report by copy.
 test("reviewer-opus's Persona holds every section of the reviewer's, word for word", () => {
   const sections = (persona: string) =>
@@ -112,17 +116,16 @@ test("reviewer-opus's Persona holds every section of the reviewer's, word for wo
 // gg-ticket's rules for a reviewer of the implementer's own model family, which rates that family's code more kindly
 // unless it reasons first. Q1 A: this Persona states the risk, since no warning does yet (#511).
 test("reviewer-opus's Persona says its own model family wrote the change and what it does about that", () => {
-  // Persona lines wrap, so it is read as one line.
-  const persona = personaOf('reviewer-opus').replace(/\s+/g, ' ');
   for (const rule of [
-    /\byour own model family wrote this change\b/i,
-    /\bread-only: never modify files\b/i,
-    /\bfor each changed behaviour, write what it does and how the tests show it before any finding\b/i,
-    /\ba finding only with a failure scenario you ran or traced through named lines\b/i,
-    /\bsimplicity, style or naming finding, the scenario is the named lines and what they cost the next reader\b/i,
+    'Your own model family wrote this change,',
+    'You are read-only: never modify files.',
+    'For each changed behaviour, write what it does and how the tests show it before any finding or claim.',
+    'Give a finding only with a failure scenario you ran or traced through named lines:',
+    'For a simplicity, style or naming finding, the scenario is the named lines ' +
+      'and what they cost the next reader or change.',
   ])
-    assert.match(persona, rule);
-  assert.doesNotMatch(persona, /\banother model wrote\b/i);
+    assert.ok(says('reviewer-opus', rule), rule);
+  assert.doesNotMatch(personaOf('reviewer-opus'), /\banother\s+model\s+wrote\b/i);
 });
 
 // Q4 A, and gg's own list in place of gg-ticket's red-lock output.
@@ -131,7 +134,7 @@ test("reviewer-opus's Persona points it to QA's checks and the changed test file
   const brief = repositoryFlow.text('review.md');
   for (const heading of ['The last QA round', 'Test files changed since the red commit']) {
     assert.ok(brief.includes(`\n## ${heading}\n`), `${heading} is a heading of the review Brief`);
-    assert.ok(persona.includes(`"${heading}"`), `"${heading}" in:\n${persona}`);
+    assert.ok(persona.includes(`Read "${heading}"`), `Read "${heading}" in:\n${persona}`);
   }
   assert.match(persona, /`git diff`/);
   // Over origin's base, which gg starts a branch from: a local base left behind lists main's own `test:` commits first.
@@ -151,14 +154,10 @@ function agentsRunning(procedure: string) {
   return [...names];
 }
 
-// Persona lines wrap, so each is read as one line.
-const says = (name: string, rule: RegExp) => rule.test(personaOf(name).replace(/\s+/g, ' '));
-
 // gg keeps the repository's instruction files out of every call (ADR 0031), so an Agent knows AGENTS.md only by reading
 // it (#650).
 test('every reviewer and QA is told to read AGENTS.md before it judges, and to hold the change to it', () => {
-  const rule =
-    /\bread the repository's `AGENTS\.md`[^.]* before you judge the change, and hold the change to its rules\b/i;
+  const rule = "Read the repository's `AGENTS.md` whole before you judge the change, and hold the change to its rules:";
   const told = [...agentsRunning('review'), ...agentsRunning('qa')].map((name) => ({ name, told: says(name, rule) }));
   assert.deepEqual(told, [
     { name: 'reviewer', told: true },
@@ -174,9 +173,9 @@ test('every reviewer is told to probe no real CLI or network, and to run Declare
     name,
     noRealProbe: says(
       name,
-      /\bnever run a probe that could start a real `claude`, `codex` or `gh`, or reach the network\b/i,
+      'Never run a probe that could start a real `claude`, `codex` or `gh`, or reach the network.',
     ),
-    commandAsItIs: says(name, /\bwhen you run a Declared Command, run it as it is, with PATH unchanged\b/i),
+    commandAsItIs: says(name, 'When you run a Declared Command, run it as it is, with PATH unchanged:'),
   }));
   assert.deepEqual(told, [
     { name: 'reviewer', noRealProbe: true, commandAsItIs: true },
@@ -188,14 +187,13 @@ test('every reviewer is told to probe no real CLI or network, and to run Declare
 // needs its own place in each.
 test("reviewer-opus's Persona takes the rule and the lines that break it as a broken AGENTS.md rule's scenario", () => {
   assert.ok(
-    says(
-      'reviewer-opus',
-      /\bfor a broken `AGENTS\.md` rule, (it|the scenario) is the rule and the lines that break it\b/i,
-    ),
+    says('reviewer-opus', 'For a broken `AGENTS.md` rule, it is the rule and the lines that break it.'),
     personaOf('reviewer-opus'),
   );
 });
 
 test("QA's Persona makes a broken AGENTS.md rule a failed check and a finding", () => {
-  assert.ok(says('qa', /\ba rule it breaks is a check with the result `fail`, and a finding\b/i), personaOf('qa'));
+  // The case on AGENTS.md holds this sentence's start.
+  const rule = 'hold the change to its rules: a rule it breaks is a check with the result `fail`, and a finding.';
+  assert.ok(says('qa', rule), personaOf('qa'));
 });
