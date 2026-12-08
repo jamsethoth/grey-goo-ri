@@ -26,7 +26,7 @@ type DiffStatsFile = Parameters<typeof events.diffStats>[0][number];
 // Run its ticket_end goes to, and how each Terminal Action is entered and marked. A stop token's comment renders from
 // the stopped Visit's Configuration Snapshot.
 export interface TerminalContext extends sideEffect.EffectContext {
-  database: sideEffect.EffectContext['database'] & Pick<record.StateDatabase, 'executionEvents'>;
+  database: sideEffect.EffectContext['database'] & Pick<record.StateDatabase, 'executionEvents' | 'rowsNaming'>;
   gh: github.Gh;
   git: effects.EvidenceGit & {
     diffStats(worktree: string, base: string, to?: string): Promise<DiffStatsFile[]>;
@@ -114,13 +114,22 @@ function reportOf(stop: Partial<StopFlags> | null | undefined): 'fault' | 'hold'
   return 'end';
 }
 
-// A Terminal's Action identity: `<report>-<effect>`, Recovery Number 0. An abandonment is reported under its State
-// Label.
+// What says which of its Execution's stops a Terminal is: its gg work resumes, each of which begins the next stop.
+interface StopContext {
+  record: Pick<record.ExecutionRecord, 'commonDir' | 'execution'>;
+  database: Pick<record.StateDatabase, 'rowsNaming'>;
+}
+
+// Stub (#642): every stop is the first.
+const stopNumber = (_context: StopContext): number => 1;
+
+// A Terminal's Action identity: `<report>-<effect>`, its Visit the stop's number, Recovery Number 0. An abandonment is
+// reported under its State Label.
 export const terminalActionIdentity =
-  (name: string, stop: Partial<StopFlags> | null | undefined) =>
+  (context: StopContext, name: string, stop: Partial<StopFlags> | null | undefined) =>
   (effect: string): marker.ActionIdentity & { procedure: null } => ({
     vertex: stop?.abandoned ? labels.NEEDS_HUMAN : name,
-    visit: 1,
+    visit: stopNumber(context),
     procedure: null,
     action: `${reportOf(stop)}-${effect}`,
     recovery: 0,
@@ -208,7 +217,7 @@ async function postComment(
   reporting: Reporting,
   { number, effect }: { number: number; effect: string },
 ) {
-  const actionIdentity = terminalActionIdentity(reporting.name, reporting.stop)(effect);
+  const actionIdentity = terminalActionIdentity(context, reporting.name, reporting.stop)(effect);
   const body = await commentBody(context, reporting, context.markerOf(actionIdentity));
   return tolerated(
     context,
@@ -255,7 +264,7 @@ async function setStateLabel(context: TerminalContext, { name, stop }: Reporting
   await tolerated(
     context,
     stop,
-    terminalAction(context, terminalActionIdentity(name, stop)('label'), {
+    terminalAction(context, terminalActionIdentity(context, name, stop)('label'), {
       effect: stop?.held || stop?.abandoned ? landsWithLabel : label.recordAndGoOn,
       payload: { ticket: executionRecord.ticket, ...change },
     }),

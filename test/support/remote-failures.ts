@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as github from '../../lib/github.ts';
 import * as interpreter from '../../lib/interpreter.ts';
 import * as run from '../../lib/run.ts';
+import type * as runContext from '../../lib/run-context.ts';
 import * as executionReads from './execution-reads.ts';
 import type * as golden from './golden.ts';
 import * as reviewFlow from './review-flow.ts';
@@ -29,8 +30,8 @@ export const fetchError = () =>
     stdout: '',
     stderr: "fatal: unable to access 'https://github.com/o/r.git/': Could not resolve host: github.com",
   });
-// Fails the golden Execution's next `times` fetches of main so.
-export function failBaseFetch(fixture: golden.GoldenFixture, times: number): void {
+// Fails the fixture's next `times` fetches of main so.
+export function failBaseFetch(fixture: { options: { deps: Pick<runContext.Deps, 'git'> } }, times: number): void {
   const git = fixture.options.deps.git;
   let left = times;
   fixture.options.deps.git = {

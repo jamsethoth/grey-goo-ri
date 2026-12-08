@@ -11,6 +11,7 @@ import * as record from '../../lib/record.ts';
 import * as stateDatabase from '../../lib/state-database/index.ts';
 import * as terminalReport from '../../lib/terminal-report.ts';
 import * as report from '../../lib/validate/report.ts';
+import * as executionContext from '../support/execution-context.ts';
 import * as fakeHarness from '../support/fake-harness.ts';
 import * as fullTerminalReason from '../support/full-terminal-reason.ts';
 import * as golden from '../support/golden.ts';
@@ -357,11 +358,12 @@ test('reporting Actions carry their <report>-<effect> ids', async (t) => {
     'resolve-label',
   ]);
   const flags = { end: {}, hold: { held: true }, abandon: { abandoned: true }, fault: { error: 'broke' } };
+  const { context } = await executionContext.executionContext(t);
   // gg work done's resolve Actions are checked where it runs (test/unit/work.test.ts).
   for (const id of documented.filter((name) => !name.startsWith('resolve-'))) {
     const [, report, effect] = /^(\w+)-(.+)$/.exec(id)!;
     const flagged = new Map(Object.entries(flags)).get(report!);
-    assert.equal(terminalReport.terminalActionIdentity('needs-human', flagged)(effect!).action, id, id);
+    assert.equal(terminalReport.terminalActionIdentity(context, 'needs-human', flagged)(effect!).action, id, id);
   }
   const observed = new Set<string>();
   for (const stop of [{}, ...Object.values(STOPS)]) {

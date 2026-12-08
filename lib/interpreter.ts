@@ -112,7 +112,7 @@ async function finishReport(runContext: RunContext): Promise<TerminalResult> {
   const terminalStop = executionRecord.terminalStop!;
   const name = terminalStop.abandoned ? 'abandoned' : labels.NEEDS_HUMAN;
   const markers = ['comment', 'label'].map((effect) =>
-    runContext.markerOf(terminalReport.terminalActionIdentity(name, terminalStop)(effect)),
+    runContext.markerOf(terminalReport.terminalActionIdentity(runContext, name, terminalStop)(effect)),
   );
   const decided = await reconcile.terminalEffects(executionRecord, {
     gh: runContext.gh,

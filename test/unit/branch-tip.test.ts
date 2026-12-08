@@ -5,6 +5,7 @@ import * as eventRead from '../../lib/event-read.ts';
 import * as events from '../../lib/events.ts';
 import * as record from '../../lib/record.ts';
 import * as stateDatabase from '../../lib/state-database/index.ts';
+import * as corruptResumes from '../support/corrupt-resumes.ts';
 import * as tempDirectory from '../support/temp-directory.ts';
 
 // Ticket 7's record with no commit of gg's, and a gg work resume that took `person-sha` as its baseline.
@@ -54,24 +55,9 @@ test('a ticket_resumed row that fails its check stops the branch tip read', (t) 
   assert.throws(() => branchTip.provenTip(executionRecord, stateDatabase), eventRead.EventCorruptError);
 });
 
-// The resume row's own corruptions, one per column eventLog copies and per field it saves: each makes the row fail its
-// check, and none may drop the baseline, whichever copy of the row is the corrupt one.
-const ROW_CORRUPTIONS: Record<string, string> = {
-  ...Object.fromEntries(
-    eventRead.COLUMNS.map((column) => [`its ${column} column`, `${column} = ${column === 'ticket' ? 99 : "'other'"}`]),
-  ),
-  ...Object.fromEntries(
-    ['schemaVersion', 'time', 'type', ...Object.keys(events.LIFECYCLE.ticket_resumed)].map((key) => [
-      `no ${key} field`,
-      `json = json_remove(json, '$.${key}')`,
-    ]),
-  ),
-  'a head that is not a string': `json = json_set(json, '$.head', 5)`,
-  'a null head': `json = json_set(json, '$.head', json('null'))`,
-  'an undeclared field': `json = json_set(json, '$.extra', 1)`,
-  'JSON that does not parse': `json = substr(json, 1, length(json) - 1)`,
-};
+const { ROW_CORRUPTIONS } = corruptResumes;
 
+// None may drop the baseline, whichever copy of the row is the corrupt one.
 test('every corruption of a resume row stops the branch tip read, and none of another Execution does', (t) => {
   assert.ok(Object.keys(ROW_CORRUPTIONS).length > 12, 'the corpus covers every column and field');
   for (const [name, change] of Object.entries(ROW_CORRUPTIONS)) {
