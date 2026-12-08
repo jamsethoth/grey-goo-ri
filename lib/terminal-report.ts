@@ -120,8 +120,15 @@ interface StopContext {
   database: Pick<record.StateDatabase, 'rowsNaming'>;
 }
 
-// Stub (#642): every stop is the first.
-const stopNumber = (_context: StopContext): number => 1;
+// A resume whose Event gg cannot read counts too, since two stops with one number share their Action Markers, and gg
+// would take the second's Actions for the first's and not make them (#642).
+function stopNumber({ record: { commonDir, execution }, database }: StopContext): number {
+  let refused = 0;
+  const read = database.rowsNaming(commonDir, execution, (err) => {
+    if (err.mayBeResume) refused += 1;
+  });
+  return 1 + refused + read.filter((event) => event.type === 'ticket_resumed').length;
+}
 
 // A Terminal's Action identity: `<report>-<effect>`, its Visit the stop's number, Recovery Number 0. An abandonment is
 // reported under its State Label.
@@ -271,10 +278,10 @@ async function setStateLabel(context: TerminalContext, { name, stop }: Reporting
   );
 }
 
-// A resolve report's Action identity: `resolve-<effect>` at the done end, Recovery Number 0 (#133).
-const resolveActionIdentity = (effect: string): marker.ActionIdentity & { procedure: null } => ({
+// A resolve report's Action identity: `resolve-<effect>` at the done end (#133), numbered as a stop's is.
+const resolveActionIdentity = (context: StopContext, effect: string): marker.ActionIdentity & { procedure: null } => ({
   vertex: labels.DONE,
-  visit: 1,
+  visit: stopNumber(context),
   procedure: null,
   action: `resolve-${effect}`,
   recovery: 0,
@@ -291,7 +298,7 @@ export async function resolve(
   const { ticket, execution, owner } = executionRecord;
   executionRecord.terminalReason = reason;
   context.database.save(executionRecord);
-  const commentAction = resolveActionIdentity('comment');
+  const commentAction = resolveActionIdentity(context, 'comment');
   const body = await render.terminalComment({
     end: labels.DONE,
     reason,
@@ -304,12 +311,12 @@ export async function resolve(
   });
   const state = labels.labelsFor(labelPrefix).state;
   const others = labels.STATE_NAMES.filter((name) => name !== labels.DONE).map(state);
-  await terminalAction(context, resolveActionIdentity('label'), {
+  await terminalAction(context, resolveActionIdentity(context, 'label'), {
     effect: landsWithLabel,
     payload: { ticket, add: [state(labels.DONE)], remove: [...others, ...asked(context)] },
   });
   if (close)
-    await terminalAction(context, resolveActionIdentity('close'), {
+    await terminalAction(context, resolveActionIdentity(context, 'close'), {
       effect: closeEffect.effect,
       payload: { issue: ticket },
     });

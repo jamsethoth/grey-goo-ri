@@ -157,7 +157,8 @@ _Avoid_: step id
 
 **Action identity**:
 An Action's Execution, Vertex, Visit, Action id and Recovery Number. An Attempt adds its Run and Attempt number; the
-Action Marker carries all seven.
+Action Marker carries all seven. A Terminal is not entered as a Vertex is, so the Visit of its reporting Actions, `gg
+work done`'s among them, counts stops instead: 1, and one more for each `gg work resume` of the Execution before it.
 _Avoid_: step identity
 
 **Recovery Number**:

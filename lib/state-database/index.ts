@@ -183,10 +183,20 @@ export const executionEvents = (commonDir: string, execution: string, onRefused?
 export const rowsNaming = (commonDir: string, execution: string, onRefused: Refused): events.ReadEvent[] =>
   eventRead.ofExecution(eventsTable.naming(open(commonDir), execution), execution, onRefused);
 
-// An Execution's Terminal has landed once a ticket_end of it passes the check. A refused one does not count, so the
-// next Run finishes the report again, and that report's run-stop read names the row in the log.
-export const hasTicketEnd = (commonDir: string, execution: string): boolean =>
-  eventRead.checkedRows(eventsTable.ticketEnds(open(commonDir), execution), () => {}).length > 0;
+// An Execution's Terminal has landed once a ticket_end of it, appended after its latest gg work resume, passes the
+// check: an earlier one is of a stop the person resumed from (#642). A refused ticket_end does not count, so the next
+// Run finishes the report again, and that report's run-stop read names the row in the log. A refused resume does.
+export function hasTicketEnd(commonDir: string, execution: string): boolean {
+  let landed = false;
+  for (const row of eventsTable.naming(open(commonDir), execution)) {
+    const [event] = eventRead.ofExecution([row], execution, (err) => {
+      if (err.mayBeResume) landed = false;
+    });
+    if (event?.type === 'ticket_end') landed = true;
+    if (event?.type === 'ticket_resumed') landed = false;
+  }
+  return landed;
+}
 
 export const savePinnedConfiguration = <Pinned>(
   commonDir: string,

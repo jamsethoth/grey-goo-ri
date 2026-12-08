@@ -39,6 +39,3 @@ export const naming = (connection: DatabaseSync, execution: string): EventRow[] 
   connection
     .prepare(`${SELECT} WHERE execution = ? OR instr(json, ?) > 0 ORDER BY events.id`)
     .all(execution, JSON.stringify(execution));
-
-export const ticketEnds = (connection: DatabaseSync, execution: string): EventRow[] =>
-  connection.prepare(`${SELECT} WHERE execution = ? AND type = 'ticket_end' ORDER BY events.id`).all(execution);
