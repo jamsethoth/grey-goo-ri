@@ -41,7 +41,7 @@ export async function hold(
 }
 
 // A human's needs-human label overrides the record (request 3.5). Its abandonment is saved before any cleanup, which
-// only removes in-progress, so nothing is posted or added; the abandoned state lands with ticket_end.
+// only takes gg's own labels down, so nothing is posted or added; the abandoned state lands with ticket_end.
 export async function abandon(
   context: TerminalContext,
   { terminalReasonText, inProgress }: { terminalReasonText: string; inProgress: boolean },

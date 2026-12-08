@@ -2,6 +2,7 @@ import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type * as effectErrors from '../../lib/effect-errors.ts';
 import type * as events from '../../lib/events.ts';
 import * as interpreter from '../../lib/interpreter.ts';
 import * as record from '../../lib/record.ts';
@@ -15,6 +16,8 @@ import { MAJOR, fixed, review, reviewFixture, reviewed, ticketComments } from '.
 import * as caseDatabase from '../support/case-database.ts';
 import * as firstVisit from '../support/first-visit.ts';
 import * as keys from '../support/keys.ts';
+import * as backoffRunStop from '../support/backoff-run-stop.ts';
+import * as remoteFailures from '../support/remote-failures.ts';
 
 const RED_CALL = keys.responseKey({ vertex: 'red', visit: 1, action: 'red' });
 const RED_RETRY = keys.responseKey({ vertex: 'red', visit: 1, action: 'red', attempt: 2 });
@@ -432,6 +435,52 @@ for (const [name, json] of REFUSED_TICKET_ENDS) {
     database.prepare('DELETE FROM events WHERE id = ?').run(planted);
   });
 }
+
+interface DiedAtReadyForQa {
+  effect: 'end-comment' | 'end-label';
+  point?: effectErrors.CrashPointName;
+  failures: number;
+}
+
+// A ready-for-qa that died at `point` of its `effect` Action, with the record its next Run loads, whose next `failures`
+// fetches of main fail.
+async function diedAtReadyForQa(t: TestContext, { effect, point = 'after-completion', failures }: DiedAtReadyForQa) {
+  const fixture = await golden.fixture(t);
+  const marker = attemptMarker(fixture, 'ready-for-qa', 1, effect, 0);
+  await assert.rejects(interpreter.runExecution({ ...fixture.options, crashAt: { marker, point } }), isCrash);
+  remoteFailures.failBaseFetch(fixture, failures);
+  return { fixture, executionRecord: loadTicket(fixture) };
+}
+
+for (const point of ['after-effect', 'after-completion'] as const)
+  test(`a ready-for-qa resumed after its label that cannot fetch main takes that label down: ${point}`, async (t) => {
+    const { fixture, executionRecord } = await diedAtReadyForQa(t, { effect: 'end-label', point, failures: 3 });
+    assert.deepEqual([...fixture.gh.labels], ['gg:state:ready-for-qa'], 'the label landed before gg died');
+    const result = await interpreter.runExecution({ ...fixture.options, record: executionRecord });
+
+    assert.equal(result.outcome, 'needs-human', JSON.stringify(result));
+    assert.deepEqual([...fixture.gh.labels], ['gg:state:needs-human']);
+  });
+
+test('a run stop while a ready-for-qa resumed after its label waits to fetch main takes that label down', async (t) => {
+  const { fixture, executionRecord } = await diedAtReadyForQa(t, { effect: 'end-label', failures: 1 });
+  const { result } = await backoffRunStop.runStoppedInBackoff(fixture, { executionRecord });
+
+  assert.equal(result.outcome, 'needs-human', JSON.stringify(result));
+  assert.deepEqual([...fixture.gh.labels], ['gg:state:needs-human']);
+});
+
+for (const effect of ['end-comment', 'end-label'] as const)
+  test(`a human's needs-human label set as a resumed ready-for-qa waits to fetch stays alone: ${effect}`, async (t) => {
+    const { fixture, executionRecord } = await diedAtReadyForQa(t, { effect, failures: 1 });
+    fixture.clock.onSleep = () => {
+      fixture.gh.labels.add('gg:state:needs-human');
+    };
+    const result = await interpreter.runExecution({ ...fixture.options, record: executionRecord });
+
+    assert.equal(result.outcome, 'abandoned', JSON.stringify(result));
+    assert.deepEqual([...fixture.gh.labels], ['gg:state:needs-human']);
+  });
 
 // A fixture whose red call hangs until cancelled, and a promise that settles once that call has started.
 async function hangingRed(t: TestContext) {

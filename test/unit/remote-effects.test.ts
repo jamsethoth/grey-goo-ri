@@ -113,7 +113,7 @@ function baseFetches(context: support.ExecutionContext, fetches: (Error | string
 test('a fetch of the base that fails transiently is made again after each of its two waits', async (t) => {
   const { context, executionRecord, sleeps } = await support.executionContext(t);
   baseFetches(context, [remoteFailures.fetchError(), remoteFailures.fetchError(), 'abc']);
-  assert.equal(await remoteEffects.latestBase(context), 'abc');
+  assert.equal(await remoteEffects.latestBase(context, 'main'), 'abc');
   assert.deepEqual(sleeps, [60_000, 120_000]);
   assert.deepEqual(executionRecord.retries, {}, 'no budget is saved');
 });
@@ -122,7 +122,7 @@ test('a third failed fetch of the base says its retries ran out, with no Action 
   const { context, executionRecord, sleeps } = await support.executionContext(t);
   const last = remoteFailures.fetchError();
   baseFetches(context, [remoteFailures.fetchError(), remoteFailures.fetchError(), last]);
-  const err = await support.rejection(remoteEffects.latestBase(context));
+  const err = await support.rejection(remoteEffects.latestBase(context, 'main'));
   assert.ok(err instanceof effectErrors.RetriesExhaustedError);
   assert.equal(err.cause, last);
   assert.deepEqual(err.spent, { failureClass: 'transient', status: null, count: 2, effect: null });
@@ -136,21 +136,21 @@ test('a fetch of the base that fails for good is not made again', async (t) => {
     stderr: "fatal: Authentication failed for 'https://github.com/o/r.git/'",
   });
   baseFetches(context, [refused]);
-  assert.equal(await support.rejection(remoteEffects.latestBase(context)), refused);
+  assert.equal(await support.rejection(remoteEffects.latestBase(context, 'main')), refused);
   assert.deepEqual(sleeps, []);
 });
 
 test('a base branch origin does not have is an error naming it', async (t) => {
   const { context } = await support.executionContext(t);
   baseFetches(context, [null]);
-  await assert.rejects(remoteEffects.latestBase(context), /^Error: origin has no branch main to compare/);
+  await assert.rejects(remoteEffects.latestBase(context, 'main'), /^Error: origin has no branch main to compare/);
 });
 
 test('a run stop latched before a fetch of the base is made again ends the Execution before the wait', async (t) => {
   const { context, sleeps } = await support.executionContext(t);
   context.runState.stop = { failureClass: 'auth', ticket: 21, source: 'push' };
   baseFetches(context, [remoteFailures.fetchError()]);
-  const err = await support.rejection(remoteEffects.latestBase(context));
+  const err = await support.rejection(remoteEffects.latestBase(context, 'main'));
   assert.ok(err instanceof effectErrors.EarlyTerminalError);
   assert.deepEqual(err.ending, {
     next: 'run-stopped',
@@ -164,7 +164,7 @@ test('an ending found while a fetch of the base waited for the repo lock is pass
   const { context, sleeps } = await support.executionContext(t);
   const ending = new effectErrors.EarlyTerminalError({ next: 'hold', reason: 'Held on an HTTP 502.' });
   baseFetches(context, [ending]);
-  assert.equal(await support.rejection(remoteEffects.latestBase(context)), ending);
+  assert.equal(await support.rejection(remoteEffects.latestBase(context, 'main')), ending);
   assert.deepEqual(sleeps, []);
 });
 

@@ -225,14 +225,23 @@ export async function remoteRead<Result>(
   }
 }
 
+// Reads the Ticket's labels again after a wait, and ends the Execution when a person set needs-human meanwhile.
+async function checkOverride({ record: executionRecord, gh, cwd, labelPrefix }: sideEffect.EffectContext) {
+  const issueLabels = gh.labelNames(await gh.viewIssue(executionRecord.ticket, cwd));
+  const overridden = reconcile.humanOverride(executionRecord, issueLabels, labelPrefix);
+  if (overridden) throw new effectErrors.EarlyTerminalError(overridden);
+}
+
 // The commit origin's base branch is at now, fetched for each comparison of a Ticket's change with it: the last fetched
 // copy can be behind a Ticket's branch that main was merged into elsewhere (#612). A transient failure is retried as a
 // remote Action's is, but in memory and with no Event, since no Action of the Flow makes this fetch; then the failure
 // is a fault. The last copy never stands in for the fetch.
-export async function latestBase(context: sideEffect.EffectContext): Promise<string> {
-  const { ticket, worktree, base } = context.record;
+export async function latestBase(context: sideEffect.EffectContext, base: string): Promise<string> {
+  const { ticket, worktree } = context.record;
   for (let retries = 0; ; retries++) {
     try {
+      // A person may have set needs-human during the wait, and no remote Action need follow to see it.
+      if (retries) await checkOverride(context);
       const sha = await attempt.whileBusy(context, () => context.git!.remoteSha(worktree, base));
       if (sha === null) throw new Error(`origin has no branch ${base} to compare the Ticket's change with`);
       return sha;
@@ -365,14 +374,8 @@ export async function lockGuard(
   args: unknown[],
   git: Pick<effects.EvidenceGit, 'remoteSha'>,
 ): Promise<{ skip: boolean } | undefined> {
-  const { record: executionRecord, gh, cwd } = context;
   checkStop(context, { retrying: false, during: 'a repo-lock wait' });
-  const overridden = reconcile.humanOverride(
-    executionRecord,
-    gh.labelNames(await gh.viewIssue(executionRecord.ticket, cwd)),
-    context.labelPrefix,
-  );
-  if (overridden) throw new effectErrors.EarlyTerminalError(overridden);
+  await checkOverride(context);
   if (verb !== 'push') return undefined;
   const [worktree, branch, sha] = args as [string, string, string];
   return { skip: (await git.remoteSha(worktree, branch)) === sha };

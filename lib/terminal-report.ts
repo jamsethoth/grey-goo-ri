@@ -32,6 +32,8 @@ export interface TerminalContext extends sideEffect.EffectContext {
     diffStats(worktree: string, base: string, to?: string): Promise<DiffStatsFile[]>;
   };
   events: ReturnType<typeof events.eventLog>;
+  // The configured base branch, which the PR is opened against.
+  base?: string;
   run: string;
   publicText: (text: string) => string;
   enter: (actionIdentity: marker.ActionIdentity) => Promise<void>;
@@ -235,12 +237,22 @@ const landsWithLabel = label.keepOpen(
   ({ add, remove }) => new Error(`label update ${JSON.stringify({ add, remove })} failed`),
 );
 
+// The State Label of an end this report interrupted, when gg set it or may have: a Terminal resumed after its label can
+// still fail or be stopped in its fetch of the base. needs-human is left out, since a person may have set it.
+function interruptedEnds({ record: executionRecord, labelPrefix }: TerminalContext, name: string): string[] {
+  return labels.END_STATES.filter((end) => end !== name && end !== labels.NEEDS_HUMAN)
+    .map(labels.labelsFor(labelPrefix).state)
+    .filter((stateLabel) => label.intendsToAdd(executionRecord, stateLabel));
+}
+
 // The end's State Label replaces in-progress; an abandonment, under the human's label, only takes labels down.
-function setStateLabel(context: TerminalContext, { name, stop }: Reporting) {
+async function setStateLabel(context: TerminalContext, { name, stop }: Reporting) {
   const { record: executionRecord, labelPrefix } = context;
   const state = labels.labelsFor(labelPrefix).state;
-  const change = { add: stop?.abandoned ? [] : [state(name)], remove: [state('in-progress'), ...asked(context)] };
-  return tolerated(
+  const others = [...interruptedEnds(context, name), ...asked(context)];
+  if (stop?.abandoned && !stop.inProgress && !others.length) return;
+  const change = { add: stop?.abandoned ? [] : [state(name)], remove: [state('in-progress'), ...others] };
+  await tolerated(
     context,
     stop,
     terminalAction(context, terminalActionIdentity(name, stop)('label'), {
@@ -307,7 +319,7 @@ function landedState(name: string, stop: record.TerminalStop | null): string {
 // The Ticket's change counted against origin's base as it is now: gg never moves the local one.
 async function diffStatsOf(context: TerminalContext) {
   const { worktree, configurationSnapshot } = context.record;
-  const latestBase = await remoteEffects.latestBase(context);
+  const latestBase = await remoteEffects.latestBase(context, context.base!);
   const files = await attempt.whileBusy(context, () => context.git.diffStats(worktree, latestBase));
   return events.diffStats(files, configurationSnapshot!.testPaths);
 }
@@ -329,7 +341,7 @@ export async function report(
   // The Epic's planning Flow replans, so needs-replan posts the same comment there (W9).
   if (name === 'needs-replan' && executionRecord.epic)
     await postComment(context, reporting, { number: executionRecord.epic, effect: 'epic-comment' });
-  if (!stop?.abandoned || stop.inProgress || asked(context).length) await setStateLabel(context, reporting);
+  await setStateLabel(context, reporting);
   executionRecord.state = landedState(name, stop);
   // The final state and ticket_end commit together: a Terminal has landed in both or in neither.
   context.database.save(executionRecord, () =>

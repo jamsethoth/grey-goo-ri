@@ -706,3 +706,30 @@ test("a human's needs-human label set while ready-for-qa waits to fetch main aga
   assert.equal(result.outcome, 'abandoned', JSON.stringify(result));
   assert.deepEqual([...fixture.gh.labels], ['gg:state:needs-human'], 'never replaced by ready-for-qa');
 });
+
+test("a human's needs-human label set while a review's Brief waits to fetch main again spares its Agent", async (t) => {
+  const fixture = await reviewFixture(t, okReview);
+  remoteFailures.failBaseFetch(fixture, 1);
+  fixture.clock.onSleep = () => {
+    fixture.gh.labels.add('gg:state:needs-human');
+  };
+  const result = await interpreter.runExecution(fixture.options);
+
+  assert.equal(result.outcome, 'abandoned', JSON.stringify(result));
+  assert.equal(fixture.harness.calls.length, 2, 'red and green alone');
+});
+
+test("a human's needs-human label is kept when the label read after the last wait to fetch main fails", async (t) => {
+  const fixture = await golden.fixture(t);
+  remoteFailures.failBaseFetch(fixture, 2);
+  fixture.clock.onSleep = (ms) => {
+    if (ms !== 120_000) return;
+    fixture.gh.labels.add('gg:state:needs-human');
+    fixture.gh.fail({ matches: (args: string[]) => args[0] === 'issue' && args[1] === 'view', status: 502 });
+  };
+  const result = await interpreter.runExecution(fixture.options);
+
+  assert.deepEqual(fixture.sleeps, [60_000, 120_000], 'the failed label read spent the last retry');
+  assert.equal(result.outcome, 'abandoned', JSON.stringify(result));
+  assert.equal(ticketComments(fixture).length, 0, 'no fault comment under the label');
+});

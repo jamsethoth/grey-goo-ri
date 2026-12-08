@@ -120,7 +120,7 @@ async function briefOf(runContext: RunContext, briefed: Attempt, commands: Recor
     // ones, read git only for a Brief that names them. The diff is against origin's base as it is now: gg never moves
     // the local one.
     diff: async () => {
-      const latestBase = await remoteEffects.latestBase(runContext);
+      const latestBase = await remoteEffects.latestBase(runContext, base!);
       return attempt.whileBusy(runContext, () => git.branchDiff(executionRecord.worktree, latestBase));
     },
     // A red Visit that needed no test committed none (N6), so no test file changed since.
