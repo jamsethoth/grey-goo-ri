@@ -370,8 +370,10 @@ branch equal to its base is pushed and no PR is created for one (ADR 0034). Its 
 
 A failed Check that the claimed token requires starts a recovery pass, while the Procedure's `recover` has one left,
 when its kind can recover from the failure and it does not set `recoverable: false`: a `command` Check from a non-zero
-exit, a `tests-fail` Check from the failures named above, a `response` Check from any failure, and a `repeat` Check from
-none. A Check with no `recoverBrief` gets gg's own section, which gives its reason and its output, each when it has one.
+exit other than 127 (the command could not start), a `tests-fail` Check from the failures named above, a `response`
+Check from any failure, and a `repeat` Check from none. A Check whose command changed the worktree fails and starts none,
+whatever its exit. A Check with no `recoverBrief` gets gg's own section, which gives its reason and its output, each when
+it has one.
 
 An `await-approval` Action's `decision` is `{ outcome, actor, reply }`: the Decision's value, its actor's login, and the
 reply its actor wrote in non-blank comments (3.5), or `null` when there is none.

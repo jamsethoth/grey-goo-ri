@@ -100,6 +100,30 @@ test('golden: a repeated review escalates', async (t) => {
   });
 });
 
+test('a failed repeat Check its Claim requires starts no recovery pass', async (t) => {
+  const repeated = reviewed(review('changes', [MAJOR]));
+  const responses = {
+    [reviewCall(1)]: repeated,
+    [fixCall('implementer-fix')]: fixed({ 'lib/add.mjs': 'export const add = (a, b) => a + b; // tried\n' }),
+    [reviewCall(2)]: repeated,
+    [keys.responseKey({ vertex: 'reviewer', visit: 2, action: 'review', recovery: 1 })]: repeated,
+  };
+  const configure = (configured: GoldenConfig) => {
+    const procedure = configured.procedures.review!;
+    (procedure.claimTokens as Record<string, object>).changes = { requires: ['repeat'] };
+    procedure.recover = configured.procedures.implement!.recover;
+  };
+  const fixture = await runReview(await reviewFixture(t, responses, { configure }));
+
+  const second = fixture.actions.filter((event) => event.vertex === 'reviewer' && event.visit === 2);
+  assert.deepEqual(
+    second.map((event) => event.action),
+    ['review', 'review-pass', 'repeat'],
+    'the reviewer is asked once',
+  );
+  assert.deepEqual(second[2]!.signals.checks, [{ id: 'repeat', kind: 'repeat', state: 'failed', tree: null }]);
+});
+
 // changes -> implementer-fix (max 2), and implementer-fix has max 1 with its own exhausted target.
 const fixBoundSetup = (t: TestContext, changes: Record<string, unknown>) =>
   reviewFixture(
