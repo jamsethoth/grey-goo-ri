@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { type TestContext, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -8,19 +8,25 @@ import * as integrity from '../../lib/integrity.ts';
 import * as interpreter from '../../lib/interpreter.ts';
 import * as reconcile from '../../lib/reconcile.ts';
 import * as record from '../../lib/record.ts';
+import * as run from '../../lib/run.ts';
 import * as stateDatabase from '../../lib/state-database/index.ts';
 import type * as writeAhead from '../../lib/write-ahead.ts';
+import * as approvalFlow from '../support/approval-flow.ts';
 import * as golden from '../support/golden.ts';
 import * as goldenRun from '../support/golden-run.ts';
 import * as crashResume from '../support/crash-resume.ts';
 import * as effectFixture from '../support/effect-fixture.ts';
+import * as executionContext from '../support/execution-context.ts';
 import * as executionReads from '../support/execution-reads.ts';
 import * as fallbackFlow from '../support/fallback-flow.ts';
 import * as firstVisit from '../support/first-visit.ts';
 import * as keys from '../support/keys.ts';
 import * as namedFlow from '../support/named-flow.ts';
 import * as pinnedValue from '../support/pinned-value.ts';
+import * as remoteFailures from '../support/remote-failures.ts';
 import * as resetInterruption from '../support/reset-interruption.ts';
+import * as reviewFlow from '../support/review-flow.ts';
+import * as runFixture from '../support/run-fixture.ts';
 import * as tempDirectory from '../support/temp-directory.ts';
 
 // The Ticket branch's log from its head: two commits since the base, the base, and the commit the base was cut from.
@@ -339,4 +345,84 @@ test('a Visit resumed at the Vertex its launch hold stopped continues', async (t
 
   executionRecord.cursor = { vertex: 'green', visit: 2, action: null, recovery: 0, attempt: 1 };
   assert.equal((await decide(executionRecord)).next, 'continue');
+});
+
+const { NEEDS_HUMAN_LABEL } = executionContext;
+const stateLabels = (fixture: runFixture.RunFixture) =>
+  [...fixture.gh.labels].filter((name) => name.startsWith('gg:state:'));
+
+// A Ticket that waited at its approve Vertex, ended at gg's own needs-human when the owner rejected it, and waits there
+// again after gg work resume: the write-ahead log still holds the stop's label (#643).
+async function waitingAfterResume(t: TestContext) {
+  const fixture = runFixture.fixture(t);
+  const { procedures, flows } = fixture.options.config.repository;
+  procedures.approval = { actions: [{ id: 'ask', do: 'await-approval', decisions: ['approved', 'rejected'] }] };
+  const { vertices } = flows.default!.ticket;
+  vertices.green!.route = { ok: 'approve' };
+  vertices.approve = { procedure: 'approval', route: { approved: 'publish', rejected: { end: 'needs-human' } } };
+  fixture.gh.permissions.set(approvalFlow.OWNER, 'write');
+  await run.runTarget(fixture.options);
+  fixture.gh.humanAddsLabel(approvalFlow.REJECTED_LABEL, approvalFlow.OWNER);
+  await run.runTarget(fixture.options);
+  assert.deepEqual(stateLabels(fixture), [NEEDS_HUMAN_LABEL], 'gg stopped the Ticket');
+  const [waiting] = await run.runTarget({ ...fixture.options, resume: { vertex: 'approve' } });
+  assert.equal(waiting?.outcome, 'pending', 'the resumed Ticket waits again');
+  return fixture;
+}
+
+test("a person's needs-human label abandons a Ticket that waits again after gg's own stop and a resume", async (t) => {
+  const fixture = await waitingAfterResume(t);
+  fixture.gh.humanAddsLabel(NEEDS_HUMAN_LABEL, approvalFlow.OWNER);
+
+  const [result] = await run.runTarget(fixture.options);
+  assert.equal(result?.outcome, 'abandoned');
+  assert.equal(executionReads.loadTicket(fixture).state, 'abandoned');
+  assert.deepEqual(stateLabels(fixture), [NEEDS_HUMAN_LABEL], "the person's label stays, alone");
+});
+
+test("a person's needs-human label abandons a resumed Ticket that also carries a Decide Label", async (t) => {
+  const fixture = await waitingAfterResume(t);
+  fixture.gh.humanAddsLabel(approvalFlow.APPROVED_LABEL, approvalFlow.OWNER);
+  fixture.gh.humanAddsLabel(NEEDS_HUMAN_LABEL, approvalFlow.OWNER);
+
+  const [result] = await run.runTarget(fixture.options);
+  assert.equal(result?.outcome, 'abandoned');
+  assert.equal(executionReads.loadTicket(fixture).state, 'abandoned');
+  assert.deepEqual(stateLabels(fixture), [NEEDS_HUMAN_LABEL], "the person's label stays, alone");
+  assert.equal(fixture.gh.pr()?.isDraft, true, 'nothing is published');
+});
+
+// Stops the Ticket at gg's own needs-human by failing every fetch of main, then resumes it at `vertex`, where a person
+// sets needs-human while gg waits to fetch main again. Gives the resumed Run's result.
+async function labelledInFetchWait(fixture: runFixture.RunFixture, vertex: string) {
+  remoteFailures.failBaseFetch(fixture, 3);
+  await run.runTarget(fixture.options);
+  assert.deepEqual(stateLabels(fixture), [NEEDS_HUMAN_LABEL], 'gg stopped the Ticket');
+  remoteFailures.failBaseFetch(fixture, 1);
+  const { sleep } = fixture.clock;
+  fixture.clock.sleep = async (ms) => {
+    fixture.gh.humanAddsLabel(NEEDS_HUMAN_LABEL, approvalFlow.OWNER);
+    await sleep(ms);
+  };
+  const [result] = await run.runTarget({ ...fixture.options, resume: { vertex } });
+  return result;
+}
+
+test("a person's needs-human label set while a resumed Ticket's review waits to fetch spares its Agent", async (t) => {
+  const secondReview = keys.responseKey({ vertex: 'reviewer', visit: 2, action: 'review' });
+  const responses = firstVisit.firstVisitWith({ [secondReview]: reviewFlow.reviewed(reviewFlow.review('ok')) });
+  const fixture = runFixture.fixture(t, { responses, fullFlow: true });
+
+  const result = await labelledInFetchWait(fixture, 'reviewer');
+  assert.equal(result?.outcome, 'abandoned');
+  assert.equal(fixture.harness.calls.length, 2, 'red and green alone');
+  assert.deepEqual(stateLabels(fixture), [NEEDS_HUMAN_LABEL], "the person's label stays, alone");
+});
+
+test("a person's needs-human label set while a resumed Ticket's ready-for-qa waits to fetch abandons it", async (t) => {
+  const fixture = runFixture.fixture(t);
+
+  const result = await labelledInFetchWait(fixture, 'publish');
+  assert.equal(result?.outcome, 'abandoned');
+  assert.deepEqual(stateLabels(fixture), [NEEDS_HUMAN_LABEL], "the person's label stays, alone");
 });
