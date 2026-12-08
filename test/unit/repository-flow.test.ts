@@ -13,6 +13,16 @@ const { answer, applies, call, clarifyResponse, forOwner, minor, question, revie
   call: exampleRun.call,
 };
 
+// `count` questions, on the topics `<topic> 1`, `<topic> 2` and so on.
+const questions = (count: number, topic: string) =>
+  Array.from({ length: count }, (_, index) => question(`Q${index + 1}`, `${topic} ${index + 1}`));
+
+// Clarify's Visit 1 asking six questions, then `second` in its recovery pass (#644).
+const asksSixThen = (second: ReturnType<typeof question>[]) => ({
+  [call('clarify', 1, 'clarify')]: { files: {}, response: clarifyResponse(questions(6, 'first')) },
+  [call('clarify', 1, 'clarify', { recovery: 1 })]: { files: {}, response: clarifyResponse(second) },
+});
+
 // The Ticket #613's DoD names: two question rounds, a Clarify with none, then one owner batch that is applied.
 const SCENARIO = {
   responses: {
@@ -195,13 +205,15 @@ test('a passing review with minors after two applied batches publishes without a
 });
 
 // The most Attempts one Visit of `procedure` takes to end with `outcome`, with no Harness retry: one an Action, after
-// each recovery pass it may take, which runs the Agent and every Check again. Only a command or tests-fail Check that a
-// Claim requires starts one. A failed or stopped Visit runs nothing after its Checks.
+// each recovery pass it may take, which runs the Agent and every Check again. Any Check but a repeat that a Claim
+// requires starts one (#644 Q1 A). A failed or stopped Visit runs nothing after its Checks.
 function attemptsOf(procedure: repositoryFlow.RepositoryProcedure, outcome: string) {
   const required = Object.values(procedure.claimTokens ?? {}).flatMap((token) => token.requires ?? []);
   const recovers = procedure.actions.some(
     (action) =>
-      required.includes(action.id) && ['command', 'tests-fail'].includes(action.kind!) && action.recoverable !== false,
+      required.includes(action.id) &&
+      ['command', 'tests-fail', 'response'].includes(action.kind!) &&
+      action.recoverable !== false,
   );
   const { max = 0 } = (recovers ? (procedure.recover ?? {}) : {}) as { max?: number };
   const pass = procedure.actions.filter((action) => ['agent', 'check'].includes(action.do)).length;
@@ -244,8 +256,8 @@ function longestPath() {
   return from(entry as string, {}, {});
 }
 
-// The count above against gg's own, in a Run whose every Visit takes each recovery pass it can: Clarify's Check starts
-// none, and the first green is stopped by its Claim.
+// The count above against gg's own, in a Run whose every Visit takes each recovery pass it can; the first green is
+// stopped by its Claim.
 test('each Visit of a Run takes the Attempts the longest path counts for it', async (t) => {
   const red = (text: string) => ({
     files: { 'test/adds.test.mjs': exampleRun.requires('lib/add.mjs', text) },
@@ -257,6 +269,7 @@ test('each Visit of a Run takes the Attempts the longest path counts for it', as
   const again = { recovery: 1 };
   const fixture = await repositoryFlow.repositoryFixture(t, {
     ...repositoryFlow.cleanPass(),
+    ...asksSixThen([]),
     [call('red', 1, 'red')]: unwritten,
     [call('red', 1, 'red', again)]: red('a - b'),
     [call('green', 1, 'green')]: broken,
@@ -267,7 +280,6 @@ test('each Visit of a Run takes the Attempts the longest path counts for it', as
     [call('green', 2, 'green', again)]: { files: exampleRun.ADD, response: repositoryFlow.greenResponse() },
   });
   const { result, events } = await repositoryFlow.runAnswering(fixture, []);
-  assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
   const count = (vertex: string, visit: number) =>
     events.filter((event) => event.type === 'action' && event.vertex === vertex && event.visit === visit).length;
   const ended = events.filter((event) => event.type === 'visit_end');
@@ -279,6 +291,7 @@ test('each Visit of a Run takes the Attempts the longest path counts for it', as
       attemptsOf(repositoryFlow.procedureAt(vertex)!, outcome as string),
     ]),
   );
+  assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
 });
 
 // A Ticket inside every Bound must not end at the Action Cap, so a later Vertex or Bound may need a higher one (#616).
@@ -293,8 +306,7 @@ test('a Clarify round reaches the owner with 1 to 5 questions and never with 6',
   const procedure = repositoryFlow.procedureAt('clarify');
   assert.ok(procedure, 'the clarify Vertex runs a Procedure');
   const asked = [1, 2, 3, 4, 5, 6].map((count) => {
-    const questions = Array.from({ length: count }, (_, index) => question(`Q${index + 1}`, `topic ${index + 1}`));
-    const response = clarifyResponse(questions);
+    const response = clarifyResponse(questions(count, 'topic'));
     return [count, repositoryFlow.visitOutcome(procedure, response) === 'questions'];
   });
   assert.deepEqual(asked, [
@@ -305,6 +317,24 @@ test('a Clarify round reaches the owner with 1 to 5 questions and never with 6',
     [5, true],
     [6, false],
   ]);
+});
+
+test('a Clarify that asks six questions, then five when asked again, puts the five to the owner', async (t) => {
+  const fixture = await repositoryFlow.repositoryFixture(t, asksSixThen(questions(5, 'second')));
+  const { result } = await repositoryFlow.runAnswering(fixture, []);
+  assert.deepEqual(exampleRun.visited(fixture), ['baseline', 'clarify', 'owner-questions']);
+  assert.equal(result.outcome, 'pending', JSON.stringify(result));
+  assert.equal(repositoryFlow.ticketComments(fixture, 'Which second 5?').length, 1, 'the second list is posted');
+  assert.equal(repositoryFlow.ticketComments(fixture, 'Which first 1?').length, 0, 'the first list is not');
+});
+
+test('a Clarify that asks six questions in both passes ends at needs-human and posts neither list', async (t) => {
+  const fixture = await repositoryFlow.repositoryFixture(t, asksSixThen(questions(6, 'second')));
+  const { result } = await repositoryFlow.runAnswering(fixture, []);
+  assert.equal(fixture.harness.calls.length, 2, 'Clarify is asked again once');
+  assert.deepEqual(exampleRun.visited(fixture), ['baseline', 'clarify', 'needs-human']);
+  assert.equal(result.outcome, 'needs-human', JSON.stringify(result));
+  assert.deepEqual(repositoryFlow.ticketComments(fixture, 'Which '), []);
 });
 
 // Where each kind of review goes: the routing before #613, which its Q5 A keeps, but a passing review, whatever it
