@@ -206,8 +206,8 @@ function printed(value: unknown, ref: string, item: unknown) {
 // A Brief reads gg's context beside the Vertex's own outputs and `inputs` (the scope a reference reads), and prints an
 // object as JSON. A value is computed only when the Brief names it (U1); the interpreter passes the diff and changed
 // test files as functions, since they read git. `first` lets a template separate History entries as a join would.
-// A recovery Brief section reads its Check's `id`, `kind`, `command` line, `output` and `failure` (`failure.missing`
-// when the kind recorded that failure).
+// A recovery Brief section reads its Check's `id`, `kind`, `command` line, `output`, `reason` and `failure`
+// (`failure.missing` when the kind recorded that failure).
 // `text` is the template a Source declares.
 export function brief(text: string, { commands = {}, history = [], failure, ...context }: BriefContext) {
   const emit = (value: unknown, { name: ref }: { name: string }, _fenced: boolean, item: unknown) =>
