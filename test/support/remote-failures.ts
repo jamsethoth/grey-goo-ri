@@ -30,8 +30,8 @@ export const fetchError = () =>
     stdout: '',
     stderr: "fatal: unable to access 'https://github.com/o/r.git/': Could not resolve host: github.com",
   });
-// Fails the fixture's next `times` fetches of main so.
-export function failBaseFetch(fixture: { options: { deps: Pick<runContext.Deps, 'git'> } }, times: number): void {
+// Fails the next `times` fetches of main so, of a golden Execution or a gg run.
+export function failBaseFetch(fixture: { options: { deps: runContext.Deps } }, times: number): void {
   const git = fixture.options.deps.git;
   let left = times;
   fixture.options.deps.git = {

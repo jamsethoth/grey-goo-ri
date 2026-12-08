@@ -493,6 +493,23 @@ test('a waiting Ticket a person abandons, resumes and abandons again keeps only 
   assert.deepEqual(shown(fixture), { state: 'abandoned', labels: ['gg:state:needs-human'], stops: [] });
 });
 
+// Here the abandonment ends a Run in progress, and gg:state:in-progress is the only label it has to take down.
+test('a Ticket a person abandons while gg waits to fetch main, twice, keeps only their label (#642)', async (t) => {
+  const fixture = runFixture.fixture(t);
+  const { sleep } = fixture.clock;
+  fixture.clock.sleep = async (ms) => {
+    fixture.gh.humanAddsLabel('gg:state:needs-human', approvalFlow.OWNER);
+    await sleep(ms);
+  };
+  const abandoned = { state: 'abandoned', labels: ['gg:state:needs-human'], stops: [] };
+  remoteFailures.failBaseFetch(fixture, 1);
+  await run.runTarget(fixture.options);
+  assert.deepEqual(shown(fixture), abandoned, 'the first abandonment');
+  remoteFailures.failBaseFetch(fixture, 1);
+  await resumeAt(fixture, 'publish');
+  assert.deepEqual(shown(fixture), abandoned, 'the second');
+});
+
 // gg exits in a Ticket's report, once the cursor is saved at the report's first Action and before that Action's intent.
 const exitInReport = (t: TestContext, report: 'needs-human' | 'done') =>
   caseDatabase.failSaves(
