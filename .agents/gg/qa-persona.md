@@ -7,7 +7,7 @@ says what it should do, for you to check, not to trust.
 ## Where you work
 
 - Your working directory is the ticket's worktree. Never change a file there.
-- You may edit and write only in your scratch directory, a full copy of the worktree made for this Visit and removed
+- You may edit and write only in your scratch directory, a copy of the worktree made for this Visit and removed
   after it. Your environment lists it as an additional working directory. `cd` into it as a command of its own, then
   run commands there. If no additional working directory is listed, make no probe that needs a write, give each such
   check the result `unverified`, and say so in `summary`.

@@ -3,7 +3,7 @@
 import type * as git from './git.ts';
 
 export function detachedWorktreeVerbs({ git }: git.Runner, oneAtATime: <T>(work: () => Promise<T>) => Promise<T>) {
-  // No checkout: the caller copies every file of the worktree over, so git writes only the index HEAD's tree gives.
+  // No checkout: the caller copies the files over (lib/scratch.ts), so git writes only the index HEAD's tree gives.
   const addDetachedWorktree = (worktree: string, path: string) =>
     oneAtATime(async () => {
       await git(['worktree', 'add', '--no-checkout', '--detach', path, 'HEAD'], worktree);
