@@ -465,7 +465,7 @@ test('every object holding a count, left out, null or a string, leaves each coun
   assert.deepEqual(broken, []);
 });
 
-// The status comes from is_error, never the subtype, which says success on an API failure.
+// An API failure's result line says subtype success: its is_error makes the call a failure.
 test('a result that is an error with no error line before it is unknown', () => {
   const result = withField(lineOf(SUCCESS, 'result/success'), 'is_error', true);
   const read = claudeStream.read([...SUCCESS.slice(0, -1), result]);
@@ -486,6 +486,26 @@ test('the max budget subtype is a budget failure', () => {
     { failure: failureOf(read), finalEventSubtype: read.finalEventSubtype },
     { failure: { failureClass: 'budget', retryAfterMs: null }, finalEventSubtype: 'error_max_budget_usd' },
   );
+});
+
+// Claude recovered from the retry and went on to give up on the schema (#634): the retry is not what ended the call.
+test('an api_retry before Claude gave up on the schema does not make the call a failure', () => {
+  const retry = only(lines('api-retry'), 'system/api_retry').slice(-1);
+  const read = claudeStream.read(afterInit(lines('gave-up'), retry));
+  assert.deepEqual(
+    { failure: failureOf(read), response: read.response, finalEventSubtype: read.finalEventSubtype },
+    { failure: null, response: null, finalEventSubtype: 'error_max_structured_output_retries' },
+  );
+});
+
+// A call that lacked a tool is held, whatever it answered, so giving up on the schema is no way past the init check.
+test('a call Claude gave up on after a plugin failed to load fails for the plugin, not the answer', () => {
+  const recorded = lines('gave-up');
+  const init = withField(lineOf(recorded, 'system/init'), 'plugin_errors', [{ plugin: 'x', message: 'boom' }]);
+  assert.deepEqual(claudeStream.read([init, ...recorded.slice(1)]).failure, {
+    failureClass: 'unknown',
+    message: 'the init line reported plugin or MCP server errors',
+  });
 });
 
 test('a stream with no result line is an unknown failure with no subtype and no totals', () => {

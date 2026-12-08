@@ -338,19 +338,18 @@ test(
     // the shell is the linked child's grandparent: cmd.exe, then linked-starter.ts
     const parentOf = (pid: number) =>
       containment.processes(realKernel32!).find((entry) => entry.pid === pid)?.parentPid;
-    type Walk = (...args: Parameters<containment.Kernel32['Process32FirstW']>) => number;
-    const reading =
-      (read: Walk): Walk =>
-      (snapshot, entry) => {
-        const more = read(snapshot, entry);
-        if (more && (entry as Buffer).readUInt32LE(8) === older)
-          (entry as Buffer).writeUInt32LE(parentOf(parentOf(pidIn(pidFile)) ?? 0) ?? 0, 32);
-        return more;
-      };
     const kernel32 = withKernel32({
       CreateJobObjectW: () => 0n,
-      Process32FirstW: reading((...read) => realKernel32!.Process32FirstW(...read)),
-      Process32NextW: reading((...read) => realKernel32!.Process32NextW(...read)),
+      NtQuerySystemInformation: (...query) => {
+        const status = realKernel32!.NtQuerySystemInformation(...query);
+        const list = query[1] as Buffer; // entries chained by the offset at byte 0, pid at 80, parent pid at 88
+        for (let base = 0, next = 1; status === 0 && next; base += next) {
+          next = list.readUInt32LE(base);
+          if (Number(list.readBigUInt64LE(base + 80)) === older)
+            list.writeBigUInt64LE(BigInt(parentOf(parentOf(pidIn(pidFile)) ?? 0) ?? 0), base + 88);
+        }
+        return status;
+      },
     });
     const { result, ready } = await timedOutShell.timeOutWhen(
       commandLine,

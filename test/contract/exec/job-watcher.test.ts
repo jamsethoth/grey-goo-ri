@@ -17,7 +17,7 @@ import * as processProbe from '../../support/process-probe.ts';
 import * as options from '../../support/shell-case-options.ts';
 
 const ERROR_ACCESS_DENIED = 5;
-const STATUS_UNSUCCESSFUL = 0xc000_0001;
+const { eachListRead, STATUS_UNSUCCESSFUL } = kernel32Doubles;
 
 // A running process this test starts, by its pid, ended after the case.
 async function outside(t: TestContext, name: string) {
@@ -60,7 +60,7 @@ const standIn = (holds = true): containment.Job => ({
 });
 
 // Cleanup's last poll with an opened and a closed process outside the job, gg's thread's snapshots counted from its
-// first: closed(snapshots) says whether the closed one refuses gg, failsFrom the snapshot whose process query fails,
+// first: closed(snapshots) says whether the closed one refuses gg, failsFrom the snapshot from which each read fails,
 // and endsAt the snapshot before which the closed one ends and leaves the list; without holds the job holds no process,
 // so the closed one is the only escapee left to link. memberReads is how many reads of the job's members still give
 // this process, as a starter that leaves the job; periodic runs the watcher's polls every 50 ms and waits for a second
@@ -75,12 +75,11 @@ async function cleanupOf(
   const real = kernel32Doubles.realKernel32!;
   let [snapshots, denied, unlisted] = [0, false, endsAt === Infinity];
   const kernel32 = kernel32Doubles.withKernel32({
-    CreateToolhelp32Snapshot: (...args) => {
-      if (++snapshots === endsAt) unlisted = endUnlisted(closedPid, real);
-      return real.CreateToolhelp32Snapshot(...args);
-    },
-    NtQuerySystemInformation: (...args) =>
-      snapshots >= failsFrom ? STATUS_UNSUCCESSFUL : real.NtQuerySystemInformation(...args),
+    NtQuerySystemInformation: eachListRead((read) => {
+      snapshots = read;
+      if (read === endsAt) unlisted = endUnlisted(closedPid, real);
+      return read >= failsFrom ? STATUS_UNSUCCESSFUL : undefined;
+    }),
     OpenProcess: (access, inherit, pid) => {
       denied = pid === closedPid && closed(snapshots);
       return denied ? 0n : real.OpenProcess(access, inherit, pid);
@@ -187,7 +186,7 @@ test('cleanup ends a process its last poll held that a periodic poll saw closed'
   const real = kernel32Doubles.realKernel32!;
   let [snapshots, denied] = [0, false];
   const kernel32 = kernel32Doubles.withKernel32({
-    CreateToolhelp32Snapshot: (...args) => (snapshots++, real.CreateToolhelp32Snapshot(...args)),
+    NtQuerySystemInformation: eachListRead((read) => void (snapshots = read)),
     OpenProcess: (access, inherit, pid) => {
       denied = pid === closedPid && snapshots === 0;
       return denied ? 0n : real.OpenProcess(access, inherit, pid);
@@ -221,9 +220,7 @@ test(
     const real = kernel32Doubles.realKernel32!;
     let [snapshots, denied] = [0, false];
     const kernel32 = kernel32Doubles.withKernel32({
-      CreateToolhelp32Snapshot: (...args) => (snapshots++, real.CreateToolhelp32Snapshot(...args)),
-      NtQuerySystemInformation: (...args) =>
-        snapshots >= 2 ? STATUS_UNSUCCESSFUL : real.NtQuerySystemInformation(...args),
+      NtQuerySystemInformation: eachListRead((read) => ((snapshots = read) >= 2 ? STATUS_UNSUCCESSFUL : undefined)),
       OpenProcess: (access, inherit, pid) => {
         denied = pid === closedPid && snapshots === 0;
         return denied ? 0n : real.OpenProcess(access, inherit, pid);
@@ -249,15 +246,11 @@ test(
   },
 );
 
-const INVALID_HANDLE = 0xffff_ffff_ffff_ffffn;
-const ERROR_NO_SYSTEM_RESOURCES = 1450;
-const [ERROR_INVALID_HANDLE, ERROR_GEN_FAILURE] = [6, 31];
-// What each read the last poll makes throws when it fails: a snapshot of the system's processes, its first entry or one
-// after the third, or the job's members.
+const ERROR_GEN_FAILURE = 31;
+// What each read the last poll makes throws when it fails: the system's process list, read whole by one call, or the
+// job's members.
 const READ_FAILURES = {
-  'process list': `CreateToolhelp32Snapshot: win32 error ${ERROR_NO_SYSTEM_RESOURCES}`,
-  'first entry': `Process32FirstW/Process32NextW: win32 error ${ERROR_INVALID_HANDLE}`,
-  'fourth entry': `Process32FirstW/Process32NextW: win32 error ${ERROR_GEN_FAILURE}`,
+  'process list': 'NtQuerySystemInformation: status 0xc0000001',
   'job members': 'QueryInformationJobObject: win32 error 6',
 };
 type LastPollRead = keyof typeof READ_FAILURES;
@@ -270,24 +263,12 @@ async function lastPollReads(t: TestContext, failing = -1) {
   const closedPid = await outside(t, 'closed');
   const real = kernel32Doubles.realKernel32!;
   const reads: LastPollRead[] = [];
-  let [polled, entries, lastError] = [false, 0, 0];
-  // A read failed or denied sets the error the next GetLastError answers, once, as the thread's own last error does.
-  const fails = (read: LastPollRead, error = 0) =>
-    !polled && reads.push(read) - 1 === failing && ((lastError = error), true);
+  let [polled, denied] = [false, false];
+  const fails = (read: LastPollRead) => !polled && reads.push(read) - 1 === failing;
   const kernel32 = kernel32Doubles.withKernel32({
-    CreateToolhelp32Snapshot: (...args) =>
-      fails('process list', ERROR_NO_SYSTEM_RESOURCES) ? INVALID_HANDLE : real.CreateToolhelp32Snapshot(...args),
-    Process32FirstW: (...args) =>
-      ((entries = 1), fails('first entry', ERROR_INVALID_HANDLE)) ? 0 : real.Process32FirstW(...args),
-    Process32NextW: (...args) =>
-      ++entries === 4 && fails('fourth entry', ERROR_GEN_FAILURE) ? 0 : real.Process32NextW(...args),
-    OpenProcess: (access, inherit, pid) =>
-      pid === closedPid ? ((lastError = ERROR_ACCESS_DENIED), 0n) : real.OpenProcess(access, inherit, pid),
-    GetLastError: () => {
-      const error = lastError;
-      lastError = 0;
-      return error || real.GetLastError();
-    },
+    NtQuerySystemInformation: eachListRead(() => (fails('process list') ? STATUS_UNSUCCESSFUL : undefined)),
+    OpenProcess: (access, inherit, pid) => ((denied = pid === closedPid) ? 0n : real.OpenProcess(access, inherit, pid)),
+    GetLastError: () => (denied ? ((denied = false), ERROR_ACCESS_DENIED) : real.GetLastError()),
   });
   const job: containment.Job = {
     ...standIn(false),
@@ -335,11 +316,9 @@ test(
   "cleanup is not confirmed when the last poll's snapshot fails after a periodic poll",
   options.WIN_CASE,
   async (t) => {
-    let [reads, failed] = [0, false];
+    let reads = 0;
     const kernel32 = kernel32Doubles.withKernel32({
-      CreateToolhelp32Snapshot: () => ((failed = true), INVALID_HANDLE),
-      GetLastError: () =>
-        failed ? ((failed = false), ERROR_NO_SYSTEM_RESOURCES) : kernel32Doubles.realKernel32!.GetLastError(),
+      NtQuerySystemInformation: eachListRead(() => STATUS_UNSUCCESSFUL),
     });
     const job = { ...standIn(false), members: () => (reads++, [process.pid]) };
     const watcher = jobWatcher.watch(job, kernel32, 50);
@@ -511,17 +490,15 @@ for (const [failure, reads] of Object.entries(ESCAPEE_READ_FAILURES))
     );
   });
 
-// The ntdll queries answer 0 for success, so recordedCalls' 0 fails neither; recordedCalls' 0 is a BOOL call's
-// failure, and FAILED_ANSWERS models the rest.
-const NTSTATUS_CALLS = new Set(['NtQueryInformationProcess', 'NtQuerySystemInformation']);
-// What each kernel32 call that does not return a BOOL answers when it fails; a handle 0 reads as 0n where gg tests it.
+// What each call that does not return a BOOL answers when it fails, where recordedCalls' 0 is a BOOL call's failure and
+// an ntdll call's success; a handle 0 reads as 0n where gg tests it.
 const FAILED_ANSWERS: Record<string, unknown> = {
-  CreateToolhelp32Snapshot: 0xffff_ffff_ffff_ffffn, // INVALID_HANDLE_VALUE
+  NtOpenProcess: STATUS_UNSUCCESSFUL,
+  NtQueryInformationProcess: STATUS_UNSUCCESSFUL,
+  NtQuerySystemInformation: STATUS_UNSUCCESSFUL,
   WaitForSingleObject: 0xffff_ffff, // WAIT_FAILED
 };
 const BOOL_OR_HANDLE = new Set([
-  'Process32FirstW',
-  'Process32NextW',
   'CloseHandle',
   'QueryInformationJobObject',
   'OpenProcess',
@@ -565,10 +542,9 @@ test(
   'each kernel32 call cleanup makes that fails leaves no escapee running under a confirmed cleanup',
   options.WIN_CASE,
   async (t) => {
-    const { names, confirmed } = await recordedCleanup(t);
+    const { names: failing, confirmed } = await recordedCleanup(t);
     assert.equal(confirmed, true);
-    assert.ok(names.includes('GetProcessTimes') && names.includes('OpenProcess'), `cleanup's calls: ${names}`);
-    const failing = names.filter((name) => !NTSTATUS_CALLS.has(name));
+    assert.ok(failing.includes('GetProcessTimes') && failing.includes('OpenProcess'), `cleanup's calls: ${failing}`);
     const unmodelled = failing.filter((name) => !BOOL_OR_HANDLE.has(name) && !(name in FAILED_ANSWERS));
     assert.deepEqual(unmodelled, [], 'each failed call answers its own failure value');
     const outcomes = [];
