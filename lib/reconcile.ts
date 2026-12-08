@@ -125,8 +125,11 @@ export function humanOverride(
 ): HumanOverride | null {
   const state = labels.labelsFor(labelPrefix).state;
   const needsHuman = state(labels.NEEDS_HUMAN);
-  // A needs-human Terminal that crashed after its label Action shows gg's own label, not a human's.
-  if (label.intendsToAdd(executionRecord, needsHuman) || !labels.hasLabel(issueLabels, needsHuman)) return null;
+  // A needs-human Terminal that crashed after its label Action shows gg's own label, not a human's. The write-ahead log
+  // also keeps the label of a stop that gg work resume moved the cursor away from, so the cursor must be there (#643).
+  const ownLabel =
+    executionRecord.cursor.vertex === labels.NEEDS_HUMAN && label.intendsToAdd(executionRecord, needsHuman);
+  if (ownLabel || !labels.hasLabel(issueLabels, needsHuman)) return null;
   return {
     next: 'abandon',
     cursor: executionRecord.cursor,
