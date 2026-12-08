@@ -453,7 +453,8 @@ needs-human with the error on the ticket end event. A stop is honoured after eve
 today's ff misses those, so this is a correction, not a port.
 
 Admission outcomes are Terminals too: gg creates the record first when none exists, saves the decision and its Terminal
-Reason before the first effect, and an Execution has landed only once its ticket end event exists. A decided hold or
+Reason before the first effect, and an Execution has landed only once its ticket end event exists, logged after its
+latest `gg work resume` when it has one (#642). A decided hold or
 abandonment whose comment or label fails is not a fault: the run exits 1 with that intent open, and the next run
 finishes those reporting actions, and only those, before it admits any work. A landed hold decided when no record
 existed before it restarts as a new Execution once a human removes needs-human; a hold on a record that already
@@ -499,7 +500,10 @@ An execution belongs to a ticket; an epic has an epic record but no execution. A
 one run may admit several tickets' executions, and a later run resumes them. An action's identity is `(execution,
 vertex, visit, action, recovery)`: the Action id is unique within its Procedure, and the Recovery Number counts the
 recovery passes run in the Visit, 0 before the first (ADR 0014); an attempt adds `(run, attempt)`. The action marker
-names an attempt, since the attempt is what produced the effect. One `implement` visit, in order: green call
+names an attempt, since the attempt is what produced the effect. The Visit of a Terminal's reporting Actions counts the
+Execution's stops: 1, and one more for each `gg work resume` before it, so each stop posts its own comment and sets its
+own label, with its own retries. `gg work done`'s Actions are numbered the same way, so a rerun with no resume between
+finishes the report it left (#642). One `implement` visit, in order: green call
 (green, 0), test Check (test, 0), commit, push, PR upsert; after a recovery pass the green call is (green, 1) and the
 Checks that run again carry 1 too. An attempt number rises only when the same action is tried again, for instance a
 parse-failure retry of the red call is attempt 2 of (red, 0). The action cap counts attempts. Every action with a side effect is recorded in three steps: intent before the effect, including the intended payload (commit message,

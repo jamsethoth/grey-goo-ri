@@ -14,11 +14,10 @@ export function provenTip(
 ): { sha: string; what: string } | null {
   const last = commit.lastCommit(executionRecord);
   // A refused resume stops the read: without its baseline, a record with no commit of gg's would check no tip at all.
-  // Its columns may be the corrupt part, so a row naming this Execution or a resume anywhere counts; any other refused
-  // row is passed over.
+  // Any other refused row is passed over.
   const resumed = database
     .rowsNaming(executionRecord.commonDir, executionRecord.execution, (err) => {
-      if (err.type === 'ticket_resumed' || err.raw.includes('"ticket_resumed"')) throw err;
+      if (err.mayBeResume) throw err;
     })
     .findLast((event) => event.type === 'ticket_resumed');
   const committedAt =

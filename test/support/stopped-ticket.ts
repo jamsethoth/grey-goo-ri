@@ -1,9 +1,12 @@
-// A Ticket a first gg run has already stopped, as gg work done and gg work resume find it.
+// A Ticket a first gg run has already stopped or left waiting, as gg work done and gg work resume find it.
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import * as record from '../../lib/record.ts';
 import * as run from '../../lib/run.ts';
 import * as addSuite from './add-suite.ts';
+import * as approvalFlow from './approval-flow.ts';
 import * as golden from './golden.ts';
 import * as goldenRun from './golden-run.ts';
 import * as keys from './keys.ts';
@@ -62,4 +65,24 @@ export async function stoppedAtPublish(t: TestContext, onRun: () => void) {
   const { state } = record.load(fixture.commonDir, 'ticket', runFixture.TICKET)!;
   assert.ok(STOPPED.includes(state), `the first Run stops at publish (${first?.outcome})`);
   return { fixture, fixed: () => (environment.broken = false) };
+}
+
+// Ticket 15 run once by gg run to the Approval Request between green and publish, where it waits at `approve`.
+export async function waitingForApproval(t: TestContext) {
+  const fixture = runFixture.fixture(t);
+  const { repository } = fixture.options.config;
+  approvalFlow.askBeforePublish({
+    ...repository,
+    flows: { golden: repository.flows.default! },
+  } as unknown as golden.GoldenConfig);
+  fixture.gh.permissions.set(approvalFlow.OWNER, 'write');
+  await run.runTarget(fixture.options);
+  assert.ok(fixture.gh.labels.has(approvalFlow.AWAIT_LABEL), 'the first Run leaves the Ticket waiting');
+  return fixture;
+}
+
+// A person's commit of `notes` on the Ticket's branch, which the next gg run holds the Ticket for.
+export function commitByHand(fixture: runFixture.RunFixture, notes: string): void {
+  writeFileSync(join(fixture.worktree, 'NOTES.md'), notes);
+  fixture.fakeGit!.commit(fixture.worktree, 'By hand');
 }

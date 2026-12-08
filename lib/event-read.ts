@@ -16,6 +16,10 @@ export class EventCorruptError extends Error {
     this.type = type;
     this.raw = raw;
   }
+  // Whether the row may be a gg work resume's: its type column may be the corrupt part, so its JSON counts too.
+  get mayBeResume(): boolean {
+    return this.type === 'ticket_resumed' || this.raw.includes('"ticket_resumed"');
+  }
 }
 
 type EventRow = eventsTable.EventRow;
