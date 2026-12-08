@@ -137,3 +137,65 @@ test("reviewer-opus's Persona points it to QA's checks and the changed test file
   // Over origin's base, which gg starts a branch from: a local base left behind lists main's own `test:` commits first.
   assert.match(persona, /`git log --reverse --oneline origin\/<base>\.\.HEAD`/);
 });
+
+// Every Agent that runs `procedure`, in any of gg.json's Flows: each Vertex's own, then each its fallback lists reach,
+// which no Vertex names.
+function agentsRunning(procedure: string) {
+  const names = new Set(
+    Object.values(repositoryFlow.source().flows)
+      .flatMap((flow) => Object.values(flow.ticket.vertices))
+      .filter((vertex) => vertex.procedure === procedure)
+      .map(({ use }) => use!),
+  );
+  for (const name of names) for (const { use } of agents()[name]?.fallback ?? []) names.add(use);
+  return [...names];
+}
+
+// Persona lines wrap, so each is read as one line.
+const says = (name: string, rule: RegExp) => rule.test(personaOf(name).replace(/\s+/g, ' '));
+
+// gg keeps the repository's instruction files out of every call (ADR 0031), so an Agent knows AGENTS.md only by reading
+// it (#650).
+test('every reviewer and QA is told to read AGENTS.md before it judges, and to hold the change to it', () => {
+  const rule =
+    /\bread the repository's `AGENTS\.md`[^.]* before you judge the change, and hold the change to its rules\b/i;
+  const told = [...agentsRunning('review'), ...agentsRunning('qa')].map((name) => ({ name, told: says(name, rule) }));
+  assert.deepEqual(told, [
+    { name: 'reviewer', told: true },
+    { name: 'reviewer-opus', told: true },
+    { name: 'qa', told: true },
+  ]);
+});
+
+// AGENTS.md's rule on the real CLIs is about tests, not a reviewer's own probes, and a probe's emptied PATH once kept
+// the suite from git (#644).
+test('every reviewer is told to probe no real CLI or network, and to run Declared Commands as they are', () => {
+  const told = agentsRunning('review').map((name) => ({
+    name,
+    noRealProbe: says(
+      name,
+      /\bnever run a probe that could start a real `claude`, `codex` or `gh`, or reach the network\b/i,
+    ),
+    commandAsItIs: says(name, /\bwhen you run a Declared Command, run it as it is, with PATH unchanged\b/i),
+  }));
+  assert.deepEqual(told, [
+    { name: 'reviewer', noRealProbe: true, commandAsItIs: true },
+    { name: 'reviewer-opus', noRealProbe: true, commandAsItIs: true },
+  ]);
+});
+
+// This Persona and QA's limit what a finding may be, so a broken AGENTS.md rule, such as a missing version bump (#634),
+// needs its own place in each.
+test("reviewer-opus's Persona takes the rule and the lines that break it as a broken AGENTS.md rule's scenario", () => {
+  assert.ok(
+    says(
+      'reviewer-opus',
+      /\bfor a broken `AGENTS\.md` rule, (it|the scenario) is the rule and the lines that break it\b/i,
+    ),
+    personaOf('reviewer-opus'),
+  );
+});
+
+test("QA's Persona makes a broken AGENTS.md rule a failed check and a finding", () => {
+  assert.ok(says('qa', /\ba rule it breaks is a check with the result `fail`, and a finding\b/i), personaOf('qa'));
+});
