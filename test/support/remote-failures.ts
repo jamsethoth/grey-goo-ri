@@ -1,4 +1,5 @@
-// The remote Actions' failures a golden Execution meets: a `gh pr` verb failed or crashed, and a git push refused.
+// The remote Actions' failures a golden Execution meets: a `gh pr` verb failed or crashed, and a git push or
+// fetch refused.
 import assert from 'node:assert/strict';
 import * as github from '../../lib/github.ts';
 import * as interpreter from '../../lib/interpreter.ts';
@@ -20,6 +21,26 @@ export const refusedPush = (stderr: string) =>
   Object.assign(new Error('git push exited 128'), { code: 128, stdout: '', stderr });
 export const pushError = () =>
   refusedPush("fatal: unable to access 'https://github.com/o/r.git/': The requested URL returned error: 503");
+
+// A fetch git could not make with GitHub out of reach: no status, only its text.
+export const fetchError = () =>
+  Object.assign(new Error('git fetch exited 128'), {
+    code: 128,
+    stdout: '',
+    stderr: "fatal: unable to access 'https://github.com/o/r.git/': Could not resolve host: github.com",
+  });
+// Fails the golden Execution's next `times` fetches of main so.
+export function failBaseFetch(fixture: golden.GoldenFixture, times: number): void {
+  const git = fixture.options.deps.git;
+  let left = times;
+  fixture.options.deps.git = {
+    ...git,
+    remoteSha: async (worktree, branch) => {
+      if (branch === 'main' && left-- > 0) throw fetchError();
+      return git.remoteSha(worktree, branch);
+    },
+  };
+}
 
 // The golden Execution on the orchestrator's locked git, whose nth raw push runs `push(n, real)`; returns the count.
 export function pushThrough(

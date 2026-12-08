@@ -31,6 +31,8 @@ import {
 } from '../support/review-flow.ts';
 import * as fakeGhModule from '../support/fake-gh.ts';
 import * as keys from '../support/keys.ts';
+import * as backoffRunStop from '../support/backoff-run-stop.ts';
+import * as remoteFailures from '../support/remote-failures.ts';
 
 test('a transient comment failure is retried once and posts one comment', async (t) => {
   const fixture = await reviewFixture(t, okReview);
@@ -635,4 +637,72 @@ test('an Interrupted Attempt whose call had an escapee gg adopted is rescued and
       assert.equal(laterSaves, 0, 'a report after none saves nothing');
       await assertRescuedAndHeld(fixture);
     });
+});
+
+test("a failed fetch of main for a review's Brief is made again, and the review runs", async (t) => {
+  const fixture = await reviewFixture(t, okReview);
+  remoteFailures.failBaseFetch(fixture, 1);
+  const result = await interpreter.runExecution(fixture.options);
+
+  assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
+  assert.deepEqual(fixture.sleeps, [60_000]);
+  assert.match(fixture.harness.calls.at(-1)!.brief!, /^\+export const add = /m, "the Brief shows the Ticket's change");
+});
+
+test('a review whose Brief cannot fetch main ends at needs-human before its Agent is called', async (t) => {
+  const fixture = await reviewFixture(t, okReview);
+  remoteFailures.failBaseFetch(fixture, 3);
+  const result = await interpreter.runExecution(fixture.options);
+
+  assert.equal(result.outcome, 'needs-human', JSON.stringify(result));
+  assert.equal(fixture.harness.calls.length, 2, 'red and green alone');
+  assert.equal(
+    loadTicket(fixture).terminalReason!.text,
+    'A transient GitHub failure at review persisted after 2 retries; the error is in this comment and on ticket_end.',
+  );
+});
+
+test('a ready-for-qa that cannot fetch main for its diff stats ends at needs-human, never announced', async (t) => {
+  const fixture = await golden.fixture(t);
+  remoteFailures.failBaseFetch(fixture, 3);
+  const result = await interpreter.runExecution(fixture.options);
+
+  assert.equal(result.outcome, 'needs-human', JSON.stringify(result));
+  assert.deepEqual([...fixture.gh.labels], ['gg:state:needs-human'], 'needs-human, and not ready-for-qa');
+  assert.equal(
+    loadTicket(fixture).terminalReason!.text,
+    'A transient GitHub failure at ready-for-qa persisted after 2 retries; the error is in this comment and on ' +
+      'ticket_end.',
+  );
+  assert.ok(
+    !ticketComments(fixture).some((comment) => comment.body.startsWith('### gg: ready-for-qa')),
+    'no ready-for-qa comment',
+  );
+});
+
+test('a run stop while ready-for-qa waits to fetch main again ends at needs-human', async (t) => {
+  const fixture = await golden.fixture(t);
+  remoteFailures.failBaseFetch(fixture, 1);
+  const { result } = await backoffRunStop.runStoppedInBackoff(fixture, {});
+
+  assert.equal(result.outcome, 'needs-human', JSON.stringify(result));
+  assert.deepEqual(fixture.sleeps, [60_000]);
+  assert.deepEqual([...fixture.gh.labels], ['gg:state:needs-human'], 'needs-human, and not ready-for-qa');
+  assert.equal(
+    loadTicket(fixture).terminalReason!.text,
+    'The harness call of Ticket #21 failed with class auth, which stops the whole run, so this Execution stopped ' +
+      'before ready-for-qa.',
+  );
+});
+
+test("a human's needs-human label set while ready-for-qa waits to fetch main again is kept", async (t) => {
+  const fixture = await golden.fixture(t);
+  remoteFailures.failBaseFetch(fixture, 1);
+  fixture.clock.onSleep = async () => {
+    fixture.gh.labels.add('gg:state:needs-human');
+  };
+  const result = await interpreter.runExecution(fixture.options);
+
+  assert.equal(result.outcome, 'abandoned', JSON.stringify(result));
+  assert.deepEqual([...fixture.gh.labels], ['gg:state:needs-human'], 'never replaced by ready-for-qa');
 });

@@ -425,6 +425,11 @@ PR, push or ready Action), so a class means one thing whichever source reports i
 A remote 401 and git's own credential failure are auth; a 403 that is not a rate limit is permission (a token scope or
 branch protection). A Harness reports only auth, quota, budget, rate-limited, transient and unknown.
 
+The diff in a Brief and the line counts on `ticket_end` compare the Ticket's branch with the base branch as origin has
+it then: gg fetches it first, and never compares with the local branch or the last fetched copy (#612). A transient or
+rate-limited failure of that fetch is retried twice, after a remote Action's waits; after that, or at once for any other
+class, it is a fault of its own Ticket.
+
 An Agent's `fallback` (3.1, ADR 0037) catches a Harness Attempt's failure when, in the walk after it, an entry's `when`
 holds and the walk ends at an Agent other than the one that failed: the next Attempt goes to that Agent in place of its
 row in the Transition Table and the Harness column above, whether that row retries, stops the Run, ends at needs-human

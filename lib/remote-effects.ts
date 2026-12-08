@@ -1,6 +1,6 @@
 // The remote Actions' effects, on GitHub or origin: each launch retried on a recognised transient failure after a
 // backoff whose budget is saved first, its effect looked for by marker before a retry, and the repo-lock guard that
-// checks a queued git write again once it holds the lock.
+// checks a queued git write again once it holds the lock; and the fetch of origin's base before a comparison with it.
 import * as attempt from './attempt.ts';
 import * as effectErrors from './effect-errors.ts';
 import * as effects from './effects/index.ts';
@@ -37,11 +37,10 @@ class RunStoppedError extends effectErrors.EarlyTerminalError {
 const stopApplies = (vertex: string) => !flow.isEnd(vertex) || vertex === 'ready-for-qa';
 
 // A needs-human, needs-replan, hold, fault or abandonment report is what a stop leads to, so only it goes on.
-// `retrying` is false for a repo-lock wait, which keeps no retry.
-function checkStop(context: sideEffect.EffectContext, { retrying = true }: { retrying?: boolean } = {}) {
+// `retrying` is false for a wait that keeps no saved retry: for the repo lock, or before a fetch of the base.
+function checkStop(context: sideEffect.EffectContext, { retrying = true, during = 'a backoff' } = {}) {
   const stop = context.runState.stop;
   if (!stop || !stopApplies(context.record.cursor.vertex)) return;
-  const during = retrying ? 'a backoff' : 'a repo-lock wait';
   throw new RunStoppedError({
     next: 'run-stopped',
     retrying,
@@ -226,6 +225,37 @@ export async function remoteRead<Result>(
   }
 }
 
+// The commit origin's base branch is at now, fetched for each comparison of a Ticket's change with it: the last fetched
+// copy can be behind a Ticket's branch that main was merged into elsewhere (#612). A transient failure is retried as a
+// remote Action's is, but in memory and with no Event, since no Action of the Flow makes this fetch; then the failure
+// is a fault. The last copy never stands in for the fetch.
+export async function latestBase(context: sideEffect.EffectContext): Promise<string> {
+  const { ticket, worktree, base } = context.record;
+  for (let retries = 0; ; retries++) {
+    try {
+      const sha = await attempt.whileBusy(context, () => context.git!.remoteSha(worktree, base));
+      if (sha === null) throw new Error(`origin has no branch ${base} to compare the Ticket's change with`);
+      return sha;
+    } catch (err) {
+      if (err instanceof effectErrors.EarlyTerminalError || effectErrors.fatal(err)) throw err;
+      const failure = outcome.classifyRemoteFailure(err as outcome.RemoteError);
+      const { failureClass, status } = failure;
+      if (!failure.retryable) throw err;
+      if (retries >= REMOTE_RETRIES)
+        throw new effectErrors.RetriesExhaustedError(
+          effectErrors.errorText(err),
+          { failureClass, status, count: retries, effect: null },
+          { cause: err },
+        );
+      context.log(`#${ticket} fetch of ${base}: ${failureClass} failure, retry ${retries + 1} of ${REMOTE_RETRIES}`);
+      checkStop(context, { retrying: false });
+      context.labelsStale = true;
+      await context.clock.sleep(outcome.remoteRetryDelay(failure, retries + 1, context.clock.now()));
+      checkStop(context, { retrying: false });
+    }
+  }
+}
+
 // Looks for a remote Action's effect by its marker. A failed lookup proves nothing, so it is retried on the Action's
 // budget; only a lookup that worked can find the effect absent.
 export async function findEffectRetrying(
@@ -336,7 +366,7 @@ export async function lockGuard(
   git: Pick<effects.EvidenceGit, 'remoteSha'>,
 ): Promise<{ skip: boolean } | undefined> {
   const { record: executionRecord, gh, cwd } = context;
-  checkStop(context, { retrying: false });
+  checkStop(context, { retrying: false, during: 'a repo-lock wait' });
   const overridden = reconcile.humanOverride(
     executionRecord,
     gh.labelNames(await gh.viewIssue(executionRecord.ticket, cwd)),

@@ -4,6 +4,7 @@ import * as effectErrors from '../../lib/effect-errors.ts';
 import * as marker from '../../lib/marker.ts';
 import * as remoteEffects from '../../lib/remote-effects.ts';
 import * as support from '../support/execution-context.ts';
+import * as remoteFailures from '../support/remote-failures.ts';
 
 const pushKey = marker.actionKeyOf(support.PUSH_ACTION_IDENTITY);
 
@@ -97,6 +98,74 @@ test("a failed lookup of a remote effect is retried on the Action's budget until
   });
   assert.deepEqual(found, { status: 'found', evidence: { id: 1000 } });
   assert.deepEqual(sleeps, [60_000]);
+});
+
+// What each fetch of the base gives in turn: a failure, the sha origin has, or null for a branch origin lacks.
+function baseFetches(context: support.ExecutionContext, fetches: (Error | string | null)[]) {
+  context.git.remoteSha = async () => {
+    const fetched = fetches.shift();
+    assert.notEqual(fetched, undefined, 'no fetch past the ones the case gives');
+    if (fetched instanceof Error) throw fetched;
+    return fetched as string | null;
+  };
+}
+
+test('a fetch of the base that fails transiently is made again after each of its two waits', async (t) => {
+  const { context, executionRecord, sleeps } = await support.executionContext(t);
+  baseFetches(context, [remoteFailures.fetchError(), remoteFailures.fetchError(), 'abc']);
+  assert.equal(await remoteEffects.latestBase(context), 'abc');
+  assert.deepEqual(sleeps, [60_000, 120_000]);
+  assert.deepEqual(executionRecord.retries, {}, 'no budget is saved');
+});
+
+test('a third failed fetch of the base says its retries ran out, with no Action Event', async (t) => {
+  const { context, executionRecord, sleeps } = await support.executionContext(t);
+  const last = remoteFailures.fetchError();
+  baseFetches(context, [remoteFailures.fetchError(), remoteFailures.fetchError(), last]);
+  const err = await support.rejection(remoteEffects.latestBase(context));
+  assert.ok(err instanceof effectErrors.RetriesExhaustedError);
+  assert.equal(err.cause, last);
+  assert.deepEqual(err.spent, { failureClass: 'transient', status: null, count: 2, effect: null });
+  assert.deepEqual(sleeps, [60_000, 120_000]);
+  assert.deepEqual(support.actionEvents(executionRecord), []);
+});
+
+test('a fetch of the base that fails for good is not made again', async (t) => {
+  const { context, sleeps } = await support.executionContext(t);
+  const refused = Object.assign(remoteFailures.fetchError(), {
+    stderr: "fatal: Authentication failed for 'https://github.com/o/r.git/'",
+  });
+  baseFetches(context, [refused]);
+  assert.equal(await support.rejection(remoteEffects.latestBase(context)), refused);
+  assert.deepEqual(sleeps, []);
+});
+
+test('a base branch origin does not have is an error naming it', async (t) => {
+  const { context } = await support.executionContext(t);
+  baseFetches(context, [null]);
+  await assert.rejects(remoteEffects.latestBase(context), /^Error: origin has no branch main to compare/);
+});
+
+test('a run stop latched before a fetch of the base is made again ends the Execution before the wait', async (t) => {
+  const { context, sleeps } = await support.executionContext(t);
+  context.runState.stop = { failureClass: 'auth', ticket: 21, source: 'push' };
+  baseFetches(context, [remoteFailures.fetchError()]);
+  const err = await support.rejection(remoteEffects.latestBase(context));
+  assert.ok(err instanceof effectErrors.EarlyTerminalError);
+  assert.deepEqual(err.ending, {
+    next: 'run-stopped',
+    retrying: false,
+    reason: 'Ticket #21 stopped the run with class auth during a backoff.',
+  });
+  assert.deepEqual(sleeps, [], 'no backoff slept');
+});
+
+test('an ending found while a fetch of the base waited for the repo lock is passed on, not retried', async (t) => {
+  const { context, sleeps } = await support.executionContext(t);
+  const ending = new effectErrors.EarlyTerminalError({ next: 'hold', reason: 'Held on an HTTP 502.' });
+  baseFetches(context, [ending]);
+  assert.equal(await support.rejection(remoteEffects.latestBase(context)), ending);
+  assert.deepEqual(sleeps, []);
 });
 
 const unread = { remoteSha: async () => assert.fail('a commit reads no remote sha') };
