@@ -99,6 +99,24 @@ for (const point of CRASH_POINTS) {
   });
 }
 
+// A Visit that completes and takes its Edge to needs-human saves no Terminal stop, yet its label is gg's own (#643).
+for (const point of CRASH_POINTS) {
+  test(`a crash ${point} of the needs-human label of a Visit routed there finishes gg's own end`, async (t) => {
+    const fixture = await golden.fixture(t);
+    golden.configure(fixture, (configured) => {
+      configured.flows.golden!.ticket.vertices.publish!.route = { ok: { end: 'needs-human' } };
+    });
+    const { loaded } = await crashResume.crashed(fixture, ['needs-human', 1, 'end-label', 0], point);
+    assert.equal(loaded.terminalStop, null, 'no Action stopped the Visit');
+
+    const result = await interpreter.runExecution({ ...fixture.options, record: loaded });
+    assert.equal(result.outcome, 'needs-human');
+    assert.deepEqual([...fixture.gh.labels], [NEEDS_HUMAN_LABEL]);
+    assert.equal(executionReads.loadTicket(fixture).state, 'needs-human', 'not mistaken for a human override');
+    assert.equal(ticketEnds(fixture).length, 1);
+  });
+}
+
 test('dirtyState and humanOverride return decisions without finalizing the record', async (t) => {
   const fixture = await golden.fixture(t);
   await crashResume.crashed(fixture, crashResume.EFFECTS.commit.place, 'before-effect');
