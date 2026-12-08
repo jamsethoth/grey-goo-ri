@@ -15,7 +15,14 @@
   "baseBranch": "main",
   "agents": {
     "implementer": { "persona": "implementer.md", "access": "workspace-write", "harness": "claude" },
-    "reviewer": { "persona": "reviewer.md", "access": "read-only", "harness": "claude" },
+    "reviewer": { "persona": "reviewer.md", "access": "read-only", "harness": "codex", "model": "gpt-6.1-sol", "effort": "high",
+      "fallback": [
+        { "use": "reviewer-opus", "when": { "failure.class": "quota" } },
+        { "use": "reviewer-opus", "when": { "run.quota": true } },
+        { "use": "reviewer-opus", "when": { "run.unavailable": true } },
+        { "use": "reviewer-opus", "when": { "visit": { ">=": 3 } } }
+      ] },
+    "reviewer-opus": { "persona": "reviewer-opus.md", "access": "read-only", "harness": "claude", "model": "opus", "effort": "high" },
     "senior": { "persona": "implementer.md", "access": "workspace-write", "harness": "claude" },
     "clarifier": { "persona": "clarifier.md", "access": "read-only", "harness": "claude" },
     "qa": { "persona": "qa-persona.md", "access": "read-only", "harness": "claude" }

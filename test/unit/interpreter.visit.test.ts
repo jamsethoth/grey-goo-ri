@@ -297,6 +297,20 @@ test('ready-for-qa counts the files under the pinned testPaths as tests in its d
   );
 });
 
+test("ready-for-qa counts the Ticket's files alone in its diff stats when the local main is behind", async (t) => {
+  const fixture = await golden.fixture(t);
+  const { git } = fixture.options.deps;
+  // The branch starts from a commit of origin's main that the local main lacks.
+  writeFileSync(join(fixture.worktree, 'merged.txt'), 'already merged\n');
+  await git.stageAll(fixture.worktree);
+  await git.push(fixture.worktree, 'main', (await git.commitStaged(fixture.worktree, 'merged on origin'))!);
+  await interpreter.runExecution(fixture.options);
+
+  const end = fixture.readEvents().find((event): event is events.TicketEndEvent => event.type === 'ticket_end')!;
+  assert.equal(end.outcome, 'ready-for-qa');
+  assert.equal(end.diffStats!.files, 2, 'lib/add.mjs and its test, not merged.txt');
+});
+
 test('golden: a blocked claim with passing tests stops at needs-human', async (t) => {
   const responses = firstVisit.firstVisitWith();
   responses[GREEN_CALL].response = {

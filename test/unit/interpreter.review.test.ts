@@ -14,6 +14,7 @@ import {
   REVIEWER_PERSONA,
   finding,
   fixed,
+  okReview,
   prReviewComments,
   review,
   reviewFixture,
@@ -402,6 +403,18 @@ test('the branch diff and changed test files are read for the review Brief and n
 });
 
 // A comment Action with `target: ticket` posts on the Ticket, under its own marker, not on the PR (W5).
+test("the Brief's diff and the diff stats are against the configured base when the record saved another", async (t) => {
+  const fixture = await reviewFixture(t, okReview);
+  // The base branch was renamed, and gg.json with it, after the Execution began: origin has no master.
+  fixture.options.record.base = 'master';
+  const result = await interpreter.runExecution(fixture.options);
+
+  assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
+  assert.match(fixture.harness.calls.at(-1)!.brief!, /^\+export const add = /m, "the Brief shows the Ticket's change");
+  const end = fixture.readEvents().find((event): event is events.TicketEndEvent => event.type === 'ticket_end');
+  assert.equal(end!.diffStats!.files, 2, "the Ticket's test and its code");
+});
+
 test('a comment Action with target ticket posts on the Ticket', async (t) => {
   const fixture = await runReviewFlow(
     t,

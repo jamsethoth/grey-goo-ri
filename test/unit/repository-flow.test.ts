@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import * as bounds from '../../lib/bounds.ts';
+import type * as fallback from '../../lib/fallback.ts';
 import * as exampleRun from '../support/example-run.ts';
 import * as golden from '../support/golden.ts';
 import * as repositoryFlow from '../support/repository-flow-run.ts';
@@ -339,14 +340,23 @@ test('every kind of passing review goes to the CI gate before QA, and every othe
   assert.deepEqual(wrong, []);
 });
 
-// Each Agent answers in the schemas of the agent Actions its Vertices run; its Persona's report asks for exactly those
-// fields, so a field such as forOwner is never left for the Agent to guess (#613).
+// Each Agent answers in the schemas of the agent Actions its Vertices run, and in those of each Agent whose fallback
+// names it (#612); its Persona's report asks for exactly those fields, so a field such as forOwner is never left for
+// the Agent to guess (#613).
 test("each field a repository Agent's schemas hold is asked for by its Persona, and nothing else, QA's too", () => {
   const reports = repositoryFlow.agentReports();
   const placed = reports.flatMap(({ vertices }) => vertices);
   assert.ok(placed.includes('clarify') && placed.includes('qa'), `an Agent runs clarify and qa: ${placed.join(', ')}`);
-  for (const { name, fields, asked } of reports)
+  const names = reports.map(({ name }) => name);
+  assert.ok(names.includes('reviewer-opus'), `reviewer-opus is an Agent: ${names.join(', ')}`);
+  const agents: Record<string, fallback.Listed> = repositoryFlow.source().agents;
+  for (const { name, asked } of reports) {
+    const answeredFor = reports.filter(
+      (report) => report.name === name || agents[report.name]!.fallback?.some(({ use }) => use === name),
+    );
+    const fields = [...new Set(answeredFor.flatMap((report) => report.fields))].sort();
     assert.deepEqual(asked, fields, `${name}'s Persona asks for its schemas' fields`);
+  }
 });
 
 // The Vertices a route value enters: a target, a Bound's `to` and its `exhausted`; an end enters none.
@@ -699,6 +709,7 @@ test('every Agent is told never to run ci, and each that writes to run test-chan
   assert.deepEqual(told, [
     { name: 'implementer', ...writes },
     { name: 'reviewer', neverCi: true, gateBeforeQa: true },
+    { name: 'reviewer-opus', neverCi: true, gateBeforeQa: true },
     { name: 'senior', ...writes },
     { name: 'clarifier', neverCi: true, gateBeforeQa: true },
     { name: 'qa', neverCi: true, gateBeforeQa: true },

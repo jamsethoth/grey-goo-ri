@@ -41,7 +41,7 @@ export async function hold(
 }
 
 // A human's needs-human label overrides the record (request 3.5). Its abandonment is saved before any cleanup, which
-// only removes in-progress, so nothing is posted or added; the abandoned state lands with ticket_end.
+// only takes gg's own labels down, so nothing is posted or added; the abandoned state lands with ticket_end.
 export async function abandon(
   context: TerminalContext,
   { terminalReasonText, inProgress }: { terminalReasonText: string; inProgress: boolean },
@@ -203,7 +203,7 @@ export interface StopResolution {
   source?: string | null;
   surfaces?: string[] | null;
   runStopTicket?: number;
-  // A stop found during a backoff, rather than before the Action.
+  // A stop found during a remote Action's backoff, rather than before the Action.
   retrying?: boolean;
   actionCap?: number;
   signal?: visit.CheckSignal;
@@ -236,7 +236,7 @@ function rowText(where: string | null, vertex: string, resolution: StopResolutio
       return `The harness call at ${where} kept failing with class ${failureClass} until its retry budget ran out.`;
     case 'run-stop':
       return `The ${source} at ${where} failed with class ${failureClass}, which stops the whole run.`;
-    // A stop found during a backoff (`retrying`) leaves the Action's retry as saved.
+    // A stop found during a remote Action's backoff (`retrying`) leaves its retry as saved.
     case 'run-stopped':
       return (
         `The ${source} of Ticket #${resolution.runStopTicket} failed with class ${failureClass}, which stops the ` +
@@ -273,7 +273,8 @@ export function stopText(
   outcomeName: string,
   resolution: StopResolution,
 ): string {
-  const where = actionText(actionIdentity);
+  // At a Terminal the cursor names no Action.
+  const where = actionText(actionIdentity) ?? actionIdentity.vertex;
   if (resolution.row === 'decision') return `The Decision at ${actionIdentity.vertex} was ${outcomeName}.`;
   const fixed = rowText(where, actionIdentity.vertex, resolution);
   if (fixed !== undefined) return fixed;
@@ -315,8 +316,9 @@ export function endEarly(context: TerminalContext, ending: effectErrors.Ending):
       });
 }
 
-// A run stop found during a backoff or a repo-lock wait ends the Execution at needs-human with the run-stopped reason,
-// naming the Action it stopped; one stopped in a backoff is left with its retry as saved.
+// A run stop found during a wait (a backoff, or for the repo lock) ends the Execution at needs-human with the
+// run-stopped reason, naming the Action it stopped; one stopped in a remote Action's backoff is left with its retry as
+// saved.
 function runStoppedAt(context: TerminalContext, retrying: boolean) {
   const { record: executionRecord } = context;
   const resolution = runStopped(context)!;
