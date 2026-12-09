@@ -745,3 +745,33 @@ test('every Agent is told never to run ci, and each that writes to run test-chan
     { name: 'qa', neverCi: true, gateBeforeQa: true },
   ]);
 });
+
+// The Clarify Persona's rule on the Protected Files, as one line, or '' when it has none (#669).
+const protectedRule = () =>
+  repositoryFlow
+    .text('clarifier.md')
+    .split(/\n(?=- |\n)/)
+    .map((paragraph) => paragraph.replace(/\s+/g, ' ').trim())
+    .find((paragraph) => paragraph.startsWith('- ') && paragraph.includes('Protected Files (')) ?? '';
+
+test('the Clarify Persona lists every Protected File and nothing else', () => {
+  const list = /Protected Files \(([^)]*)\)/.exec(protectedRule())?.[1] ?? '';
+  const listed = [...list.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
+  assert.deepEqual(listed.sort(), golden.PROTECTED_PATHS);
+});
+
+test('a Ticket that needs a Protected File changed is stopped by Clarify before red, for a person', async (t) => {
+  const rule = protectedRule();
+  assert.match(rule, /\bclaim `blocked` with reason `needs-input`/);
+  assert.match(rule, /`diagnosis`/);
+  assert.match(rule, /\bno option that changes one\b/);
+  const diagnosis = 'A person must first add the rule to AGENTS.md.';
+  const response = { ...clarifyResponse([]), claim: 'blocked', reason: 'needs-input', diagnosis };
+  const fixture = await repositoryFlow.repositoryFixture(t, {
+    [call('clarify', 1, 'clarify')]: { files: {}, response },
+  });
+  const { result } = await repositoryFlow.runAnswering(fixture, []);
+  assert.equal(result.outcome, 'needs-human', JSON.stringify(result));
+  assert.deepEqual(exampleRun.visited(fixture), ['baseline', 'clarify', 'needs-human']);
+  assert.equal(repositoryFlow.ticketComments(fixture, diagnosis).length, 1, 'one Ticket comment gives the diagnosis');
+});

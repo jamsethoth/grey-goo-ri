@@ -3,7 +3,7 @@
 # User-defined workflow outcomes and deterministic use of LLM output
 
 Paths here predate the TypeScript conversion (grey-goo-ri epic #193): `lib/`, `bin/`, `scripts/` and `test/` files named
-`.mjs` are `.ts` today, and modules have since split; the AGENTS.md Layout table has the current ones.
+`.mjs` are `.ts` today, and modules have since split; the table in `docs/layout.md` has the current ones.
 
 Web access was available. This report uses primary documentation, specifications, papers, and the permitted local source files. **Observed** means documented or directly inspected, not independently runtime-tested. **Inference** identifies interpretation, proposed design, or estimates.
 

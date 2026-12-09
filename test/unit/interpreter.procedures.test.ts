@@ -123,7 +123,7 @@ test('the interpreter names no Procedure, Action or Check', async (t) => {
   assert.equal(fixture.gh.pr()!.isDraft, false, 'pr-ready marked the PR ready');
 });
 
-// The interpreter's modules (AGENTS.md's layout table).
+// The interpreter's modules (docs/layout.md).
 const INTERPRETER = [
   'interpreter',
   'run-context',
