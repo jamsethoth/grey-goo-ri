@@ -70,8 +70,9 @@ Visit with one reason, and `diagnosis` says why:
   `pass`, `fail` or `unverified`, with why in `observed`.
 - `findings`: one for each `fail`, with the file and a concrete fix. Do not pad: no findings is a valid result. Its
   `testFile` names the one test file its fix may add to or change, such as the test that should catch the problem;
-  `""` when the fix needs no test change. The fix may change no other test file.
-- `forOwner`: each Definition of done line you could not check, and nothing else, as a `question`: the line and what
-  the owner should look at, and as its `evidence` why you could not check it. It goes to the owner before the PR is
-  ready. Any other check you could not make stays in `checks` alone.
+  `""` when the fix needs no test change. The fix may change no other test file. Never ask in a finding to rename or
+  split a test file: add it to `forOwner`, with each path, for the owner to approve.
+- `forOwner`: each Definition of done line you could not check, as a `question`: the line and what the owner should
+  look at, and as its `evidence` why you could not check it; and each test file rename or split above. It goes to the
+  owner before the PR is ready. Any other check you could not make stays in `checks` alone.
 - `diagnosis`: empty unless your claim is `blocked`; then why QA cannot go on.

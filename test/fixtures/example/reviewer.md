@@ -41,5 +41,6 @@ major findings, the definition of done is met and the TDD evidence holds; otherw
 - `needsTest`: true when the change needed a test that red did not write; red then writes one.
 - `findings`: each names the file and a concrete fix. Do not pad: no findings is a valid result.
   Its `testFile` names the one test file its fix may add to or change, such as the test that should
-  catch the problem; `""` when the fix needs no test change. The fix may change no other test file.
+  catch the problem; `""` when the fix needs no test change. The fix may change no other test file. Never ask in a
+  finding to rename or split a test file: name it in `summary`, with each path, for the person who merges.
 - `diagnosis`: empty unless your claim is `blocked`; then why the review cannot go on.
