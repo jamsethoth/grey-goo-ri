@@ -378,14 +378,13 @@ it has one.
 How gg recognises a command that could not start, on each platform:
 
 - POSIX: the shell exits with 127 for a command it cannot find.
-- Windows: `cmd.exe` exits with 1 for one, as a failing test does, so gg adds a test after the command line, inside the
-  same `cmd.exe`. When the error level is 9009, `cmd.exe`'s value for a command it could not find, the shell exits with
-  127. A program that itself exits with 9009 reads the same.
+- Windows: it does not. `cmd.exe` exits with 1 for a command it cannot find, as a failing test does, and gg adds
+  nothing to the command line. So on Windows gg cannot tell a missing command from one that exits with 1: a `command`
+  Check may start a recovery pass for one, and a `tests-fail` Check's reason says the output does not name the test,
+  not that the runner could not start.
 
-On both, this covers the last command the line itself names, not a command missing inside a script the line runs (such
-as `vitest` inside `npm test`), which fails with that script's own exit code and is recovered. On Windows the command
-line runs inside parentheses, and a command that `cmd.exe` fails with its error level left at 0 (such as `rd` of a
-missing directory) exits with 1.
+On POSIX this covers a command the line itself names, not a command missing inside a script the line runs (such as
+`vitest` inside `npm test`), which fails with that script's own exit code and is recovered.
 
 An `await-approval` Action's `decision` is `{ outcome, actor, reply }`: the Decision's value, its actor's login, and the
 reply its actor wrote in non-blank comments (3.5), or `null` when there is none.

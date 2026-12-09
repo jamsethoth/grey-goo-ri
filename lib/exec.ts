@@ -303,16 +303,9 @@ const realKernel32 = (() => {
   return () => (opened ??= { kernel32: containment.openKernel32() }).kernel32;
 })();
 
-// A line whose cmd.exe exits with 127, as sh does, when it could not find the last command: the error level is then
-// 9009, which only `&` keeps (#659). The parentheses make `&&` follow the whole line, which exits with 0 if it passed.
-// cmd.exe fails some commands at error level 0 (rd of a missing directory): that exits with 1, any other level as is.
-const MISSING_IS_127 = '(if errorlevel 9009 if not errorlevel 9010 exit 127)';
-const withExitCode = (line: string) =>
-  `(${line}) && exit 0 & ${MISSING_IS_127} & (if errorlevel 0 if not errorlevel 1 exit 1) & exit /b`;
-
 // The command started: on Windows in a job when it can be, elsewhere through sh in its own process group.
 function startCommand(kernel32: containment.Kernel32 | null, commandLine: string, cwd: string | undefined) {
-  if (process.platform === 'win32') return containment.start(kernel32, withExitCode(commandLine), cwd);
+  if (process.platform === 'win32') return containment.start(kernel32, commandLine, cwd);
   const child = spawn('sh', ['-c', commandLine], { cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   return { child, job: null } as containment.Started;
 }

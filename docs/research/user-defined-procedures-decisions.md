@@ -85,6 +85,7 @@ Decisions are recorded in the order they were made; a later one wins. In particu
 | H10: the names of `Object.prototype`'s properties are reserved, beside V4's engine Outcome names | #174 (2026-11-07): configured names are held in Maps; none is reserved for that |
 | V3: every cycle has an edge with `max` or a Vertex with `maxVisits` | H12: and no loop is made of exhausted targets alone |
 | Request 3.3, V3: a Vertex's Bound is `maxVisits` | O1: `max`, the same key as an edge's |
+| T4c, N5: a missing command is not recoverable | #659 (2026-12-09): on Windows it reads as an exit with 1, so it may be |
 | N1, L14: the record keeps the Windows job helper's process identity | #245 (2026-11-02): the containment kind `job`; kill-on-close confirms |
 
 ## Step 1: use cases and users (2026-10-21)
@@ -1316,6 +1317,16 @@ research (`:834-835`) and the N1 and L14 amendment (`:1261-1262`), which stay as
   call's `none` save had not committed when gg died, or that gg failed to end after the save failed; a process a
   service, WMI or the task scheduler starts on a command's behalf; and on Linux without a cgroup, a process that
   leaves the process group and closes its stdio.
+
+## A missing command on Windows (2026-12-09)
+
+Taken by the owner with grey-goo-ri issue #659. The line below amends T4c and N5, which stay as written.
+
+- T4c and N5 amended. A missing command is known by exit code 127, which a POSIX shell gives. `cmd.exe` gives 1, as a
+  failing test does, and gg adds nothing to the command line: a test of the error level after it cannot keep every
+  other exit code (`rd` of a missing directory fails with its error level left at 0). So on Windows gg cannot tell a
+  missing command from one that exits with 1, and it may start a recovery pass for one, up to `recover.max`. A
+  `tests-fail` Check's reason then says the output does not name the test.
 
 ## Open
 
