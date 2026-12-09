@@ -375,6 +375,19 @@ Check from any failure, and a `repeat` Check from none. A Check whose command ch
 whatever its exit. A Check with no `recoverBrief` gets gg's own section, which gives its reason and its output, each when
 it has one.
 
+How gg recognises a command that could not start, on each platform:
+
+- POSIX: the shell exits with 127 for a command it cannot find.
+- Windows: it does not. `cmd.exe` exits with 1 for a command it cannot find, as a failing test does, and gg adds
+  nothing to the command line. So on Windows gg cannot tell a missing command from one that exits with 1: a `command`
+  Check and a `tests-fail` Check may each start a recovery pass for one, the latter with a reason that the output does
+  not name the test, not that the runner could not start.
+
+On both platforms gg reads only the exit code the line returns, so it does not see a command missing inside a script the
+line runs (such as `vitest` inside `npm test`). A line that returns 127, as a script that passes its shell's 127 on
+does, starts no recovery pass. A line that returns any other non-zero code may start one, while `recover` has a pass
+left.
+
 An `await-approval` Action's `decision` is `{ outcome, actor, reply }`: the Decision's value, its actor's login, and the
 reply its actor wrote in non-blank comments (3.5), or `null` when there is none.
 

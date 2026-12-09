@@ -110,6 +110,23 @@ test("each design document that wires T8 picks the Finding's testFile", () => {
   );
 });
 
+// #659: gg adds nothing to a Windows command line to find a missing command, and the documents say what follows.
+const CANNOT_TELL = /on Windows,? gg cannot tell a missing command from one that exits with 1\b/i;
+const oneLine = (document: string) => readFileSync(root + document, 'utf8').replace(/\s+/g, ' ');
+
+test("the request's section 3.4 says that on Windows gg cannot tell a missing command from an exit with 1", () => {
+  const rule = /A failed Check that the claimed token requires starts a recovery.*?(?=An `await-approval` Action's)/;
+  const recovery = rule.exec(oneLine('docs/requests/node-harness-dag.md'))?.[0] ?? '';
+  assert.match(recovery, /exit other than 127/, 'the recovery rule of section 3.4 is found');
+  assert.match(recovery, CANNOT_TELL);
+  assert.doesNotMatch(recovery, /9009|parentheses/, 'gg adds no test of the error level to the line');
+});
+
+test('the decisions say that on Windows gg cannot tell a missing command from an exit with 1', () => {
+  // Only whether the sentence is there, so a failure does not print the document.
+  assert.ok(CANNOT_TELL.test(oneLine('docs/research/user-defined-procedures-decisions.md')), String(CANNOT_TELL));
+});
+
 test("the request's fix Procedure frees the test files the Findings' testFile fields name", () => {
   const request = readFileSync(root + 'docs/requests/node-harness-dag.md', 'utf8');
   const fix = /^- `fix`:[\s\S]*?(?=^- `)/m.exec(request)?.[0] ?? '';
