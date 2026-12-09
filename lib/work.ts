@@ -1,6 +1,8 @@
 // `gg work`: a person's recovery verbs over the Tickets gg runs: abandon, done and resume.
 import { readFileSync } from 'node:fs';
 import * as admission from './admission.ts';
+import * as approval from './approval.ts';
+import * as commentEffect from './effects/comment.ts';
 import * as closeEffect from './effects/close.ts';
 import * as effects from './effects/index.ts';
 import type * as config from './config.ts';
@@ -9,6 +11,7 @@ import type * as github from './github.ts';
 import * as integrityModule from './integrity.ts';
 import * as labels from './labels.ts';
 import type * as locks from './locks.ts';
+import * as options from './options.ts';
 import * as reconcile from './reconcile.ts';
 import * as record from './record.ts';
 import * as runContext from './run-context.ts';
@@ -147,6 +150,7 @@ export async function done(options: DoneOptions): Promise<string> {
 interface ResumeOptions {
   ticket: number;
   vertex: string;
+  resumeNote: string | undefined;
   commonDir: string;
   cwd: string;
   labelPrefix: string;
@@ -188,9 +192,11 @@ export function resumeNoteGiven(
   given: { reply?: string; replyFile?: string },
   read: (file: string | 0) => string = (file) => readFileSync(file, 'utf8'),
 ): string | undefined {
-  void given;
-  void read;
-  return 'stub';
+  const { reply, replyFile } = given;
+  if (reply !== undefined && replyFile !== undefined)
+    throw new options.UsageError('work resume takes --reply or --reply-file, not both');
+  if (replyFile !== undefined) return read(replyFile === '-' ? 0 : replyFile);
+  return reply;
 }
 
 // L12's gg work resume, the step gg run takes first when it is given one, under the ticket lock, before admission reads
@@ -203,6 +209,7 @@ export async function resume(context: admission.AdmissionContext, ticket: number
   await reposition({
     ticket,
     vertex: context.resume!.vertex,
+    resumeNote: context.resume!.resumeNote,
     commonDir: repo.gitCommonDir,
     cwd: repo.mainRoot,
     labelPrefix: settings.labelPrefix,
@@ -231,6 +238,7 @@ async function reposition(options: ResumeOptions): Promise<void> {
   if (!(await integrity.isCleanAt(worktree)))
     throw new Error(`the worktree ${worktree} of Ticket ${ticket} is not clean; commit or discard its changes first`);
   const human = await deps.gh.login(cwd);
+  const resumeNote = options.resumeNote ?? (await commentedNote(executionRecord, { ...options, human }));
   const head = await deps.git.headSha(worktree);
   // Completed in memory only: the save that writes ticket_resumed commits them, so a failure before it keeps them open.
   // Looked up before the labels come down, which would hide a label that landed.
@@ -251,8 +259,30 @@ async function reposition(options: ResumeOptions): Promise<void> {
   });
   const { execution, owner } = executionRecord;
   database.save(executionRecord, () =>
-    events('ticket_resumed', { run: options.run, execution, ticket, owner, human, vertex, head, superseded }),
+    events('ticket_resumed', {
+      run: options.run,
+      execution,
+      ticket,
+      owner,
+      human,
+      vertex,
+      head,
+      superseded,
+      resumeNote,
+    }),
   );
+}
+
+// With no Resume Note given, the resumer's comments after the stop's comment, the last gg posted, read as an Approval
+// reply is (Q1 C); null when gg posted none in the Execution, since then no comment marks where the stop began.
+async function commentedNote(
+  executionRecord: record.ExecutionRecord,
+  { deps, cwd, human }: ResumeOptions & { human: string },
+): Promise<string | null> {
+  const posted = commentEffect.postedIds(executionRecord);
+  if (!posted.length) return null;
+  const comments = await deps.gh.comments(executionRecord.ticket, cwd);
+  return approval.reply({ comments, actor: human, requestComment: Math.max(...posted), posted });
 }
 
 // The State and Await Labels the stop left: a needs-human label left on would read as a person's override, and

@@ -45,7 +45,7 @@ export interface AdmissionContext extends Required<Pick<runContext.ExecutionOpti
   runFields: fallback.RunFields;
   epic: number | null;
   // gg work resume: the Ticket that re-enters its Execution at a new Visit of the Vertex before admission (#133).
-  resume?: { ticket: number; vertex: string };
+  resume?: { ticket: number; vertex: string; resumeNote?: string };
 }
 
 type TicketResult = run.TicketResult;

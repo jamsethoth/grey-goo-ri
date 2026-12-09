@@ -78,7 +78,8 @@ export interface RunOptions {
   cwd: string;
   log: (line: string) => void;
   testImmutability?: runContext.TestImmutability;
-  // gg work resume: the target Ticket re-enters its Execution at a new Visit of this Vertex first (#133).
+  // gg work resume: the target Ticket re-enters its Execution at a new Visit of this Vertex first (#133), with the
+  // Resume Note the person gave, if any (#675).
   resume?: { vertex: string; resumeNote?: string };
 }
 
@@ -283,7 +284,7 @@ async function runRepo(repo: admission.Repo, admitted: Admitted, options: RunOpt
     runFields: fallback.runFields(unavailable),
     scratchRoot: join(dirname(options.config.userFile), 'scratch'),
     epic: subIssues.length ? issue.number : null,
-    ...(options.resume && { resume: { ticket: target, vertex: options.resume.vertex } }),
+    ...(options.resume && { resume: { ticket: target, ...options.resume } }),
   };
   try {
     await sweepScratch(context);

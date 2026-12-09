@@ -55,7 +55,7 @@ const PUSH_EVENT = {
 } satisfies events.EventInput<'action'>;
 
 // An Event as the State Database gives it back: its header, then its body.
-const saved = <Body extends object>(body: Body) => ({ schemaVersion: 4 as const, time: 't', ...body });
+const saved = <Body extends object>(body: Body) => ({ schemaVersion: 5 as const, time: 't', ...body });
 
 test("an Execution's run stop is its first Action Event whose class reaches the run", () => {
   const event = (action: string, failureClass: string | null) =>
