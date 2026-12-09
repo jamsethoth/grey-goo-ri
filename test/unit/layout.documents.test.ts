@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import * as shipped from '../../lib/harnesses/shipped.ts';
+import * as interpreter from '../../lib/interpreter.ts';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -12,6 +14,7 @@ const LIVING_DOCUMENTS = [
   'README.md',
   'docs/adr/0014-procedures-are-data.md',
   'docs/interfaces/harness.md',
+  'docs/layout.md',
   'docs/library-survey.md',
   'docs/requests/node-harness-dag.md',
   'docs/testing.md',
@@ -25,13 +28,37 @@ test('a living document names only code files that exist', () => {
     codePathsIn('See `lib/gone.mjs:12`, bin/gg.ts. Then node_modules/eslint/bin/eslint.js, src/lib/a.ts'),
     ['lib/gone.mjs', 'bin/gg.ts'],
   );
-  const named = LIVING_DOCUMENTS.flatMap((document) => codePathsIn(readFileSync(root + document, 'utf8')));
-  assert.ok(named.includes('lib/paths.ts'), 'the documents are read');
+  const named = LIVING_DOCUMENTS.flatMap((document) =>
+    codePathsIn(readFileSync(root + document, 'utf8')).map((path) => `${document}: ${path}`),
+  );
+  assert.ok(named.includes('AGENTS.md: lib/paths.ts'), 'the documents are read');
+  assert.ok(named.includes('docs/layout.md: lib/paths.ts'), "the layout table's rows are read");
   assert.deepEqual(
-    named.filter((path) => !existsSync(root + path)),
+    named.filter((line) => !existsSync(root + line.split(': ')[1])),
     [],
     'name the file as it is today',
   );
+});
+
+// An agent that adds a module adds its row, and gg discards the work of one that changes a Protected File (#669).
+test('the layout table is in one document, which is not a Protected File', () => {
+  const holdsRows = LIVING_DOCUMENTS.filter((document) =>
+    /^\| `lib\/[^`]+` \|/m.test(readFileSync(root + document, 'utf8')),
+  );
+  assert.deepEqual(holdsRows, ['docs/layout.md']);
+  const covering = interpreter
+    .protectedFiles(shipped.HARNESSES)
+    .filter((path) => holdsRows.some((document) => document.startsWith(path)));
+  assert.deepEqual(covering, [], 'no Protected File covers it');
+});
+
+// The reviewers and QA hold a change to AGENTS.md's rules, so the rule on rows stays where they read it (#669).
+test("AGENTS.md's Layout section links docs/layout.md and says every file under lib needs a row", () => {
+  const agents = readFileSync(root + 'AGENTS.md', 'utf8');
+  const section = (/^## Layout$([\s\S]*?)^## /m.exec(agents)?.[1] ?? '').replace(/\s+/g, ' ');
+  // Only the start of a section still holding the table, so a failure is readable.
+  assert.match(section.slice(0, 600), /\]\(docs\/layout\.md\)/);
+  assert.match(section.slice(0, 600), /\bevery file under `lib\/` needs a row\b/i);
 });
 
 // #431 amended these documents to what gg builds; each phrase is wording it replaced, which must not come back.

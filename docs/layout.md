@@ -1,0 +1,4 @@
+# Layout
+
+| Module | Responsibility |
+| --- | --- |

@@ -322,13 +322,20 @@ test("docs/testing.md's stages table lists the changed stage", async () => {
 });
 
 test('every list of the stages that take a census names the changed stage', async () => {
-  const lists: string[] = [];
-  for (const file of ['../../docs/testing.md', '../../AGENTS.md']) {
-    const text = await readFile(new URL(file, import.meta.url), 'utf8');
+  const lists: { file: string; list: string }[] = [];
+  for (const file of ['docs/testing.md', 'docs/layout.md', 'AGENTS.md']) {
+    const text = await readFile(new URL(`../../${file}`, import.meta.url), 'utf8');
     for (const match of text.matchAll(/\bfull(?:,| and) fast\b[^.|]*?stages?\b/g))
-      if (!match[0].includes('changed')) lists.push(`${file}: ${match[0].replace(/\s+/g, ' ')}`);
+      lists.push({ file, list: match[0].replace(/\s+/g, ' ') });
   }
-  assert.deepEqual(lists, []);
+  assert.ok(
+    lists.some(({ file }) => file === 'docs/layout.md'),
+    "the launcher's row in docs/layout.md is read",
+  );
+  assert.deepEqual(
+    lists.filter(({ list }) => !list.includes('changed')),
+    [],
+  );
 });
 
 test('ADR 0016 has an amendment for #579 naming the changed stage', async () => {
@@ -394,5 +401,6 @@ test('npm test is the launcher', async () => {
   assert.equal(pkg.scripts.test, 'node scripts/run-suite.ts');
   const agents = await readFile(new URL('../../AGENTS.md', import.meta.url), 'utf8');
   assert.match(agents, /^- test: `node scripts\/run-suite\.ts`/m);
-  assert.match(agents, /`scripts\/run-suite\.ts` \|/, 'AGENTS.md lists scripts/run-suite.ts in Layout');
+  const layout = await readFile(new URL('../../docs/layout.md', import.meta.url), 'utf8');
+  assert.match(layout, /^\| `scripts\/run-suite\.ts` \|/m, 'docs/layout.md lists scripts/run-suite.ts');
 });
