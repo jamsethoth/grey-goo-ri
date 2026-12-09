@@ -375,6 +375,18 @@ Check from any failure, and a `repeat` Check from none. A Check whose command ch
 whatever its exit. A Check with no `recoverBrief` gets gg's own section, which gives its reason and its output, each when
 it has one.
 
+How gg recognises a command that could not start, on each platform:
+
+- POSIX: the shell exits with 127 for a command it cannot find.
+- Windows: `cmd.exe` exits with 1 for one, as a failing test does, so gg adds a test after the command line, inside the
+  same `cmd.exe`. When the error level is 9009, `cmd.exe`'s value for a command it could not find, the shell exits with
+  127. A program that itself exits with 9009 reads the same.
+
+On both, this covers the last command the line itself names, not a command missing inside a script the line runs (such
+as `vitest` inside `npm test`), which fails with that script's own exit code and is recovered. On Windows the command
+line runs inside parentheses, and a command that `cmd.exe` fails with its error level left at 0 (such as `rd` of a
+missing directory) exits with 1.
+
 An `await-approval` Action's `decision` is `{ outcome, actor, reply }`: the Decision's value, its actor's login, and the
 reply its actor wrote in non-blank comments (3.5), or `null` when there is none.
 
