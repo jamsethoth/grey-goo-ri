@@ -222,3 +222,15 @@ test("QA's Persona and Brief let forOwner hold a test file's rename or split", (
   assert.doesNotMatch(personaOf('qa'), /\band\s+nothing\s+else\b/);
   assert.doesNotMatch(repositoryFlow.text('qa.md'), /\blist\s+only\s+each\s+definition-of-done\s+line\b/);
 });
+
+// A heading that names one kind of item in QA's forOwner went stale once forOwner could hold a rename (#676, F1).
+test("every comment that prints QA's forOwner titles it for all it holds", () => {
+  const sites = readdirSync(new URL('../../.agents/gg/', import.meta.url))
+    .filter((name) => name.endsWith('.md'))
+    .filter((name) => /\{\{#(qa\.response\.forOwner|inputs\.qaItems)\.length\}\}/.test(repositoryFlow.text(name)))
+    .map((name) => ({ name, onlyUnchecked: /could not check\*\*/.test(repositoryFlow.text(name)) }));
+  assert.deepEqual(sites, [
+    { name: 'batch-comment.md', onlyUnchecked: false },
+    { name: 'qa-comment.md', onlyUnchecked: false },
+  ]);
+});
