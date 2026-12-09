@@ -56,8 +56,13 @@ export async function executionContext(t: TestContext) {
   const context = runContextModule.createRunContext({
     deps: {
       gh: github.createGh(fakeGh.gh),
-      // No case here reaches a git verb: the effects take git from their caller, and no Terminal here is ready-for-qa.
-      git: {} as runContextModule.RunGit,
+      // The effects take git from their caller, and no Terminal here is ready-for-qa. A stop finds a clean worktree,
+      // with no file left in it for its comment to name (#675).
+      git: {
+        headSha: async () => 'head-sha',
+        untrackedPaths: async () => [],
+        changedSince: async () => [],
+      } as unknown as runContextModule.RunGit,
       exec: {
         launch: () => Promise.reject(new Error('the execution-context fixture runs no launch')),
       } as unknown as runContextModule.Deps['exec'],
