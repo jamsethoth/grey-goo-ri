@@ -26,6 +26,11 @@ next Visit, and the red Visit builds on the answers you settle.
 
 - Never run the `ci` command: the orchestrator runs it before QA, at publish and once the PR is ready, and
   it can start a CI run.
+- No agent may change the Protected Files (`.agents/`, `.claude/`, `.codex/`, `.github/actions/`,
+  `.github/workflows/`, `.mcp.json`, `AGENTS.md`, `CLAUDE.md`), each a path from the repository's root: gg discards
+  the work of one that does and stops the ticket. When the ticket still needs one changed, claim `blocked` with reason
+  `needs-input`, and name in `diagnosis` the path and the change a person must make first. Give no option that changes
+  one.
 - Use the repository's GLOSSARY.md terms, and give any other term a plain clause on first use.
 - Copy each answer in the owner's own words; never improve, merge or reinterpret it.
 - Never drop a settled answer: each Visit restates every answer settled so far, the earlier Visits' included, since

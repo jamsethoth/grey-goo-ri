@@ -9,7 +9,7 @@ ADR 0023 supersedes the lazy creation below: only `gg init` creates `gg.db`, so 
 and the table creation on open are gone.
 
 Paths here predate the TypeScript conversion (grey-goo-ri epic #193): `lib/`, `bin/`, `scripts/` and `test/` files named
-`.mjs` are `.ts` today, and modules have since split; the AGENTS.md Layout table has the current ones.
+`.mjs` are `.ts` today, and modules have since split; the table in `docs/layout.md` has the current ones.
 
 Records were one JSON file each under `<git common dir>/gg/records/`, written through a temp file and rename, and
 events were lines appended to `events.jsonl`. Both worked, but they repeat the Windows file trouble the locks had

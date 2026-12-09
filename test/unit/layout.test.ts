@@ -85,11 +85,8 @@ const codeFiles = ['lib/', 'bin/', 'scripts/', 'test/']
   .flatMap((directory) => repoFiles(directory))
   .filter((path) => path.endsWith('.ts'));
 
-// The paths the AGENTS.md layout table names; a row ending in / covers the files under it.
-const layoutRows = (agents: string) => {
-  const section = /^## Layout$([\s\S]*?)^## /m.exec(agents)?.[1] ?? '';
-  return [...section.matchAll(/^\| `([^`]+)` \|/gm)].map((match) => match[1]);
-};
+// The paths the docs/layout.md table names; a row ending in / covers the files under it.
+const layoutRows = (layout: string) => [...layout.matchAll(/^\| `([^`]+)` \|/gm)].map((match) => match[1]);
 const unlistedFiles = (files: string[], rows: string[]) =>
   files.filter((path) => !rows.some((row) => row === path || (row.endsWith('/') && path.startsWith(row))));
 
@@ -141,12 +138,12 @@ test('every code file is named in lowercase hyphenated words for its job', () =>
   );
 });
 
-test('every file under lib has a row in AGENTS.md', async () => {
+test('every file under lib has a row in docs/layout.md', async () => {
   const sampleRows = ['lib/a.ts', 'lib/templates/'];
   assert.deepEqual(unlistedFiles(['lib/a.ts', 'lib/templates/t.md', 'lib/b.ts'], sampleRows), ['lib/b.ts']);
-  const rows = layoutRows(await readFile(`${root}AGENTS.md`, 'utf8'));
+  const rows = layoutRows(await readFile(`${root}docs/layout.md`, 'utf8'));
   assert.ok(rows.includes('lib/validate/') && rows.includes('bin/gg.ts'), 'the layout table is read');
-  assert.deepEqual(unlistedFiles(repoFiles('lib/'), rows), [], 'add a row to the AGENTS.md layout table');
+  assert.deepEqual(unlistedFiles(repoFiles('lib/'), rows), [], 'add a row to the docs/layout.md table');
   assert.deepEqual(
     rows.filter((path) => !existsSync(root + path)),
     [],
