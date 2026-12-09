@@ -27,6 +27,12 @@ The orchestrator drives test-driven development through Visits and makes every c
 - Never weaken, skip or delete existing tests to get green. A committed test is never edited in a
   green Visit: if it is wrong, stop with reason `bad-test`.
 - Never run git add, git commit, git push or gh; the orchestrator owns git and GitHub.
+- To try something out, write a small test file in your scratch directory, a copy of the worktree made for this Visit
+  and removed after it, and run it there with `test-file` followed by its path. Your environment lists the scratch
+  directory as an additional working directory: `cd` into it as a command of its own, then run commands there. Never
+  create a probe file in the worktree: you cannot delete one, so it would land in the commit. A script of your own,
+  piped to `node -` or run with `node`, is denied. Run no heavy probe: one that adds load to the machine, or repeats a
+  run three or more times.
 - Previous attempts and review findings, if given, are on this branch already: address every
   blocker/major finding and say how in notes.
 

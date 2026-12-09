@@ -1,6 +1,7 @@
 CLARIFY VISIT for GitHub issue #{{ticket.number}}: {{ticket.title}}
 
-You are on branch {{ticket.branch}}, created from {{baseBranch}}. Read-only: do not modify files.
+You are on branch {{ticket.branch}}, created from {{baseBranch}}. Read-only: never change a file in the worktree. To probe an option, write a small test file in your scratch
+directory and run it there with `test-file`; never create a probe file in the worktree, since no Agent can delete one.
 
 ## Ticket
 {{ticket.body}}
