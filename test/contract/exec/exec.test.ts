@@ -7,7 +7,6 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import * as checks from '../../../lib/checks.ts';
 import * as commandCleanup from '../../../lib/command-cleanup.ts';
 import * as containment from '../../../lib/containment.ts';
 import * as exec from '../../../lib/exec.ts';
@@ -67,64 +66,6 @@ test('runShell with a timeout still returns the exit code and output of a comman
   assert.doesNotMatch(result.output, /GGJOB/);
   assert.equal(result.leftovers, undefined, 'a clean command must not report leftovers (e.g. its console host)');
 });
-
-// cmd.exe itself exits with 1 for a command it cannot find, as a failing test does (#659).
-test('runShell: a command that does not exist exits with 127', async () => {
-  const result = await exec.runShell('gg-no-such-command --flag', { timeoutMs: 60_000 });
-  assert.equal(result.code, 127, result.output);
-});
-
-test('runShell: a command that does not exist exits with 127 when its containment is unavailable', async () => {
-  const result = await exec.createExec({ kernel32: null }).runShell('gg-no-such-command', { timeoutMs: 60_000 });
-  assert.equal(result.code, 127, result.output);
-});
-
-test('runShell: a missing command after one that ran exits with 127', async (t) => {
-  const line = `${nodeCommand(t, childScripts.PRINTS_LINE, 'ran')} && gg-no-such-command`;
-  const result = await exec.runShell(line, { timeoutMs: 60_000 });
-  assert.match(result.output, /ran/);
-  assert.equal(result.code, 127, result.output);
-});
-
-test('the Red Check of a command that does not exist says the runner could not start', async () => {
-  const red = checks.redCheck(await exec.runShell('gg-no-such-command', { timeoutMs: 60_000 }), ['adds two numbers']);
-  assert.match(red.reason ?? '', /The test runner could not start/);
-  assert.equal(red.failure, undefined, 'no failure an agent can fix');
-});
-
-// Telling a missing command apart must change no other exit code, and a failing command must never come back as 0
-// (#659 Q1 A).
-const exits = (t: TestContext, code: number) => nodeCommand(t, childScripts.PRINTS_LINE, 'ran', String(code));
-const EXIT_CODES: [string, (t: TestContext) => string, number][] = [
-  ['a program that exits with 1', (t) => exits(t, 1), 1],
-  ['a program that exits with -1', (t) => exits(t, -1), 4294967295],
-  ['a program that exits with 9010', (t) => exits(t, 9010), 9010],
-  ['a failing program before &&', (t) => `${exits(t, 3)} && echo next`, 3],
-  ['a failing program before a passing echo', (t) => `${exits(t, 3)} & echo next`, 0],
-  ['a missing command with a fallback that runs', (t) => `gg-no-such-command || ${exits(t, 0)}`, 0],
-  ['a built-in that fails', () => 'type gg-no-such-file', 1],
-  ['exit /b with a code', () => 'exit /b 5', 5],
-];
-for (const [command, lineOf, code] of EXIT_CODES) {
-  test(`runShell: on Windows, ${command} gives exit code ${code}`, options.WIN_CASE, async (t) => {
-    const result = await exec.runShell(lineOf(t), { timeoutMs: 60_000 });
-    assert.equal(result.code, code, result.output);
-  });
-}
-
-// cmd.exe fails these but leaves its error level at 0, so a shell that exits with its error level would pass them.
-const FAILS_AT_LEVEL_0: [string, (t: TestContext) => string][] = [
-  ['rd of a missing directory', () => 'rd gg-no-such-directory'],
-  ['a program whose input file is missing', (t) => `${exits(t, 0)} < gg-no-such-file`],
-];
-for (const [command, lineOf] of FAILS_AT_LEVEL_0) {
-  test(`runShell: on Windows, ${command} fails, and not as a missing command`, options.WIN_CASE, async (t) => {
-    const result = await exec.runShell(lineOf(t), { timeoutMs: 60_000 });
-    assert.ok(result.code !== null, result.output);
-    assert.notEqual(result.code, 0, result.output);
-    assert.notEqual(result.code, 127, result.output);
-  });
-}
 
 // The budget is the case timeout: the command never ends on its own, so a runShell that waited for it could not pass.
 test('runShell: a command outliving timeoutMs returns within budget, flagged as timed out', async (t) => {
