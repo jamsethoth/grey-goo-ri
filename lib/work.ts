@@ -13,6 +13,7 @@ import * as labels from './labels.ts';
 import type * as locks from './locks.ts';
 import * as options from './options.ts';
 import * as reconcile from './reconcile.ts';
+import * as resumeNoteModule from './resume-note.ts';
 import * as record from './record.ts';
 import * as runContext from './run-context.ts';
 import * as stateDatabase from './state-database/index.ts';
@@ -246,6 +247,8 @@ async function reposition(options: ResumeOptions): Promise<void> {
   if (reconcile.interruptedAttempt(executionRecord)) options.log(`#${ticket} ${reconcile.INTERRUPTED_ADVICE}`);
   const superseded = await reconcile.supersedeOpenIntents(executionRecord, { gh: deps.gh, git: deps.git, cwd });
   await removeStopLabels(executionRecord, options);
+  // Kept before the stop is cleared, for every later Agent Brief (Q2 A).
+  executionRecord.history.push(...resumeNoteModule.entries(executionRecord, resumeNote));
   Object.assign(executionRecord, {
     state: 'active',
     terminalReason: null,
