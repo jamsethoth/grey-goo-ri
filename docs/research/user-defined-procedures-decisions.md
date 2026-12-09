@@ -1325,8 +1325,8 @@ Taken by the owner with grey-goo-ri issue #659. The line below amends T4c and N5
 - T4c and N5 amended. A missing command is known by exit code 127, which a POSIX shell gives. `cmd.exe` gives 1, as a
   failing test does, and gg adds nothing to the command line: a test of the error level after it cannot keep every
   other exit code (`rd` of a missing directory fails with its error level left at 0). So on Windows gg cannot tell a
-  missing command from one that exits with 1, and it may start a recovery pass for one, up to `recover.max`. A
-  `tests-fail` Check's reason then says the output does not name the test.
+  missing command from one that exits with 1, and a `command` Check and a `tests-fail` Check may each start a recovery
+  pass for one, up to `recover.max`. A `tests-fail` Check's reason then says the output does not name the test.
 
 ## Open
 
