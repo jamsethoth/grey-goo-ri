@@ -63,3 +63,18 @@ for (const name of ['reviewer.md', 'review.md']) {
     assert.match(text, /`""`/);
   });
 }
+
+// The example has no owner batch, and its fix Visit may change only the test file a finding names, so a rename or split
+// asked in a finding stops the Ticket; its review comment prints the summary for a person to act on (#676, Q2 B).
+test('each example Persona and Brief that fills a finding testFile sends a test rename or split to the summary', () => {
+  const rule =
+    'Never ask in a finding to rename or split a test file: name it in `summary`, with each path, ' +
+    'for the person who merges.';
+  const sites = exampleSource.WRITTEN_NAMES.filter(
+    (name) => name.endsWith('.md') && exampleSource.fixtureText(name).includes('`testFile`'),
+  ).map((name) => ({ name, told: exampleSource.fixtureText(name).replace(/\s+/g, ' ').includes(rule) }));
+  assert.deepEqual(sites, [
+    { name: 'review.md', told: true },
+    { name: 'reviewer.md', told: true },
+  ]);
+});

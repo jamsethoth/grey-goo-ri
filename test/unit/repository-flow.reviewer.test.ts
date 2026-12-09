@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import * as fallback from '../../lib/fallback.ts';
 import * as outcome from '../../lib/outcome.ts';
@@ -196,4 +197,28 @@ test("QA's Persona makes a broken AGENTS.md rule a failed check and a finding", 
   // The case on AGENTS.md holds this sentence's start.
   const rule = 'hold the change to its rules: a rule it breaks is a check with the result `fail`, and a finding.';
   assert.ok(says('qa', rule), personaOf('qa'));
+});
+
+// The fix Visit may change only the test file a finding names, and a rename or split writes a path no finding names,
+// so Test Immutability stops the Ticket (#674). The owner's batch may change any test file it names (#676, Q1 B).
+test('every Persona and Brief that fills a finding testFile sends a test file rename or split to forOwner', () => {
+  const rule =
+    'Never ask in a finding to rename or split a test file: add it to `forOwner`, with each path, ' +
+    'for the owner to approve.';
+  const sites = readdirSync(new URL('../../.agents/gg/', import.meta.url))
+    .filter((name) => name.endsWith('.md') && repositoryFlow.text(name).includes('`testFile`'))
+    .map((name) => ({ name, told: repositoryFlow.text(name).replace(/\s+/g, ' ').includes(rule) }));
+  assert.deepEqual(sites, [
+    { name: 'qa-persona.md', told: true },
+    { name: 'qa.md', told: true },
+    { name: 'review.md', told: true },
+    { name: 'reviewer-opus.md', told: true },
+    { name: 'reviewer.md', told: true },
+  ]);
+});
+
+// QA's forOwner held only the Definition of done lines it could not check, which left a rename nowhere to go (#676).
+test("QA's Persona and Brief let forOwner hold a test file's rename or split", () => {
+  assert.doesNotMatch(personaOf('qa'), /\band\s+nothing\s+else\b/);
+  assert.doesNotMatch(repositoryFlow.text('qa.md'), /\blist\s+only\s+each\s+definition-of-done\s+line\b/);
 });
