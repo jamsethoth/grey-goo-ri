@@ -103,9 +103,11 @@ for (const [verb, flag, owner] of [
   ['resume', '--close', 'done'],
   ['done', '--at', 'resume'],
   ['abandon', '--at', 'resume'],
+  ['done', '--reply', 'resume'],
+  ['abandon', '--reply-file', 'resume'],
 ])
   test(`gg work ${verb} refuses ${flag}, which only work ${owner} takes`, () => {
-    const result = gg('work', verb!, '1', flag!, ...(flag === '--at' ? ['publish'] : []));
+    const result = gg('work', verb!, '1', flag!, ...(flag === '--close' ? [] : ['publish']));
     assert.equal(result.status, 1);
     assert.match(result.stderr, new RegExp(`^gg work: ${flag} is for work ${owner} only\\n`));
   });
@@ -114,6 +116,14 @@ test('gg work resume without --at prints usage', () => {
   const result = gg('work', 'resume', '1');
   assert.equal(result.status, 1);
   assert.match(result.stderr, /^gg work: work resume takes --at <vertex>\n/);
+  assertUsage(result.stderr);
+});
+
+// #675 Q1 C, Q5 A: a Resume Note comes from the command line or from a file, never both.
+test('gg work resume with both --reply and --reply-file prints usage', () => {
+  const result = gg('work', 'resume', '1', '--at', 'green', '--reply', 'a', '--reply-file', 'b.md');
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /^gg work: work resume takes --reply or --reply-file, not both\n/);
   assertUsage(result.stderr);
 });
 
@@ -187,6 +197,16 @@ test('gg run in a repository without a Flow fails preflight naming gg init', (t)
     ),
     result.stderr,
   );
+  assert.equal(existsSync(join(repo, '.git', 'gg')), false, 'no gg directory under .git');
+});
+
+// #675 Q5 A: the file is read before gg touches the repository, so a path that names none stops the resume there.
+test('gg work resume --reply-file names a file it cannot read, and creates no State Database', (t) => {
+  const { repo, ggIn } = tempRepo(t, MACHINE_SETTINGS);
+  const missing = join(repo, 'no-reply.md');
+  const result = ggIn('work', 'resume', '1', '--at', 'green', '--reply-file', missing);
+  assert.equal(result.status, 1, result.stderr);
+  assert.ok(result.stderr.includes(missing), result.stderr);
   assert.equal(existsSync(join(repo, '.git', 'gg')), false, 'no gg directory under .git');
 });
 

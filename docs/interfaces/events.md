@@ -649,6 +649,7 @@ human: required
 vertex: required
 head: required
 superseded: required
+resumeNote: optional
 ```
 
 ```text paths:TicketResumedEvent
@@ -666,6 +667,7 @@ vertex: string (events.TicketResumedEvent)
 head: string (events.TicketResumedEvent)
 superseded: list (events.TicketResumedEvent)
 superseded[]: string
+resumeNote: string | null (events.TicketResumedEvent)
 ```
 
 ## Failure Classes

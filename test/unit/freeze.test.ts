@@ -267,7 +267,7 @@ test('records and events carry the frozen version constants', (t) => {
   assert.equal(record.RECORD_SCHEMA_VERSION, 7);
   assert.equal(record.createExecutionRecord(START).schemaVersion, record.RECORD_SCHEMA_VERSION);
   assert.equal(record.createEpicRecord({ commonDir: 'C:/x', epic: 3 }).schemaVersion, record.RECORD_SCHEMA_VERSION);
-  assert.equal(events.EVENT_SCHEMA_VERSION, 4);
+  assert.equal(events.EVENT_SCHEMA_VERSION, 5);
   // validate gives the MCP servers it refuses (#517).
   // SentCall gains the Visit's scratch directory (ADR 0039).
   // A call its CLI gave up on for the schema is completed with no response (ADR 0041).

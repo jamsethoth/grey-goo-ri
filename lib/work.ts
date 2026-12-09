@@ -1,4 +1,5 @@
 // `gg work`: a person's recovery verbs over the Tickets gg runs: abandon, done and resume.
+import { readFileSync } from 'node:fs';
 import * as admission from './admission.ts';
 import * as closeEffect from './effects/close.ts';
 import * as effects from './effects/index.ts';
@@ -179,6 +180,17 @@ function unenterable(executionRecord: record.ExecutionRecord, { vertex, flows }:
   if (!missing.length) return null;
   const names = missing.map(([name]) => name).join(', ');
   return `Vertex ${vertex} needs the inputs ${names}, which no Visit in the record produced`;
+}
+
+// The Resume Note a person gave gg work resume on the command line: --reply's text, or --reply-file's, `-` reading
+// standard input; undefined when they gave neither.
+export function resumeNoteGiven(
+  given: { reply?: string; replyFile?: string },
+  read: (file: string | 0) => string = (file) => readFileSync(file, 'utf8'),
+): string | undefined {
+  void given;
+  void read;
+  return 'stub';
 }
 
 // L12's gg work resume, the step gg run takes first when it is given one, under the ticket lock, before admission reads

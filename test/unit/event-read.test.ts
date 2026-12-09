@@ -144,6 +144,7 @@ const SHAPES: Record<string, (log: ReturnType<typeof events.eventLog>) => void> 
       vertex: 'publish',
       head: 'c'.repeat(40),
       superseded: ['gg:e1:r1:green:1:recover:0:1'],
+      resumeNote: 'Take exception 1.',
     }),
 };
 
@@ -297,21 +298,21 @@ test('a row of another schemaVersion is refused by name', (t) => {
   assertRefused(commonDir, id, type, /unknown schemaVersion 1/);
 });
 
-// One Event of each shape as version 3 wrote it, every optional field given where it could be (SHAPES at version 3), so
-// none holds the agent Action Event's `fallback`, which version 4 added (ADR 0037 point 8).
-const VERSION_3 = JSON.parse(
-  readFileSync(new URL('../fixtures/events-version-3.json', import.meta.url), 'utf8'),
+// One Event of each shape as version 4 wrote it, every optional field given where it could be (SHAPES at version 4), so
+// none holds ticket_resumed's `resumeNote`, which version 5 added (#675 Q4 A).
+const VERSION_4 = JSON.parse(
+  readFileSync(new URL('../fixtures/events-version-4.json', import.meta.url), 'utf8'),
 ) as Record<string, unknown>[];
 
 // A reader accepts the version before its own, and a field new in its version is optional when absent (#422, decision
 // 8).
 test('an event of the previous schema version still reads', (t) => {
-  assert.equal(events.EVENT_SCHEMA_VERSION, 4, 'version 3 is the one before');
+  assert.equal(events.EVENT_SCHEMA_VERSION, 5, 'version 4 is the one before');
   const commonDir = tempDirectory.stateDatabaseDirectory(t, 'gg-event-read-');
   const insert = stateDatabase
     .open(commonDir)
     .prepare('INSERT INTO events (ts, type, run, execution, ticket, json) VALUES (?, ?, ?, ?, ?, ?)');
-  for (const event of VERSION_3) {
+  for (const event of VERSION_4) {
     const column = (name: string) => (event[name] ?? null) as string | number | null;
     insert.run(
       event.time as string,
@@ -325,31 +326,42 @@ test('an event of the previous schema version still reads', (t) => {
   assert.deepEqual(
     eventRead.readEvents(commonDir).map((event) => `${event.type} ${event.schemaVersion}`),
     [
-      'action 3',
-      'action 3',
-      'run_start 3',
-      'run_end 3',
-      'ticket_start 3',
-      'ticket_end 3',
-      'label_failed 3',
-      'visit_end 3',
-      'config_change 3',
-      'ticket_resolved 3',
-      'ticket_resumed 3',
+      'action 4',
+      'action 4',
+      'run_start 4',
+      'run_end 4',
+      'ticket_start 4',
+      'ticket_end 4',
+      'label_failed 4',
+      'visit_end 4',
+      'config_change 4',
+      'ticket_resolved 4',
+      'ticket_resumed 4',
     ],
   );
-  const [first] = eventRead.readEvents(commonDir);
-  // @ts-expect-error a read Event may be of version 3, which lacks the field version 4 added
-  const taken: unknown = first?.type === 'action' && first.agent ? first.fallback : null;
-  assert.equal(taken, undefined);
+  const resumed = eventRead.readEvents(commonDir).find((event) => event.type === 'ticket_resumed');
+  assert.equal(resumed && Object.hasOwn(resumed, 'resumeNote'), false, 'without the field version 5 added');
 });
 
-// A reader accepts only the version before its own (ADR 0024 decision 8), so version 4 refuses a version 2 row.
+// A reader accepts only the version before its own (ADR 0024 decision 8), so version 5 refuses a version 3 row.
 test('an event saved two schema versions back is refused by its version', (t) => {
+  assert.equal(events.EVENT_SCHEMA_VERSION, 5, 'version 3 is two back');
   const { commonDir, id, type } = plantEdited(t, 'run_start', (json) => {
-    json.schemaVersion = 2;
+    json.schemaVersion = 3;
   });
-  assertRefused(commonDir, id, type, /unknown schemaVersion 2/);
+  assertRefused(commonDir, id, type, /unknown schemaVersion 3/);
+});
+
+// #675 Q4 A: every version 5 ticket_resumed holds `resumeNote`, the Resume Note the person gave, or null.
+test('a version 5 ticket_resumed reads with its resumeNote, and is refused without it', (t) => {
+  assert.equal(events.EVENT_SCHEMA_VERSION, 5, 'version 5 adds resumeNote');
+  const { commonDir } = plantEdited(t, 'ticket_resumed', () => {});
+  const [read] = eventRead.readEvents(commonDir);
+  assert.equal(read?.type === 'ticket_resumed' && read.resumeNote, 'Take exception 1.');
+  const without = plantEdited(t, 'ticket_resumed', (json) => {
+    delete json.resumeNote;
+  });
+  assertRefused(without.commonDir, without.id, without.type, /missing field resumeNote/);
 });
 
 // ADR 0037 point 8: every version 4 agent Action Event holds `fallback`, the entry that picked its Agent or null.

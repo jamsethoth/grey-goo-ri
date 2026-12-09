@@ -222,7 +222,7 @@ interface LifecycleFields {
   // A person's gg work verb (L12), `human` their login: done resolved the Ticket; resume re-entered it at `vertex`
   // from the branch tip `head`, its open intents in `superseded` marked finished with nothing found.
   ticket_resolved: HumanVerb;
-  ticket_resumed: HumanVerb & { vertex: string; head: string; superseded: string[] };
+  ticket_resumed: HumanVerb & { vertex: string; head: string; superseded: string[]; resumeNote: string | null };
 }
 type HumanVerb = { run: string; execution: string; ticket: number; owner: record.Owner; human: string };
 // A resumed Execution's Config Hash, from the one it last ran under to the Run's, at the Vertex entry that moved it.
@@ -238,9 +238,7 @@ export const LIFECYCLE = {
   ticket_start: { run: 'required', execution: 'required', ticket: 'required', owner: 'required' },
   ticket_end: {
     run: 'required',
-    execution: 'required',
-    ticket: 'required',
-    owner: 'required',
+    ...TICKET_KEYS,
     outcome: 'optional',
     diffStats: 'optional',
     terminalReason: 'optional',
@@ -250,9 +248,7 @@ export const LIFECYCLE = {
   label_failed: { ticket: 'required', change: 'required', error: 'required', run: 'optional' },
   visit_end: {
     run: 'required',
-    execution: 'required',
-    ticket: 'required',
-    owner: 'required',
+    ...TICKET_KEYS,
     vertex: 'required',
     visit: 'required',
     outcome: 'required',
@@ -264,16 +260,20 @@ export const LIFECYCLE = {
   },
   config_change: {
     run: 'required',
-    execution: 'required',
-    ticket: 'required',
-    owner: 'required',
+    ...TICKET_KEYS,
     vertex: 'required',
     visit: 'required',
     from: 'required',
     to: 'required',
   },
   ticket_resolved: HUMAN_VERB,
-  ticket_resumed: { ...HUMAN_VERB, vertex: 'required', head: 'required', superseded: 'required' },
+  ticket_resumed: {
+    ...HUMAN_VERB,
+    vertex: 'required',
+    head: 'required',
+    superseded: 'required',
+    resumeNote: 'optional',
+  },
 } as const satisfies { [Type in keyof LifecycleFields]: Declaration<LifecycleFields[Type]> };
 
 export type LifecycleType = keyof LifecycleFields;
