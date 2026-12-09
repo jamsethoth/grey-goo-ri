@@ -4,6 +4,8 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import * as checks from '../../../lib/checks.ts';
+import * as exec from '../../../lib/exec.ts';
 import * as childScripts from '../../support/child-scripts.ts';
 import * as options from '../../support/shell-case-options.ts';
 import * as tempDirectories from '../../support/temp-directory.ts';
@@ -33,7 +35,6 @@ const LINES: [string, (t: TestContext, directory: string) => string, number][] =
 ];
 for (const [line, lineOf, code] of LINES) {
   test(`runShell: on Windows, ${line} gives exit code ${code}`, options.WIN_CASE, async (t) => {
-    const exec = await import('../../../lib/exec.ts');
     const cwd = ownDirectory(t);
     const result = await exec.runShell(lineOf(t, cwd), shellOptions({ cwd, timeoutMs: 20000, signal: noClock(t) }));
     assert.equal(result.timedOut, undefined, result.output);
@@ -42,8 +43,6 @@ for (const [line, lineOf, code] of LINES) {
 }
 
 test('on Windows, the Red Check of a missing command reads as a failing run', options.WIN_CASE, async (t) => {
-  const exec = await import('../../../lib/exec.ts');
-  const checks = await import('../../../lib/checks.ts');
   const cwd = ownDirectory(t);
   const run = await exec.runShell(missingCommand(cwd), shellOptions({ cwd, timeoutMs: 20000, signal: noClock(t) }));
   const red = checks.redCheck(run, ['adds two numbers']);
