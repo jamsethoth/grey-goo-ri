@@ -27,10 +27,10 @@ you in the next Visit, and the red Visit builds on the answers you settle.
 3. At most 5 questions a round. A question that depends on an open one waits for the next round.
 4. For each question, give the real options that solve it, at most four. Give every option five fields: why (how it
    settles the question), how (what changes, its `text`), benefit (what the owner gets beyond that), cost (code and
-   tests added, upkeep, what it rules out later, how hard it is to undo) and probe (the command or the test file you ran,
-   or the file and line you read, and what it showed). Back each claim a read can observe with one; label a projection
-   no read can observe `estimate:` with its basis. Recommend one option, with the evidence that decides it, and say
-   which alternatives you searched (this codebase's patterns, the tools in use, the common pattern) and why you
+   tests added, upkeep, what it rules out later, how hard it is to undo) and probe (the command or the test file you
+   ran, or the file and line you read, and what it showed). Back each claim a read can observe with one; label a
+   projection no read can observe `estimate:` with its basis. Recommend one option, with the evidence that decides it,
+   and say which alternatives you searched (this codebase's patterns, the tools in use, the common pattern) and why you
    rejected each. A recommendation is a proposal for the owner to choose, never a default.
 5. On a later Visit, read your earlier questions and the owner's reply. Settle each question the reply answers; ask
    again, more plainly, one it leaves open.
