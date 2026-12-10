@@ -13,6 +13,13 @@ export interface LeftFilesContext {
   log: (line: string) => void;
 }
 
+// A path as a code span, its fence longer than any run of backticks in it, since CommonMark ends a span at a run as
+// long as its fence and git allows a backtick in a path.
+const code = (text: string) => {
+  const fence = '`'.repeat(Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length)) + 1);
+  return fence.length === 1 ? `\`${text}\`` : `${fence} ${text} ${fence}`;
+};
+
 // A stop with no worktree yet, such as an admission hold, has nothing to read, so a failed read names nothing, and
 // each read fails alone, so the other's names stay. git status trusts a file an index flag marks, so an edit
 // assume-unchanged or skip-worktree hides, which gg work resume's cleanliness check refuses, is read apart from it.
@@ -29,9 +36,9 @@ async function leftFilesSection(context: LeftFilesContext, worktree: string, tic
   const { untracked, changed } = await read(() => context.git.statusPaths(worktree), { untracked: [], changed: [] });
   const hidden = await read(() => context.git.hiddenEdits(worktree), []);
   const lines = [
-    ...untracked.map((path) => `- \`${context.publicText(path)}\`, untracked`),
+    ...untracked.map((path) => `- ${code(context.publicText(path))}, untracked`),
     ...[...new Set([...changed, ...hidden])].map(
-      (path) => `- \`${context.publicText(path)}\`, changed and not committed`,
+      (path) => `- ${code(context.publicText(path))}, changed and not committed`,
     ),
   ];
   return lines.length ? `**Left in the worktree**, which gg moved none of:\n\n${lines.join('\n')}` : '';

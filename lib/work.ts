@@ -188,7 +188,8 @@ function unenterable(executionRecord: record.ExecutionRecord, { vertex, flows }:
 }
 
 // The Resume Note a person gave gg work resume on the command line: --reply's text, or --reply-file's, `-` reading
-// standard input; undefined when they gave neither.
+// standard input, without a byte-order mark; undefined when they gave neither. A blank note is refused, as git refuses
+// an empty commit message, since GLOSSARY.md's Resume Note holds only words a person wrote.
 export function resumeNoteGiven(
   given: { reply?: string; replyFile?: string },
   read: (file: string | 0) => string = (file) => readFileSync(file, 'utf8'),
@@ -196,8 +197,12 @@ export function resumeNoteGiven(
   const { reply, replyFile } = given;
   if (reply !== undefined && replyFile !== undefined)
     throw new options.UsageError('work resume takes --reply or --reply-file, not both');
-  if (replyFile !== undefined) return read(replyFile === '-' ? 0 : replyFile);
-  return reply;
+  const note = replyFile === undefined ? reply : read(replyFile === '-' ? 0 : replyFile).replace(/^\uFEFF/, '');
+  if (note !== undefined && !note.trim()) {
+    const flag = replyFile === undefined ? '--reply' : '--reply-file';
+    throw new options.UsageError(`work resume takes a Resume Note with words in it; ${flag} gave none`);
+  }
+  return note;
 }
 
 // L12's gg work resume, the step gg run takes first when it is given one, under the ticket lock, before admission reads
