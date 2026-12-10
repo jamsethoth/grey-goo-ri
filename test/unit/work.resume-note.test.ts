@@ -72,6 +72,22 @@ test('--reply and --reply-file together are a usage error', () => {
   );
 });
 
+// GLOSSARY.md's Resume Note holds only words a person wrote, so a blank note given, as git refuses an empty commit
+// message, stops the resume before it touches the repository; a file's byte-order mark is not the person's text.
+test("a blank --reply, --reply-file or - is a usage error, and a reply file's BOM is dropped", () => {
+  const blank = (flag: string) => (err: unknown) =>
+    err instanceof options.UsageError && err.message.includes(`${flag} gave none`);
+  for (const reply of ['', '   \n'])
+    assert.throws(() => work.resumeNoteGiven({ reply }, () => assert.fail('nothing is read')), blank('--reply'));
+  for (const text of ['', ' \r\n', '\uFEFF', '\uFEFF\n'])
+    for (const replyFile of ['C:/notes/reply.md', '-'])
+      assert.throws(() => work.resumeNoteGiven({ replyFile }, () => text), blank('--reply-file'), JSON.stringify(text));
+  assert.equal(
+    work.resumeNoteGiven({ replyFile: '-' }, () => '\uFEFFTake it.\r\n'),
+    'Take it.\r\n',
+  );
+});
+
 // The text of each Brief gg sent an Agent from the `from`th call on, by the Attempt it briefed.
 const briefsFrom = (fixture: runFixture.RunFixture, from: number) =>
   Object.fromEntries(

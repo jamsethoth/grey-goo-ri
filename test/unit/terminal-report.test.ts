@@ -696,6 +696,49 @@ test('every stop at needs-human names in its comment each file left untracked or
   );
 });
 
+test('a stop at any other end names no file left in the worktree (#675)', async (t) => {
+  const others = STOPS.filter(({ name }) => name !== labels.NEEDS_HUMAN);
+  const commented = new Set<string>();
+  for (const { name, stop } of others) {
+    const { context, executionRecord, fakeGh } = await support.executionContext(t);
+    executionRecord.terminalReason = { decidedBy: { hold: null }, outcome: null, rule: null, text: 'It ended.' };
+    executionRecord.configurationSnapshot = {
+      files: {},
+      inputs: {},
+      testPaths: [],
+    } as unknown as visit.ConfigurationSnapshot;
+    Object.assign(context, { base: 'main', git: { ...leftoverGit, commonDir: async () => executionRecord.commonDir } });
+    await terminalReport.report(context, name, stop);
+    for (const posted of fakeGh.comments) {
+      commented.add(name);
+      for (const path of [LEFT_UNTRACKED, LEFT_CHANGED])
+        assert.ok(!posted.body.includes(path), `${name}: its comment names ${path}:\n${posted.body}`);
+    }
+  }
+  assert.ok(commented.size > 0, 'a stop at another end posts a comment');
+});
+
+// CommonMark ends a code span at a backtick run as long as its fence, and git allows a backtick in a path.
+test('a path holding backticks is named in one code span (#675)', async (t) => {
+  const { context, executionRecord, fakeGh } = await support.executionContext(t);
+  executionRecord.terminalReason = { decidedBy: { hold: null }, outcome: null, rule: null, text: 'It stopped.' };
+  executionRecord.configurationSnapshot = {
+    files: {},
+    inputs: {},
+    testPaths: [],
+  } as unknown as visit.ConfigurationSnapshot;
+  const git = {
+    ...leftoverGit,
+    statusPaths: async () => ({ untracked: ['has`tick.txt'], changed: ['two``ticks`.txt'] }),
+    commonDir: async () => executionRecord.commonDir,
+  };
+  Object.assign(context, { base: 'main', git });
+  await terminalReport.report(context, labels.NEEDS_HUMAN, { outcome: 'needs-human', held: true });
+  const lines = fakeGh.comments[0]!.body.split('\n');
+  assert.ok(lines.includes('- `` has`tick.txt ``, untracked'), lines.join('\n'));
+  assert.ok(lines.includes('- ``` two``ticks`.txt ```, changed and not committed'), lines.join('\n'));
+});
+
 test("a blocked Agent's leftover files are named in its stop's comment and left in place (#675)", async (t) => {
   const probe = "console.log('probe');\n";
   // A tracked file that is not a test, since a changed test breaks an Integrity Assertion and gg restores the worktree.
