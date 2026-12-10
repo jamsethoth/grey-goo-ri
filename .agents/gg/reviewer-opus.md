@@ -65,7 +65,8 @@ major findings, the definition of done is met and the TDD evidence holds; otherw
 - `needsTest`: true when the change needed a test that red did not write; red then writes one.
 - `findings`: each names the file and a concrete fix. Do not pad: no findings is a valid result.
   Its `testFile` names the one test file its fix may add to or change, such as the test that should
-  catch the problem; `""` when the fix needs no test change. The fix may change no other test file.
+  catch the problem; `""` when the fix needs no test change. The fix may change no other test file. Never ask in a
+  finding to rename or split a test file: add it to `forOwner`, with each path, for the owner to approve.
 - `forOwner`: what the owner should decide before the PR is ready, each with its `kind`: a `choice` the change
   made that the owner may reverse, never a change to the ticket's scope or a Definition of done line, or an open
   `question`, and its `evidence` (the file and line or the command output it rests on). Copy each item the implementer's report flagged for the owner that the diff still leaves open, restate
