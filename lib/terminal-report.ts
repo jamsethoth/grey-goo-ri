@@ -32,7 +32,6 @@ export interface TerminalContext extends sideEffect.EffectContext {
   git: effects.EvidenceGit & {
     diffStats(worktree: string, base: string, to?: string): Promise<DiffStatsFile[]>;
   } & leftFiles.LeftFilesContext['git'];
-  locks?: leftFiles.LeftFilesContext['locks'];
   events: ReturnType<typeof events.eventLog>;
   // The configured base branch, which the PR is opened against.
   base?: string;

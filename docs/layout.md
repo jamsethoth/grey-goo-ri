@@ -43,7 +43,7 @@
 | `lib/remote-effects.ts` | a remote Effect's retries and backoff on a budget saved first, the effect lookup before a retry, the repo-lock guard, a remote read an Action makes before its launch (`remoteRead`), and origin's base fetched before each comparison of a Ticket's change with it (`latestBase`) |
 | `lib/terminal.ts` | Terminals: hold, abandonment, fault and run stops, the Terminal each ends at, Terminal Reason texts |
 | `lib/terminal-report.ts` | a Terminal's report: its comment and label Actions, the stop it saves first, its state and ticket_end, its run stop; `resolve`, gg work done's report |
-| `lib/left-files.ts` | the files an Agent left in the worktree, untracked or changed, named in a stop at needs-human's comment, read against the flag-aware snapshot; `lib/terminal-report.ts` and admission's corrupt-record hold import it |
+| `lib/left-files.ts` | the files an Agent left in the worktree, untracked or changed, named in a stop at needs-human's comment, read from git status and the files an index flag marks; `lib/terminal-report.ts` and admission's corrupt-record hold import it |
 | `lib/procedures.ts` | the Action and Check kinds a Procedure may declare: each kind's keys and outputs, and the keys that name a file (`FILE_KEYS`), which the loader and the validator both read, and the files a Procedure names (`procedureFiles`), which a Visit pins (Procedures themselves are configuration) |
 | `lib/briefs.ts` | Brief context and rendering, Structured Response schema and response validation |
 | `lib/outcome.ts` | the Transition Table and Resolution Policy |
@@ -106,6 +106,7 @@
 | `lib/git-temp-index.ts` | what `lib/git.ts` reads through a copy of the index: a worktree's fingerprint and a rescue's tree |
 | `lib/git-pathspecs.ts` | the git pathspecs a listing's `within` limits it to, for `lib/git.ts` alone |
 | `lib/git-detached-worktrees.ts` | the detached worktrees a Visit's scratch directory is made as (ADR 0039), for `lib/git.ts` alone: one added at a worktree's HEAD with HEAD's tree as its index, those git lists, and the prune of each entry whose directory is gone |
+| `lib/git-status.ts` | what a worktree holds that its HEAD does not, for `lib/git.ts` alone: git status's untracked and changed paths, a move as both, and the edits an assume-unchanged or skip-worktree flag hides, read with no lock and nothing written |
 | `lib/path-entry.ts` | the one PATH-entry lookup, which `argvOf` and the Harness doctors' shell check share: a candidate's own entry, a link not followed, or none when it is missing or cannot be read, so the search goes on to the next |
 | `lib/paths.ts` | canonical local paths, the path key every path comparison uses, and the State Database's file in a common dir |
 | `lib/github.ts` | gh verbs, and the label writes and the read of the repository's `owner/name` that never throw; a failed gh process is a `GhError` carrying its HTTP status and rate limit (ported) |

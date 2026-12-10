@@ -2,35 +2,39 @@
 // Ticket over sees it. gg moves none of it (U10, #675 Q3). lib/terminal-report.ts and admission's corrupt-record hold
 // import it.
 import * as effectErrors from './effect-errors.ts';
-import * as integrity from './integrity.ts';
 import * as labels from './labels.ts';
 
 export interface LeftFilesContext {
-  git: integrity.IntegrityGit;
-  locks?: Parameters<typeof integrity.snapshot>[2];
+  git: {
+    statusPaths(worktree: string): Promise<{ untracked: string[]; changed: string[] }>;
+    hiddenEdits(worktree: string): Promise<string[]>;
+  };
   publicText: (text: string) => string;
   log: (line: string) => void;
 }
 
-// A stop with no worktree yet, such as an admission hold, has nothing to read, so a failed read names nothing. Changes
-// are read against the flag-aware snapshot gg work resume's cleanliness check reads, so an edit that assume-unchanged
-// or skip-worktree hides from git diff is named too.
+// A stop with no worktree yet, such as an admission hold, has nothing to read, so a failed read names nothing, and
+// each read fails alone, so the other's names stay. git status trusts a file an index flag marks, so an edit
+// assume-unchanged or skip-worktree hides, which gg work resume's cleanliness check refuses, is read apart from it.
 async function leftFilesSection(context: LeftFilesContext, worktree: string, ticket: number): Promise<string> {
-  const { git } = context;
-  try {
-    const untracked = await git.untrackedPaths(worktree);
-    const { head, tree } = await integrity.snapshot(worktree, git, context.locks);
-    const changed = (await git.changedPaths(worktree, head, tree)).filter((path) => !untracked.includes(path));
-    const lines = [
-      ...untracked.map((path) => `- \`${context.publicText(path)}\`, untracked`),
-      ...changed.map((path) => `- \`${context.publicText(path)}\`, changed and not committed`),
-    ];
-    return lines.length ? `**Left in the worktree**, which gg moved none of:\n\n${lines.join('\n')}` : '';
-  } catch (err) {
-    if (effectErrors.fatal(err)) throw err;
-    context.log(`#${ticket} worktree not read for its stop: ${effectErrors.errorText(err)}`);
-    return '';
-  }
+  const read = async <Paths>(paths: () => Promise<Paths>, none: Paths) => {
+    try {
+      return await paths();
+    } catch (err) {
+      if (effectErrors.fatal(err)) throw err;
+      context.log(`#${ticket} worktree not read for its stop: ${effectErrors.errorText(err)}`);
+      return none;
+    }
+  };
+  const { untracked, changed } = await read(() => context.git.statusPaths(worktree), { untracked: [], changed: [] });
+  const hidden = await read(() => context.git.hiddenEdits(worktree), []);
+  const lines = [
+    ...untracked.map((path) => `- \`${context.publicText(path)}\`, untracked`),
+    ...[...new Set([...changed, ...hidden])].map(
+      (path) => `- \`${context.publicText(path)}\`, changed and not committed`,
+    ),
+  ];
+  return lines.length ? `**Left in the worktree**, which gg moved none of:\n\n${lines.join('\n')}` : '';
 }
 
 // The comment `body` of the end `name`, with the section after its heading, its first line, whichever template rendered
