@@ -19,11 +19,13 @@ test('every Procedure that runs an Agent sets scratch, but the review until its 
 });
 
 // How an Agent is told to probe: a test file in its scratch directory, run there with `test-file`; never a probe file
-// in the worktree, which no Agent can delete (#672 Q3 D). Each text is read as one line, since lines wrap.
+// in the worktree, which no Agent can delete (#672 Q3 D). Each text is read as one line, since lines wrap. Each rule
+// matches its own clause, not a neighbouring one; QA's persona says both as "write only in your scratch directory".
 const PROBE_RULES = {
-  scratchDirectory: /\bscratch directory\b/i,
+  scratchDirectory: /\b(?:test file in|write only in) your scratch directory\b/i,
   testFile: /`test-file`/,
-  noProbeInWorktree: /\bnever (?:change|create|write) a (?:probe )?file (?:in the worktree|there)\b/i,
+  noProbeInWorktree:
+    /\bnever create a probe file (?:in the worktree|there)\b|\bwrite only in your scratch directory\b/i,
   forbidsEveryWrite: /\b(?:never|do not) modify files\b/i,
 };
 const probeRules = (text: string) =>
