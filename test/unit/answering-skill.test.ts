@@ -175,8 +175,12 @@ test('the steps name the exit code of a gg run that leaves a Ticket needing a hu
   assert.match(read(STEPS), new RegExp(`exit code ${code}\\b`, 'i'));
 });
 
-test("the steps resume a Ticket only at reviewer, a Vertex of the repository's Flow", () => {
-  const entered = unique([...read(STEPS).matchAll(/--at[ =]([\w-]+)/g)].map(([, vertex]) => vertex!));
-  assert.deepEqual(entered, ['reviewer']);
+// After a merge of main the Ticket goes back to review; at any other Vertex only with the owner's Resume Note (#675).
+test("the steps resume a Ticket at reviewer, or at the owner's Vertex with their Resume Note", () => {
+  const resumes = (read(STEPS).match(/gg(?:\.ts)? work resume [^\n`]*/g) ?? []).map((resume) => resume.trim());
+  assert.deepEqual(unique(resumes), [
+    'gg.ts work resume <ticket> --at <vertex> --reply-file <answer-file>',
+    'gg.ts work resume <ticket> --at reviewer',
+  ]);
   assert.ok('reviewer' in repositoryFlow.source().flows.default!.ticket.vertices, 'the Flow has the Vertex');
 });

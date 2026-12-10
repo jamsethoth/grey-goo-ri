@@ -95,9 +95,10 @@ git -C <worktree> rev-list --count HEAD..origin/main
   stopped, as the next line says, and end.
 - **After a stop:** first show the owner the reason step 1's command printed, and gg's newest comment. When the stop's
   own label is not there, say that the comment can be from before this stop. Go on when a merge of main can settle the
-  reason, such as a PR that conflicts with main. When something else has to be settled, or the owner stopped the Ticket
-  themselves with a `replan` answer, go on only once they say that the Ticket should. When the branch has no PR
-  (`gh pr list --head <branch>`), there is nothing to review yet, and gg refuses the resume below: end.
+  reason, such as a PR that conflicts with main. When the owner answers the stop with words for the Agents instead,
+  merge nothing: follow "After a stop, with the owner's direction" below. When something else has to be settled, or the
+  owner stopped the Ticket themselves with a `replan` answer, go on only once they say that the Ticket should. When the
+  branch has no PR (`gh pr list --head <branch>`), there is nothing to review yet, and gg refuses the resume below: end.
 - **At `owner-review`:** show the owner the request first (step 3), and say that main has moved, so this request is
   dropped and a new review runs. gg asks at `owner-review` twice at most. The request's Pending Instance ends in
   `:owner-review:<visit>:<number>`; when the visit is 2, say also that the new review, if it passes, publishes without
@@ -131,6 +132,20 @@ node bin/gg.ts work resume <ticket> --at reviewer
 ```
 
 This runs the Ticket on, so step 6 comes next. The owner answers the request the new review gives, if it gives one.
+
+### After a stop, with the owner's direction
+
+The owner's words for the Agents of a stopped Ticket, such as answers to a blocked Agent's questions, are its Resume
+Note: gg gives them, with why the Ticket stopped, to every later Agent Visit. Never write them into the Ticket's body.
+Ask the owner which Vertex the Ticket resumes at, unless they named one. When gg's stop comment names files an Agent
+left in the worktree, gg refuses the resume until they are gone: show the owner the list, and delete them only when the
+owner says so. Write the owner's words to a file as step 5 says, then run:
+
+```
+node bin/gg.ts work resume <ticket> --at <vertex> --reply-file <answer-file>
+```
+
+Delete the file. Step 6 comes next.
 
 ## 3. Show the request
 
