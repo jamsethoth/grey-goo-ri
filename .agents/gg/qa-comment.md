@@ -39,7 +39,7 @@ _No findings._
 {{/qa.response.findings}}
 {{#qa.response.forOwner.length}}
 
-**Definition of done lines QA could not check**
+**QA's questions for the owner**
 {{/qa.response.forOwner.length}}
 {{#qa.response.forOwner}}
 

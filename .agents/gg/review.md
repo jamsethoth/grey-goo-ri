@@ -156,5 +156,6 @@ open among them. A choice is never a change to the ticket's scope or a Definitio
 owner's answer is a major finding. Set
 `needsTest: true` when the change needed a test that red did not write. Give each finding a `testFile`: the one test
 file its fix may add to or change, or `""` when the fix needs no test change; the fix may change no other test file.
+Never ask in a finding to rename or split a test file: add it to `forOwner`, with each path, for the owner to approve.
 If the review cannot go on, claim blocked and say why in "diagnosis", with reason misscoped when the ticket itself is
 wrong or contradictory, or needs-input or environment when something outside the ticket is missing.
