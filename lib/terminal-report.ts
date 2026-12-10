@@ -17,6 +17,7 @@ import * as outcome from './outcome.ts';
 import * as record from './record.ts';
 import * as remoteEffects from './remote-effects.ts';
 import * as render from './render.ts';
+import * as leftFiles from './left-files.ts';
 import * as visitScope from './visit-scope.ts';
 import type * as writeAhead from './write-ahead.ts';
 
@@ -30,6 +31,8 @@ export interface TerminalContext extends sideEffect.EffectContext {
   gh: github.Gh;
   git: effects.EvidenceGit & {
     diffStats(worktree: string, base: string, to?: string): Promise<DiffStatsFile[]>;
+    untrackedPaths(worktree: string): Promise<string[]>;
+    changedSince(worktree: string, commit: string): Promise<string[]>;
   };
   events: ReturnType<typeof events.eventLog>;
   // The configured base branch, which the PR is opened against.
@@ -225,7 +228,11 @@ async function postComment(
   { number, effect }: { number: number; effect: string },
 ) {
   const actionIdentity = terminalActionIdentity(context, reporting.name, reporting.stop)(effect);
-  const body = await commentBody(context, reporting, context.markerOf(actionIdentity));
+  const body = await leftFiles.withLeftFiles(
+    context,
+    reporting.name,
+    await commentBody(context, reporting, context.markerOf(actionIdentity)),
+  );
   return tolerated(
     context,
     reporting.stop,
