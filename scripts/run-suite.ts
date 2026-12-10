@@ -49,6 +49,7 @@ const NOT_UNIT = [
   'lib/git.ts',
   'lib/git-temp-index.ts',
   'lib/git-default-branch.ts',
+  'lib/git-status.ts',
   'lib/process-tree.ts',
   'lib/job-watcher.ts',
   'lib/snapshot-worker.ts',
