@@ -441,8 +441,9 @@ test("QA's report is one PR comment with a row per check, its result among pass,
   assert.ok(report.includes('Verdict: ok'), `QA's verdict in:\n${report}`);
 });
 
-// Only QA's Procedure sets scratch, so the other read-only Agents keep nowhere to write (ADR 0039 point 1).
-test("of the Flow's Agents only QA is sent a scratch directory, and QA is read-only", async (t) => {
+// Every Procedure with an Agent but the review's sets scratch, so each Agent but the reviewer probes in a copy of the
+// worktree (ADR 0039 point 1; #672 Q1 B, Q3 D).
+test("of the Flow's Agents every one but the reviewer is sent a scratch directory, and QA is read-only", async (t) => {
   const fixture = await repositoryFlow.repositoryFixture(t, repositoryFlow.cleanPass());
   const { run } = fixture.harness;
   const sent: { vertex: unknown; access: unknown; scratch: boolean }[] = [];
@@ -453,9 +454,9 @@ test("of the Flow's Agents only QA is sent a scratch directory, and QA is read-o
   };
   await repositoryFlow.runAnswering(fixture, []);
   assert.deepEqual(sent, [
-    { vertex: 'clarify', access: 'read-only', scratch: false },
-    { vertex: 'red', access: 'workspace-write', scratch: false },
-    { vertex: 'green', access: 'workspace-write', scratch: false },
+    { vertex: 'clarify', access: 'read-only', scratch: true },
+    { vertex: 'red', access: 'workspace-write', scratch: true },
+    { vertex: 'green', access: 'workspace-write', scratch: true },
     { vertex: 'reviewer', access: 'read-only', scratch: false },
     { vertex: 'qa', access: 'read-only', scratch: true },
   ]);

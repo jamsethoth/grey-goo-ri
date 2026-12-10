@@ -30,6 +30,7 @@
   "procedures": {
     "clarify": {
       "access": "read-only",
+      "scratch": true,
       "claimTokens": {
         "questions": { "requires": ["at-most-five"] },
         "none": { "requires": [] },
@@ -68,6 +69,7 @@
     },
     "tests-fail": {
       "tests": "write",
+      "scratch": true,
       "claimTokens": {
         "ok": { "requires": ["red-check"] },
         "blocked": { "stop": true, "comment": "blocked.md" }
@@ -88,6 +90,7 @@
     },
     "implement": {
       "tests": "frozen",
+      "scratch": true,
       "claimTokens": {
         "ok": { "requires": ["test"] },
         "blocked": { "stop": true, "comment": "blocked.md" }
@@ -110,6 +113,7 @@
     },
     "fix": {
       "tests": { "named": "inputs.testFiles" },
+      "scratch": true,
       "claimTokens": {
         "ok": { "requires": ["test"] },
         "blocked": { "stop": true, "comment": "blocked.md" }
@@ -131,6 +135,7 @@
     },
     "apply": {
       "tests": { "named": "response.testFiles" },
+      "scratch": true,
       "claimTokens": {
         "ok": { "requires": ["test"] },
         "blocked": { "stop": true, "comment": "blocked.md" }
