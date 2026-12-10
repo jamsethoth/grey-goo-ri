@@ -1,7 +1,7 @@
 // lib/git.ts's status reads, run against real git and the fake: what a worktree holds that its HEAD does not.
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as gitModule from '../../../lib/git.ts';
 import * as fakeGitModule from '../../support/fake-git.ts';
@@ -58,3 +58,16 @@ for (const [name, repoOf] of [
     );
   });
 }
+
+// A file touched but not edited leaves the index's stat data stale; a plain git status would refresh and rewrite it.
+test('statusPaths leaves a stale index unwritten (real git)', async (t) => {
+  const { mainRoot: directory, commit } = realRepo(t);
+  writeFileSync(join(directory, 'a.txt'), 'a\n');
+  commit(directory, 'base');
+  const later = new Date(Date.now() + 60_000);
+  utimesSync(join(directory, 'a.txt'), later, later);
+  const index = join(directory, '.git', 'index');
+  const before = readFileSync(index);
+  assert.deepEqual(await gitModule.statusPaths(directory), { untracked: [], changed: [] });
+  assert.deepEqual(readFileSync(index), before);
+});
