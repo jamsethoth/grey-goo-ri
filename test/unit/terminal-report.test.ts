@@ -650,7 +650,6 @@ const leftoverGit = {
   diffStats: async () => [],
   headSha: async () => 'head-sha',
   statusPaths: async () => ({ untracked: [LEFT_UNTRACKED], changed: [LEFT_CHANGED] }),
-  hiddenEdits: async () => [],
 };
 
 // A stop token's own comment, which replaces its end's (U6), and the stopped Visit it reads.

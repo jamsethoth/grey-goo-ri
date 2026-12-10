@@ -1,5 +1,4 @@
-// lib/git.ts's status reads, run against real git and the fake: what a worktree holds that its HEAD does not. The
-// edits an index flag hides, which the fake does not model, are test/e2e/run.resume.test.ts's.
+// lib/git.ts's status reads, run against real git and the fake: what a worktree holds that its HEAD does not.
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -57,6 +56,5 @@ for (const [name, repoOf] of [
       { untracked, changed: [...changed].sort() },
       { untracked: ['n/u.txt'], changed: ['a.txt', 'b.txt', 'c.txt', 'd.txt', 'moved.txt'] },
     );
-    assert.deepEqual(await git.hiddenEdits(directory), [], 'no file is flagged');
   });
 }

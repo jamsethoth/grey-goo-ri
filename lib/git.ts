@@ -387,7 +387,6 @@ export const {
   untrackedPaths,
   conflictedPaths,
   statusPaths,
-  hiddenEdits,
   diffSummary,
   branchDiff,
   diffStats,

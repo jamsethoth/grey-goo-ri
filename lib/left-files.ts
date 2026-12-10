@@ -7,7 +7,6 @@ import * as labels from './labels.ts';
 export interface LeftFilesContext {
   git: {
     statusPaths(worktree: string): Promise<{ untracked: string[]; changed: string[] }>;
-    hiddenEdits(worktree: string): Promise<string[]>;
   };
   publicText: (text: string) => string;
   log: (line: string) => void;
@@ -20,26 +19,18 @@ const code = (text: string) => {
   return fence.length === 1 ? `\`${text}\`` : `${fence} ${text} ${fence}`;
 };
 
-// A stop with no worktree yet, such as an admission hold, has nothing to read, so a failed read names nothing, and
-// each read fails alone, so the other's names stay. git status trusts a file an index flag marks, so an edit
-// assume-unchanged or skip-worktree hides, which gg work resume's cleanliness check refuses, is read apart from it.
+// A stop with no worktree yet, such as an admission hold, has nothing to read, so a failed read names nothing.
 async function leftFilesSection(context: LeftFilesContext, worktree: string, ticket: number): Promise<string> {
-  const read = async <Paths>(paths: () => Promise<Paths>, none: Paths) => {
-    try {
-      return await paths();
-    } catch (err) {
-      if (effectErrors.fatal(err)) throw err;
-      context.log(`#${ticket} worktree not read for its stop: ${effectErrors.errorText(err)}`);
-      return none;
-    }
-  };
-  const { untracked, changed } = await read(() => context.git.statusPaths(worktree), { untracked: [], changed: [] });
-  const hidden = await read(() => context.git.hiddenEdits(worktree), []);
+  let paths = { untracked: [] as string[], changed: [] as string[] };
+  try {
+    paths = await context.git.statusPaths(worktree);
+  } catch (err) {
+    if (effectErrors.fatal(err)) throw err;
+    context.log(`#${ticket} worktree not read for its stop: ${effectErrors.errorText(err)}`);
+  }
   const lines = [
-    ...untracked.map((path) => `- ${code(context.publicText(path))}, untracked`),
-    ...[...new Set([...changed, ...hidden])].map(
-      (path) => `- ${code(context.publicText(path))}, changed and not committed`,
-    ),
+    ...paths.untracked.map((path) => `- ${code(context.publicText(path))}, untracked`),
+    ...paths.changed.map((path) => `- ${code(context.publicText(path))}, changed and not committed`),
   ];
   return lines.length ? `**Left in the worktree**, which gg moved none of:\n\n${lines.join('\n')}` : '';
 }

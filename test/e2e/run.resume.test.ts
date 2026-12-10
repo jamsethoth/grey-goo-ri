@@ -149,32 +149,9 @@ test("a resumed Ticket's diff stats leave out the main that was merged into its 
   assert.equal(end.diffStats!.files, 2, 'lib/add.mjs and its test, not merged.txt');
 });
 
-test('a stop names a tracked edit that assume-unchanged hides, and leaves the flag (#675)', async (t) => {
-  const fixture = runFixture.fixture(t, {
-    git: 'real',
-    integrity: 'real',
-    labels: [executionContext.IN_PROGRESS_LABEL],
-  });
-  const { mainRoot, worktree } = fixture;
-  await fixture.options.deps.git.ensureWorktree({ mainRoot, path: worktree, branch: BRANCH, base: 'main' });
-  fixture.options.cwd = worktree;
-  const [tracked] = gitShell.sh(worktree, 'ls-files').split('\n');
-  gitShell.sh(worktree, 'update-index', '--assume-unchanged', tracked!);
-  writeFileSync(join(worktree, tracked!), 'a hidden edit\n');
-  // A row the reader refuses, so admission holds the Ticket at needs-human.
-  stateDatabase
-    .open(fixture.commonDir)
-    .prepare("INSERT INTO records (kind, n, json) VALUES ('ticket', ?, ?)")
-    .run(TICKET, '{ "schemaVersion": 1, "log": [');
-  await run.runTarget(fixture.options);
-  const [hold] = fixture.comments();
-  assert.ok(hold?.includes(tracked!), `the hold's comment names ${tracked}: ${JSON.stringify(fixture.comments())}`);
-  assert.match(gitShell.sh(worktree, 'ls-files', '-v', tracked!), /^h /, 'the flag stays');
-});
-
 // Each worktree state an Agent can leave at a stop, and the paths the stop's comment then names, by how it names them
-// (#675 D1 D): a move as both paths, a staged change whose file was put back, an edit an index flag hides, and an
-// unresolved merge beside an untracked file.
+// (#675 D1 D): a move as both paths, a staged change whose file was put back, an
+// unresolved merge beside an untracked file, and none for a file an index flag marks but nobody edited.
 const UNTRACKED = 'untracked';
 const CHANGED = 'changed and not committed';
 const LEFT_STATES: { state: string; leave: (worktree: string, [first]: string[]) => string[][] }[] = [
@@ -226,22 +203,6 @@ const LEFT_STATES: { state: string; leave: (worktree: string, [first]: string[])
       writeFileSync(join(worktree, first!), 'staged\n');
       gitShell.sh(worktree, 'add', first!);
       writeFileSync(join(worktree, first!), bytes);
-      return [[first!, CHANGED]];
-    },
-  },
-  {
-    state: 'an edit assume-unchanged hides',
-    leave: (worktree, [first]) => {
-      gitShell.sh(worktree, 'update-index', '--assume-unchanged', first!);
-      writeFileSync(join(worktree, first!), 'hidden\n');
-      return [[first!, CHANGED]];
-    },
-  },
-  {
-    state: 'an edit skip-worktree hides',
-    leave: (worktree, [first]) => {
-      gitShell.sh(worktree, 'update-index', '--skip-worktree', first!);
-      writeFileSync(join(worktree, first!), 'hidden\n');
       return [[first!, CHANGED]];
     },
   },
