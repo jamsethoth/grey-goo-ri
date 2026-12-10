@@ -650,7 +650,9 @@ const leftoverGit = {
   diffStats: async () => [],
   headSha: async () => 'head-sha',
   untrackedPaths: async () => [LEFT_UNTRACKED],
-  changedSince: async () => [LEFT_CHANGED],
+  treeOf: async () => 'tree',
+  fingerprint: async () => ({ head: 'head-sha', index: 'tree', tree: 'tree' }),
+  changedPaths: async () => [LEFT_CHANGED],
 };
 
 // A stop token's own comment, which replaces its end's (U6), and the stopped Visit it reads.
@@ -681,7 +683,7 @@ test('every stop at needs-human names in its comment each file left untracked or
       inputs: {},
       testPaths: [],
     } as unknown as visit.ConfigurationSnapshot;
-    Object.assign(context, { base: 'main', git: leftoverGit });
+    Object.assign(context, { base: 'main', git: { ...leftoverGit, commonDir: async () => executionRecord.commonDir } });
     await terminalReport.report(context, labels.NEEDS_HUMAN, stop);
     const [posted] = fakeGh.comments;
     assert.ok(posted, `${kind}: its comment is posted`);

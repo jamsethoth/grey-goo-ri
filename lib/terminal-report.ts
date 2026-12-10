@@ -31,9 +31,8 @@ export interface TerminalContext extends sideEffect.EffectContext {
   gh: github.Gh;
   git: effects.EvidenceGit & {
     diffStats(worktree: string, base: string, to?: string): Promise<DiffStatsFile[]>;
-    untrackedPaths(worktree: string): Promise<string[]>;
-    changedSince(worktree: string, commit: string): Promise<string[]>;
-  };
+  } & leftFiles.LeftFilesContext['git'];
+  locks?: leftFiles.LeftFilesContext['locks'];
   events: ReturnType<typeof events.eventLog>;
   // The configured base branch, which the PR is opened against.
   base?: string;
@@ -228,9 +227,10 @@ async function postComment(
   { number, effect }: { number: number; effect: string },
 ) {
   const actionIdentity = terminalActionIdentity(context, reporting.name, reporting.stop)(effect);
+  const { worktree, ticket } = context.record;
   const body = await leftFiles.withLeftFiles(
     context,
-    reporting.name,
+    { name: reporting.name, worktree, ticket },
     await commentBody(context, reporting, context.markerOf(actionIdentity)),
   );
   return tolerated(

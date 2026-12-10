@@ -6,6 +6,7 @@ import type * as events from '../../lib/events.ts';
 import * as record from '../../lib/record.ts';
 import * as writeAhead from '../../lib/write-ahead.ts';
 import * as run from '../../lib/run.ts';
+import * as stateDatabase from '../../lib/state-database/index.ts';
 import * as executionContext from '../support/execution-context.ts';
 import * as gitShell from '../support/git-shell.ts';
 import * as golden from '../support/golden.ts';
@@ -146,4 +147,27 @@ test("a resumed Ticket's diff stats leave out the main that was merged into its 
   assert.equal(resumed!.outcome, 'ready-for-qa', fixture.logs.join('\n'));
   const end = fixture.readEvents().findLast((event): event is events.TicketEndEvent => event.type === 'ticket_end')!;
   assert.equal(end.diffStats!.files, 2, 'lib/add.mjs and its test, not merged.txt');
+});
+
+test('a stop names a tracked edit that assume-unchanged hides, and leaves the flag (#675)', async (t) => {
+  const fixture = runFixture.fixture(t, {
+    git: 'real',
+    integrity: 'real',
+    labels: [executionContext.IN_PROGRESS_LABEL],
+  });
+  const { mainRoot, worktree } = fixture;
+  await fixture.options.deps.git.ensureWorktree({ mainRoot, path: worktree, branch: BRANCH, base: 'main' });
+  fixture.options.cwd = worktree;
+  const [tracked] = gitShell.sh(worktree, 'ls-files').split('\n');
+  gitShell.sh(worktree, 'update-index', '--assume-unchanged', tracked!);
+  writeFileSync(join(worktree, tracked!), 'a hidden edit\n');
+  // A row the reader refuses, so admission holds the Ticket at needs-human.
+  stateDatabase
+    .open(fixture.commonDir)
+    .prepare("INSERT INTO records (kind, n, json) VALUES ('ticket', ?, ?)")
+    .run(TICKET, '{ "schemaVersion": 1, "log": [');
+  await run.runTarget(fixture.options);
+  const [hold] = fixture.comments();
+  assert.ok(hold?.includes(tracked!), `the hold's comment names ${tracked}: ${JSON.stringify(fixture.comments())}`);
+  assert.match(gitShell.sh(worktree, 'ls-files', '-v', tracked!), /^h /, 'the flag stays');
 });
