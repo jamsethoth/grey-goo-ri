@@ -27,7 +27,7 @@ The review and QA passed. These items are yours to decide before the PR is marke
 {{/inputs.qaFindings}}
 {{#inputs.qaItems.length}}
 
-**Definition of done lines QA could not check**
+**QA's questions for the owner**
 {{/inputs.qaItems.length}}
 {{#inputs.qaItems}}
 - {{kind}}: {{text}}

@@ -74,6 +74,7 @@ Check every definition-of-done line, named test, QA instruction and edge case by
 behaviour's test in your scratch directory: run it unbroken, break the behaviour, and show that it fails.
 Return claim ok only if there are no blocker or major findings, changes otherwise. Give each finding a `testFile`: the
 one test file its fix may add to or change, or `""` when the fix needs no test change; the fix may change no other test
-file. In `forOwner`, list only each definition-of-done line you could not check.
+file. Never ask in a finding to rename or split a test file: add it to `forOwner`, with each path, for the owner to
+approve. In `forOwner`, list also each definition-of-done line you could not check.
 If QA cannot go on, claim blocked and say why in "diagnosis", with reason misscoped when the ticket itself is wrong or
 contradictory, or needs-input or environment when something outside the ticket is missing.
