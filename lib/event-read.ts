@@ -35,17 +35,16 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 // The fields an Event of this type declares after its header. A saved Event holds every one, an optional field null;
 // one of the previous version holds none its version added.
 function declaredFields(type: unknown, agent: unknown, previous: boolean): string[] {
+  const added = (field: string) => previous && (events.ADDED_IN_VERSION as readonly string[]).includes(field);
   if (type === 'action') {
     if (typeof agent !== 'boolean') throw new Error('its agent is not true or false');
-    const agentFields = Object.keys(events.AGENT).filter(
-      (field) => !(previous && (events.ADDED_IN_VERSION as readonly string[]).includes(field)),
-    );
-    return ['agent', ...Object.keys(events.ACTION), ...(agent ? agentFields : [])];
+    const agentFields = agent ? Object.keys(events.AGENT) : [];
+    return ['agent', ...Object.keys(events.ACTION), ...agentFields].filter((field) => !added(field));
   }
   // An own key only: `toString` would otherwise find Object.prototype's member and pass as a type.
   const shape = Object.entries(events.LIFECYCLE).find(([name]) => name === type)?.[1];
   if (!shape) throw new Error(`unknown type ${String(type)}`);
-  return Object.keys(shape);
+  return Object.keys(shape).filter((field) => !added(field));
 }
 
 function checkFields(fields: Record<string, unknown>, declared: Set<string>): void {

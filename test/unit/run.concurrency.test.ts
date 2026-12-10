@@ -429,6 +429,7 @@ const UNLOCKED_VERBS = [
   'changedSince',
   'untrackedPaths',
   'conflictedPaths',
+  'statusPaths',
   'diffSummary',
   'branchDiff',
   'diffStats',

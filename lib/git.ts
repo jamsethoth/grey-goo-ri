@@ -5,6 +5,7 @@ import * as exec from './exec.ts';
 import * as gitDefaultBranch from './git-default-branch.ts';
 import * as gitDetachedWorktrees from './git-detached-worktrees.ts';
 import * as gitPathspecs from './git-pathspecs.ts';
+import * as gitStatus from './git-status.ts';
 import * as gitTempIndex from './git-temp-index.ts';
 import type * as integrity from './integrity.ts';
 import * as paths from './paths.ts';
@@ -344,6 +345,7 @@ export function createGit({ sleep = wait }: { sleep?: (ms: number) => Promise<un
     ...refs,
     ...diffVerbs(gitRunner),
     ...gitDetachedWorktrees.detachedWorktreeVerbs(gitRunner, oneAtATime),
+    ...gitStatus.statusVerbs(gitRunner),
     fingerprint: (worktree: string) => gitTempIndex.fingerprint(gitRunner, worktree),
     defaultBranch: (cwd: string) => gitDefaultBranch.defaultBranch(gitRunner, cwd),
     slugify,
@@ -384,6 +386,7 @@ export const {
   changedSince,
   untrackedPaths,
   conflictedPaths,
+  statusPaths,
   diffSummary,
   branchDiff,
   diffStats,

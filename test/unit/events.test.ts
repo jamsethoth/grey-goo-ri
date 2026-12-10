@@ -202,10 +202,10 @@ test('an action event carries schema version 2 and every required field', (t) =>
   const lines = rows(directory).map((row) => row.json);
   assert.deepEqual(
     lines.map((line) => line.slice(0, 18)),
-    ['{"schemaVersion":4', '{"schemaVersion":4'],
+    ['{"schemaVersion":5', '{"schemaVersion":5'],
   );
   const back = JSON.parse(lines[0]) as Record<string, unknown>;
-  assert.equal(back.schemaVersion, 4);
+  assert.equal(back.schemaVersion, 5);
   assert.equal(back.type, 'action');
   assert.equal(typeof back.time, 'string');
   assert.deepEqual(Object.keys(back), ACTION_EVENT_KEYS);
@@ -263,7 +263,7 @@ test('an Event carries schemaVersion and time', (t) => {
   events.eventLog(directory, { run: 'r1' })('run_start');
   const [event] = eventRead.readEvents(directory);
   assert.deepEqual(Object.keys(event), ['schemaVersion', 'time', 'type', 'run']);
-  assert.equal(event.schemaVersion, 4);
+  assert.equal(event.schemaVersion, 5);
   assert.ok(!Number.isNaN(Date.parse(event.time)), event.time);
 });
 
@@ -438,7 +438,7 @@ test('eventLog validates every event before appending it', (t) => {
   events.eventLog(directory, { run: 'r1' })('run_start');
   const [row] = rows(directory);
   const back = JSON.parse(row.json) as Record<string, unknown>;
-  assert.equal(back.schemaVersion, 4);
+  assert.equal(back.schemaVersion, 5);
   assert.equal(back.type, 'run_start');
   assert.equal(back.run, 'r1');
 });
@@ -519,7 +519,7 @@ test('eventLog appends a row with the identity columns and the full event', (t) 
   assert.equal(rest.length, 0);
   const event = JSON.parse(row.json) as { time: string };
   assert.deepEqual(event, {
-    schemaVersion: 4,
+    schemaVersion: 5,
     time: event.time,
     type: 'ticket_start',
     run: 'r1',

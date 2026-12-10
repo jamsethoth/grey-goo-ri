@@ -1,6 +1,7 @@
 import { type TestContext, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import * as effectErrors from '../../lib/effect-errors.ts';
 import * as sideEffect from '../../lib/effects/side-effect.ts';
 import * as eventRead from '../../lib/event-read.ts';
@@ -54,7 +55,7 @@ const PUSH_EVENT = {
 } satisfies events.EventInput<'action'>;
 
 // An Event as the State Database gives it back: its header, then its body.
-const saved = <Body extends object>(body: Body) => ({ schemaVersion: 4 as const, time: 't', ...body });
+const saved = <Body extends object>(body: Body) => ({ schemaVersion: 5 as const, time: 't', ...body });
 
 test("an Execution's run stop is its first Action Event whose class reaches the run", () => {
   const event = (action: string, failureClass: string | null) =>
@@ -295,7 +296,10 @@ test('a second stop of every kind makes each of its reporting Actions again, as 
     // needs-replan's Epic, and what ready-for-qa's line counts read.
     executionRecord.epic = 3;
     executionRecord.configurationSnapshot = { files: {}, testPaths: [] } as unknown as visit.ConfigurationSnapshot;
-    Object.assign(context, { base: 'main', git: { remoteSha: async () => 'abc', diffStats: async () => [] } });
+    Object.assign(context, {
+      base: 'main',
+      git: { ...context.git, remoteSha: async () => 'abc', diffStats: async () => [] },
+    });
     fakeGh.labels.add(support.IN_PROGRESS_LABEL);
     await terminalReport.report(context, name, stop);
     const first = support.actionEvents(executionRecord).map(({ action }) => action);
@@ -635,4 +639,124 @@ test('a second gg work done that failed too is finished by the next, its comment
       'done:2:resolve-comment',
     ],
   });
+});
+
+// What an Agent left in the worktree at a stop, as git reads it: a file git does not track, as Red's probe on #659 was,
+// and a tracked file it changed and did not commit. The other verbs are those a stop at another end reads.
+const LEFT_UNTRACKED = 'probe-675.cjs';
+const LEFT_CHANGED = 'lib/left-changed.mjs';
+const leftoverGit = {
+  remoteSha: async () => 'abc',
+  diffStats: async () => [],
+  headSha: async () => 'head-sha',
+  statusPaths: async () => ({ untracked: [LEFT_UNTRACKED], changed: [LEFT_CHANGED] }),
+};
+
+// A stop token's own comment, which replaces its end's (U6), and the stopped Visit it reads.
+const STOP_TEMPLATE = '### gg: {{outcome}}\n\n{{response.diagnosis}}\n\n{{marker}}\n';
+const asStopToken = (stop: terminalReport.StopDeclaration): terminalReport.StopDeclaration => ({
+  ...stop,
+  stopped: true,
+  response: { claim: 'blocked', diagnosis: 'The test is wrong.' },
+  commentTemplate: 'blocked.md',
+  actionRef: { vertex: 'green', visit: 1, action: 'green', recovery: 0 },
+});
+
+// Every stop at needs-human that posts a comment: each report STOPS makes there, in gg's comment and in a stop token's.
+const NEEDS_HUMAN_STOPS = STOPS.filter(({ name, stop }) => name === labels.NEEDS_HUMAN && !stop.abandoned).flatMap(
+  ({ stop }) => [
+    { kind: JSON.stringify(stop), stop },
+    { kind: `${JSON.stringify(stop)} as a stop token`, stop: asStopToken(stop) },
+  ],
+);
+
+test('every stop at needs-human names in its comment each file left untracked or changed (#675)', async (t) => {
+  const commented = new Set<string>();
+  for (const { kind, stop } of NEEDS_HUMAN_STOPS) {
+    const { context, executionRecord, fakeGh } = await support.executionContext(t);
+    executionRecord.terminalReason = { decidedBy: { hold: null }, outcome: null, rule: null, text: 'It stopped.' };
+    executionRecord.configurationSnapshot = {
+      files: { 'blocked.md': { bytes: STOP_TEMPLATE, hash: 'template-hash' } },
+      inputs: {},
+      testPaths: [],
+    } as unknown as visit.ConfigurationSnapshot;
+    Object.assign(context, { base: 'main', git: { ...leftoverGit, commonDir: async () => executionRecord.commonDir } });
+    await terminalReport.report(context, labels.NEEDS_HUMAN, stop);
+    const [posted] = fakeGh.comments;
+    assert.ok(posted, `${kind}: its comment is posted`);
+    for (const path of [LEFT_UNTRACKED, LEFT_CHANGED])
+      assert.ok(posted.body.includes(path), `${kind}: its comment names ${path}:\n${posted.body}`);
+    commented.add(marker.parseMarker(posted.body)!.action);
+  }
+  assert.deepEqual(
+    [...commented].sort(),
+    STOP_ACTIONS.filter((action) => action.endsWith('-comment') && !action.includes('epic')).sort(),
+    'the stops above post every comment a stop at needs-human posts',
+  );
+});
+
+test('a stop at any other end names no file left in the worktree (#675)', async (t) => {
+  const others = STOPS.filter(({ name }) => name !== labels.NEEDS_HUMAN);
+  const commented = new Set<string>();
+  for (const { name, stop } of others) {
+    const { context, executionRecord, fakeGh } = await support.executionContext(t);
+    executionRecord.terminalReason = { decidedBy: { hold: null }, outcome: null, rule: null, text: 'It ended.' };
+    executionRecord.configurationSnapshot = {
+      files: {},
+      inputs: {},
+      testPaths: [],
+    } as unknown as visit.ConfigurationSnapshot;
+    Object.assign(context, { base: 'main', git: { ...leftoverGit, commonDir: async () => executionRecord.commonDir } });
+    await terminalReport.report(context, name, stop);
+    for (const posted of fakeGh.comments) {
+      commented.add(name);
+      for (const path of [LEFT_UNTRACKED, LEFT_CHANGED])
+        assert.ok(!posted.body.includes(path), `${name}: its comment names ${path}:\n${posted.body}`);
+    }
+  }
+  assert.ok(commented.size > 0, 'a stop at another end posts a comment');
+});
+
+// CommonMark ends a code span at a backtick run as long as its fence, and git allows a backtick in a path.
+test('a path holding backticks is named in one code span (#675)', async (t) => {
+  const { context, executionRecord, fakeGh } = await support.executionContext(t);
+  executionRecord.terminalReason = { decidedBy: { hold: null }, outcome: null, rule: null, text: 'It stopped.' };
+  executionRecord.configurationSnapshot = {
+    files: {},
+    inputs: {},
+    testPaths: [],
+  } as unknown as visit.ConfigurationSnapshot;
+  const git = {
+    ...leftoverGit,
+    statusPaths: async () => ({ untracked: ['has`tick.txt'], changed: ['two``ticks`.txt'] }),
+    commonDir: async () => executionRecord.commonDir,
+  };
+  Object.assign(context, { base: 'main', git });
+  await terminalReport.report(context, labels.NEEDS_HUMAN, { outcome: 'needs-human', held: true });
+  const lines = fakeGh.comments[0]!.body.split('\n');
+  assert.ok(lines.includes('- `` has`tick.txt ``, untracked'), lines.join('\n'));
+  assert.ok(lines.includes('- ``` two``ticks`.txt ```, changed and not committed'), lines.join('\n'));
+});
+
+test("a blocked Agent's leftover files are named in its stop's comment and left in place (#675)", async (t) => {
+  const probe = "console.log('probe');\n";
+  // A tracked file that is not a test, since a changed test breaks an Integrity Assertion and gg restores the worktree.
+  const changedPackage = '{ "name": "changed-by-green" }\n';
+  const fixture = runFixture.fixture(t, {
+    responses: {
+      ...golden.firstVisitResponses,
+      [keys.responseKey({ vertex: 'green', visit: 1, action: 'green' })]: {
+        files: { 'probe-659.cjs': probe, 'package.json': changedPackage },
+        response: { ...golden.greenResponse, claim: 'blocked', diagnosis: 'The test is wrong.' },
+      },
+    },
+  });
+  await run.runTarget(fixture.options);
+  assert.equal(executionReads.loadTicket(fixture).state, 'needs-human');
+  const stop = fixture.comments().find((body) => marker.parseMarker(body)?.action === 'end-comment');
+  assert.ok(stop, 'the stop posts its comment');
+  for (const path of ['probe-659.cjs', 'package.json'])
+    assert.ok(stop.includes(path), `the stop's comment names ${path}:\n${stop}`);
+  assert.equal(readFileSync(join(fixture.worktree, 'probe-659.cjs'), 'utf8'), probe, 'the untracked file stays');
+  assert.equal(readFileSync(join(fixture.worktree, 'package.json'), 'utf8'), changedPackage, 'the change stays');
 });

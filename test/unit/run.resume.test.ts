@@ -1,6 +1,6 @@
 import { type TestContext, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as locks from '../../lib/locks.ts';
 import * as marker from '../../lib/marker.ts';
@@ -199,6 +199,19 @@ test('a corrupt-record hold whose comment failed is posted once on the next run'
   assert.ok(heldLabels(fixture));
   await run.runTarget(fixture.options);
   assert.equal(fixture.comments().length, 1, 'a labelled corrupt record is not commented again');
+});
+
+test('a corrupt-record hold names in its comment a file left in the worktree, and leaves it (#675)', async (t) => {
+  const fixture = await corruptTicket(t);
+  const probe = "console.log('probe');\n";
+  writeFileSync(join(fixture.worktree, 'probe-left.cjs'), probe);
+  await run.runTarget(fixture.options);
+  const [hold] = fixture.comments();
+  assert.ok(
+    hold?.includes('probe-left.cjs'),
+    `the hold's comment names the file: ${JSON.stringify(fixture.comments())}`,
+  );
+  assert.equal(readFileSync(join(fixture.worktree, 'probe-left.cjs'), 'utf8'), probe, 'the file stays');
 });
 
 test('a corrupt record found at admission is held through reconcile', async (t) => {

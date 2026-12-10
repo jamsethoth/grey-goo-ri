@@ -1,4 +1,4 @@
-// Append-only event log, schema 4: each Event a row of the State Database, read back checked by lib/event-read.ts.
+// Append-only event log, schema 5: each Event a row of the State Database, read back checked by lib/event-read.ts.
 import type * as approvalAction from './approval-action.ts';
 import * as checks from './checks.ts';
 import * as eventDeclaration from './event-declaration.ts';
@@ -15,13 +15,15 @@ type Declaration<Fields> = eventDeclaration.Declaration<Fields>;
 type Declared<Fields, Shape> = eventDeclaration.Declared<Fields, Shape>;
 
 // The frozen Event schema version (docs/interfaces/events.md); a change to it needs a new ADR (#23).
-export const EVENT_SCHEMA_VERSION = 4;
+export const EVENT_SCHEMA_VERSION = 5;
 // A reader accepts the version before its own, without the fields its own added: a ReadEvent (ADR 0024, decision 8).
-export const PREVIOUS_EVENT_SCHEMA_VERSION = 3;
-export const ADDED_IN_VERSION = ['fallback'] as const;
+export const PREVIOUS_EVENT_SCHEMA_VERSION = 4;
+export const ADDED_IN_VERSION = ['resumeNote'] as const;
 type Added = (typeof ADDED_IN_VERSION)[number];
+// Its added fields read as absent, so a reader tests them without narrowing on the version first.
 type Previous<Current> = Current extends unknown
-  ? Omit<Current, 'schemaVersion' | Added> & { schemaVersion: typeof PREVIOUS_EVENT_SCHEMA_VERSION }
+  ? Omit<Current, 'schemaVersion' | Added> &
+      Partial<Record<Added & keyof Current, never>> & { schemaVersion: typeof PREVIOUS_EVENT_SCHEMA_VERSION }
   : never;
 export type ReadEvent = Event | Previous<Event>;
 // Every Event's own header, ahead of its declared fields.
@@ -219,17 +221,14 @@ interface LifecycleFields {
     vertex: string;
     visit: number;
   } & ConfigChange;
-  // A person's gg work verb (L12), `human` their login: done resolved the Ticket; resume re-entered it at `vertex`
-  // from the branch tip `head`, its open intents in `superseded` marked finished with nothing found.
+  // A person's gg work verb (L12), `human` their login: done resolved the Ticket; resume re-entered it at `vertex` from
+  // the branch tip `head`, open intents in `superseded` marked finished with nothing found, `resumeNote` given or null.
   ticket_resolved: HumanVerb;
-  ticket_resumed: HumanVerb & { vertex: string; head: string; superseded: string[] };
+  ticket_resumed: HumanVerb & { vertex: string; head: string; superseded: string[]; resumeNote: string | null };
 }
 type HumanVerb = { run: string; execution: string; ticket: number; owner: record.Owner; human: string };
 // A resumed Execution's Config Hash, from the one it last ran under to the Run's, at the Vertex entry that moved it.
-interface ConfigChange {
-  from: string;
-  to: string;
-}
+type ConfigChange = { from: string; to: string };
 const TICKET_KEYS = { execution: 'required', ticket: 'required', owner: 'required' } as const;
 const HUMAN_VERB = { run: 'optional', ...TICKET_KEYS, human: 'required' } as const;
 export const LIFECYCLE = {
@@ -238,9 +237,7 @@ export const LIFECYCLE = {
   ticket_start: { run: 'required', execution: 'required', ticket: 'required', owner: 'required' },
   ticket_end: {
     run: 'required',
-    execution: 'required',
-    ticket: 'required',
-    owner: 'required',
+    ...TICKET_KEYS,
     outcome: 'optional',
     diffStats: 'optional',
     terminalReason: 'optional',
@@ -250,9 +247,7 @@ export const LIFECYCLE = {
   label_failed: { ticket: 'required', change: 'required', error: 'required', run: 'optional' },
   visit_end: {
     run: 'required',
-    execution: 'required',
-    ticket: 'required',
-    owner: 'required',
+    ...TICKET_KEYS,
     vertex: 'required',
     visit: 'required',
     outcome: 'required',
@@ -264,16 +259,20 @@ export const LIFECYCLE = {
   },
   config_change: {
     run: 'required',
-    execution: 'required',
-    ticket: 'required',
-    owner: 'required',
+    ...TICKET_KEYS,
     vertex: 'required',
     visit: 'required',
     from: 'required',
     to: 'required',
   },
   ticket_resolved: HUMAN_VERB,
-  ticket_resumed: { ...HUMAN_VERB, vertex: 'required', head: 'required', superseded: 'required' },
+  ticket_resumed: {
+    ...HUMAN_VERB,
+    vertex: 'required',
+    head: 'required',
+    superseded: 'required',
+    resumeNote: 'optional',
+  },
 } as const satisfies { [Type in keyof LifecycleFields]: Declaration<LifecycleFields[Type]> };
 
 export type LifecycleType = keyof LifecycleFields;

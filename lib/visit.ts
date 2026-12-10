@@ -188,9 +188,10 @@ export interface ConfigurationSnapshot {
   files: config.SourceFiles;
 }
 
-// What an earlier Attempt left for the next Brief to read: a hold, a rescue or an Integrity Violation's rollback.
+// What an earlier Attempt left for the next Brief to read: a hold, a rescue or an Integrity Violation's rollback, or
+// what a gg work resume kept (lib/resume-note.ts).
 export interface HistoryItem {
-  // held, rescued or integrity violation: a Brief template prints it as text.
+  // held, rescued or integrity violation: a Brief template prints it as text. A resume's kinds gg's section prints.
   kind: string;
   text: string;
 }

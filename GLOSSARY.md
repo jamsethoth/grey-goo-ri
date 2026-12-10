@@ -515,6 +515,12 @@ _Avoid_: digest (alone), checksum
 An actor whose Decision gg accepts.
 _Avoid_: reviewer (reserved for the review Agent), owner
 
+**Resume Note**:
+A person's words to the Agents of a Ticket they hand back with `gg work resume`: the text of `--reply` or
+`--reply-file`, or else the resumer's non-blank comments after the stop's comment, read as a Decision's reply is. The
+given text wins over the comments. It is kept on the resume's `ticket_resumed` Event (#675).
+_Avoid_: direction (an Outcome's kind), instruction, guidance
+
 ### Configuration and trace
 
 **Agent Library**:

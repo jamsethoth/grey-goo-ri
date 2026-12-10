@@ -46,6 +46,26 @@ export async function faulted(
   return fixture;
 }
 
+// Ticket 15 run once by gg run, its green Visits making a blocked Claim with each of `diagnoses` in turn, so the first
+// Run ends at needs-human and each resume at green blocks again until the diagnoses run out; the Visit after them
+// writes the right add.
+export async function blocked(t: TestContext, diagnoses: string[]) {
+  const greenAt = (visit: number) => keys.responseKey({ vertex: 'green', visit, action: 'green' });
+  const responses: Record<string, unknown> = { ...golden.firstVisitResponses };
+  diagnoses.forEach((diagnosis, index) => {
+    responses[greenAt(index + 1)] = { files: {}, response: { ...golden.greenResponse, claim: 'blocked', diagnosis } };
+  });
+  responses[greenAt(diagnoses.length + 1)] = goldenRun.greenWrites({ 'lib/add.mjs': goldenRun.RIGHT_ADD });
+  const fixture = runFixture.fixture(t, { responses: responses as golden.GoldenOptions['responses'] });
+  await run.runTarget(fixture.options);
+  assert.equal(
+    record.load(fixture.commonDir, 'ticket', runFixture.TICKET)!.state,
+    'needs-human',
+    'the first Run blocks',
+  );
+  return fixture;
+}
+
 // Ticket 15 run once by gg run with red and green passing and the suite failing from publish on, as a broken
 // environment would, so the Execution stops at publish with every input it reads saved. `fixed()` mends the suite.
 export async function stoppedAtPublish(t: TestContext, onRun: () => void) {

@@ -8,8 +8,10 @@ here outside the Reserved section needs a new ADR under `docs/adr/` and a versio
   (`RunStartEvent`, `RunEndEvent`, `TicketStartEvent`, `TicketEndEvent`, `LabelFailedEvent`, `VisitEndEvent`,
   `ConfigChangeEvent`), all in `lib/events.ts`, each derived from its declaration there (`ACTION`, `AGENT`,
   `LIFECYCLE`).
-- Version: `EVENT_SCHEMA_VERSION = 4`, saved as each Event's `schemaVersion`. A row of version 3, the one before, still
-  reads, without the field version 4 added (ADR 0024). A row of any other version is refused.
+- Version: `EVENT_SCHEMA_VERSION = 5`, saved as each Event's `schemaVersion`. A row of version 4, the one before, still
+  reads, without the field version 5 added (ADR 0024). A row of any other version is refused.
+- Version 5 added `ticket_resumed`'s `resumeNote`, the Resume Note the person gave gg work resume, or null (#675, ADR
+  0042).
 - Version 4 added the agent field `fallback`, the entry that picked the Agent that ran, `{ from, entry, matched }`, or
   null when the Vertex's own Agent ran (#611, ADR 0037 point 8).
 - Version 3 added the agent fields `effectiveModel`, `effectiveEffort` and `repositoryDigest`, and fills
@@ -92,7 +94,7 @@ Every path, for each kind (`[]` a list's item, `*` a keyed name, `<form>` a unio
 out, the declaring type in parentheses):
 
 ```text paths:DeterministicActionEvent
-schemaVersion: 4 (events.DeterministicActionEvent)
+schemaVersion: 5 (events.DeterministicActionEvent)
 time: string (events.DeterministicActionEvent)
 type: "action" (events.DeterministicActionEvent)
 flow: string (events.DeterministicActionEvent)
@@ -185,7 +187,7 @@ agent: false (events.DeterministicActionEvent)
 ```
 
 ```text paths:AgentActionEvent
-schemaVersion: 4 (events.AgentActionEvent)
+schemaVersion: 5 (events.AgentActionEvent)
 time: string (events.AgentActionEvent)
 type: "action" (events.AgentActionEvent)
 flow: string (events.AgentActionEvent)
@@ -369,7 +371,7 @@ run: required
 ```
 
 ```text paths:RunStartEvent
-schemaVersion: 4 (events.RunStartEvent)
+schemaVersion: 5 (events.RunStartEvent)
 time: string (events.RunStartEvent)
 type: "run_start" (events.RunStartEvent)
 run: string (events.RunStartEvent)
@@ -384,7 +386,7 @@ failureClass: optional
 ```
 
 ```text paths:RunEndEvent
-schemaVersion: 4 (events.RunEndEvent)
+schemaVersion: 5 (events.RunEndEvent)
 time: string (events.RunEndEvent)
 type: "run_end" (events.RunEndEvent)
 run: string (events.RunEndEvent)
@@ -405,7 +407,7 @@ owner: required
 ```
 
 ```text paths:TicketStartEvent
-schemaVersion: 4 (events.TicketStartEvent)
+schemaVersion: 5 (events.TicketStartEvent)
 time: string (events.TicketStartEvent)
 type: "ticket_start" (events.TicketStartEvent)
 run: string (events.TicketStartEvent)
@@ -436,7 +438,7 @@ interrupted: optional
 ```
 
 ```text paths:TicketEndEvent
-schemaVersion: 4 (events.TicketEndEvent)
+schemaVersion: 5 (events.TicketEndEvent)
 time: string (events.TicketEndEvent)
 type: "ticket_end" (events.TicketEndEvent)
 run: string (events.TicketEndEvent)
@@ -517,7 +519,7 @@ run: optional
 ```
 
 ```text paths:LabelFailedEvent
-schemaVersion: 4 (events.LabelFailedEvent)
+schemaVersion: 5 (events.LabelFailedEvent)
 time: string (events.LabelFailedEvent)
 type: "label_failed" (events.LabelFailedEvent)
 ticket: number (events.LabelFailedEvent)
@@ -551,7 +553,7 @@ spent: required
 ```
 
 ```text paths:VisitEndEvent
-schemaVersion: 4 (events.VisitEndEvent)
+schemaVersion: 5 (events.VisitEndEvent)
 time: string (events.VisitEndEvent)
 type: "visit_end" (events.VisitEndEvent)
 run: string (events.VisitEndEvent)
@@ -592,7 +594,7 @@ to: required
 ```
 
 ```text paths:ConfigChangeEvent
-schemaVersion: 4 (events.ConfigChangeEvent)
+schemaVersion: 5 (events.ConfigChangeEvent)
 time: string (events.ConfigChangeEvent)
 type: "config_change" (events.ConfigChangeEvent)
 run: string (events.ConfigChangeEvent)
@@ -621,7 +623,7 @@ human: required
 ```
 
 ```text paths:TicketResolvedEvent
-schemaVersion: 4 (events.TicketResolvedEvent)
+schemaVersion: 5 (events.TicketResolvedEvent)
 time: string (events.TicketResolvedEvent)
 type: "ticket_resolved" (events.TicketResolvedEvent)
 run: string | null (events.TicketResolvedEvent)
@@ -649,10 +651,11 @@ human: required
 vertex: required
 head: required
 superseded: required
+resumeNote: optional
 ```
 
 ```text paths:TicketResumedEvent
-schemaVersion: 4 (events.TicketResumedEvent)
+schemaVersion: 5 (events.TicketResumedEvent)
 time: string (events.TicketResumedEvent)
 type: "ticket_resumed" (events.TicketResumedEvent)
 run: string | null (events.TicketResumedEvent)
@@ -666,6 +669,7 @@ vertex: string (events.TicketResumedEvent)
 head: string (events.TicketResumedEvent)
 superseded: list (events.TicketResumedEvent)
 superseded[]: string
+resumeNote: string | null (events.TicketResumedEvent)
 ```
 
 ## Failure Classes

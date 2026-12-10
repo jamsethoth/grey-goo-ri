@@ -19,6 +19,7 @@ import * as record from './record.ts';
 import * as remoteEffects from './remote-effects.ts';
 import * as render from './render.ts';
 import * as rescue from './rescue.ts';
+import * as resumeNote from './resume-note.ts';
 import * as scratch from './scratch.ts';
 import type { Harness, HarnessResult, RunContext } from './run-context.ts';
 import * as terminal from './terminal.ts';
@@ -99,7 +100,8 @@ const sectionsOf = (runContext: RunContext, state: visitScope.RunningVisit): bri
       ...state.runs.get(action.id),
     }));
 // A recovery pass gets the recovery Brief with a section for each Check that failed in the pass before it (T4b); a
-// parse retry gets gg's own nudge; the Attempt after a hand-off gets its Brief and gg's hand-off section (#430).
+// parse retry gets gg's own nudge; the Attempt after a hand-off gets its Brief and gg's hand-off section (#430). Each
+// Brief after a gg work resume also gets gg's section of why the Ticket stopped and the Resume Note (#675).
 async function briefOf(runContext: RunContext, briefed: Attempt, commands: Record<string, unknown>): Promise<string> {
   const { record: executionRecord, ticket, base, git } = runContext;
   const { actionIdentity, action, state, nudge, handoff } = briefed;
@@ -113,7 +115,7 @@ async function briefOf(runContext: RunContext, briefed: Attempt, commands: Recor
     ticket,
     baseBranch: base,
     commands: commands as Record<string, string>,
-    history: executionRecord.history,
+    history: resumeNote.briefHistory(executionRecord.history),
     sections: sections!,
     reason: nudge,
     // The branch diff and every test file changed since the Execution's first test commit, including a fix's named
@@ -133,7 +135,8 @@ async function briefOf(runContext: RunContext, briefed: Attempt, commands: Recor
       return changed;
     },
   });
-  return agentHandoff.withSection(text, handoff, runContext.harnessOf(briefed.runningAgent.agent)!);
+  const resumed = await resumeNote.withSection(text, executionRecord.history);
+  return agentHandoff.withSection(resumed, handoff, runContext.harnessOf(briefed.runningAgent.agent)!);
 }
 
 // One Attempt not yet complete: runVisit routes every saved result but a retry's, which agent() reads (savedCall).

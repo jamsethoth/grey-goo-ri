@@ -62,7 +62,7 @@ function runCommand(parsed: options.ParsedOptions, gh: github.Gh, harnesses: Har
 async function runTickets(
   { parsed, gh, harnesses: joined }: { parsed: options.ParsedOptions; gh: github.Gh; harnesses: Harnesses },
   target: number,
-  resume?: { vertex: string },
+  resume?: { vertex: string; resumeNote?: string },
 ) {
   const deps = realDeps(gh);
   const { mainRoot } = await deps.git.repoInfo(repositoryPath(parsed));
@@ -118,11 +118,21 @@ async function workCommand(parsed: options.ParsedOptions, gh: github.Gh, harness
     return;
   }
   if (parsed.close !== undefined && verb !== 'done') throw new options.UsageError('--close is for work done only');
-  if (parsed.at !== undefined && verb !== 'resume') throw new options.UsageError('--at is for work resume only');
+  for (const flag of ['at', 'reply', 'reply-file'])
+    if (parsed[flag] !== undefined && verb !== 'resume')
+      throw new options.UsageError(`--${flag} is for work resume only`);
   const target = options.positiveInteger(ticket, 'ticket');
   if (verb === 'resume') {
     if (typeof parsed.at !== 'string') throw new options.UsageError('work resume takes --at <vertex>');
-    return runTickets({ parsed, gh, harnesses }, target, { vertex: parsed.at });
+    // Read before gg touches the repository, so a file it cannot read stops the resume there (#675 Q5 A).
+    const resumeNote = work.resumeNoteGiven({
+      reply: parsed.reply as string | undefined,
+      replyFile: parsed['reply-file'] as string | undefined,
+    });
+    return runTickets({ parsed, gh, harnesses }, target, {
+      vertex: parsed.at,
+      ...(resumeNote !== undefined && { resumeNote }),
+    });
   }
   const { mainRoot, gitCommonDir } = await git.repoInfo(repositoryPath(parsed));
   const { repository, repositoryFile } = config.loadSources(mainRoot);
@@ -180,8 +190,8 @@ const COMMANDS: Record<string, Command> = {
   work: {
     summary:
       'abandon <ticket> forgets its Execution Record; done <ticket> [--close] resolves it by hand; resume <ticket> ' +
-      '--at <vertex> hands it back; list, reset, approve',
-    flags: { bools: ['close'], values: ['at', 'repo'] },
+      '--at <vertex> [--reply <text> | --reply-file <path>] hands it back with a Resume Note; list, reset, approve',
+    flags: { bools: ['close'], values: ['at', 'reply', 'reply-file', 'repo'] },
     run: workCommand,
   },
   'ask-session': {

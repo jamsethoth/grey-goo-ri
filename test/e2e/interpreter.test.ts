@@ -27,7 +27,7 @@ const deterministic = (vertex: string, action: string, row: string) => {
   return {
     action,
     recovery: 0,
-    schemaVersion: 4,
+    schemaVersion: 5,
     vertex,
     visit: 1,
     procedure,

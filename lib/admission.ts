@@ -12,6 +12,7 @@ import * as flow from './flow.ts';
 import type * as github from './github.ts';
 import * as interpreter from './interpreter.ts';
 import * as labels from './labels.ts';
+import * as leftFiles from './left-files.ts';
 import * as marker from './marker.ts';
 import * as model from './model.ts';
 import * as reconcile from './reconcile.ts';
@@ -45,7 +46,7 @@ export interface AdmissionContext extends Required<Pick<runContext.ExecutionOpti
   runFields: fallback.RunFields;
   epic: number | null;
   // gg work resume: the Ticket that re-enters its Execution at a new Visit of the Vertex before admission (#133).
-  resume?: { ticket: number; vertex: string };
+  resume?: { ticket: number; vertex: string; resumeNote?: string };
 }
 
 type TicketResult = run.TicketResult;
@@ -154,7 +155,8 @@ async function holdCorruptRecord(admitting: Admitting, corrupt: record.RecordCor
     attempt: 1,
   });
   if (!(await gh.comments(ticket, cwd)).some((comment) => effects.carries(comment.body, actionMarker))) {
-    const text = admitting.redact(
+    const text = await leftFiles.needsHumanText(
+      { ...context.deps, log: context.log, publicText: admitting.redact, worktree: admitting.path, ticket },
       `### gg: needs-human\n\nExecution Record ticket-${ticket} could not be read, so no agent ran and the record ` +
         `was kept. ${admitting.recovery}\n`,
     );

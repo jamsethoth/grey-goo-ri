@@ -1,11 +1,12 @@
 import { type TestContext, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type * as events from '../../lib/events.ts';
 import * as record from '../../lib/record.ts';
 import * as writeAhead from '../../lib/write-ahead.ts';
 import * as run from '../../lib/run.ts';
+import * as stateDatabase from '../../lib/state-database/index.ts';
 import * as executionContext from '../support/execution-context.ts';
 import * as gitShell from '../support/git-shell.ts';
 import * as golden from '../support/golden.ts';
@@ -146,4 +147,106 @@ test("a resumed Ticket's diff stats leave out the main that was merged into its 
   assert.equal(resumed!.outcome, 'ready-for-qa', fixture.logs.join('\n'));
   const end = fixture.readEvents().findLast((event): event is events.TicketEndEvent => event.type === 'ticket_end')!;
   assert.equal(end.diffStats!.files, 2, 'lib/add.mjs and its test, not merged.txt');
+});
+
+// Each worktree state an Agent can leave at a stop, and the paths the stop's comment then names, by how it names them
+// (#675 D1 D): a move as both paths, a staged change whose file was put back, an
+// unresolved merge beside an untracked file, and none for a file an index flag marks but nobody edited.
+const UNTRACKED = 'untracked';
+const CHANGED = 'changed and not committed';
+const LEFT_STATES: { state: string; leave: (worktree: string, [first]: string[]) => string[][] }[] = [
+  {
+    state: 'an untracked file',
+    leave: (worktree) => {
+      writeFileSync(join(worktree, 'u.txt'), 'u\n');
+      return [['u.txt', UNTRACKED]];
+    },
+  },
+  {
+    state: 'an unstaged edit',
+    leave: (worktree, [first]) => {
+      writeFileSync(join(worktree, first!), 'edit\n');
+      return [[first!, CHANGED]];
+    },
+  },
+  {
+    state: 'an unstaged deletion',
+    leave: (worktree, [first]) => {
+      rmSync(join(worktree, first!));
+      return [[first!, CHANGED]];
+    },
+  },
+  {
+    state: 'a move, not staged',
+    leave: (worktree, [first]) => {
+      renameSync(join(worktree, first!), join(worktree, 'moved.txt'));
+      return [
+        [first!, CHANGED],
+        ['moved.txt', UNTRACKED],
+      ];
+    },
+  },
+  {
+    state: 'a staged move',
+    leave: (worktree, [first]) => {
+      gitShell.sh(worktree, 'mv', first!, 'moved.txt');
+      return [
+        [first!, CHANGED],
+        ['moved.txt', CHANGED],
+      ];
+    },
+  },
+  {
+    state: 'a staged change whose file was put back',
+    leave: (worktree, [first]) => {
+      const bytes = readFileSync(join(worktree, first!));
+      writeFileSync(join(worktree, first!), 'staged\n');
+      gitShell.sh(worktree, 'add', first!);
+      writeFileSync(join(worktree, first!), bytes);
+      return [[first!, CHANGED]];
+    },
+  },
+  {
+    state: 'an assume-unchanged file not edited',
+    leave: (worktree, [first]) => {
+      gitShell.sh(worktree, 'update-index', '--assume-unchanged', first!);
+      return [];
+    },
+  },
+  {
+    state: 'an unresolved merge beside an untracked file',
+    leave: (worktree) => {
+      runFixture.conflict(worktree);
+      writeFileSync(join(worktree, 'u.txt'), 'u\n');
+      return [
+        ['conflict.txt', CHANGED],
+        ['u.txt', UNTRACKED],
+      ];
+    },
+  },
+];
+
+test('a stop names every path each worktree state leaves, and how (#675)', async (t) => {
+  const named: Record<string, string[][]> = {};
+  const expected: Record<string, string[][]> = {};
+  for (const { state, leave } of LEFT_STATES) {
+    const fixture = runFixture.fixture(t, {
+      git: 'real',
+      integrity: 'real',
+      labels: [executionContext.IN_PROGRESS_LABEL],
+    });
+    const { mainRoot, worktree } = fixture;
+    await fixture.options.deps.git.ensureWorktree({ mainRoot, path: worktree, branch: BRANCH, base: 'main' });
+    fixture.options.cwd = worktree;
+    expected[state] = leave(worktree, gitShell.sh(worktree, 'ls-files').split('\n')).sort();
+    // A row the reader refuses, so admission holds the Ticket at needs-human.
+    stateDatabase
+      .open(fixture.commonDir)
+      .prepare("INSERT INTO records (kind, n, json) VALUES ('ticket', ?, ?)")
+      .run(TICKET, '{ "schemaVersion": 1, "log": [');
+    await run.runTarget(fixture.options);
+    const [hold = ''] = fixture.comments();
+    named[state] = [...hold.matchAll(/^- `(.+)`, (.+)$/gm)].map(([, path, how]) => [path!, how!]).sort();
+  }
+  assert.deepEqual(named, expected);
 });
