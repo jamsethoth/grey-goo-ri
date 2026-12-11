@@ -225,12 +225,16 @@ Ask the owner how the Ticket goes on, unless they have said, and take the row th
 
 | The owner's answer | Needs | Do |
 | --- | --- | --- |
-| Merge main and review again, for a reason a merge settles, such as a PR that conflicts with main | main has moved, a PR, a clean worktree | Merge and push as step 2 does, then resume at `reviewer` with no Resume Note. |
-| Words for the Agents, such as answers to a blocked Agent's questions | a clean worktree | Resume at the Vertex the owner names, with their words as its Resume Note. |
-| Both | main has moved, a clean worktree | Merge and push as step 2 does, then resume with the Resume Note. |
+| Merge main and review again, for a reason a merge settles, such as a PR that conflicts with main | main has moved, a PR, a clean worktree | Merge and push, then resume at `reviewer` without a Resume Note. |
+| Words for the Agents, such as answers to a blocked Agent's questions | a clean worktree; a PR when the Vertex is `reviewer` | Resume at the Vertex the owner names, with their words as its Resume Note. |
+| Both | main has moved, a clean worktree; a PR when the Vertex is `reviewer` | Merge and push, then resume with the Resume Note. |
 | Anything else, or not yet | | End. |
 
-When the row's needs are not met, tell the owner which one is missing and end.
+When the row's needs are not met, tell the owner which one is missing and end. gg refuses a resume at `reviewer` with
+no PR, since there is nothing to review.
+
+To merge and push, run step 2's merge and push commands under its rule for a conflict, and nothing else of step 2: its
+`gg run` and its `held` check are for a Ticket that waits.
 
 A Resume Note is the owner's words for the Agents: gg gives them, with why the Ticket stopped, to every later Agent
 Visit. Never write them into the Ticket's body. Write them to a file as step 5 says, ask the owner which Vertex the
@@ -240,7 +244,8 @@ Ticket resumes at unless they named one, and run:
 node bin/gg.ts work resume <ticket> --at <vertex> --reply-file <answer-file>
 ```
 
-With no Resume Note, run:
+Without one, gg takes the owner's comments on the Ticket after gg's newest comment as the Resume Note. Show the owner
+any such comment from step 1's read, and go on only when they say so. Then run:
 
 ```
 node bin/gg.ts work resume <ticket> --at reviewer
