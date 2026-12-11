@@ -11,6 +11,7 @@ import { WRONG_ADD, greenFixture, greenWrites, stopReason, fullTrace } from '../
 import * as gitShell from '../support/git-shell.ts';
 import * as harnessRuns from '../support/harness-runs.ts';
 import * as keys from '../support/keys.ts';
+import * as surfaceWords from '../support/surface-words.ts';
 
 const GREEN_CALL = keys.responseKey({ vertex: 'green', visit: 1, action: 'green' });
 const GREEN_RECOVERY = keys.responseKey({ vertex: 'green', visit: 1, action: 'green', recovery: 1 });
@@ -64,7 +65,7 @@ test('golden: an integrity violation restores the baseline and stops at needs-hu
     rule: { table: 'fixed', row: 'integrity-violation' },
   });
   assert.match(reason.text, /integrity/i);
-  assert.match(fixture.gh.comments[0].body, /\bhead\b/, 'the comment names the surface');
+  assert.ok(fixture.gh.comments[0].body.includes(surfaceWords.SURFACE_WORDS.head), 'the comment names the surface');
   assert.deepEqual([...fixture.gh.labels], ['gg:state:needs-human'], 'the ticket is at needs-human');
 });
 
