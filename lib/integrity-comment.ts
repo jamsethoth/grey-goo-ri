@@ -19,16 +19,26 @@ const SURFACE_WORDS: Record<SurfaceName, string> = {
 export const surfacesText = (surfaces: string[]): string =>
   surfaces.map((surface) => SURFACE_WORDS[surface as SurfaceName]).join(' and ');
 
+// estimate: under GitHub's 65,536-character comment body, leaving room for the reason and marker.
+export const DETAIL_LIMIT = 60_000;
+
 // One line per file with its surface, and one per moved HEAD, index or tree; another worktree's surface names that
-// worktree by its directory's name, since the comment redacts local paths.
-const detailText = (violations: integrity.IntegrityViolation[], worktree: string): string =>
-  violations
-    .flatMap(({ worktree: changed, surface, after }) => {
-      const where = changed === worktree ? '' : ` (worktree ${basename(changed)})`;
-      const words = SURFACE_WORDS[surface];
-      return Array.isArray(after) ? after.map((path) => `${words}: ${path}${where}`) : [`${words} moved${where}`];
-    })
-    .join('\n');
+// worktree by its directory's name, since the comment redacts local paths. A list past DETAIL_LIMIT keeps its first
+// whole lines and says how many it left out, with room kept for that last line.
+const detailText = (violations: integrity.IntegrityViolation[], worktree: string): string => {
+  const lines = violations.flatMap(({ worktree: changed, surface, after }) => {
+    const where = changed === worktree ? '' : ` (worktree ${basename(changed)})`;
+    const words = SURFACE_WORDS[surface];
+    return Array.isArray(after) ? after.map((path) => `${words}: ${path}${where}`) : [`${words} moved${where}`];
+  });
+  let kept = 0;
+  for (let size = 0; kept < lines.length && size + lines[kept]!.length + 1 <= DETAIL_LIMIT - 200; kept++)
+    size += lines[kept]!.length + 1;
+  const more = lines.length - kept;
+  const shown = lines.slice(0, kept);
+  if (more) shown.push(`and ${more} more; the Action's Event keeps the whole list`);
+  return shown.join('\n');
+};
 
 // The stop's detail for an Integrity Violation, read from the deciding Action's Event: the violations are not on the
 // Resolution, which the Execution Record saves. A row gg cannot read is passed over: the stop must not fail on it.
