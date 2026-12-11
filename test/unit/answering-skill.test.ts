@@ -136,7 +136,7 @@ const rowsOfStep1 = () =>
     .split(/\r?\n\r?\n/)[0]!
     .split('\n')
     .map((row) => row.split('|').map((cell) => cell.trim()))
-    .map(([, state = '', label = '']) => ({ state, label }));
+    .map(([, state = '', label = '', next = '']) => ({ state, label, next }));
 
 // gg goes by its record, and a stop after a resume can leave the labels as they were. The first row that fits is taken:
 // gg cannot resume a ready-for-qa Ticket, and a label set by hand is left to the person who set it.
@@ -175,8 +175,27 @@ test('the steps name the exit code of a gg run that leaves a Ticket needing a hu
   assert.match(read(STEPS), new RegExp(`exit code ${code}\\b`, 'i'));
 });
 
-test("the steps resume a Ticket only at reviewer, a Vertex of the repository's Flow", () => {
-  const entered = unique([...read(STEPS).matchAll(/--at[ =]([\w-]+)/g)].map(([, vertex]) => vertex!));
-  assert.deepEqual(entered, ['reviewer']);
+// A stop has its own step, so no check of another step's job ends the skill before the owner's choice, and that step
+// looks at the worktree, main and the PR before any resume (PR #691's review).
+test('a stopped Ticket goes to step 7, which checks the worktree, main and the PR before it resumes', () => {
+  const stops = rowsOfStep1().filter(({ state }) => state.includes('`needs-'));
+  assert.deepEqual(
+    stops.map(({ next }) => next),
+    ['gg stopped it, even when an Await Label is there: step 7.', 'The same.'],
+  );
+  const [beforeStep7 = '', step7 = ''] = read(STEPS).split(/^## 7\. /m);
+  const firstResume = step7.indexOf('work resume');
+  for (const check of ['status --porcelain', 'rev-list --count', 'gh pr list'])
+    assert.ok(step7.includes(check) && step7.indexOf(check) < firstResume, `${check} comes before the first resume`);
+  assert.doesNotMatch(beforeStep7, /--reply-file/);
+});
+
+// After a merge of main the Ticket goes back to review; at any other Vertex only with the owner's Resume Note (#675).
+test("the steps resume a Ticket at reviewer, or at the owner's Vertex with their Resume Note", () => {
+  const resumes = (read(STEPS).match(/gg(?:\.ts)? work resume [^\n`]*/g) ?? []).map((resume) => resume.trim());
+  assert.deepEqual(unique(resumes), [
+    'gg.ts work resume <ticket> --at <vertex> --reply-file <answer-file>',
+    'gg.ts work resume <ticket> --at reviewer',
+  ]);
   assert.ok('reviewer' in repositoryFlow.source().flows.default!.ticket.vertices, 'the Flow has the Vertex');
 });

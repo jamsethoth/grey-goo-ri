@@ -7,6 +7,7 @@ import * as marker from '../../lib/marker.ts';
 import type * as record from '../../lib/record.ts';
 import * as actionMarkerParts from '../support/action-marker-parts.ts';
 import * as exampleSource from '../support/example-source.ts';
+import * as shippedFlows from '../support/shipped-flows.ts';
 
 // A template of the example `gg init` writes.
 const shipped = (name: string) => exampleSource.fixtureText(name);
@@ -331,6 +332,82 @@ test("the rendered PR body shows red's no-test notes, also after a retest", asyn
   assert.ok(retest.includes('The change only renames a constant.'), retest);
   assert.ok(retest.includes('no-test-needed'), retest);
 });
+
+test('both shipped Flows render the PR description from their pr-body.md and an implement report', () => {
+  assert.deepEqual(
+    [...shippedFlows.prBodyTemplates(), ...shippedFlows.reportSchemas()].map(({ path }) => path),
+    [
+      '.agents/gg/pr-body.md',
+      'test/fixtures/example/pr-body.md',
+      '.agents/gg/implement.schema.json',
+      'test/fixtures/example/implement.schema.json',
+    ],
+  );
+});
+
+// The latest Visit's report after an owner decision took two lines out of scope, one of them also marked met (#677).
+const decidedReport = {
+  ...implementationReport,
+  summary: "Applied the owner's reply: documents only.",
+  change: 'Adds the cart total and documents its exit code.',
+  definitionOfDone: [
+    { item: 'Total sums items', met: true, outOfScope: false, evidence: 'test/cart.test.mjs' },
+    { item: 'Exit code tested', met: false, outOfScope: true, evidence: 'D7b, documents only' },
+    { item: 'Docs', met: false, outOfScope: false, evidence: '' },
+    { item: 'Retry kept', met: true, outOfScope: true, evidence: '' },
+  ],
+};
+// The lines of a rendered PR body's section, up to the blank line that ends it.
+const section = (body: string, heading: string) => body.split(`## ${heading}\n`)[1]?.split('\n\n')[0];
+const decidedBody = (template: string) =>
+  render.publicBody(
+    template,
+    { ticket: { number: 7 }, report: decidedReport, red: decidedReport.red, green: decidedReport.green, provenance },
+    fixtureMarker,
+  );
+
+for (const template of shippedFlows.prBodyTemplates()) {
+  test(`${template.path} shows a line an owner decision took out of scope struck through, with no box`, async () => {
+    assert.equal(
+      section(await decidedBody(template.text), 'Definition of done'),
+      [
+        '- [x] Total sums items — test/cart.test.mjs',
+        '- Out of scope: ~~Exit code tested~~ — D7b, documents only',
+        '- [ ] Docs',
+        '- Out of scope: ~~Retry kept~~',
+      ].join('\n'),
+    );
+  });
+
+  test(`${template.path}'s Summary is the report's whole change, not the latest Visit's summary`, async () => {
+    assert.equal(
+      section(await decidedBody(template.text), 'Summary'),
+      'Adds the cart total and documents its exit code.',
+    );
+  });
+}
+
+interface ReportSchema {
+  required: string[];
+  properties: Record<string, unknown> & {
+    definitionOfDone: { items: { required: string[]; properties: Record<string, unknown> } };
+  };
+}
+for (const schema of shippedFlows.reportSchemas()) {
+  test(`${schema.path} requires the whole change and an out-of-scope flag on each Definition of done line`, () => {
+    const { required, properties } = JSON.parse(schema.text) as ReportSchema;
+    const line = properties.definitionOfDone.items;
+    assert.deepEqual(
+      {
+        change: properties.change,
+        changeRequired: required.includes('change'),
+        outOfScope: line.properties.outOfScope,
+        outOfScopeRequired: line.required.includes('outOfScope'),
+      },
+      { change: { type: 'string' }, changeRequired: true, outOfScope: { type: 'boolean' }, outOfScopeRequired: true },
+    );
+  });
+}
 
 test(`the review comment template matches its builder's output`, async () => {
   assert.equal(await reviewComment(shapes.review, shapes.provenance[1], fixtureMarker), fixture('review-comment.txt'));

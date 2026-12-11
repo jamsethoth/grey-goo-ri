@@ -583,6 +583,7 @@ test('validateResponse and assertStrict catch an empty-named property', () => {
     claim: 'ok',
     reason: 'none',
     summary: 's',
+    change: 's',
     definitionOfDone: [],
     qa: { setup: '', steps: [step], edgeCases: [], automated: [], manual: [] },
     diagnosis: '',

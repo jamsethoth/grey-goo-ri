@@ -464,6 +464,7 @@ test("the example's schemas spell the Definition of Done and the red and green e
     'claim',
     'reason',
     'summary',
+    'change',
     'definitionOfDone',
     'qa',
     'diagnosis',
