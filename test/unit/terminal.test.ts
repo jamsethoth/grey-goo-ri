@@ -12,6 +12,7 @@ import * as terminal from '../../lib/terminal.ts';
 import * as terminalReport from '../../lib/terminal-report.ts';
 import * as endLines from '../support/end-lines.ts';
 import * as support from '../support/execution-context.ts';
+import * as surfaceWords from '../support/surface-words.ts';
 
 const push = { vertex: 'green', visit: 1, action: 'push', recovery: 0 };
 const runStop = { row: 'run-stop', rule: { table: 'fixed', row: 'run-stop' }, failureClass: 'auth' };
@@ -49,9 +50,9 @@ const fixedStop = (row: string, more: Partial<terminal.StopResolution> = {}) => 
 // comment gives it (#430 D2 A); integrity-violation has one with the surfaces it broke and one without.
 const FIXED_STOPS: [terminal.StopResolution, string][] = [
   [
-    fixedStop('integrity-violation', { surfaces: ['the index', 'HEAD'] }),
-    "The agent's Attempt at implement (recovery 1) broke an Integrity Assertion on the index and HEAD, so the " +
-      'worktree was restored to its baseline head.',
+    fixedStop('integrity-violation', { surfaces: ['index', 'head'] }),
+    "The agent's Attempt at implement (recovery 1) broke an Integrity Assertion on the staged changes (the index) " +
+      "and the branch's commit (HEAD), so the worktree was restored to its baseline head.",
   ],
   [
     fixedStop('integrity-violation'),
@@ -101,6 +102,21 @@ test('each fixed row of the Transition Table stops an Action with its own senten
   );
   for (const [resolution, sentence] of FIXED_STOPS)
     assert.equal(terminal.stopText(green, 'needs-human', resolution), sentence, resolution.row ?? '');
+});
+
+test('an Integrity Violation names each surface it broke in words, never by its code name (#670)', () => {
+  const surfaces = Object.entries(surfaceWords.SURFACE_WORDS);
+  assert.deepEqual(
+    surfaces.map(([surface]) => [
+      surface,
+      terminal.stopText(green, 'needs-human', fixedStop('integrity-violation', { surfaces: [surface] })),
+    ]),
+    surfaces.map(([surface, words]) => [
+      surface,
+      `The agent's Attempt at implement (recovery 1) broke an Integrity Assertion on ${words}, so the worktree was ` +
+        'restored to its baseline head.',
+    ]),
+  );
 });
 
 // The error a remote comment at the green Vertex's push Action ends with, once the fake gh has failed it as queued.

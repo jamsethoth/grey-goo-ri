@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { basename, dirname, join } from 'node:path';
 import * as attempt from '../../lib/attempt.ts';
+import type * as integrity from '../../lib/integrity.ts';
 import * as interpreter from '../../lib/interpreter.ts';
 import type * as config from '../../lib/config.ts';
 import * as procedures from '../../lib/procedures.ts';
@@ -12,10 +14,12 @@ import * as keys from '../support/keys.ts';
 import * as reviewFlow from '../support/review-flow.ts';
 import type * as model from '../../lib/model.ts';
 import type * as record from '../../lib/record.ts';
+import type * as runContext from '../../lib/run-context.ts';
 import type * as visit from '../../lib/visit.ts';
 import type * as visitScope from '../../lib/visit-scope.ts';
 import * as visitRunner from '../../lib/visit-runner.ts';
 import * as support from '../support/execution-context.ts';
+import * as surfaceWords from '../support/surface-words.ts';
 
 const IDENTITY = { vertex: 'red', visit: 1, procedure: 'tests-fail', action: 'red-check', recovery: 0 };
 
@@ -257,4 +261,49 @@ test('a Visit pins the Declared Commands, test paths and Config Hash of the valu
   assert.deepEqual(snapshot.commands, commands);
   assert.deepEqual(snapshot.testPaths, testPaths);
   assert.equal(snapshot.configHash, 'pinned-hash');
+});
+
+// One violation of each surface, keyed so a new surface fails the type check here; the tree is another worktree's,
+// which the comment names.
+const violationsOf = (
+  fixture: golden.GoldenFixture,
+): Record<integrity.IntegrityViolation['surface'], integrity.IntegrityViolation> => {
+  const own = fixture.worktree;
+  const byHash = (worktree: string, surface: integrity.Surface, after: string) => ({
+    worktree,
+    surface,
+    before: fixture.base,
+    after: after.repeat(40),
+  });
+  return {
+    head: byHash(own, 'head', 'a'),
+    index: byHash(own, 'index', 'b'),
+    tree: byHash(join(dirname(own), 'ticket-21-worktree'), 'tree', 'c'),
+    protected: { worktree: own, surface: 'protected', before: null, after: ['AGENTS.md', '.agents/gg/gg.json'] },
+    'committed tests': { worktree: own, surface: 'committed tests', before: null, after: ['test/add.test.mjs'] },
+  };
+};
+
+test("an Integrity Violation's comment names each file and worktree it changed, in words (#670)", async (t) => {
+  const fixture = await golden.fixture(t);
+  const violations = Object.values(violationsOf(fixture));
+  const injected = { ...fixture.options.deps.integrity, findViolations: async () => ({ violations }) };
+  const result = await interpreter.runExecution({
+    ...fixture.options,
+    deps: { ...fixture.options.deps, integrity: injected } as runContext.Deps,
+  });
+
+  assert.equal(result.outcome, 'needs-human');
+  const body = fixture.gh.comments.at(-1)!.body;
+  const lines = body.split('\n');
+  const named = (text: string, worktree: string) =>
+    lines.some((line) => line.includes(text) && (worktree === fixture.worktree || line.includes(basename(worktree))));
+  const missing = violations.flatMap(({ worktree, surface, after }) => {
+    const words = surfaceWords.SURFACE_WORDS[surface];
+    const wanted = Array.isArray(after) ? after.map((path) => `${words}: ${path}`) : [words];
+    return wanted.filter((text) => !named(text, worktree));
+  });
+  assert.deepEqual(missing, [], body);
+  const codeNames = Object.keys(surfaceWords.SURFACE_WORDS).filter((surface) => body.includes(`on ${surface}`));
+  assert.deepEqual(codeNames, [], body);
 });
