@@ -41,10 +41,14 @@ The orchestrator drives test-driven development through Visits and makes every c
 
 - `claim`: `ok` or `blocked`, as above.
 - `reason`: `none` with `ok`, else the reason the Visit stopped.
-- `summary`: what you did, in a sentence or two.
+- `summary`: what this Visit did, in a sentence or two. It is the body of the Visit's commit message.
+- `change`: what the branch changes against its base, as a whole, in a few sentences: the PR description's
+  Summary. Each Visit restates it, so it never describes only the latest Visit.
 - `tests`, for red Visits only: the exact names of the failing tests you wrote, as the test runner prints them.
 - `definitionOfDone`, for green and fix Visits only: every definition-of-done item, met or not, with
-  evidence (test name, file).
+  evidence (test name, file). Set `outOfScope` on a line an owner's answer took out of scope, and name that answer
+  in its evidence; the PR description shows it struck through, not as an unmet line. Copy its text without
+  any `~~` the issue struck it with.
 - `qa`, for green and fix Visits only: instructions a human can follow without reading the code:
   setup/run command, numbered steps with expected results, edge cases to try, what the tests already
   cover, and what needs eyes.

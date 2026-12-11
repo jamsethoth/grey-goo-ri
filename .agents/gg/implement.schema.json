@@ -4,6 +4,7 @@
     "claim": { "type": "string", "enum": ["ok", "blocked"] },
     "reason": { "type": "string", "enum": ["none", "misscoped", "needs-input", "environment", "bad-test"] },
     "summary": { "type": "string" },
+    "change": { "type": "string" },
     "definitionOfDone": {
       "type": "array",
       "items": {
@@ -11,9 +12,10 @@
         "properties": {
           "item": { "type": "string" },
           "met": { "type": "boolean" },
+          "outOfScope": { "type": "boolean" },
           "evidence": { "type": "string" }
         },
-        "required": ["item", "met", "evidence"],
+        "required": ["item", "met", "outOfScope", "evidence"],
         "additionalProperties": false
       }
     },
@@ -69,7 +71,7 @@
     "diagnosis": { "type": "string" },
     "notes": { "type": "string" }
   },
-  "required": ["claim", "reason", "summary", "definitionOfDone", "qa", "diagnosis", "notes", "forOwner", "settled",
+  "required": ["claim", "reason", "summary", "change", "definitionOfDone", "qa", "diagnosis", "notes", "forOwner", "settled",
     "testFiles"],
   "additionalProperties": false
 }
