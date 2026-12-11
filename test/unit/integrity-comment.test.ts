@@ -23,7 +23,10 @@ test("a refused Event row is passed over, and the deciding Action's violations s
       _execution: string,
       onRefused?: (err: eventRead.EventCorruptError) => void,
     ) => {
-      onRefused?.(new eventRead.EventCorruptError(7, 'action', 'unreadable JSON', '{'));
+      // As eventRead.checkedRows does: a refused row throws unless the reader passes a handler.
+      const refused = new eventRead.EventCorruptError(7, 'action', 'unreadable JSON', '{');
+      if (!onRefused) throw refused;
+      onRefused(refused);
       return [deciding];
     },
   };
