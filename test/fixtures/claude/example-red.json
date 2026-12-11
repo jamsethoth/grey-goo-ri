@@ -1,5 +1,5 @@
 {
-  "cliVersion": "2.1.337 (Claude Code)",
+  "cliVersion": "2.1.345 (Claude Code)",
   "scenario": "example-red",
   "purpose": "call 1 of the example's first-visit pass, recorded through gg (#486)",
   "launchProfile": {
@@ -22,7 +22,7 @@
       "--system-prompt-snapshot",
       "off",
       "--append-system-prompt-file",
-      "<recording>\\main\\.git\\gg\\runs\\20261015T000000Z-abc123\\persona-29a2712349a3f45edb156bd885f144a57b0769b5a76bc22c6d419ca470e39039.md",
+      "<recording>\\main\\.git\\gg\\runs\\20261015T000000Z-abc123\\persona-89b923df1a9670ba97b4a6f39dc2d5c58f384fd6438187201ea9415c7892e35d.md",
       "--output-format",
       "stream-json",
       "--verbose",
@@ -47,32 +47,28 @@
   "signal": null,
   "killed": null,
   "lineTimesMs": [
-    1238,
-    2277,
-    2493,
-    2495,
-    2624,
-    2749,
-    2880,
-    2940,
-    3073,
-    3121,
-    3145,
-    4047,
-    5134,
-    6424,
-    6489,
-    6490,
-    7677,
-    7810,
-    7850,
-    9463,
-    12253,
-    12257,
-    12267
+    814,
+    1735,
+    1801,
+    1802,
+    2234,
+    2249,
+    3802,
+    4817,
+    6148,
+    7135,
+    7136,
+    7911,
+    8047,
+    8105,
+    10473,
+    11621,
+    13234,
+    13244,
+    13257
   ],
   "stderr": "",
   "changes": {
-    "add.test.js": "const { test } = require('node:test');\nconst assert = require('node:assert');\n\ntest('add returns the sum of two positive numbers', () => {\n  const { add } = require('./add.js');\n  assert.strictEqual(add(2, 3), 5);\n});\n\ntest('add returns the sum when one operand is negative', () => {\n  const { add } = require('./add.js');\n  assert.strictEqual(add(-4, 10), 6);\n});\n\ntest('add returns the sum of two negative numbers', () => {\n  const { add } = require('./add.js');\n  assert.strictEqual(add(-4, -6), -10);\n});\n\ntest('add returns the other operand when one is zero', () => {\n  const { add } = require('./add.js');\n  assert.strictEqual(add(0, 7), 7);\n  assert.strictEqual(add(7, 0), 7);\n});\n"
+    "add.test.js": "const { test } = require('node:test');\nconst assert = require('node:assert/strict');\n\ntest('add returns the sum of two positive integers', () => {\n  const { add } = require('./add.js');\n  assert.equal(add(2, 3), 5);\n});\n\ntest('add handles zero and negative numbers', () => {\n  const { add } = require('./add.js');\n  assert.equal(add(-4, 1), -3);\n  assert.equal(add(0, 7), 7);\n});\n"
   }
 }
