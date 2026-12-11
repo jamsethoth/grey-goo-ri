@@ -36,6 +36,17 @@ You are on branch {{ticket.branch}}, created from {{baseBranch}}. Work only here
 - {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
 {{/inputs.findings}}
+{{#inputs.report.change}}
+
+## The change so far
+The previous report described the whole change on this branch as:
+
+```
+{{inputs.report.change}}
+```
+
+Restate it in `change` for the branch as a whole once this Visit is done, not only what this Visit did.
+{{/inputs.report.change}}
 {{#inputs.previous}}
 
 ## Work rescued from an earlier Visit

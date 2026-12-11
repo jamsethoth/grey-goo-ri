@@ -10,15 +10,18 @@
   },
   "prImpl": {
     "summary": "Adds the cart total.",
+    "change": "Adds the cart total.",
     "definitionOfDone": [
       {
         "item": "Total sums items",
         "met": true,
+        "outOfScope": false,
         "evidence": "test/cart.test.mjs"
       },
       {
         "item": "Docs",
         "met": false,
+        "outOfScope": false,
         "evidence": ""
       }
     ],

@@ -77,6 +77,17 @@ Before those, restate each entry already settled as it is, once:
 When you apply this reply, name in `testFiles` each test file you change, and give in "notes" the line of the owner's
 reply that asks for or approves each; a change to a test file you do not name is rolled back.
 {{/inputs.reply}}
+{{#inputs.report.change}}
+
+## The change so far
+The previous report described the whole change on this branch as:
+
+```
+{{inputs.report.change}}
+```
+
+Restate it in `change` for the branch as a whole once this Visit is done, not only what this Visit did.
+{{/inputs.report.change}}
 {{#inputs.previous}}
 
 ## Work rescued from an earlier Visit

@@ -1,11 +1,16 @@
 Closes #{{ticket.number}}
 
 ## Summary
-{{report.summary}}
+{{report.change}}
 
 ## Definition of done
 {{#report.definitionOfDone}}
+{{#outOfScope}}
+- Out of scope: ~~{{item}}~~{{#evidence}} — {{evidence}}{{/evidence}}
+{{/outOfScope}}
+{{^outOfScope}}
 - [{{#met}}x{{/met}}{{^met}} {{/met}}] {{item}}{{#evidence}} — {{evidence}}{{/evidence}}
+{{/outOfScope}}
 {{/report.definitionOfDone}}
 
 ## TDD evidence

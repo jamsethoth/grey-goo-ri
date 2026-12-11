@@ -94,7 +94,14 @@ export const redResponse = (tests = ['adds'], extra = {}) => ({
   tests,
   ...extra,
 });
-export const greenResponse = (extra = {}) => ({ ...golden.greenResponse, reason: 'none', ...extra });
+// The example's report also carries the whole change and each line's out-of-scope flag (#677).
+export const greenResponse = (extra = {}) => ({
+  ...golden.greenResponse,
+  reason: 'none',
+  change: 'Adds add, which returns the sum of two numbers.',
+  definitionOfDone: golden.greenResponse.definitionOfDone.map((line) => ({ ...line, outOfScope: false })),
+  ...extra,
+});
 export const reviewResponse = (claim: string, extra = {}) => ({
   claim,
   reason: 'none',
