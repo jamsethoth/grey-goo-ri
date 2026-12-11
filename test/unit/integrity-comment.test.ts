@@ -65,7 +65,10 @@ const CARRIERS = {
   stop: async (t: TestContext, paths: string[]): Promise<string> => {
     const { context, executionRecord, fakeGh } = await support.executionContext(t);
     executionRecord.terminalReason = violationReason;
-    await terminalReport.report(context, 'needs-human', { outcome: 'integrity-violation', detail: violationDetail(paths) });
+    await terminalReport.report(context, 'needs-human', {
+      outcome: 'integrity-violation',
+      detail: violationDetail(paths),
+    });
     return fakeGh.comments[0].body;
   },
   fault: async (t: TestContext, paths: string[]): Promise<string> => {
@@ -84,6 +87,7 @@ const CARRIERS = {
 // The stop's comment for an Integrity Violation whose deciding Action's Event records the paths.
 const violationComment = CARRIERS.stop;
 
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
 test("every comment that carries a long Integrity Violation's list names its first files and how many more (#670)", async (t) => {
   const paths = committedTests(120);
   for (const [carrier, comment] of Object.entries(CARRIERS)) {

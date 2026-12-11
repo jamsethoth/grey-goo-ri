@@ -13,7 +13,6 @@ import * as events from './events.ts';
 import * as github from './github.ts';
 import * as labels from './labels.ts';
 import type * as marker from './marker.ts';
-import * as integrityComment from './integrity-comment.ts';
 import * as outcome from './outcome.ts';
 import * as record from './record.ts';
 import * as remoteEffects from './remote-effects.ts';
@@ -207,7 +206,6 @@ function commentBody(
     reason: shown!,
     marker: actionMarker,
     detail: stop?.detail,
-    detailLimit: reason?.outcome === 'integrity-violation' ? integrityComment.DETAIL_LIMIT : undefined,
     error: stop?.error,
     interrupted: stop?.interrupted,
     redact: context.publicText,

@@ -19,8 +19,9 @@ const SURFACE_WORDS: Record<SurfaceName, string> = {
 export const surfacesText = (surfaces: string[]): string =>
   surfaces.map((surface) => SURFACE_WORDS[surface as SurfaceName]).join(' and ');
 
-// estimate: under GitHub's 65,536-character comment body, leaving room for the reason and marker.
-export const DETAIL_LIMIT = 60_000;
+// The tail every stop comment's detail is cut to (publicText.publicTail's default): a list held under it keeps its
+// head in whichever comment carries it, the stop's or a fault's.
+const DETAIL_LIMIT = 3000;
 
 // One line per file with its surface, and one per moved HEAD, index or tree; another worktree's surface names that
 // worktree by its directory's name, since the comment redacts local paths. A list past DETAIL_LIMIT keeps its first

@@ -188,8 +188,8 @@ function fenceOf(held: string, { char, ticks }: FenceOpening): string {
   const fence = used.repeat(Math.max(ticks, ...runs));
   return `${fence}${held}${fence}`;
 }
-export const fence = (given: unknown, redact: publicText.Redact = publicText.publicText, limit?: number): string =>
-  fenceOf(`\n${publicText.publicTail(String(given ?? '').trim(), redact, limit)}\n`, { char: '`', ticks: 3 });
+export const fence = (given: unknown, redact: publicText.Redact = publicText.publicText): string =>
+  fenceOf(`\n${publicText.publicTail(String(given ?? '').trim(), redact)}\n`, { char: '`', ticks: 3 });
 
 // What a commit message names: the Action's kind, the Ticket, the agent's summary, and the Vertex and Agent that made
 // it.
@@ -327,7 +327,6 @@ export interface TerminalCommentFields {
   error?: string | null;
   interrupted?: { terminal: string; terminalReason: { text: string } } | null;
   redact?: publicText.Redact;
-  detailLimit?: number;
 }
 
 export function terminalComment({
@@ -338,12 +337,11 @@ export function terminalComment({
   error,
   interrupted,
   redact = publicText.publicText,
-  detailLimit,
 }: TerminalCommentFields): Promise<string> {
   return renderTemplate(engineTemplate('terminal.md'), {
     end: redact(end),
     reason: redact(reason.text),
-    detail: detail ? fence(detail, redact, detailLimit) : '',
+    detail: detail ? fence(detail, redact) : '',
     error: error ? fence(error, redact) : '',
     interrupted: interrupted && { end: redact(interrupted.terminal), reason: redact(interrupted.terminalReason.text) },
     marker: marker.markerComment(actionMarker),
