@@ -138,18 +138,20 @@ test('every code file is named in lowercase hyphenated words for its job', () =>
   );
 });
 
-test('every file under lib has a row in docs/layout.md', async () => {
-  const sampleRows = ['lib/a.ts', 'lib/templates/'];
-  assert.deepEqual(unlistedFiles(['lib/a.ts', 'lib/templates/t.md', 'lib/b.ts'], sampleRows), ['lib/b.ts']);
-  const rows = layoutRows(await readFile(`${root}docs/layout.md`, 'utf8'));
-  assert.ok(rows.includes('lib/validate/') && rows.includes('bin/gg.ts'), 'the layout table is read');
-  assert.deepEqual(unlistedFiles(repoFiles('lib/'), rows), [], 'add a row to the docs/layout.md table');
-  assert.deepEqual(
-    rows.filter((path) => !existsSync(root + path)),
-    [],
-    'a layout row names a file that exists',
-  );
-});
+for (const directory of ['lib', 'scripts']) {
+  test(`every file under ${directory} has a row in docs/layout.md`, async () => {
+    const sampleRows = ['lib/a.ts', 'lib/templates/'];
+    assert.deepEqual(unlistedFiles(['lib/a.ts', 'lib/templates/t.md', 'lib/b.ts'], sampleRows), ['lib/b.ts']);
+    const rows = layoutRows(await readFile(`${root}docs/layout.md`, 'utf8'));
+    assert.ok(rows.includes('lib/validate/') && rows.includes('bin/gg.ts'), 'the layout table is read');
+    assert.deepEqual(unlistedFiles(repoFiles(`${directory}/`), rows), [], 'add a row to the docs/layout.md table');
+    assert.deepEqual(
+      rows.filter((path) => !existsSync(root + path)),
+      [],
+      'a layout row names a file that exists',
+    );
+  });
+}
 
 // A helper is found by what it does, so no test/support file is named for the lib module it serves (#256's N45).
 const sharingLibNames = (supportFiles: string[], libModules: string[]) => {
