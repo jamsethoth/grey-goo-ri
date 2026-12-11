@@ -19,6 +19,7 @@ import * as work from '../../lib/work.ts';
 import * as approvalFlow from '../support/approval-flow.ts';
 import * as caseDatabase from '../support/case-database.ts';
 import * as corruptResumes from '../support/corrupt-resumes.ts';
+import * as endLines from '../support/end-lines.ts';
 import * as support from '../support/execution-context.ts';
 import * as executionReads from '../support/execution-reads.ts';
 import * as fakeGh from '../support/fake-gh.ts';
@@ -759,4 +760,29 @@ test("a blocked Agent's leftover files are named in its stop's comment and left 
     assert.ok(stop.includes(path), `the stop's comment names ${path}:\n${stop}`);
   assert.equal(readFileSync(join(fixture.worktree, 'probe-659.cjs'), 'utf8'), probe, 'the untracked file stays');
   assert.equal(readFileSync(join(fixture.worktree, 'package.json'), 'utf8'), changedPackage, 'the change stays');
+});
+
+// A Terminal's end is printed where it lands, once, whatever decided it (#670).
+test('every Terminal that lands prints one line naming its Ticket, end and Terminal Reason (#670)', async (t) => {
+  for (const { name, stop } of STOPS) {
+    const { context, executionRecord, logs } = await support.executionContext(t);
+    executionRecord.terminalReason = { decidedBy: { hold: null }, outcome: null, rule: null, text: 'It stopped.' };
+    executionRecord.epic = 3;
+    executionRecord.configurationSnapshot = { files: {}, testPaths: [] } as unknown as visit.ConfigurationSnapshot;
+    Object.assign(context, { base: 'main', git: { ...leftoverGit, commonDir: async () => executionRecord.commonDir } });
+    await terminalReport.report(context, name, stop);
+    assert.deepEqual(
+      endLines.endLines(logs, support.TICKET),
+      [`#${support.TICKET} ${name}: It stopped.`],
+      `${name} ${JSON.stringify(stop)}: ${JSON.stringify(logs)}`,
+    );
+  }
+});
+
+test("a hold's end line carries its advice after its Terminal Reason (#670)", async (t) => {
+  const { context, executionRecord, logs } = await support.executionContext(t);
+  executionRecord.terminalReason = { decidedBy: { hold: 'dirty-worktree' }, outcome: null, rule: null, text: 'Held.' };
+  Object.assign(context, { git: { ...leftoverGit, commonDir: async () => executionRecord.commonDir } });
+  await terminalReport.report(context, labels.NEEDS_HUMAN, { outcome: 'needs-human', held: true, advice: 'Fix it.' });
+  assert.deepEqual(endLines.endLines(logs, support.TICKET), [`#${support.TICKET} needs-human: Held. Fix it.`]);
 });

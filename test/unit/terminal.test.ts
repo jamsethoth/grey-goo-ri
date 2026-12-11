@@ -10,6 +10,7 @@ import * as outcome from '../../lib/outcome.ts';
 import * as record from '../../lib/record.ts';
 import * as terminal from '../../lib/terminal.ts';
 import * as terminalReport from '../../lib/terminal-report.ts';
+import * as endLines from '../support/end-lines.ts';
 import * as support from '../support/execution-context.ts';
 
 const push = { vertex: 'green', visit: 1, action: 'push', recovery: 0 };
@@ -557,4 +558,40 @@ test('no lib module but lib/terminal.ts decides a Terminal Reason decidedBy (#34
     .map((path) => path.replaceAll('\\', '/'))
     .filter((path) => !BUILDS_DECIDED_BY.has(path) && DECIDED_BY_WRITE.test(readFileSync(join('lib', path), 'utf8')));
   assert.deepEqual(writers, []);
+});
+
+// Every way an Action can end its Execution early (effectErrors.Ending), keyed by kind so a new kind fails the type
+// check here, with the end line it prints: none of its own before its Terminal lands, and the Pending line for a
+// Pending Ticket, which lands no Terminal (#670).
+const EARLY_ENDINGS: Record<effectErrors.Ending['next'], (cursor: record.Cursor) => effectErrors.Ending> = {
+  hold: () => ({ next: 'hold', name: 'conflict', reason: 'It conflicts.', advice: 'Resolve it.' }),
+  abandon: (cursor) => ({ next: 'abandon', cursor, reason: 'A human took it.', inProgress: false }),
+  'run-stopped': () => ({ next: 'run-stopped', retrying: true, reason: 'Stopped.' }),
+  'run-stop': () => ({
+    next: 'run-stop',
+    failureClass: 'auth',
+    source: 'push',
+    detail: 'HTTP 401',
+    reason: 'The push failed with class auth.',
+  }),
+  pending: () => ({ next: 'pending', reason: 'It waits for its Decision.' }),
+};
+
+test('an Execution ended early prints its end once, as the Terminal it lands at, with its reason (#670)', async (t) => {
+  for (const [kind, ending] of Object.entries(EARLY_ENDINGS)) {
+    const { context, executionRecord, logs } = await support.executionContext(t);
+    executionRecord.cursor = { ...support.PUSH_ACTION_IDENTITY, attempt: 1 };
+    if (kind === 'run-stopped') context.runState.stop = { failureClass: 'auth', ticket: 21, source: 'push' };
+    const result = await terminal.endEarly(context, ending(executionRecord.cursor));
+    const advice = kind === 'hold' ? ' Resolve it.' : '';
+    const ended = [`#${support.TICKET} ${result.outcome}: ${executionRecord.terminalReason?.text}${advice}`];
+    // A Pending Ticket lands no Terminal: it keeps its pending line and prints no end.
+    if (kind === 'pending')
+      assert.deepEqual(logs, [`#${support.TICKET} pending: It waits for its Decision.`], `${kind}: its pending line`);
+    assert.deepEqual(
+      endLines.endLines(logs, support.TICKET),
+      kind === 'pending' ? [] : ended,
+      `${kind}: ${JSON.stringify(logs)}`,
+    );
+  }
 });

@@ -14,6 +14,7 @@ import * as writeAhead from '../../lib/write-ahead.ts';
 import * as run from '../../lib/run.ts';
 import * as golden from '../support/golden.ts';
 import * as executionContext from '../support/execution-context.ts';
+import * as endLines from '../support/end-lines.ts';
 import * as executionReads from '../support/execution-reads.ts';
 import * as failingGit from '../support/failing-git.ts';
 import * as runFixture from '../support/run-fixture.ts';
@@ -632,4 +633,47 @@ test('no text in lib says gg did not make the changes', () => {
     .filter((path) => /\.(ts|md)$/.test(path))
     .filter((path) => /did not make/.test(readFileSync(join(lib, path), 'utf8')));
   assert.deepEqual(saying, []);
+});
+
+// One Run for each place a Run decides how a Ticket ends: its route's end, admission (a dirty worktree, a record on
+// another branch, a person's needs-human label) and Reconciliation (an Interrupted Attempt) (#670).
+const ENDED_TICKETS: { kind: string; ended: (t: TestContext) => Promise<RunFixture> }[] = [
+  { kind: 'ready-for-qa', ended: async (t) => runFixture.fixture(t) },
+  { kind: 'a dirty worktree', ended: async (t) => (await runFixture.dirtyTicket(t, false)).runFixture },
+  {
+    kind: 'a record on another branch',
+    ended: async (t) => {
+      const fixture = runFixture.fixture(t);
+      record.save(unvisitedExecution.unvisitedExecution(fixture, { run: 'seed', branch: 'ticket/99-other' }));
+      return fixture;
+    },
+  },
+  { kind: "a person's needs-human label", ended: overriddenBeforeFirstVisit },
+  {
+    kind: 'an Interrupted Attempt',
+    ended: async (t) => {
+      const responses = {
+        ...golden.firstVisitResponses,
+        'red/1/red/0/1': { throw: new interpreter.CrashError('gg died during the call') },
+      };
+      const fixture = runFixture.fixture(t, { responses, labels: [IN_PROGRESS_LABEL] });
+      await runFixture.seedExecution(fixture);
+      return fixture;
+    },
+  },
+];
+
+test("a Run prints each Ticket's end once, with its Terminal Reason, in the terminal and run.log (#670)", async (t) => {
+  for (const { kind, ended } of ENDED_TICKETS) {
+    const fixture = await ended(t);
+    await run.runTarget(fixture.options);
+    const final = executionReads.loadTicket(fixture);
+    const end = runFixture.endsOf(fixture, final.execution).at(-1);
+    const advice = final.terminalStop?.advice ? ` ${final.terminalStop.advice}` : '';
+    const line = `#${TICKET} ${end?.outcome}: ${final.terminalReason?.text}${advice}`;
+    assert.deepEqual(endLines.endLines(fixture.logs, TICKET), [line], `${kind}: ${JSON.stringify(fixture.logs)}`);
+    const runDirectory = join(fixture.commonDir, 'gg', 'runs', runFixture.lastRun(fixture)!);
+    const runLog = readFileSync(join(runDirectory, 'run.log'), 'utf8');
+    assert.ok(runLog.includes(` [o/r] ${line}\n`), `${kind}: run.log holds its end line:\n${runLog}`);
+  }
 });
