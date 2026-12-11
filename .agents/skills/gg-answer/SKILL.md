@@ -7,7 +7,8 @@ description: Answer a Ticket's pending gg Approval Request with the owner's word
 
 gg stops a Ticket at an Approval Request and waits for the owner. The owner answers here, in the session. You show the
 request, post their answer on the Ticket, add the Decide Label the answer means, and run gg again. gg takes the label as
-the go-ahead and the route, and gives the comment's text to the next Agent.
+the go-ahead and the route, and gives the comment's text to the next Agent. When gg stopped the Ticket instead, you
+hand it back as the owner says (step 7).
 
 ## What you may write
 
@@ -15,7 +16,9 @@ The owner's answer in this session is the approval: do not ask for a second one.
 
 - **The answer:** one comment on the Ticket, in the owner's words, and one Decide Label.
 - **Follow-up issues:** each one the answer approves, and no other.
-- **A merge of main:** pushed to the Ticket's branch, where step 2 says so. The owner approved this for every Ticket.
+- **A merge of main:** pushed to the Ticket's branch, where step 2 or 7 says so. The owner approved this for every
+  Ticket.
+- **A Resume Note:** the owner's words for a stopped Ticket's Agents, given to gg in step 7; you post it nowhere.
 
 Write nothing else to GitHub: no edit of the Ticket's title or body (a changed body makes the request stale), no other
 label, no change to a PR, no merge of one. What gg writes when you run it is gg's own.
@@ -62,7 +65,7 @@ Take the first row that fits:
 | gg's record | The Ticket's labels | Do |
 | --- | --- | --- |
 | `ready-for-qa` | any | Leave it alone, even when main has moved: gg cannot resume it yet (#640). Tell the owner. |
-| `needs-human`, `held` or `fault` | `gg:state:needs-human`, with no other `gg:state:` label and no Await Label; or no `gg:state:` label but `gg:state:in-progress` | gg stopped it, even when an Await Label is there: step 2, after a stop. |
+| `needs-human`, `held` or `fault` | `gg:state:needs-human`, with no other `gg:state:` label and no Await Label; or no `gg:state:` label but `gg:state:in-progress` | gg stopped it, even when an Await Label is there: step 7. |
 | `needs-replan` | `gg:state:needs-replan`, with no other `gg:state:` label and no Await Label; or no `gg:state:` label but `gg:state:in-progress` | The same. |
 | any | a `gg:state:` label other than `gg:state:in-progress` | Leave it alone, even with an Await Label: take the label as set by a person, so the Ticket is theirs to take further. Tell the owner. |
 | `active`, with no reason | `gg:await:owner-questions` | Step 3. |
@@ -78,13 +81,8 @@ owner says that it is their whole answer, skip step 2, do not post it again, and
 
 ## 2. Merge main when it has moved
 
-Do this only at `owner-review`, before an answer is posted, and after a stop. A merge changes the branch, so an answer
-posted before it would be lost.
-
-After a stop, first show the owner the reason step 1's command printed, and gg's newest comment. When the stop's own
-label is not there, say that the comment can be from before this stop. When the owner answers with words for the
-Agents, go to "After a stop, with the owner's direction" at the end of this step: the checks below would end the skill
-before it.
+Do this only at `owner-review`, before an answer is posted. A merge changes the branch, so an answer posted before it
+would be lost. A stopped Ticket is step 7's.
 
 Find the Ticket's worktree, the one on a `ticket/<ticket>-` branch, and see whether main has moved:
 
@@ -96,18 +94,13 @@ git -C <worktree> rev-list --count HEAD..origin/main
 ```
 
 - **There is no such worktree, or the status prints anything:** merge nothing, tell the owner, and end.
-- **The count is 0:** main has not moved. At `owner-review`, go to step 3. After a stop, end: the owner has seen why gg
-  stopped.
-- **After a stop:** go on when a merge of main can settle the reason, such as a PR that conflicts with main. When
-  something else has to be settled, or the owner stopped the Ticket themselves with a `replan` answer, go on only once
-  they say that the Ticket should. When the branch has no PR (`gh pr list --head <branch>`), there is nothing to
-  review yet, and gg refuses the resume below: end.
-- **At `owner-review`:** show the owner the request first (step 3), and say that main has moved, so this request is
-  dropped and a new review runs. gg asks at `owner-review` twice at most. The request's Pending Instance ends in
+- **The count is 0:** main has not moved. Go to step 3.
+- **Otherwise:** show the owner the request first (step 3), and say that main has moved, so this request is dropped and
+  a new review runs. gg asks at `owner-review` twice at most. The request's Pending Instance ends in
   `:owner-review:<visit>:<number>`; when the visit is 2, say also that the new review, if it passes, publishes without
   asking.
 
-At `owner-review` and after a stop, merge and push:
+Merge and push:
 
 ```
 git -C <worktree> merge --no-edit origin/main
@@ -118,47 +111,21 @@ Resolve a conflict in the worktree so that both sides' changes hold, and commit 
 cannot tell how both hold, undo it with `git -C <worktree> merge --abort` and ask the owner. Push only this branch, and
 never by force; when the push is refused, stop and tell the owner.
 
-At `owner-review` only, run gg now. gg refuses to resume a Ticket that waits, so this run stops the Ticket, because its
-branch was changed by hand:
+Run gg now. gg refuses to resume a Ticket that waits, so this run stops the Ticket, because its branch was changed by
+hand:
 
 ```
 node bin/gg.ts run <ticket>
 ```
 
 Run step 1's command again. Go on only when the record is `held` and its reason says that the branch was changed by
-hand; otherwise stop and tell the owner.
-
-After a stop, skip that run. In both cases, then hand it back to review:
+hand; otherwise stop and tell the owner. Then hand it back to review:
 
 ```
 node bin/gg.ts work resume <ticket> --at reviewer
 ```
 
 This runs the Ticket on, so step 6 comes next. The owner answers the request the new review gives, if it gives one.
-
-### After a stop, with the owner's direction
-
-The owner's words for the Agents of a stopped Ticket, such as answers to a blocked Agent's questions, are its Resume
-Note: gg gives them, with why the Ticket stopped, to every later Agent Visit. Never write them into the Ticket's body.
-Ask the owner which Vertex the Ticket resumes at, unless they named one. Then look at the worktree and at main, as
-above:
-
-```
-git -C <worktree> status --porcelain
-git -C <worktree> fetch origin main
-git -C <worktree> rev-list --count HEAD..origin/main
-```
-
-gg refuses the resume while the worktree holds any change. Show the owner what the status prints, files gg's stop
-comment names among them, and delete or commit nothing unless the owner says so. When the count is not 0, tell the
-owner that main has moved and that the resume does not merge it; merge and push it as above only when they ask. Write
-the owner's words to a file as step 5 says, then run:
-
-```
-node bin/gg.ts work resume <ticket> --at <vertex> --reply-file <answer-file>
-```
-
-Delete the file. Step 6 comes next.
 
 ## 3. Show the request
 
@@ -231,3 +198,52 @@ that would kill it. Do not start a second run of the same Ticket, and change not
 
 When it ends, tell the owner how, and go back to step 1 for the same Ticket. A new request needs a new answer. If it
 says that it replaces an earlier one, gg did not take the answer you posted: say so.
+
+## 7. Hand a stopped Ticket back
+
+gg stopped the Ticket. It goes on only as the owner says, and only in one of the ways below.
+
+First show the owner the reason step 1's command printed, and gg's newest comment. When the stop's own label is not
+there, say that the comment can be from before this stop. When the owner stopped the Ticket themselves with a `replan`
+answer, say so.
+
+Then look at the Ticket's worktree, the one on a `ticket/<ticket>-` branch, at main and at the PR:
+
+```
+git worktree list
+git -C <worktree> status --porcelain
+git -C <worktree> fetch origin main
+git -C <worktree> rev-list --count HEAD..origin/main
+gh pr list --head <branch>
+```
+
+With no such worktree, tell the owner and end. Otherwise show the owner what the status prints, the files gg's stop
+comment names among them, whether main has moved, and whether the branch has a PR. gg refuses any resume while the
+worktree holds a change: delete or commit nothing unless the owner says so, and check the status again after.
+
+Ask the owner how the Ticket goes on, unless they have said, and take the row their answer names:
+
+| The owner's answer | Needs | Do |
+| --- | --- | --- |
+| Merge main and review again, for a reason a merge settles, such as a PR that conflicts with main | main has moved, a PR, a clean worktree | Merge and push as step 2 does, then resume at `reviewer` with no Resume Note. |
+| Words for the Agents, such as answers to a blocked Agent's questions | a clean worktree | Resume at the Vertex the owner names, with their words as its Resume Note. |
+| Both | main has moved, a clean worktree | Merge and push as step 2 does, then resume with the Resume Note. |
+| Anything else, or not yet | | End. |
+
+When the row's needs are not met, tell the owner which one is missing and end.
+
+A Resume Note is the owner's words for the Agents: gg gives them, with why the Ticket stopped, to every later Agent
+Visit. Never write them into the Ticket's body. Write them to a file as step 5 says, ask the owner which Vertex the
+Ticket resumes at unless they named one, and run:
+
+```
+node bin/gg.ts work resume <ticket> --at <vertex> --reply-file <answer-file>
+```
+
+With no Resume Note, run:
+
+```
+node bin/gg.ts work resume <ticket> --at reviewer
+```
+
+Delete any file you wrote. Step 6 comes next.
