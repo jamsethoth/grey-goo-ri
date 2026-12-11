@@ -81,6 +81,11 @@ owner says that it is their whole answer, skip step 2, do not post it again, and
 Do this only at `owner-review`, before an answer is posted, and after a stop. A merge changes the branch, so an answer
 posted before it would be lost.
 
+After a stop, first show the owner the reason step 1's command printed, and gg's newest comment. When the stop's own
+label is not there, say that the comment can be from before this stop. When the owner answers with words for the
+Agents, skip the checks and the merge below, whether main has moved or not and whatever the worktree holds: go to
+"After a stop, with the owner's direction" at the end of this step.
+
 Find the Ticket's worktree, the one on a `ticket/<ticket>-` branch, and see whether main has moved:
 
 ```
@@ -91,14 +96,12 @@ git -C <worktree> rev-list --count HEAD..origin/main
 ```
 
 - **There is no such worktree, or the status prints anything:** merge nothing, tell the owner, and end.
-- **The count is 0:** main has not moved. At `owner-review`, go to step 3. After a stop, show the owner why gg
-  stopped, as the next line says, and end.
-- **After a stop:** first show the owner the reason step 1's command printed, and gg's newest comment. When the stop's
-  own label is not there, say that the comment can be from before this stop. Go on when a merge of main can settle the
-  reason, such as a PR that conflicts with main. When the owner answers the stop with words for the Agents instead,
-  merge nothing: follow "After a stop, with the owner's direction" below. When something else has to be settled, or the
-  owner stopped the Ticket themselves with a `replan` answer, go on only once they say that the Ticket should. When the
-  branch has no PR (`gh pr list --head <branch>`), there is nothing to review yet, and gg refuses the resume below: end.
+- **The count is 0:** main has not moved. At `owner-review`, go to step 3. After a stop, end: the owner has seen why gg
+  stopped.
+- **After a stop:** go on when a merge of main can settle the reason, such as a PR that conflicts with main. When
+  something else has to be settled, or the owner stopped the Ticket themselves with a `replan` answer, go on only once
+  they say that the Ticket should. When the branch has no PR (`gh pr list --head <branch>`), there is nothing to
+  review yet, and gg refuses the resume below: end.
 - **At `owner-review`:** show the owner the request first (step 3), and say that main has moved, so this request is
   dropped and a new review runs. gg asks at `owner-review` twice at most. The request's Pending Instance ends in
   `:owner-review:<visit>:<number>`; when the visit is 2, say also that the new review, if it passes, publishes without
