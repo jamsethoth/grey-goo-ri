@@ -5,6 +5,7 @@ import * as effectErrors from './effect-errors.ts';
 import * as effects from './effects/index.ts';
 import type * as sideEffect from './effects/side-effect.ts';
 import * as flow from './flow.ts';
+import * as integrityComment from './integrity-comment.ts';
 import type * as jsonValue from './json-value.ts';
 import * as labels from './labels.ts';
 import * as record from './record.ts';
@@ -220,8 +221,8 @@ function rowText(where: string | null, vertex: string, resolution: StopResolutio
   switch (resolution.row) {
     case 'integrity-violation':
       return resolution.surfaces
-        ? `The agent's Attempt at ${where} broke an Integrity Assertion on ${resolution.surfaces.join(' and ')}, so ` +
-            'the worktree was restored to its baseline head.'
+        ? `The agent's Attempt at ${where} broke an Integrity Assertion on ` +
+            `${integrityComment.surfacesText(resolution.surfaces)}, so the worktree was restored to its baseline head.`
         : `Test Immutability failed at ${where}: a committed test was changed.`;
     case 'parse-exhausted':
       return `The agent gave no valid Structured Response at ${where}, even after the return-the-result nudge.`;
@@ -294,16 +295,21 @@ export function stopText(
 
 // An Execution ended early, as an Action found it must (effectErrors.EarlyTerminalError): held, abandoned, or stopped.
 export function endEarly(context: TerminalContext, ending: effectErrors.Ending): Promise<TerminalResult> {
-  const advice = 'advice' in ending && ending.advice ? ` ${ending.advice}` : '';
-  context.log(`#${context.record.ticket} ${ending.next}: ${ending.reason}${advice}`);
-  if (ending.next === 'pending')
+  // A Pending Ticket lands no Terminal, so it prints its own line; every other end prints where its Terminal lands
+  // (terminalReport.report), once (#670).
+  const pending = () => context.log(`#${context.record.ticket} pending: ${ending.reason}`);
+  if (ending.next === 'pending') {
+    pending();
     return Promise.resolve({ outcome: 'pending', ...(ending.unread && { unread: ending.unread }) });
+  }
   // A run stop ends what would start new work (request 3.4). An Execution Pending on its request or on a cleanup hold
   // starts none, and ending it would lose the request or end a hold whose writers may still run, so it waits on as it
   // was, its intents and retry budgets with it.
   const { approvalRequest, visitState } = context.record;
-  if (ending.next === 'run-stopped' && (approvalRequest || visitState?.unconfirmedCleanup))
+  if (ending.next === 'run-stopped' && (approvalRequest || visitState?.unconfirmedCleanup)) {
+    pending();
     return Promise.resolve({ outcome: 'pending' });
+  }
   if (ending.next === 'run-stopped') return runStoppedAt(context, ending.retrying);
   if (ending.next === 'run-stop') return runStopAt(context, ending);
   return ending.next === 'abandon'

@@ -245,7 +245,6 @@ function dirtyHold(
   const found = conflicted
     ? 'The worktree has a merge conflict'
     : 'The worktree has uncommitted changes the Execution Record does not account for';
-  admitting.context.log(`#${admitting.ticket} hold: ${found}`);
   const reason = `${found}, so the Ticket is held, no agent ran and nothing was deleted.`;
   const kept = held.rescueRef ? ` Rescue Ref ${held.rescueRef} keeps the work rescued before it.` : '';
   const next = conflicted
@@ -281,7 +280,6 @@ async function admitReadyTicket(admitting: Admitting, fresh: boolean, decided: D
   const { worktree } = admitted;
   decided.others = admitted.others ?? [];
   if (admitted.hold) {
-    context.log(`#${admitting.ticket} hold: ${admitted.hold}`);
     decided.admission = {
       kind: 'hold',
       name: 'branch-mismatch',
@@ -306,7 +304,6 @@ async function decide(admitting: Admitting, decided: Decided): Promise<TicketRes
       executionRecord && reconcile.humanOverride(executionRecord, admitting.issueLabels, context.config.labelPrefix);
     let worktree;
     if (overridden) {
-      context.log(`#${admitting.ticket} abandon: ${overridden.reason}`);
       decided.admission = {
         kind: 'abandon',
         terminalReasonText: overridden.reason,

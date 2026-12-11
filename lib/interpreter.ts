@@ -171,10 +171,6 @@ async function resume(runContext: RunContext): Promise<TerminalResult | null> {
     executionRecord.approvalRequest || reconcile.heldForCleanup(executionRecord)
       ? await pendingRun.keepPendingIfUnread(runContext, `#${executionRecord.ticket}`, reconciled)
       : await reconciled();
-  if (decided.next !== 'continue') {
-    const advice = 'advice' in decided && decided.advice ? ` ${decided.advice}` : '';
-    runContext.log(`#${executionRecord.ticket} ${decided.next}: ${decided.reason}${advice}`);
-  }
   if (decided.next === 'abandon')
     return await terminal.abandon(runContext, { terminalReasonText: decided.reason, inProgress: decided.inProgress });
   if (decided.next === 'hold')

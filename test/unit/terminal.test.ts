@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import * as approval from '../../lib/approval.ts';
 import type * as effectErrors from '../../lib/effect-errors.ts';
 import * as eventRead from '../../lib/event-read.ts';
 import * as events from '../../lib/events.ts';
@@ -10,7 +11,9 @@ import * as outcome from '../../lib/outcome.ts';
 import * as record from '../../lib/record.ts';
 import * as terminal from '../../lib/terminal.ts';
 import * as terminalReport from '../../lib/terminal-report.ts';
+import * as endLines from '../support/end-lines.ts';
 import * as support from '../support/execution-context.ts';
+import * as surfaceWords from '../support/surface-words.ts';
 
 const push = { vertex: 'green', visit: 1, action: 'push', recovery: 0 };
 const runStop = { row: 'run-stop', rule: { table: 'fixed', row: 'run-stop' }, failureClass: 'auth' };
@@ -48,9 +51,9 @@ const fixedStop = (row: string, more: Partial<terminal.StopResolution> = {}) => 
 // comment gives it (#430 D2 A); integrity-violation has one with the surfaces it broke and one without.
 const FIXED_STOPS: [terminal.StopResolution, string][] = [
   [
-    fixedStop('integrity-violation', { surfaces: ['the index', 'HEAD'] }),
-    "The agent's Attempt at implement (recovery 1) broke an Integrity Assertion on the index and HEAD, so the " +
-      'worktree was restored to its baseline head.',
+    fixedStop('integrity-violation', { surfaces: ['index', 'head'] }),
+    "The agent's Attempt at implement (recovery 1) broke an Integrity Assertion on the staged changes (the index) " +
+      "and the branch's commit (HEAD), so the worktree was restored to its baseline head.",
   ],
   [
     fixedStop('integrity-violation'),
@@ -100,6 +103,21 @@ test('each fixed row of the Transition Table stops an Action with its own senten
   );
   for (const [resolution, sentence] of FIXED_STOPS)
     assert.equal(terminal.stopText(green, 'needs-human', resolution), sentence, resolution.row ?? '');
+});
+
+test('an Integrity Violation names each surface it broke in words, never by its code name (#670)', () => {
+  const surfaces = Object.entries(surfaceWords.SURFACE_WORDS);
+  assert.deepEqual(
+    surfaces.map(([surface]) => [
+      surface,
+      terminal.stopText(green, 'needs-human', fixedStop('integrity-violation', { surfaces: [surface] })),
+    ]),
+    surfaces.map(([surface, words]) => [
+      surface,
+      `The agent's Attempt at implement (recovery 1) broke an Integrity Assertion on ${words}, so the worktree was ` +
+        'restored to its baseline head.',
+    ]),
+  );
 });
 
 // The error a remote comment at the green Vertex's push Action ends with, once the fake gh has failed it as queued.
@@ -557,4 +575,56 @@ test('no lib module but lib/terminal.ts decides a Terminal Reason decidedBy (#34
     .map((path) => path.replaceAll('\\', '/'))
     .filter((path) => !BUILDS_DECIDED_BY.has(path) && DECIDED_BY_WRITE.test(readFileSync(join('lib', path), 'utf8')));
   assert.deepEqual(writers, []);
+});
+
+// Every way an Action can end its Execution early (effectErrors.Ending), keyed by kind so a new kind fails the type
+// check here, with the end line it prints: none of its own before its Terminal lands, and the Pending line for a
+// Pending Ticket, which lands no Terminal (#670).
+const EARLY_ENDINGS: Record<effectErrors.Ending['next'], (cursor: record.Cursor) => effectErrors.Ending> = {
+  hold: () => ({ next: 'hold', name: 'conflict', reason: 'It conflicts.', advice: 'Resolve it.' }),
+  abandon: (cursor) => ({ next: 'abandon', cursor, reason: 'A human took it.', inProgress: false }),
+  'run-stopped': () => ({ next: 'run-stopped', retrying: true, reason: 'Stopped.' }),
+  'run-stop': () => ({
+    next: 'run-stop',
+    failureClass: 'auth',
+    source: 'push',
+    detail: 'HTTP 401',
+    reason: 'The push failed with class auth.',
+  }),
+  pending: () => ({ next: 'pending', reason: 'It waits for its Decision.' }),
+};
+
+test('an Execution ended early prints its end once, as the Terminal it lands at, with its reason (#670)', async (t) => {
+  for (const [kind, ending] of Object.entries(EARLY_ENDINGS)) {
+    const { context, executionRecord, logs } = await support.executionContext(t);
+    executionRecord.cursor = { ...support.PUSH_ACTION_IDENTITY, attempt: 1 };
+    if (kind === 'run-stopped') context.runState.stop = { failureClass: 'auth', ticket: 21, source: 'push' };
+    const result = await terminal.endEarly(context, ending(executionRecord.cursor));
+    const advice = kind === 'hold' ? ' Resolve it.' : '';
+    const ended = [`#${support.TICKET} ${result.outcome}: ${executionRecord.terminalReason?.text}${advice}`];
+    // A Pending Ticket lands no Terminal: it keeps its pending line and prints no end.
+    if (kind === 'pending')
+      assert.deepEqual(logs, [`#${support.TICKET} pending: It waits for its Decision.`], `${kind}: its pending line`);
+    assert.deepEqual(
+      endLines.endLines(logs, support.TICKET),
+      kind === 'pending' ? [] : ended,
+      `${kind}: ${JSON.stringify(logs)}`,
+    );
+  }
+});
+
+test('a run stop that finds a Ticket waiting on its request prints its pending line, not an end (#670)', async (t) => {
+  const { context, executionRecord, logs } = await support.executionContext(t);
+  executionRecord.approvalRequest = approval.request({
+    execution: executionRecord.execution,
+    vertex: 'green',
+    visit: 1,
+    head: 'head',
+    body: 'body',
+    configHash: 'hash',
+  });
+  context.runState.stop = { failureClass: 'auth', ticket: 21, source: 'push' };
+  const result = await terminal.endEarly(context, { next: 'run-stopped', retrying: false, reason: 'Stopped.' });
+  assert.equal(result.outcome, 'pending');
+  assert.deepEqual(logs, [`#${support.TICKET} pending: Stopped.`]);
 });
