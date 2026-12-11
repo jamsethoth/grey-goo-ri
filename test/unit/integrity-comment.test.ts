@@ -10,7 +10,7 @@ import * as support from '../support/execution-context.ts';
 import * as surfaceWords from '../support/surface-words.ts';
 
 const IDENTITY = { vertex: 'reviewer', visit: 1, action: 'review', recovery: 0 };
-const RECORD = { commonDir: '/repo/.git', execution: 'execution-1', worktree: '/repo' };
+const RECORD = { commonDir: '/repo/.git', execution: 'execution-1', ticket: 15, worktree: '/repo' };
 
 test("a refused Event row is passed over, and the deciding Action's violations still make the detail (#670)", () => {
   const deciding = {
@@ -33,24 +33,44 @@ test("a refused Event row is passed over, and the deciding Action's violations s
     },
   };
 
-  const detail = integrityComment.violationsDetail({ record: RECORD, database }, IDENTITY, 1);
+  const logged: string[] = [];
+
+  const detail = integrityComment.violationsDetail(
+    { record: RECORD, database, log: (line) => logged.push(line) },
+    IDENTITY,
+    1,
+  );
 
   assert.equal(detail, `${surfaceWords.SURFACE_WORDS.protected}: AGENTS.md`);
+  const refused = new eventRead.EventCorruptError(7, 'action', 'unreadable JSON', '{');
+  assert.deepEqual(logged, [`#15 integrity violation: skipped ${refused.message}`]);
 });
 
 const committedTests = (count: number) =>
   Array.from({ length: count }, (_, index) => `test/unit/file-${String(index).padStart(4, '0')}.test.ts`);
 
-const violationDetail = (paths: string[]) => {
+const violationDetail = (paths: string[], surface = 'committed tests') => {
   const deciding = {
     type: 'action',
     ...IDENTITY,
     attempt: 1,
-    integrityViolations: [{ worktree: '/repo', surface: 'committed tests', before: null, after: paths }],
+    integrityViolations: [{ worktree: '/repo', surface, before: null, after: paths }],
   } as unknown as events.ReadEvent;
   const database = { executionEvents: () => [deciding] };
-  return integrityComment.violationsDetail({ record: RECORD, database }, IDENTITY, 1);
+  return integrityComment.violationsDetail({ record: RECORD, database, log: () => undefined }, IDENTITY, 1);
 };
+
+test('a surface gg has no words for keeps its code name, in the reason and the list (#670)', () => {
+  assert.equal(integrityComment.surfacesText(['head', 'bogus']), `${surfaceWords.SURFACE_WORDS.head} and bogus`);
+  assert.equal(violationDetail(['x.ts'], 'bogus'), 'bogus: x.ts');
+});
+
+test("a first file whose line alone passes the comment limit keeps its line's head, then the count (#670)", () => {
+  const first = `${'deep/'.repeat(600)}a.ts`;
+  const line = `${surfaceWords.SURFACE_WORDS.protected}: ${first}`;
+  const detail = violationDetail([first, 'AGENTS.md'], 'protected');
+  assert.equal(detail, `${line.slice(0, 2700)}...\nand 1 more; the Action's Event keeps the whole list`);
+});
 
 const violationReason = {
   decidedBy: { hold: null },
