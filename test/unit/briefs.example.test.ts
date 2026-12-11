@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as briefs from '../../lib/briefs.ts';
 import * as exampleSource from '../support/example-source.ts';
+import * as shippedFlows from '../support/shipped-flows.ts';
 
 const ticket = {
   number: 7,
@@ -97,3 +98,36 @@ test('the review Brief judges a no-test claim, flags a nondeterministic test and
   assert.match(brief, /sleep, wall-clock time, randomness, network, test order or shared state/);
   assert.ok(brief.includes('green stopped with bad-test.'), brief);
 });
+
+test('both shipped Flows have a fix Brief that reads the previous report, and an implementer Persona', () => {
+  assert.deepEqual(
+    [...shippedFlows.restatingBriefs(), ...shippedFlows.reportPersonas()].map(({ path }) => path),
+    [
+      '.agents/gg/apply.md',
+      '.agents/gg/fix.md',
+      'test/fixtures/example/fix.md',
+      '.agents/gg/implementer.md',
+      'test/fixtures/example/implementer.md',
+    ],
+  );
+});
+
+// The PR description's Summary is the report's `change`, so each Visit after green restates it for the whole branch
+// from the previous report (#677 Q2 A).
+for (const template of shippedFlows.restatingBriefs()) {
+  test(`the ${template.path} Brief shows the previous report's whole change, to restate as \`change\``, async () => {
+    const shown = await briefs.brief(template.text, {
+      ...base,
+      inputs: { report: { summary: 'Fixed the finding.', change: 'Adds the cart total.' } },
+    });
+    assert.ok(shown.includes('Adds the cart total.'), shown);
+    assert.match(shown, /`change`/);
+  });
+}
+
+for (const persona of shippedFlows.reportPersonas()) {
+  test(`the ${persona.path} Persona asks for the whole change and each line's out-of-scope flag`, () => {
+    assert.match(persona.text, /^- `change`: /m);
+    assert.match(persona.text, /`outOfScope`/);
+  });
+}
