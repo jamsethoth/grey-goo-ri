@@ -39,7 +39,7 @@ const detailText = (violations: integrity.IntegrityViolation[], worktree: string
   let kept = 0;
   for (let size = 0; kept < lines.length && size + lines[kept]!.length + 1 <= DETAIL_LIMIT - 200; kept++)
     size += lines[kept]!.length + 1;
-  // A first line too long to fit keeps its head, so the comment still names a surface and the start of a path (D3A).
+  // A first line too long to fit keeps its head, so the comment still names a surface and the start of a path (#670).
   const shown = kept || !lines.length ? lines.slice(0, kept) : [`${lines[0]!.slice(0, DETAIL_LIMIT - 300)}...`];
   const more = lines.length - shown.length;
   if (more) shown.push(`and ${more} more; the Action's Event keeps the whole list`);
