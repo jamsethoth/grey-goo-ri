@@ -1,0 +1,57 @@
+// How a stop's comment tells a person what an Integrity Violation changed: each surface in words, never its code name,
+// and each file the deciding Action's Event records (#670, #499 item 1).
+import { basename } from 'node:path';
+import type * as integrity from './integrity.ts';
+import type * as marker from './marker.ts';
+import type * as record from './record.ts';
+
+type SurfaceName = integrity.IntegrityViolation['surface'];
+
+const SURFACE_WORDS: Record<SurfaceName, string> = {
+  head: "the branch's commit (HEAD)",
+  index: 'the staged changes (the index)',
+  tree: 'the files of a read-only worktree',
+  protected: 'a Protected File',
+  'committed tests': 'a committed test',
+};
+
+// The surfaces a Terminal Reason names, joined; a resolution carries them as the violations' surface names.
+export const surfacesText = (surfaces: string[]): string =>
+  surfaces.map((surface) => SURFACE_WORDS[surface as SurfaceName]).join(' and ');
+
+// One line per file with its surface, and one per moved HEAD, index or tree; another worktree's surface names that
+// worktree by its directory's name, since the comment redacts local paths.
+const detailText = (violations: integrity.IntegrityViolation[], worktree: string): string =>
+  violations
+    .flatMap(({ worktree: changed, surface, after }) => {
+      const where = changed === worktree ? '' : ` (worktree ${basename(changed)})`;
+      const words = SURFACE_WORDS[surface];
+      return Array.isArray(after) ? after.map((path) => `${words}: ${path}${where}`) : [`${words} moved${where}`];
+    })
+    .join('\n');
+
+// The stop's detail for an Integrity Violation, read from the deciding Action's Event: the violations are not on the
+// Resolution, which the Execution Record saves. A row gg cannot read is passed over: the stop must not fail on it.
+export function violationsDetail(
+  context: {
+    record: Pick<record.ExecutionRecord, 'commonDir' | 'execution' | 'worktree'>;
+    database: Pick<record.StateDatabase, 'executionEvents'>;
+  },
+  actionIdentity: marker.ActionIdentity,
+  attempt: number | undefined,
+): string | null {
+  const { commonDir, execution, worktree } = context.record;
+  const deciding = context.database
+    .executionEvents(commonDir, execution, () => undefined)
+    .findLast(
+      (event) =>
+        event.type === 'action' &&
+        event.vertex === actionIdentity.vertex &&
+        event.visit === actionIdentity.visit &&
+        event.action === actionIdentity.action &&
+        event.recovery === actionIdentity.recovery &&
+        event.attempt === attempt,
+    );
+  const violations = deciding?.type === 'action' ? deciding.integrityViolations : null;
+  return violations?.length ? detailText(violations, worktree) : null;
+}

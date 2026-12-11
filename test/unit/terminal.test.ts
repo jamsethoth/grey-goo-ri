@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import * as approval from '../../lib/approval.ts';
 import type * as effectErrors from '../../lib/effect-errors.ts';
 import * as eventRead from '../../lib/event-read.ts';
 import * as events from '../../lib/events.ts';
@@ -610,4 +611,20 @@ test('an Execution ended early prints its end once, as the Terminal it lands at,
       `${kind}: ${JSON.stringify(logs)}`,
     );
   }
+});
+
+test('a run stop that finds a Ticket waiting on its request prints its pending line, not an end (#670)', async (t) => {
+  const { context, executionRecord, logs } = await support.executionContext(t);
+  executionRecord.approvalRequest = approval.request({
+    execution: executionRecord.execution,
+    vertex: 'green',
+    visit: 1,
+    head: 'head',
+    body: 'body',
+    configHash: 'hash',
+  });
+  context.runState.stop = { failureClass: 'auth', ticket: 21, source: 'push' };
+  const result = await terminal.endEarly(context, { next: 'run-stopped', retrying: false, reason: 'Stopped.' });
+  assert.equal(result.outcome, 'pending');
+  assert.deepEqual(logs, [`#${support.TICKET} pending: Stopped.`]);
 });

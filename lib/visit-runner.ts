@@ -12,6 +12,7 @@ import * as config from './config.ts';
 import * as effectActions from './effect-actions.ts';
 import * as events from './events.ts';
 import * as integrity from './integrity.ts';
+import * as integrityComment from './integrity-comment.ts';
 import * as labels from './labels.ts';
 import type * as marker from './marker.ts';
 import * as model from './model.ts';
@@ -302,14 +303,18 @@ async function stopVisit(runContext: RunContext, state: RunningVisit, ran: Ran, 
   const spent = traversal.spent.length ? `${text.replace(/\.$/, '')}${bounds.spentText(traversal)}.` : text;
   return {
     next: traversal.next,
-    stop: stopOf(state, ran),
+    stop: stopOf(runContext, state, ran),
     reason: terminal.terminalReason(actionIdentity, resolution.outcome, resolution, spent),
     taken: { outcome: outcomeName, rule: resolution.rule, traversal },
   };
 }
 
 // The stop a Terminal saves for an Action that stopped the Visit.
-function stopOf(state: RunningVisit, { actionIdentity, resolution }: Ran): terminalReport.StopDeclaration {
+function stopOf(
+  runContext: RunContext,
+  state: RunningVisit,
+  { actionIdentity, resolution }: Ran,
+): terminalReport.StopDeclaration {
   const stop: terminalReport.StopDeclaration = {
     outcome: resolution.outcome,
     response: state.response,
@@ -322,6 +327,8 @@ function stopOf(state: RunningVisit, { actionIdentity, resolution }: Ran): termi
       ? (resolution.reason ?? resolution.output)
       : terminal.handoffNote(resolution, state.response);
   if (detail) stop.detail = detail;
+  if (resolution.row === 'integrity-violation')
+    stop.detail = integrityComment.violationsDetail(runContext, actionIdentity, resolution.attempt);
   // A stop token's `stopped` table decided, and the token may name the template its comment renders.
   if (resolution.rule.table === 'stopped') {
     stop.stopped = true;

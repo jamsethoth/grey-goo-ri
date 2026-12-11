@@ -379,6 +379,9 @@ export async function report(
       interrupted: stop?.interrupted,
     }),
   );
+  // Printed where every Terminal lands, so each end prints once, whatever decided it (#670). A hold's advice follows.
+  const advice = stop?.advice ? ` ${stop.advice}` : '';
+  context.log(`#${executionRecord.ticket} ${name}: ${reporting.reason?.text ?? ''}${advice}`);
   const runStop = runStopOf(executionRecord, context.log, context.database);
   return {
     outcome: name,
