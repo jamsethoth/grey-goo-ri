@@ -20,6 +20,7 @@ import {
 } from '../support/review-flow.ts';
 import * as gitShell from '../support/git-shell.ts';
 import * as keys from '../support/keys.ts';
+import * as surfaceWords from '../support/surface-words.ts';
 
 const RIGHT_ADD = 'export const add = (a, b) => a + b;\n';
 const reviewKey = (visit: number) => keys.responseKey({ vertex: 'reviewer', visit, action: 'review' });
@@ -163,7 +164,8 @@ test('a review that changes the tree is an integrity violation', async (t) => {
   const reason = reviewStopReason(fixture);
   assert.deepEqual(reason.decidedBy, { vertex: 'reviewer', visit: 1, action: 'review', recovery: 0 });
   assert.equal(reason.outcome, 'integrity-violation');
-  assert.match(fixture.gh.comments.at(-1)!.body, /\btree\b/);
+  // The comment names the surface in words, never its code name (#670).
+  assert.ok(fixture.gh.comments.at(-1)!.body.includes(surfaceWords.SURFACE_WORDS.tree));
 });
 
 test('a review on a workspace-write agent set read-only at its Vertex is read-only', async (t) => {
