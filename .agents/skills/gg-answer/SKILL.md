@@ -83,8 +83,8 @@ posted before it would be lost.
 
 After a stop, first show the owner the reason step 1's command printed, and gg's newest comment. When the stop's own
 label is not there, say that the comment can be from before this stop. When the owner answers with words for the
-Agents, skip the checks and the merge below, whether main has moved or not and whatever the worktree holds: go to
-"After a stop, with the owner's direction" at the end of this step.
+Agents, go to "After a stop, with the owner's direction" at the end of this step: the checks below would end the skill
+before it.
 
 Find the Ticket's worktree, the one on a `ticket/<ticket>-` branch, and see whether main has moved:
 
@@ -140,9 +140,19 @@ This runs the Ticket on, so step 6 comes next. The owner answers the request the
 
 The owner's words for the Agents of a stopped Ticket, such as answers to a blocked Agent's questions, are its Resume
 Note: gg gives them, with why the Ticket stopped, to every later Agent Visit. Never write them into the Ticket's body.
-Ask the owner which Vertex the Ticket resumes at, unless they named one. When gg's stop comment names files an Agent
-left in the worktree, gg refuses the resume until they are gone: show the owner the list, and delete them only when the
-owner says so. Write the owner's words to a file as step 5 says, then run:
+Ask the owner which Vertex the Ticket resumes at, unless they named one. Then look at the worktree and at main, as
+above:
+
+```
+git -C <worktree> status --porcelain
+git -C <worktree> fetch origin main
+git -C <worktree> rev-list --count HEAD..origin/main
+```
+
+gg refuses the resume while the worktree holds any change. Show the owner what the status prints, files gg's stop
+comment names among them, and delete or commit nothing unless the owner says so. When the count is not 0, tell the
+owner that main has moved and that the resume does not merge it; merge and push it as above only when they ask. Write
+the owner's words to a file as step 5 says, then run:
 
 ```
 node bin/gg.ts work resume <ticket> --at <vertex> --reply-file <answer-file>
