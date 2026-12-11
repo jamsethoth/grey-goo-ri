@@ -130,4 +130,10 @@ for (const persona of shippedFlows.reportPersonas()) {
     assert.match(persona.text, /^- `change`: /m);
     assert.match(persona.text, /`outOfScope`/);
   });
+
+  // The PR description strikes an out-of-scope line, and an issue's own `~~` inside it would leave four tildes that
+  // GitHub does not strike (#677 D2 A).
+  test(`the ${persona.path} Persona copies an out-of-scope line without the issue's ~~`, () => {
+    assert.match(persona.text, /without\s+any `~~`/);
+  });
 }
