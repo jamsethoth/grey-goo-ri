@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import * as record from '../../lib/record.ts';
+import * as work from '../../lib/work.ts';
 import * as abandonableTicket from '../support/abandonable-ticket.ts';
 
 const { TICKET } = abandonableTicket;
@@ -8,8 +10,6 @@ const AWAIT = 'gg:await:owner-questions';
 // #545 was abandoned while it waited at a Vertex for a Decision, and its Await Label stayed behind (#690): the
 // Approval Request it stands for lives in the row abandon deletes.
 test('gg work abandon of a Ticket waiting for a Decision removes its Await Label and names it', async (t) => {
-  const work = await import('../../lib/work.ts');
-  const record = await import('../../lib/record.ts');
   const { commonDir, worktree, fake, options } = abandonableTicket.seed(t);
   fake.labels.add(AWAIT);
   const text = await work.abandon(options);
@@ -26,8 +26,6 @@ test('gg work abandon of a Ticket waiting for a Decision removes its Await Label
 // An Await Label left with no record behind it says a request stands that does not, so a failed removal keeps the row,
 // as a failed State Label removal does.
 test('gg work abandon keeps the record when its Await Label cannot be removed', async (t) => {
-  const work = await import('../../lib/work.ts');
-  const record = await import('../../lib/record.ts');
   const { commonDir, fake, options } = abandonableTicket.seed(t);
   fake.labels.add(AWAIT);
   const removesAwait = (args: string[]) => args[0] === 'issue' && args[1] === 'edit' && args.includes(AWAIT);

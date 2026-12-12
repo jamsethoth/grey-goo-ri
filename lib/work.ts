@@ -56,14 +56,10 @@ export async function abandon({ ticket, commonDir, cwd, labelPrefix, gh, locks }
           kept: `its Events, worktree and branch are kept. gg run ${ticket} --flow <name> starts a new Execution.`,
         };
     if (!forgotten) throw new Error(`Ticket ${ticket} has no Execution Record to abandon`);
-    const names = labels.labelsFor(labelPrefix);
-    const gone = gh
-      .labelNames(await gh.viewIssue(ticket, cwd))
-      .filter((name) => ['state', 'await'].includes(names.parse(name)?.family ?? ''));
-    const failures: string[] = [];
-    const report = { log: (line: string) => failures.push(line), ev: () => {} };
-    if (gone.length && !(await gh.setLabels(ticket, { remove: gone }, cwd, report)))
-      throw new Error(`${failures.join('; ')}; Execution Record ticket-${ticket} is kept`);
+    const gone = await takeDownStopLabels(
+      { gh, ticket, cwd, labelPrefix },
+      `Execution Record ticket-${ticket} is kept`,
+    );
     stateDatabase.removeRecord(commonDir, 'ticket', ticket);
     const plural = gone.length > 1 ? 's' : '';
     const removed = gone.length ? ` and removed the ${gone.join(', ')} label${plural}` : '';
@@ -297,14 +293,25 @@ async function commentedNote(
 // The State and Await Labels the stop left: a needs-human label left on would read as a person's override, and
 // readiness reads any as busy. gg run's admission labels the Ticket in progress once it runs.
 async function removeStopLabels(executionRecord: record.ExecutionRecord, { deps, cwd, labelPrefix }: ResumeOptions) {
+  const { ticket } = executionRecord;
+  await takeDownStopLabels({ gh: deps.gh, ticket, cwd, labelPrefix }, `Ticket ${ticket} is not resumed`);
+}
+
+// Every State and Await Label the Ticket carries, removed in one label update, as abandon and resume both leave it; the
+// names it removed, or an error ending in `kept` when the update fails.
+async function takeDownStopLabels(
+  { gh, ticket, cwd, labelPrefix }: { gh: github.Gh; ticket: number; cwd: string; labelPrefix: string },
+  kept: string,
+): Promise<string[]> {
   const names = labels.labelsFor(labelPrefix);
-  const left = deps.gh
-    .labelNames(await deps.gh.viewIssue(executionRecord.ticket, cwd))
+  const gone = gh
+    .labelNames(await gh.viewIssue(ticket, cwd))
     .filter((name) => ['state', 'await'].includes(names.parse(name)?.family ?? ''));
   const failures: string[] = [];
   const report = { log: (line: string) => failures.push(line), ev: () => {} };
-  if (left.length && !(await deps.gh.setLabels(executionRecord.ticket, { remove: left }, cwd, report)))
-    throw new Error(`${failures.join('; ')}; Ticket ${executionRecord.ticket} is not resumed`);
+  if (gone.length && !(await gh.setLabels(ticket, { remove: gone }, cwd, report)))
+    throw new Error(`${failures.join('; ')}; ${kept}`);
+  return gone;
 }
 
 // A verb's work under the Ticket's lock, refused while a Run or another verb holds it.
