@@ -21,7 +21,8 @@ import * as terminal from './terminal.ts';
 import * as terminalReport from './terminal-report.ts';
 import * as visitInputs from './visit-inputs.ts';
 
-// What gg work abandon reaches: the repository's State Database and ticket lock, and GitHub for its State Label.
+// What gg work abandon reaches: the repository's State Database and ticket lock, and GitHub for its State and Await
+// Labels.
 export interface AbandonOptions {
   ticket: number;
   commonDir: string;
@@ -34,9 +35,9 @@ export interface AbandonOptions {
 // Request 3.5's abandon: keep the worktree, forget the position. The record's row goes, as the recovery advice tells a
 // person to do by hand, since admission skips a record that is merely marked finished; its Events, worktree and branch
 // stay, so the next gg run starts a new Execution on that branch. Readiness refuses a Ticket with any State Label, and
-// an in-progress one with no record behind it reads as stuck, so every State Label goes first, and the row only once
-// they have. A row the reader refuses goes the same way: the person who types abandon is the human its hold waits for
-// (#439, Q2 A).
+// an in-progress one with no record behind it reads as stuck, so every State Label goes first, with every Await Label,
+// whose Approval Request lives in the row (#690), and the row only once they have. A row the reader refuses goes the
+// same way: the person who types abandon is the human its hold waits for (#439, Q2 A).
 export async function abandon({ ticket, commonDir, cwd, labelPrefix, gh, locks }: AbandonOptions): Promise<string> {
   // Before the lock, which would leave its file in a repository gg init never set up (#150).
   stateDatabase.open(commonDir);
@@ -55,17 +56,13 @@ export async function abandon({ ticket, commonDir, cwd, labelPrefix, gh, locks }
           kept: `its Events, worktree and branch are kept. gg run ${ticket} --flow <name> starts a new Execution.`,
         };
     if (!forgotten) throw new Error(`Ticket ${ticket} has no Execution Record to abandon`);
-    const names = labels.labelsFor(labelPrefix);
-    const stateLabels = gh
-      .labelNames(await gh.viewIssue(ticket, cwd))
-      .filter((name) => names.parse(name)?.family === 'state');
-    const failures: string[] = [];
-    const report = { log: (line: string) => failures.push(line), ev: () => {} };
-    if (stateLabels.length && !(await gh.setLabels(ticket, { remove: stateLabels }, cwd, report)))
-      throw new Error(`${failures.join('; ')}; Execution Record ticket-${ticket} is kept`);
+    const gone = await takeDownStopLabels(
+      { gh, ticket, cwd, labelPrefix },
+      `Execution Record ticket-${ticket} is kept`,
+    );
     stateDatabase.removeRecord(commonDir, 'ticket', ticket);
-    const plural = stateLabels.length > 1 ? 's' : '';
-    const removed = stateLabels.length ? ` and removed the ${stateLabels.join(', ')} label${plural}` : '';
+    const plural = gone.length > 1 ? 's' : '';
+    const removed = gone.length ? ` and removed the ${gone.join(', ')} label${plural}` : '';
     const { record: what, kept } = forgotten;
     return `gg work abandon deleted Execution Record ticket-${ticket}${what}${removed}; ${kept}\n`;
   });
@@ -296,14 +293,25 @@ async function commentedNote(
 // The State and Await Labels the stop left: a needs-human label left on would read as a person's override, and
 // readiness reads any as busy. gg run's admission labels the Ticket in progress once it runs.
 async function removeStopLabels(executionRecord: record.ExecutionRecord, { deps, cwd, labelPrefix }: ResumeOptions) {
+  const { ticket } = executionRecord;
+  await takeDownStopLabels({ gh: deps.gh, ticket, cwd, labelPrefix }, `Ticket ${ticket} is not resumed`);
+}
+
+// Every State and Await Label the Ticket carries, removed in one label update, as abandon and resume both leave it; the
+// names it removed, or an error ending in `kept` when the update fails.
+async function takeDownStopLabels(
+  { gh, ticket, cwd, labelPrefix }: { gh: github.Gh; ticket: number; cwd: string; labelPrefix: string },
+  kept: string,
+): Promise<string[]> {
   const names = labels.labelsFor(labelPrefix);
-  const left = deps.gh
-    .labelNames(await deps.gh.viewIssue(executionRecord.ticket, cwd))
+  const gone = gh
+    .labelNames(await gh.viewIssue(ticket, cwd))
     .filter((name) => ['state', 'await'].includes(names.parse(name)?.family ?? ''));
   const failures: string[] = [];
   const report = { log: (line: string) => failures.push(line), ev: () => {} };
-  if (left.length && !(await deps.gh.setLabels(executionRecord.ticket, { remove: left }, cwd, report)))
-    throw new Error(`${failures.join('; ')}; Ticket ${executionRecord.ticket} is not resumed`);
+  if (gone.length && !(await gh.setLabels(ticket, { remove: gone }, cwd, report)))
+    throw new Error(`${failures.join('; ')}; ${kept}`);
+  return gone;
 }
 
 // A verb's work under the Ticket's lock, refused while a Run or another verb holds it.
