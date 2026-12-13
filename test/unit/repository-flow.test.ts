@@ -579,11 +579,13 @@ test('a Definition of done line answered "met" before red reaches the review Bri
     [call('clarify', 2, 'clarify')]: { files: {}, response: clarifyResponse([], [met]) },
     ...repositoryFlow.buildPass(reviewResponse('ok')),
   });
+  const done = '- [ ] #331 item 16 points here';
+  fixture.options.ticket = { ...fixture.options.ticket!, body: `Add \`add(a, b)\`.\n\n## Done when\n${done}` };
   const { result } = await repositoryFlow.runAnswering(fixture, [answer('owner-questions', 'answered', 'met')]);
   assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
   const brief = exampleRun.briefOf(fixture, 'reviewer', 1);
   const line = `- Q1 - ${met.question}: A - met (owner: "met")`;
-  assert.ok(brief.includes(line), `${line} in:\n${brief}`);
+  for (const want of [done, line]) assert.ok(brief.includes(want), `${want} in:\n${brief}`);
 });
 
 // D1 A: the owner answers in letters ("q1a"), so red reads each answer beside its question and the option it chose.
