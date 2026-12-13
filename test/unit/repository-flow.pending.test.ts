@@ -90,3 +90,36 @@ test('a request after an unclear reply prints why the reply did not fit, then th
   assert.ok(approveLineAt(printed) > batchAt, `the gg work approve line comes last in:\n${printed}`);
   assert.equal(printed.split('### gg: decisions for the owner').length - 1, 1, `one batch is printed in:\n${printed}`);
 });
+
+// Each comment template the Flow posts just before an await-approval Action, with the Outcomes that Action declares.
+function requestCommentTemplates() {
+  return Object.entries(repositoryFlow.source().procedures).flatMap(([procedure, { actions }]) =>
+    actions.flatMap((action, index) => {
+      const before = actions[index - 1];
+      if (action.do !== 'await-approval' || before?.do !== 'comment') return [];
+      return [{ procedure, body: before.body as string, decisions: action.decisions as string[] }];
+    }),
+  );
+}
+
+// #709 Done when (2): the owner answers from the comment as gg run prints it, with gg work approve and an Outcome, so
+// each comment names each Outcome as the word the command takes, and no Decide Label points at gg's own request.
+test('each comment the Flow posts before an Approval Request names each Outcome by its word, no Decide Label', () => {
+  const templates = requestCommentTemplates();
+  assert.deepEqual(
+    templates.map(({ procedure, body }) => `${procedure}: ${body}`),
+    ['ask-questions: questions-comment.md', 'ask-batch: batch-comment.md'],
+    'the templates are found from the Flow',
+  );
+  const problems = templates.flatMap(({ body, decisions }) => {
+    const template = repositoryFlow.text(body);
+    return [
+      ...decisions
+        .filter((decision) => !template.includes(`\`${decision}\``))
+        .map((decision) => `lacks \`${decision}\``),
+      ...(/decide label/i.test(template) ? ['names a Decide Label'] : []),
+      ...(/:decide:/.test(template) ? ['names a gg:decide: label'] : []),
+    ].map((problem) => `${body} ${problem}`);
+  });
+  assert.deepEqual(problems, []);
+});

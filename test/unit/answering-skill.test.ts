@@ -209,3 +209,44 @@ test("the steps resume a Ticket at reviewer, or at the owner's Vertex with their
   ]);
   assert.ok('reviewer' in repositoryFlow.source().flows.default!.ticket.vertices, 'the Flow has the Vertex');
 });
+
+// The text of step `step`, up to the next step.
+const stepText = (step: number) => read(STEPS).split(/^## \d+\. /m)[step] ?? '';
+// Each gh command the text names, with its options, as one line.
+const ghCommandsIn = (text: string) => (text.match(/\bgh\s+[^\n`]*/g) ?? []).map((command) => command.trim());
+
+// #709 Done when (4), Q2 A: the request's text comes only from what gg run printed, so no step reads the Ticket's
+// comments: no gh command asks for them, and nothing looks for gg's comment by its heading or its author.
+test("no step reads the Ticket's comments or looks for gg's comment among them", () => {
+  const text = read(STEPS);
+  const problems = [
+    ...ghCommandsIn(text)
+      .filter((command) => /\bcomments\b/.test(command))
+      .map((command) => `reads comments: ${command}`),
+    ...(text.match(/### gg:[^`\n]*/g) ?? []).map((heading) => `looks for a gg comment by heading: ${heading}`),
+    ...(text.includes('viewerDidAuthor') ? ["looks for a gg comment by its author's login"] : []),
+  ];
+  assert.deepEqual(problems, []);
+});
+
+// #709 Q2 A: gg's record and the Ticket's labels still pick the route, so a stopped Ticket is never run.
+test("step 1 reads gg's record and the Ticket's labels, and no comments, to pick its route", () => {
+  const step1 = stepText(1);
+  assert.match(step1, /load\('\.git', 'ticket', <ticket>\)/, "step 1 reads gg's record");
+  const fields = ghCommandsIn(step1)
+    .filter((command) => command.startsWith('gh issue view'))
+    .map((command) => (/--json\s+(\S+)/.exec(command)?.[1] ?? '').split(','));
+  assert.notDeepEqual(fields, [], 'step 1 reads the Ticket');
+  for (const asked of fields) {
+    assert.ok(asked.includes('labels'), `step 1 reads the labels: ${asked.join(',')}`);
+    assert.ok(!asked.includes('comments'), `step 1 reads no comments: ${asked.join(',')}`);
+  }
+});
+
+// #709 Q2 A: the session shows what gg run printed at the request, and with no printout in hand runs gg run, which
+// prints a waiting request again and writes nothing.
+test('step 3 shows the request gg run printed, running gg run when there is none', () => {
+  const step3 = stepText(3);
+  assert.match(step3, /\bprinted\b/, 'step 3 shows what gg run printed');
+  assert.match(sequenceIn(step3), /^gg run\b/, `step 3 runs gg run: ${sequenceIn(step3)}`);
+});

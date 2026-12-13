@@ -590,6 +590,16 @@ test('a request prints the gg work approve line only once its comment has landed
   assert.match(approveLine(landed.printed), /\bapproved\b/, landed.printed);
 });
 
+// #709 Done when (3): the request keeps its Decide Labels for the GitHub path, and names the command a session uses.
+test('the Approval Request comment names gg work approve beside its Decide Labels', async (t) => {
+  const fixture = await approvalFixture(t);
+  await interpreter.runExecution(fixture.options);
+  const [comment = '(no request comment)'] = requestComments(fixture);
+  assert.ok(comment.includes(APPROVED_LABEL), comment);
+  assert.ok(comment.includes(REJECTED_LABEL), comment);
+  assert.match(comment, /\bgg work approve\b/, comment);
+});
+
 // A run stop met in Reconciliation's wait for a saved retry deadline ends no Pending request either.
 test("a run stop met in Reconciliation's cooldown leaves a Pending request as it was", async (t) => {
   const fixture = await approvalFixture(t);
