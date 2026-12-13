@@ -365,7 +365,7 @@
             },
             "route": {
               "ok": "publish",
-              "batch": "owner-review",
+              "batch": { "to": "owner-review", "max": 3, "exhausted": "publish" },
               "changes": { "to": "implementer-fix", "max": 2, "exhausted": "senior-dev" },
               "repeat": { "to": "senior-dev", "max": 1, "exhausted": { "end": "needs-human" } }
             }
@@ -418,8 +418,8 @@
           },
           "owner-review": {
             "procedure": "ask-batch",
-            "max": 3,
-            "exhausted": "publish",
+            "max": 4,
+            "exhausted": { "end": "needs-human" },
             "inputs": {
               "findings": { "from": "reviewer.review.response.findings" },
               "items": { "from": "reviewer.review.response.forOwner" },

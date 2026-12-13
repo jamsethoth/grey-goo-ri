@@ -190,3 +190,48 @@ test('a reply the apply step finds unclear goes back to the owner with why; the 
   ]);
   assert.equal(repositoryFlow.ticketComments(fixture, why).length, 1, 'one Ticket comment says why');
 });
+
+// #699 D1 A: the batch limit (3, then publish, #613 Q3 A) sits on QA's route into owner-review, and owner-review's own
+// limit is the ask limit, so an unclear reply to the last batch is asked again, and a spent ask holds for a person.
+async function runUnclearThirdBatch(t: Parameters<typeof repositoryFlow.repositoryFixture>[0], replies: string[]) {
+  const withMinor = (issue: string) => ({ files: {}, response: reviewResponse('ok', { findings: [minor(issue)] }) });
+  const fixture = await repositoryFlow.repositoryFixture(t, {
+    [call('clarify', 1, 'clarify')]: { files: {}, response: clarifyResponse([]) },
+    ...repositoryFlow.buildPass(reviewResponse('ok', { findings: [minor('first minor')] })),
+    ...applies(1),
+    [call('reviewer', 2, 'review')]: withMinor('second minor'),
+    ...applies(2),
+    [call('reviewer', 3, 'review')]: withMinor('third minor'),
+    [call('apply-decisions', 3, 'fix')]: { files: {}, response: unclearReply('The reply names R9, which it lacks.') },
+    ...(replies.at(-1) === 'R1 fix'
+      ? applies(4)
+      : { [call('apply-decisions', 4, 'fix')]: { files: {}, response: unclearReply('Still R9.') } }),
+    [call('reviewer', 4, 'review')]: { files: {}, response: reviewResponse('ok') },
+  });
+  const { result } = await repositoryFlow.runAnswering(fixture, [
+    answer('owner-review', 'apply', 'R1 fix'),
+    answer('owner-review', 'apply', 'R1 fix'),
+    ...replies.map((reply) => answer('owner-review', 'apply', reply)),
+  ]);
+  return { result, tail: exampleRun.visited(fixture).slice(-9) };
+}
+
+test('an unclear reply to the third batch is asked again and the clear one applied, not published', async (t) => {
+  const { result, tail } = await runUnclearThirdBatch(t, ['R9 fix', 'R1 fix']);
+  assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
+  assert.deepEqual(tail, [
+    'reply-unclear',
+    'owner-review',
+    'apply-decisions',
+    'reviewer',
+    'ci-check',
+    'qa',
+    ...repositoryFlow.PASSED,
+  ]);
+});
+
+test('a second unclear reply to the third batch holds the Ticket for a person', async (t) => {
+  const { result, tail } = await runUnclearThirdBatch(t, ['R9 fix', 'R9 fix']);
+  assert.equal(result.outcome, 'needs-human', JSON.stringify(result));
+  assert.deepEqual(tail.slice(-4), ['owner-review', 'apply-decisions', 'reply-unclear', 'needs-human']);
+});
