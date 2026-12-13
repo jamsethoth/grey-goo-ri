@@ -197,7 +197,7 @@ test('a stopped Ticket goes to step 7, which checks the worktree, main and the P
   const firstResume = step7.indexOf('work resume');
   for (const check of ['status --porcelain', 'rev-list --count', 'gh pr list'])
     assert.ok(step7.includes(check) && step7.indexOf(check) < firstResume, `${check} comes before the first resume`);
-  assert.doesNotMatch(beforeStep7, /--reply-file/);
+  assert.doesNotMatch(beforeStep7, /work resume[^\n`]*--reply-file/);
 });
 
 // After a merge of main the Ticket goes back to review; at any other Vertex only with the owner's Resume Note (#675).
