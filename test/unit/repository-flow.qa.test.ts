@@ -2,6 +2,8 @@ import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import * as briefs from '../../lib/briefs.ts';
+import type * as referencePaths from '../../lib/reference-paths.ts';
 import * as exampleRun from '../support/example-run.ts';
 import * as repositoryFlow from '../support/repository-flow-run.ts';
 import * as repositoryQa from '../support/repository-flow-qa.ts';
@@ -14,6 +16,11 @@ const { answer, call, forOwner, minor, qaAnswers, qaCheck, qaResponse, reviewRes
 };
 
 const major = (issue: string) => ({ ...minor(issue), severity: 'major' });
+// The schema the agent Action of `vertex`'s Procedure answers in.
+const schemaOf = (vertex: string) => {
+  const action = repositoryFlow.procedureAt(vertex)?.actions.find((step) => step.do === 'agent');
+  return JSON.parse(repositoryFlow.text(action?.schema ?? '')) as referencePaths.SchemaNode;
+};
 const reviewed = (visit: number) => ({
   [call('reviewer', visit, 'review')]: { files: {}, response: reviewResponse('ok') },
 });
@@ -98,8 +105,9 @@ test('a fix after QA may change the test file the QA finding names, with no roll
   assert.ok(written.includes('strings rejected'), `the named test file keeps the fix's change:\n${written}`);
 });
 
-// Q1 A, Q3 A and the Clarify record: a QA pass goes to the batch when QA or the review before it holds anything for the
-// owner, else to publish; a blocker or major goes to fix, whatever QA claims; and no row of the report routes.
+// Q1 A, Q3 A and the Clarify record: a QA pass goes to the batch when QA or the review before it holds a finding or a
+// question for the owner, else to publish, a choice alone too (#699 Q2 A); a blocker or major goes to fix, whatever QA
+// claims; and no row of the report routes.
 function afterQa({ response, review, repeatPassed }: repositoryQa.QaCase) {
   const passing = response.claim === 'ok' && response.findings.every(({ severity }) => severity === 'minor');
   if (!passing) return repeatPassed ? 'implementer-fix' : 'senior-dev';
@@ -107,11 +115,19 @@ function afterQa({ response, review, repeatPassed }: repositoryQa.QaCase) {
   return owned.some((list) => list.length) ? 'owner-review' : 'publish';
 }
 
-test('a QA pass goes to the batch when it or the review holds something for the owner, any other QA to fix', () => {
+test('a QA pass goes to the batch when it or the review holds a finding or question; choices alone publish', () => {
   const procedure = repositoryFlow.procedureAt('qa');
   assert.ok(procedure, 'the qa Vertex runs a Procedure');
   const cases = repositoryQa.qaCases();
-  assert.equal(cases.length, 256, "every combination of QA's and the review's fields the routing may read");
+  assert.equal(cases.length, 1024, "every combination of QA's and the review's fields the routing may read");
+  // Each case is a response its schema holds, so a choice is routed from where an Agent can put it.
+  const unheld = cases.flatMap(({ response, review }) =>
+    [
+      briefs.validateResponse(schemaOf('qa'), response).reason,
+      briefs.validateResponse(schemaOf('reviewer'), review).reason,
+    ].filter((reason) => reason !== null),
+  );
+  assert.deepEqual([...new Set(unheld)], []);
   const wrong = cases
     .map((qaCase) => ({
       ...qaCase,
@@ -211,9 +227,9 @@ test('a CI gate that fails before QA ends at needs-human with its reason on the 
 
 // The review and QA each with a minor and an item for the owner, in one batch the owner applies (Q1 A). QA's item is a
 // Definition of done line it could not check (Q3 A). The reply mentions neither the review's minor, settled with the
-// answer '', nor its choice, which stays open and comes back in a second batch.
+// answer '', nor its question, which stays open and comes back in a second batch.
 const UNCHECKED = forOwner('question', 'not checked: the help text reads well');
-const CHOICE = forOwner('choice', 'chose a plain function over a class');
+const OPEN = forOwner('question', 'should add take a list?');
 const SHARED_SETTLED = [
   { item: 'minor in lib/add.mjs: the name add is vague', answer: '' },
   { item: 'minor in lib/add.mjs: the error text is vague', answer: 'Fix the error text' },
@@ -226,12 +242,12 @@ async function runSharedBatch(t: TestContext) {
       files: {},
       response: reviewResponse('ok', {
         findings: [minor('the name add is vague')],
-        items: [CHOICE],
+        items: [OPEN],
       }),
     },
     ...qaAnswers(1, qaResponse('ok', { findings: [minor('the error text is vague')], items: [UNCHECKED] })),
     ...fixes('apply-decisions', 1, SHARED_SETTLED),
-    [call('reviewer', 2, 'review')]: { files: {}, response: reviewResponse('ok', { items: [CHOICE] }) },
+    [call('reviewer', 2, 'review')]: { files: {}, response: reviewResponse('ok', { items: [OPEN] }) },
   });
   const { result } = await repositoryFlow.runAnswering(fixture, [
     answer('owner-review', 'apply', 'Fix the error text; the help text reads well.'),
@@ -244,10 +260,10 @@ test("one batch comment shows the review's findings and items, then QA's under a
   const { fixture } = await runSharedBatch(t);
   const [comment = '', ...more] = repositoryFlow.ticketComments(fixture, 'the name add is vague');
   assert.equal(more.length, 0, 'one comment holds the batch');
-  const asked = repositoryFlow.ticketComments(fixture, CHOICE.text);
-  assert.equal(asked.length, 2, 'the choice the reply left open is in a second batch');
+  const asked = repositoryFlow.ticketComments(fixture, OPEN.text);
+  assert.equal(asked.length, 2, 'the question the reply left open is in a second batch');
   const [review = '', ...fromQa] = comment.split(/^\*\*.*\bQA\b.*\*\*$/m);
-  for (const shown of ['the name add is vague', 'chose a plain function over a class'])
+  for (const shown of ['the name add is vague', OPEN.text])
     assert.ok(review.includes(shown), `${shown} before QA's heading in:\n${comment}`);
   for (const shown of ['the error text is vague', UNCHECKED.text, UNCHECKED.evidence])
     assert.ok(fromQa.join('\n').includes(shown), `${shown} under QA's heading in:\n${comment}`);
@@ -357,7 +373,7 @@ test("the review after an applied batch reads its own and QA's findings and item
   // Each with its fix or evidence, which the settled list does not give.
   assertBrief(fixture, 'reviewer', 2, [
     'minor in lib/add.mjs: the name add is vague\n  Fix: Rename it.',
-    'choice: chose a plain function over a class\n  Evidence: ',
+    `question: ${OPEN.text}\n  Evidence: `,
     'Claim ok: QA says ok.',
     'minor in lib/add.mjs: the error text is vague\n  Fix: Rename it.',
     `question: ${UNCHECKED.text}\n  Evidence: ${UNCHECKED.evidence}`,
