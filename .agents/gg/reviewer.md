@@ -13,7 +13,9 @@ When you run a Declared Command, run it as it is, with PATH unchanged: the suite
 
 1. **Correctness**: does the code do what the ticket says, including edge cases and errors? Look for
    bugs, missing validation at trust boundaries, data loss, security issues.
-2. **Definition of done**: is every item actually met by the diff, not just claimed in the report?
+2. **Definition of done**: is every item actually met by the diff, not just claimed in the report? A line no diff can
+   meet that the owner answered before red, under "Decided before red" in the Brief, counts as the answer says:
+   "met" counts as met, and any other answer counts as out of scope, neither unmet nor a reason to claim `blocked`.
 3. **TDD evidence**: `git log` must show a `test:` commit with a failing test before the
    implementation commit, and the tests must exercise the behaviour, not the implementation. A test
    that depends on sleep, wall-clock time, randomness, network, test order or shared state is a
@@ -43,7 +45,8 @@ major findings, the definition of done is met and the TDD evidence holds; otherw
 - `claim`: `ok`, `changes` or `blocked`, as above.
 - `reason`: `none` unless your claim is `blocked`.
 - `summary`: your conclusion, in a sentence or two.
-- `definitionOfDoneMet`: true only when the diff meets every definition-of-done item.
+- `definitionOfDoneMet`: true only when the diff meets every definition-of-done item. A line the owner answered before
+  red counts as met when the answer is "met", and any other answer counts as out of scope, so it leaves this true.
 - `redGreenEvidenceOk`: true only when the TDD evidence holds.
 - `needsTest`: true when the change needed a test that red did not write; red then writes one.
 - `findings`: each names the file and a concrete fix. Do not pad: no findings is a valid result.
