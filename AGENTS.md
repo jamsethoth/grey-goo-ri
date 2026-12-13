@@ -97,7 +97,7 @@ row there, its own or that of a directory above it (`test/unit/layout.test.ts`).
 ## Misleading areas
 
 - The stubs marked in `docs/layout.md`: `plan`, `publish`, `trace` and `stats` print "not implemented", as do the
-  `gg work` verbs other than `abandon`, `done` and `resume`.
+  `gg work` verbs other than `abandon`, `approve`, `done` and `resume`.
 - `gg init` writes `test/fixtures/example/`, the example the tests run, so the fixture is shipped content: a change to it
   changes what a new repository gets. `test/fixtures/shipped-flow/` keeps the Flow the defaults shipped until #121 for
   the golden traces; gg ships no Flow now.

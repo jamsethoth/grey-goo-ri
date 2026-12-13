@@ -85,28 +85,26 @@ test("the steps name each Decide Label the repository's Flow takes, and no other
 
 // The Definition of done: the skill writes nothing to GitHub that the owner's answer does not name. Each kind of write
 // the owner approved is here (Q1 C, Q2 A), and any other command that writes fails the case.
-test('the only writes the steps name are the answer, its label, a follow-up issue, a merge of main and gg', () => {
+// gg work approve posts the answer and adds its label, so no gh comment or label edit is left (#708).
+test('the only writes the steps name are the answer through gg, a follow-up issue, a merge of main and gg', () => {
   assert.deepEqual(unique(commandsIn(read(STEPS)).filter((command) => !isRead(command))), [
     'gg run',
+    'gg work approve',
     'gg work resume',
-    'gh issue comment',
     'gh issue create',
-    'gh issue edit',
     'git merge',
     'git push',
   ]);
 });
 
-// An edit of the Ticket's body would make the Approval Request stale, since the Approval Digest covers it.
-test('the steps edit an issue only to add a Decide Label', () => {
-  const edits = (read(STEPS).match(/gh issue edit[^\n`]*--?\w[^\n`]*/g) ?? []).map((edit) =>
-    edit.replace(/ --repo \S+/, ''),
-  );
-  assert.notDeepEqual(edits, [], 'the steps add the Decide Label');
-  assert.deepEqual(
-    edits.filter((edit) => !/^gh issue edit \S+ --add-label ["']?(?:gg:decide:|<)[^\s"',]+["']?$/.test(edit.trim())),
-    [],
-  );
+// The answer goes through gg work approve: with the owner's words in a file, or with none when their comment on the
+// Ticket is already the whole answer (#708 Q2 A).
+test('the steps answer with gg work approve, with the answer file or without one', () => {
+  const approves = (read(STEPS).match(/gg(?:\.ts)? work approve [^\n`]*/g) ?? []).map((approve) => approve.trim());
+  assert.deepEqual(unique(approves), [
+    'gg.ts work approve <ticket> <outcome>',
+    'gg.ts work approve <ticket> <outcome> --reply-file <answer-file>',
+  ]);
 });
 
 test("the steps push only the Ticket's branch, never main and never by force", () => {
@@ -118,10 +116,10 @@ test("the steps push only the Ticket's branch, never main and never by force", (
   );
 });
 
-// gg reads the comments when it takes the Decision, so a comment after the label could miss it.
-test('the steps post the answer, add its label, file the follow-ups and then run gg, in that order', () => {
+// gg reads the Decision when it runs, so the answer is given before the run.
+test('the steps give the answer through gg, file the follow-ups and then run gg, in that order', () => {
   const sequence = sequenceIn(read(STEPS));
-  assert.ok(sequence.includes('gh issue comment > gh issue edit > gh issue create > gg run'), `in: ${sequence}`);
+  assert.ok(sequence.includes('gg work approve > gh issue create > gg run'), `in: ${sequence}`);
 });
 
 // gg refuses to resume a Ticket that waits at owner-review, so gg run first stops it on its changed branch (Q2 A).
@@ -199,7 +197,7 @@ test('a stopped Ticket goes to step 7, which checks the worktree, main and the P
   const firstResume = step7.indexOf('work resume');
   for (const check of ['status --porcelain', 'rev-list --count', 'gh pr list'])
     assert.ok(step7.includes(check) && step7.indexOf(check) < firstResume, `${check} comes before the first resume`);
-  assert.doesNotMatch(beforeStep7, /--reply-file/);
+  assert.doesNotMatch(beforeStep7, /work resume[^\n`]*--reply-file/);
 });
 
 // After a merge of main the Ticket goes back to review; at any other Vertex only with the owner's Resume Note (#675).

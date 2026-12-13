@@ -8,6 +8,8 @@ import * as comment from './effects/comment.ts';
 import * as label from './effects/label.ts';
 import * as sideEffect from './effects/side-effect.ts';
 import * as labels from './labels.ts';
+import * as marker from './marker.ts';
+import type * as record from './record.ts';
 import * as pendingReport from './pending-report.ts';
 import * as procedures from './procedures.ts';
 import * as render from './render.ts';
@@ -48,6 +50,23 @@ const reportActionOf = ({ actionIdentity }: Running, instance: PendingInstance, 
   action: `${actionIdentity.action}.${part}.${instance.nonce}`,
   recovery: actionIdentity.recovery,
 });
+
+// Whether the request's comment has landed, in whichever Run: until it has, the request is unfinished and a reply
+// posted now would come before it, where gg's reply reader does not look (#708).
+export const requestCommented = (
+  executionRecord: Pick<record.ExecutionRecord, 'writeAheadLog'>,
+  instance: PendingInstance,
+) =>
+  executionRecord.writeAheadLog.some(({ step, actionMarker }) => {
+    const parts = marker.partsOf(actionMarker);
+    return (
+      step === 'complete' &&
+      parts.execution === instance.execution &&
+      parts.vertex === instance.vertex &&
+      parts.visit === String(instance.visit) &&
+      parts.action.endsWith(`.comment.${instance.nonce}`)
+    );
+  });
 
 // The Approval Digest's inputs as they are now: what a Decision covers (request 3.5).
 const digestInput = async (runContext: RunContext): Promise<approval.DigestInput> => ({

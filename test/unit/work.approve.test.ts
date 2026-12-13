@@ -1,0 +1,191 @@
+// gg work approve (#708): a person's answer to a live Approval Request, posted as their comment and Decide Label, which
+// the next gg run reads as it reads one added on GitHub (ADR 0003).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as approvalAnswer from '../../lib/approval-answer.ts';
+import * as record from '../../lib/record.ts';
+import * as stateDatabase from '../../lib/state-database/index.ts';
+import * as terminal from '../../lib/terminal.ts';
+import * as work from '../../lib/work.ts';
+import * as approvalFlow from '../support/approval-flow.ts';
+import * as executionReads from '../support/execution-reads.ts';
+import * as fakeGh from '../support/fake-gh.ts';
+import * as golden from '../support/golden.ts';
+import * as pendingApproval from '../support/pending-approval.ts';
+
+const { APPROVED_LABEL, AWAIT_LABEL, OWNER, REJECTED_LABEL } = approvalFlow;
+type Pending = Awaited<ReturnType<typeof pendingApproval.pending>>;
+
+// The saved record with `change` made to it, as a later Run would have left it.
+const changeRecord = ({ fixture }: Pending, change: Partial<record.ExecutionRecord>) =>
+  record.save({ ...executionReads.loadTicket(fixture), ...change });
+
+// Every way gg work approve refuses (#708 Clarify), each from the waiting Ticket `pending` builds: the change that
+// makes it refuse, the outcome and reply given, and what the refusal must name. A refusal path not listed is a gap.
+const REFUSALS: {
+  path: string;
+  outcome: string;
+  reply?: (pending: Pending) => string;
+  arrange?: (pending: Pending) => void;
+  names: string[];
+}[] = [
+  {
+    path: 'the Ticket has no Execution Record',
+    outcome: 'approved',
+    arrange: ({ fixture }) => stateDatabase.removeRecord(fixture.commonDir, 'ticket', golden.TICKET),
+    names: ['Ticket 15 has no live Approval Request'],
+  },
+  {
+    path: 'the record has ended',
+    outcome: 'approved',
+    arrange: (pending) =>
+      changeRecord(pending, { state: 'needs-human', terminalReason: terminal.resolvedReason(15, OWNER) }),
+    names: ['Ticket 15 has no live Approval Request', 'needs-human', 'approved', 'rejected'],
+  },
+  {
+    path: 'the record is active with an end gg has not finished',
+    outcome: 'approved',
+    arrange: (pending) => changeRecord(pending, { terminalReason: terminal.resolvedReason(15, OWNER) }),
+    names: ['Ticket 15 has no live Approval Request', 'approved', 'rejected'],
+  },
+  {
+    path: 'the record holds no Approval Request',
+    outcome: 'approved',
+    arrange: (pending) => changeRecord(pending, { approvalRequest: null }),
+    names: ['Ticket 15 has no live Approval Request'],
+  },
+  {
+    // A Run that stopped after the Await Label and before the request comment (#708 review): no comment, no log entry.
+    path: "the request's comment is not posted yet",
+    outcome: 'approved',
+    arrange: (pending) =>
+      changeRecord(pending, {
+        writeAheadLog: executionReads
+          .loadTicket(pending.fixture)
+          .writeAheadLog.filter((entry) => !entry.actionMarker.includes(':ask.comment.')),
+      }),
+    names: ['Ticket 15 has no live Approval Request', 'request comment', 'approved', 'rejected'],
+  },
+  {
+    path: 'the Await Label is not on the Ticket',
+    outcome: 'approved',
+    arrange: ({ fixture }) => fixture.gh.humanRemovesLabel(AWAIT_LABEL, OWNER),
+    names: ['Ticket 15 has no live Approval Request', AWAIT_LABEL, 'approved', 'rejected'],
+  },
+  {
+    path: 'the request does not declare the outcome',
+    outcome: 'maybe',
+    names: ['maybe is not an outcome', 'approved', 'rejected'],
+  },
+  {
+    path: 'a Decide Label already answers the request',
+    outcome: 'rejected',
+    arrange: ({ fixture }) => fixture.gh.humanAddsLabel(APPROVED_LABEL, OWNER),
+    names: [APPROVED_LABEL, "already answers Ticket 15's request", 'approved', 'rejected'],
+  },
+  {
+    path: 'a Decide Label already answers the request, and the outcome is not declared',
+    outcome: 'maybe',
+    arrange: ({ fixture }) => fixture.gh.humanAddsLabel(APPROVED_LABEL, OWNER),
+    names: [APPROVED_LABEL, "already answers Ticket 15's request", 'approved', 'rejected'],
+  },
+  {
+    path: 'the reply file is blank',
+    outcome: 'approved',
+    reply: (pending) => pending.replyFile(' \n'),
+    names: ['--reply-file'],
+  },
+  {
+    path: 'the reply file cannot be read',
+    outcome: 'approved',
+    reply: (pending) => pending.missingFile,
+    names: ['no-answer.md'],
+  },
+];
+
+for (const { path, outcome, reply, arrange, names } of REFUSALS)
+  test(`gg work approve refuses when ${path}, posting no comment and no label`, async (t) => {
+    const pending = await pendingApproval.pending(t);
+    const { fixture, options } = pending;
+    arrange?.(pending);
+    const labelsBefore = [...fixture.gh.labels].sort();
+    const callsBefore = fixture.gh.calls.length;
+    // A reply that would be posted, unless the path is the reply's own, so a comment posted before a refusal shows.
+    const replyFile = reply ? reply(pending) : pending.replyFile('Ship it.');
+    await assert.rejects(work.approve({ ...options, outcome, replyFile }), (refusal: Error) => {
+      assert.deepEqual(
+        names.filter((name) => !refusal.message.includes(name)),
+        [],
+        `the refusal names each of ${names.join(', ')}: ${refusal.message}`,
+      );
+      return true;
+    });
+    assert.deepEqual(pendingApproval.writesSince(fixture.gh, callsBefore), [], 'nothing is written to GitHub');
+    assert.deepEqual([...fixture.gh.labels].sort(), labelsBefore, "the Ticket's labels are as they were");
+  });
+
+// gg reads the comments when it takes the label, so the comment goes first (#708 Clarify).
+test("gg work approve posts the reply file's text as a comment, then adds the outcome's Decide Label", async (t) => {
+  const { fixture, options, replyFile } = await pendingApproval.pending(t);
+  const callsBefore = fixture.gh.calls.length;
+  const text = await work.approve({ ...options, outcome: 'approved', replyFile: replyFile('Ship it.') });
+  const [posted, ...others] = pendingApproval.writesSince(fixture.gh, callsBefore);
+  assert.match(posted ?? '', /issues\/15\/comments/, 'the comment is the first write');
+  assert.deepEqual(others, [`issue edit 15 --add-label ${APPROVED_LABEL}`], 'then the label, alone');
+  assert.equal(fixture.gh.comments.at(-1)?.body, 'Ship it.');
+  assert.ok(fixture.gh.labels.has(APPROVED_LABEL));
+  assert.match(text, /issuecomment-\d+/, 'it prints the comment it posted');
+  assert.ok(text.includes(APPROVED_LABEL), `it prints the label it added: ${text}`);
+});
+
+// The owner's own comment on GitHub can already be the whole answer (#708 Q2 A).
+test('gg work approve with no reply file adds only the Decide Label', async (t) => {
+  const { fixture, options } = await pendingApproval.pending(t);
+  const callsBefore = fixture.gh.calls.length;
+  const text = await work.approve({ ...options, outcome: 'rejected', replyFile: undefined });
+  assert.deepEqual(pendingApproval.writesSince(fixture.gh, callsBefore), [
+    `issue edit 15 --add-label ${REJECTED_LABEL}`,
+  ]);
+  assert.ok(text.includes(REJECTED_LABEL), `it prints the label it added: ${text}`);
+});
+
+test('the next gg run routes on the Decision gg work approve gave, with the reply file as its reply', async (t) => {
+  const { fixture, options, replyFile } = await pendingApproval.pending(t);
+  await work.approve({ ...options, outcome: 'approved', replyFile: replyFile('Ship it.') });
+  const result = await approvalFlow.laterRun(fixture);
+  assert.equal(result.outcome, 'ready-for-qa', 'approved routes on to publish');
+  const output = executionReads
+    .loadTicket(fixture)
+    .outputs.find((each) => each.vertex === 'approve' && each.action === 'ask');
+  assert.deepEqual(output?.value, { decision: { outcome: 'approved', actor: fakeGh.GG_LOGIN, reply: 'Ship it.' } });
+});
+
+// The comment has landed, so a rerun would post it twice: the person adds the label by hand instead (#708 Clarify).
+test("a Decide Label that fails after the comment is posted names the comment's link and the label", async (t) => {
+  const { fixture, options, replyFile } = await pendingApproval.pending(t);
+  fixture.gh.fail({ matches: (args) => args[0] === 'issue' && args.includes(APPROVED_LABEL), status: 502 });
+  await assert.rejects(
+    work.approve({ ...options, outcome: 'approved', replyFile: replyFile('Ship it.') }),
+    (err: Error) => {
+      assert.match(err.message, /issuecomment-\d+/, err.message);
+      assert.ok(err.message.includes(APPROVED_LABEL), err.message);
+      return true;
+    },
+  );
+  assert.equal(fixture.gh.labels.has(APPROVED_LABEL), false);
+});
+
+// A record whose Pinned Configuration gg cannot read declares no outcome approve can match (#708 QA).
+test('gg work approve names no outcome when it cannot read the Pinned Configuration, writing nothing', async (t) => {
+  const { fixture, options } = await pendingApproval.pending(t);
+  const callsBefore = fixture.gh.calls.length;
+  const database = { load: stateDatabase.load, loadPinnedConfiguration: () => null };
+  await assert.rejects(
+    approvalAnswer.answer({ ...options, outcome: 'approved', reply: undefined, database }),
+    new RegExp(
+      "approved is not an outcome of Ticket 15's request; " +
+        String.raw`its request \S+ at Vertex approve declares no outcome gg can read$`,
+    ),
+  );
+  assert.deepEqual(pendingApproval.writesSince(fixture.gh, callsBefore), []);
+});

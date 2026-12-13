@@ -1,6 +1,7 @@
-// `gg work`: a person's recovery verbs over the Tickets gg runs: abandon, done and resume.
+// `gg work`: a person's verbs over the Tickets gg runs: abandon, approve, done and resume.
 import { readFileSync } from 'node:fs';
 import * as admission from './admission.ts';
+import * as approvalAnswer from './approval-answer.ts';
 import * as approval from './approval.ts';
 import * as commentEffect from './effects/comment.ts';
 import * as closeEffect from './effects/close.ts';
@@ -66,6 +67,25 @@ export async function abandon({ ticket, commonDir, cwd, labelPrefix, gh, locks }
     const { record: what, kept } = forgotten;
     return `gg work abandon deleted Execution Record ticket-${ticket}${what}${removed}; ${kept}\n`;
   });
+}
+
+// What gg work approve reaches: the repository's State Database for the Approval Request, GitHub for the Ticket's
+// labels, the reply's comment and the Decide Label, and the reply file the person gave, if any (#708 Q2 A).
+export interface ApproveOptions {
+  ticket: number;
+  outcome: string;
+  replyFile: string | undefined;
+  commonDir: string;
+  cwd: string;
+  labelPrefix: string;
+  gh: github.Gh;
+}
+
+// gg work approve: a person's answer to the Ticket's live Approval Request, as their own act under their gh login
+// (ADR 0003). The reply file is read first, as gg work resume reads its own, so one it cannot read stops it there.
+export async function approve({ replyFile, ...where }: ApproveOptions): Promise<string> {
+  const reply = replyFile === undefined ? undefined : resumeNoteGiven({ replyFile });
+  return await approvalAnswer.answer({ ...where, reply, database: stateDatabase });
 }
 
 // The record states a person hands back or resolves: each end a hold, a fault, an abandonment or a stopping end lands
@@ -190,7 +210,8 @@ function unenterable(executionRecord: record.ExecutionRecord, { vertex, flows }:
 
 // The Resume Note a person gave gg work resume on the command line: --reply's text, or --reply-file's, `-` reading
 // standard input, without a byte-order mark; undefined when they gave neither. A blank note is refused, as git refuses
-// an empty commit message, since GLOSSARY.md's Resume Note holds only words a person wrote.
+// an empty commit message, since GLOSSARY.md's Resume Note holds only words a person wrote. gg work approve reads its
+// reply file here too (#708).
 export function resumeNoteGiven(
   given: { reply?: string; replyFile?: string },
   read: (file: string | 0) => string = (file) => readFileSync(file, 'utf8'),
@@ -201,7 +222,7 @@ export function resumeNoteGiven(
   const note = replyFile === undefined ? reply : read(replyFile === '-' ? 0 : replyFile).replace(/^\uFEFF/, '');
   if (note !== undefined && !note.trim()) {
     const flag = replyFile === undefined ? '--reply' : '--reply-file';
-    throw new options.UsageError(`work resume takes a Resume Note with words in it; ${flag} gave none`);
+    throw new options.UsageError(`a reply takes words; ${flag} gave none`);
   }
   return note;
 }
