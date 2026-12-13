@@ -1,0 +1,116 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import * as labels from '../../lib/labels.ts';
+import * as locks from '../../lib/locks.ts';
+import * as record from '../../lib/record.ts';
+import * as run from '../../lib/run.ts';
+import * as work from '../../lib/work.ts';
+import * as golden from '../support/golden.ts';
+import * as keys from '../support/keys.ts';
+import * as reviewFlow from '../support/review-flow.ts';
+import * as runFixture from '../support/run-fixture.ts';
+import * as stoppedTicket from '../support/stopped-ticket.ts';
+
+const loaded = (fixture: runFixture.RunFixture) => record.load(fixture.commonDir, 'ticket', runFixture.TICKET)!;
+const stateLabelsOf = (fixture: runFixture.RunFixture) =>
+  [...fixture.gh.labels].filter((name) => labels.labelsFor('gg').parse(name)?.family === 'state');
+
+function doneOptions(fixture: runFixture.RunFixture): work.DoneOptions {
+  return {
+    ticket: runFixture.TICKET,
+    commonDir: fixture.commonDir,
+    cwd: fixture.mainRoot,
+    labelPrefix: 'gg',
+    deps: { ...fixture.options.deps, locks },
+    close: true,
+    log: (line) => fixture.logs.push(line),
+  };
+}
+
+// The Ticket's record moved to `state`, as an earlier Run or a person left it.
+function landedIn(fixture: runFixture.RunFixture, state: string) {
+  const executionRecord = loaded(fixture);
+  executionRecord.state = state;
+  record.save(executionRecord);
+}
+
+// Every record state an Execution lands in, and the ones each verb takes (owner, 2026-11-06). gg work resume also takes
+// a ready-for-qa Ticket, so a branch merged with main after ready-for-qa is reviewed again (#640).
+const RECORD_STATES = ['active', ...labels.END_STATES, 'held', 'fault', 'abandoned', 'done'];
+const RESUMABLE = [...stoppedTicket.STOPPED, 'ready-for-qa'];
+
+test('gg work done takes a Ticket in each stopped state and refuses every other state', async (t) => {
+  assert.deepEqual(
+    RECORD_STATES.filter((state) => !stoppedTicket.STOPPED.includes(state)),
+    ['active', 'ready-for-qa', 'done'],
+    'the states done refuses',
+  );
+  for (const state of RECORD_STATES) {
+    const resolving = await stoppedTicket.faulted(t);
+    landedIn(resolving, state);
+    const resolved = work.done(doneOptions(resolving));
+    if (stoppedTicket.STOPPED.includes(state)) {
+      await resolved;
+      assert.equal(loaded(resolving).state, 'done', `done takes ${state}`);
+    } else {
+      await assert.rejects(resolved, new RegExp(`Ticket 15 is ${state}; gg work done takes`), `done refuses ${state}`);
+    }
+  }
+});
+
+// The states a refusal names, in any order: the list after "takes a Ticket that is", split at commas and "or".
+const namedIn = (refusal: string) =>
+  (/takes a Ticket that is (.+)$/.exec(refusal)?.[1] ?? '')
+    .split(/, | or /)
+    .filter(Boolean)
+    .sort();
+
+test('gg work resume takes a stopped or ready-for-qa Ticket and refuses the rest, naming what it takes', async (t) => {
+  assert.deepEqual(
+    RECORD_STATES.filter((state) => !RESUMABLE.includes(state)),
+    ['active', 'done'],
+    'the states resume refuses',
+  );
+  for (const state of RECORD_STATES) {
+    const resuming = await stoppedTicket.faulted(t);
+    landedIn(resuming, state);
+    const [result] = await run.runTarget({ ...resuming.options, resume: { vertex: 'green' } });
+    const resumed = resuming.readEvents().filter((event) => event.type === 'ticket_resumed');
+    if (RESUMABLE.includes(state)) {
+      assert.equal(resumed.length, 1, `resume takes ${state}: ${String(result?.error)}`);
+      continue;
+    }
+    const refusal = String(result?.error);
+    assert.match(refusal, new RegExp(`Ticket 15 is ${state}; gg work resume takes`), `resume refuses ${state}`);
+    assert.equal(resumed.length, 0, `resume refuses ${state}`);
+    assert.deepEqual(namedIn(refusal), [...RESUMABLE].sort(), `the refusal of ${state} names each state resume takes`);
+  }
+});
+
+const reviewOk = (visit: number) => ({
+  [keys.responseKey({ vertex: 'reviewer', visit, action: 'review' })]: reviewFlow.reviewed(reviewFlow.review('ok')),
+});
+
+// main moved after the Ticket reached ready-for-qa, and a person merged it into the branch and pushed it: gg reviews
+// the merge, and the second ready-for-qa end sets its State Label as the first did (#640).
+test('gg work resume at reviewer after a pushed merge of main ends a ready-for-qa Ticket ready-for-qa', async (t) => {
+  const fixture = runFixture.fixture(t, {
+    fullFlow: true,
+    responses: { ...structuredClone(golden.firstVisitResponses), ...reviewOk(1), ...reviewOk(2) },
+  });
+  const [first] = await run.runTarget(fixture.options);
+  assert.equal(first?.outcome, 'ready-for-qa', String(first?.error));
+  assert.deepEqual(stateLabelsOf(fixture), ['gg:state:ready-for-qa'], 'the first end labels the Ticket ready-for-qa');
+  // shortcut: the fake git makes no merges, so a commit of main's change stands in for the merge commit.
+  writeFileSync(join(fixture.worktree, 'MAIN.md'), 'main moved\n');
+  fixture.fakeGit!.commit(fixture.worktree, 'Merge main');
+  const head = await fixture.options.deps.git.headSha(fixture.worktree);
+  await fixture.options.deps.git.push(fixture.worktree, runFixture.BRANCH, head);
+  const [second] = await run.runTarget({ ...fixture.options, resume: { vertex: 'reviewer' } });
+  assert.equal(second?.outcome, 'ready-for-qa', String(second?.error));
+  assert.equal(loaded(fixture).state, 'ready-for-qa');
+  assert.equal(loaded(fixture).visits.get('reviewer'), 2, 'the reviewer reviews the merge');
+  assert.deepEqual(stateLabelsOf(fixture), ['gg:state:ready-for-qa'], 'ready-for-qa is on and in-progress is gone');
+});

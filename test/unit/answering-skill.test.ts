@@ -139,12 +139,13 @@ const rowsOfStep1 = () =>
     .map(([, state = '', label = '', next = '']) => ({ state, label, next }));
 
 // gg goes by its record, and a stop after a resume can leave the labels as they were. The first row that fits is taken:
-// gg cannot resume a ready-for-qa Ticket, and a label set by hand is left to the person who set it.
+// a ready-for-qa Ticket with no other State Label is gg's to review again (#640), and a label set by hand is left
+// to the person who set it.
 test("the steps read ready-for-qa, then a stop in gg's record, then a label set by hand, then a request", () => {
   assert.deepEqual(
     rowsOfStep1().map(({ state, label }) => `${state}: ${label}`),
     [
-      '`ready-for-qa`: any',
+      '`ready-for-qa`: `gg:state:ready-for-qa`, with no other `gg:state:` label and no Await Label',
       '`needs-human`, `held` or `fault`: `gg:state:needs-human`, with no other `gg:state:` label and no Await Label; ' +
         'or no `gg:state:` label but `gg:state:in-progress`',
       '`needs-replan`: `gg:state:needs-replan`, with no other `gg:state:` label and no Await Label; ' +
@@ -155,6 +156,17 @@ test("the steps read ready-for-qa, then a stop in gg's record, then a label set 
       'any: any',
     ],
   );
+});
+
+// gg can resume a ready-for-qa Ticket (#640), so the skill asks the owner and, on their word, merges main, pushes and
+// resumes at reviewer: step 7's merge row alone, since a Resume Note to it stays a by-hand gg work resume (Q1 A).
+test('the ready-for-qa row hands the Ticket to step 7, which offers it only a merge of main and a review', () => {
+  const [readyForQa] = rowsOfStep1();
+  assert.match(readyForQa!.next, /\bstep 7\b/, 'the row goes to step 7');
+  assert.doesNotMatch(readyForQa!.next, /#640|cannot resume/, 'the row no longer leaves the Ticket alone');
+  const step7 = read(STEPS).split(/^## 7\. /m)[1] ?? '';
+  const line = step7.split(/\r?\n\r?\n/).find((paragraph) => paragraph.includes('ready-for-qa')) ?? '';
+  assert.match(line, /Merge main and review again/, `step 7 gives a ready-for-qa Ticket the merge row: ${line}`);
 });
 
 test("the steps have a row for each end of the repository's Flow, a hold and a fault", () => {
