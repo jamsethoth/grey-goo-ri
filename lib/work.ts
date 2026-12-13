@@ -68,6 +68,24 @@ export async function abandon({ ticket, commonDir, cwd, labelPrefix, gh, locks }
   });
 }
 
+// What gg work approve reaches: the repository's State Database for the Approval Request, GitHub for the Ticket's
+// labels, the reply's comment and the Decide Label, and the reply file the person gave, if any (#708 Q2 A).
+export interface ApproveOptions {
+  ticket: number;
+  outcome: string;
+  replyFile: string | undefined;
+  commonDir: string;
+  cwd: string;
+  labelPrefix: string;
+  gh: github.Gh;
+}
+
+// gg work approve: a person's answer to the Ticket's live Approval Request, as their own act under their gh login
+// (ADR 0003). Stub until #708's Green.
+export async function approve(options: ApproveOptions): Promise<string> {
+  return Promise.resolve(options.outcome.slice(0, 0));
+}
+
 // The record states a person hands back or resolves: each end a hold, a fault, an abandonment or a stopping end lands
 // in (owner, 2026-11-06).
 const STOPPED_STATES = [labels.NEEDS_HUMAN, 'needs-replan', 'held', 'fault', 'abandoned'];

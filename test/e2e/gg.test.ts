@@ -104,7 +104,10 @@ for (const [verb, flag, owner] of [
   ['done', '--at', 'resume'],
   ['abandon', '--at', 'resume'],
   ['done', '--reply', 'resume'],
-  ['abandon', '--reply-file', 'resume'],
+  ['abandon', '--reply-file', 'resume and approve'],
+  ['approve', '--at', 'resume'],
+  ['approve', '--reply', 'resume'],
+  ['approve', '--close', 'done'],
 ])
   test(`gg work ${verb} refuses ${flag}, which only work ${owner} takes`, () => {
     const result = gg('work', verb!, '1', flag!, ...(flag === '--close' ? [] : ['publish']));
@@ -124,6 +127,14 @@ test('gg work resume with both --reply and --reply-file prints usage', () => {
   const result = gg('work', 'resume', '1', '--at', 'green', '--reply', 'a', '--reply-file', 'b.md');
   assert.equal(result.status, 1);
   assert.match(result.stderr, /^gg work: work resume takes --reply or --reply-file, not both\n/);
+  assertUsage(result.stderr);
+});
+
+// #708: an answer names the outcome the request declares.
+test('gg work approve without an outcome prints usage', () => {
+  const result = gg('work', 'approve', '1');
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /^gg work: work approve takes an outcome\n/);
   assertUsage(result.stderr);
 });
 
@@ -205,6 +216,16 @@ test('gg work resume --reply-file names a file it cannot read, and creates no St
   const { repo, ggIn } = tempRepo(t, MACHINE_SETTINGS);
   const missing = join(repo, 'no-reply.md');
   const result = ggIn('work', 'resume', '1', '--at', 'green', '--reply-file', missing);
+  assert.equal(result.status, 1, result.stderr);
+  assert.ok(result.stderr.includes(missing), result.stderr);
+  assert.equal(existsSync(join(repo, '.git', 'gg')), false, 'no gg directory under .git');
+});
+
+// #708: as for resume, the reply file is read before gg touches the repository or GitHub.
+test('gg work approve --reply-file names a file it cannot read, and creates no State Database', (t) => {
+  const { repo, ggIn } = tempRepo(t, MACHINE_SETTINGS);
+  const missing = join(repo, 'no-reply.md');
+  const result = ggIn('work', 'approve', '1', 'approved', '--reply-file', missing);
   assert.equal(result.status, 1, result.stderr);
   assert.ok(result.stderr.includes(missing), result.stderr);
   assert.equal(existsSync(join(repo, '.git', 'gg')), false, 'no gg directory under .git');
