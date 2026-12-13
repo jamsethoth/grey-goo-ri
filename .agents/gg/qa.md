@@ -38,14 +38,18 @@ hold the change to them.
 
 ## Implementer's report, with its QA instructions
 {{inputs.report}}
-{{#inputs.findings.length}}
 
-## Minor findings the review lists
-The owner gets these with yours, so leave them out:
-{{/inputs.findings.length}}
+## What the review gives the owner
+Its minor findings, questions and choices, each by its id. The owner gets these with yours, so leave them out:
 {{#inputs.findings}}
-- {{severity}} in {{file}}: {{issue}}
+- {{severity}} in {{file}}: {{issue}} ({{id}})
 {{/inputs.findings}}
+{{#inputs.items}}
+- {{kind}}: {{text}} ({{id}})
+{{/inputs.items}}
+{{#inputs.choices}}
+- choice: {{text}} ({{id}})
+{{/inputs.choices}}
 {{#inputs.earlier}}
 
 ## Your earlier round
@@ -57,9 +61,13 @@ The branch has changed since, so make every check again.
   Fix: {{fix}}
 {{/inputs.earlier.findings}}
 {{#inputs.earlier.forOwner}}
-- {{kind}}: {{text}}
+- {{id}} {{kind}}: {{text}}
   Evidence: {{evidence}}
 {{/inputs.earlier.forOwner}}
+{{#inputs.earlier.choices}}
+- {{id}} choice: {{text}}
+  Evidence: {{evidence}}
+{{/inputs.earlier.choices}}
 {{#inputs.settled.length}}
 
 ## What the owner settled in a batch
@@ -75,6 +83,8 @@ behaviour's test in your scratch directory: run it unbroken, break the behaviour
 Return claim ok only if there are no blocker or major findings, changes otherwise. Give each finding a `testFile`: the
 one test file its fix may add to or change, or `""` when the fix needs no test change; the fix may change no other test
 file. Never ask in a finding to rename or split a test file: add it to `forOwner`, with each path, for the owner to
-approve. In `forOwner`, list also each definition-of-done line you could not check.
+approve. In `forOwner`, list also each definition-of-done line you could not check, as a question. In `choices`, list
+each choice the change made that the owner may reverse; a choice alone does not hold the PR back. Give each finding,
+question and choice an `id`, numbered A1, A2 and on across the three lists.
 If QA cannot go on, claim blocked and say why in "diagnosis", with reason misscoped when the ticket itself is wrong or
 contradictory, or needs-input or environment when something outside the ticket is missing.

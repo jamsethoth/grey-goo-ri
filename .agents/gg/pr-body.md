@@ -12,6 +12,24 @@ Closes #{{ticket.number}}
 - [{{#met}}x{{/met}}{{^met}} {{/met}}] {{item}}{{#evidence}} — {{evidence}}{{/evidence}}
 {{/outOfScope}}
 {{/report.definitionOfDone}}
+{{#choices.length}}
+
+## Choices the review found the change made
+The owner may reverse any of these.
+{{/choices.length}}
+{{#choices}}
+- {{text}}
+  Evidence: {{evidence}}
+{{/choices}}
+{{#qaChoices.length}}
+
+## Choices QA found the change made
+The owner may reverse any of these.
+{{/qaChoices.length}}
+{{#qaChoices}}
+- {{text}}
+  Evidence: {{evidence}}
+{{/qaChoices}}
 
 ## TDD evidence
 {{#red}}

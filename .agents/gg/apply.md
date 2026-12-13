@@ -33,7 +33,7 @@ You are on branch {{ticket.branch}}, created from {{baseBranch}}. Work only here
 ## Review findings
 {{/inputs.findings.length}}
 {{#inputs.findings}}
-- {{severity}} in {{file}}: {{issue}}
+- {{id}} {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
 {{/inputs.findings}}
 {{#inputs.qaFindings.length}}
@@ -41,27 +41,40 @@ You are on branch {{ticket.branch}}, created from {{baseBranch}}. Work only here
 ## QA findings
 {{/inputs.qaFindings.length}}
 {{#inputs.qaFindings}}
-- {{severity}} in {{file}}: {{issue}}
+- {{id}} {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
 {{/inputs.qaFindings}}
 {{#inputs.reply}}
 
 ## The owner's decisions on the review and QA
-The owner read the minor findings of the review and QA, and the items flagged for them:
+The owner read the minor findings of the review and QA, each by its id, and the questions and choices flagged for
+them:
 {{#inputs.items}}
-- {{kind}}: {{text}}
+- {{id}} {{kind}}: {{text}}
   Evidence: {{evidence}}
 {{/inputs.items}}
+{{#inputs.choices}}
+- {{id}} choice: {{text}}
+  Evidence: {{evidence}}
+{{/inputs.choices}}
 {{#inputs.qaItems}}
-- {{kind}}: {{text}}
+- {{id}} {{kind}}: {{text}}
   Evidence: {{evidence}}
 {{/inputs.qaItems}}
+{{#inputs.qaChoices}}
+- {{id}} choice: {{text}}
+  Evidence: {{evidence}}
+{{/inputs.qaChoices}}
 
 and replied:
 
 ```
 {{inputs.reply.reply}}
 ```
+
+Before any edit, hold the reply to these ids. If it names an id that no finding or item above has, or leaves out one
+that is above, change nothing and claim blocked with reason `unclear-reply`, saying in "diagnosis" which ids it names
+that the batch lacks and which it leaves out: the owner gets the batch again with your diagnosis.
 
 Apply what the reply decides. Leave a minor finding the reply does not ask to fix as it is.
 Give in `settled` each finding and item above that the reply decides: as its `item`, its line above without the dash,

@@ -49,7 +49,7 @@ hold the change to them.
 {{#inputs.report.forOwner.length}}
 
 ## Items the implementer flagged for the owner
-Copy into your `forOwner` each one the diff still leaves open:
+Copy each one the diff still leaves open, a question into your `forOwner` and a choice into your `choices`:
 {{/inputs.report.forOwner.length}}
 {{#inputs.report.forOwner}}
 - {{kind}}: {{text}}
@@ -58,12 +58,16 @@ Copy into your `forOwner` each one the diff still leaves open:
 {{#inputs.earlier}}
 
 ## Items left for the owner by your earlier review
-Restate in your `forOwner` each item below that neither the owner's reply nor the diff has settled.
+Restate in your `forOwner` or `choices` each item below that neither the owner's reply nor the diff has settled.
 {{/inputs.earlier}}
 {{#inputs.earlier.forOwner}}
 - {{kind}}: {{text}}
   Evidence: {{evidence}}
 {{/inputs.earlier.forOwner}}
+{{#inputs.earlier.choices}}
+- choice: {{text}}
+  Evidence: {{evidence}}
+{{/inputs.earlier.choices}}
 {{#inputs.qa}}
 
 ## The last QA round
@@ -81,6 +85,10 @@ Claim {{inputs.qa.claim}}: {{inputs.qa.summary}}
 - {{kind}}: {{text}}
   Evidence: {{evidence}}
 {{/inputs.qa.forOwner}}
+{{#inputs.qa.choices}}
+- choice: {{text}}
+  Evidence: {{evidence}}
+{{/inputs.qa.choices}}
 {{#inputs.settled.length}}
 
 ## What the owner settled in a batch
@@ -150,10 +158,11 @@ that the "test:" commit's tests failed before implementation and pass now (the e
 those tests actually exercise the ticket's behaviour and were not weakened afterwards. That evidence assumes each test is
 deterministic: report as a finding any new or changed test that depends on
 sleep, wall-clock time, randomness, network, test order or shared state.
-Return claim ok only if there are no blocker or major findings, changes otherwise. In `forOwner`, list each choice
-the change made that the owner may reverse and each open question, the implementer's and your earlier review's still
-open among them. A choice is never a change to the ticket's scope or a Definition of done line: one built without the
-owner's answer is a major finding. Set
+Return claim ok only if there are no blocker or major findings, changes otherwise. In `forOwner`, list each open
+question, and in `choices` each choice the change made that the owner may reverse, the implementer's and your earlier
+review's still open among them; a choice alone does not hold the PR back. Give each finding, question and choice an
+`id`, numbered R1, R2 and on across the three lists. A choice is never a change to the ticket's scope or a Definition
+of done line: one built without the owner's answer is a major finding. Set
 `needsTest: true` when the change needed a test that red did not write. Give each finding a `testFile`: the one test
 file its fix may add to or change, or `""` when the fix needs no test change; the fix may change no other test file.
 Never ask in a finding to rename or split a test file: add it to `forOwner`, with each path, for the owner to approve.
