@@ -64,7 +64,7 @@ Take the first row that fits:
 
 | gg's record | The Ticket's labels | Do |
 | --- | --- | --- |
-| `ready-for-qa` | any | Leave it alone, even when main has moved: gg cannot resume it yet (#640). Tell the owner. |
+| `ready-for-qa` | `gg:state:ready-for-qa`, with no other `gg:state:` label and no Await Label | gg can review it again after a merge of main: step 7. |
 | `needs-human`, `held` or `fault` | `gg:state:needs-human`, with no other `gg:state:` label and no Await Label; or no `gg:state:` label but `gg:state:in-progress` | gg stopped it, even when an Await Label is there: step 7. |
 | `needs-replan` | `gg:state:needs-replan`, with no other `gg:state:` label and no Await Label; or no `gg:state:` label but `gg:state:in-progress` | The same. |
 | any | a `gg:state:` label other than `gg:state:in-progress` | Leave it alone, even with an Await Label: take the label as set by a person, so the Ticket is theirs to take further. Tell the owner. |
@@ -201,7 +201,9 @@ says that it replaces an earlier one, gg did not take the answer you posted: say
 
 ## 7. Hand a stopped Ticket back
 
-gg stopped the Ticket. It goes on only as the owner says, and only in one of the ways below.
+gg stopped the Ticket. It goes on only as the owner says, and only in one of the ways below. A `ready-for-qa` Ticket
+waits for the owner's QA and takes only the "Merge main and review again" row: words for its Agents stay a `gg work
+resume` the owner runs by hand.
 
 First show the owner the reason step 1's command printed, and gg's newest comment. When the stop's own label is not
 there, say that the comment can be from before this stop. When the owner stopped the Ticket themselves with a `replan`

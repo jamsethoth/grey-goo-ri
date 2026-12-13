@@ -71,7 +71,11 @@ export async function abandon({ ticket, commonDir, cwd, labelPrefix, gh, locks }
 // The record states a person hands back or resolves: each end a hold, a fault, an abandonment or a stopping end lands
 // in (owner, 2026-11-06).
 const STOPPED_STATES = [labels.NEEDS_HUMAN, 'needs-replan', 'held', 'fault', 'abandoned'];
-const stoppedList = `${STOPPED_STATES.slice(0, -1).join(', ')} or ${STOPPED_STATES.at(-1)}`;
+// A ready-for-qa Ticket also resumes, so a branch merged with main after it is reviewed again (#640).
+const RESUMABLE_STATES = [...STOPPED_STATES, 'ready-for-qa'];
+const listed = (states: string[]) => `${states.slice(0, -1).join(', ')} or ${states.at(-1)}`;
+const stoppedList = listed(STOPPED_STATES);
+const resumableList = listed(RESUMABLE_STATES);
 
 // A Pending Ticket waits for a Decision or a cleanup confirmation with its record still active (L11, J6).
 const isPending = (executionRecord: record.ExecutionRecord) =>
@@ -230,9 +234,9 @@ async function reposition(options: ResumeOptions): Promise<void> {
   const database = deps.database ?? stateDatabase;
   const executionRecord = database.load(commonDir, 'ticket', ticket);
   if (!executionRecord) throw new Error(`Ticket ${ticket} has no Execution Record to resume`);
-  if (!STOPPED_STATES.includes(executionRecord.state))
+  if (!RESUMABLE_STATES.includes(executionRecord.state))
     throw new Error(
-      `Ticket ${ticket} is ${executionRecord.state}; gg work resume takes a Ticket that is ${stoppedList}`,
+      `Ticket ${ticket} is ${executionRecord.state}; gg work resume takes a Ticket that is ${resumableList}`,
     );
   const why = unenterable(executionRecord, options);
   if (why) throw new Error(why);
