@@ -50,7 +50,7 @@ Then read gg's own record of the Ticket: its state, and why gg stopped it. This 
 the labels can be behind it: a stop after a resume can change none.
 
 ```
-node --input-type=module -e "import { load } from './lib/record.ts'; const r = load('.git', 'ticket', <ticket>); console.log(r?.state, '-', r?.terminalReason?.text, r?.terminalStop?.detail ?? '', r?.terminalStop?.error ?? '')"
+node --input-type=module -e "import { load } from './lib/record.ts'; const r = load('.git', 'ticket', <ticket>); console.log(r?.state, '-', r?.terminalReason?.text, r?.terminalStop?.detail ?? '', r?.terminalStop?.error ?? '', r?.terminalStop?.advice ?? '')"
 ```
 
 It prints `undefined` for a reason that is not there. An `active` record with a reason is an end gg has not finished: it
@@ -217,7 +217,7 @@ gg stopped the Ticket. It goes on only as the owner says, and only in one of the
 waits for the owner's QA and takes only the "Merge main and review again" row: words for its Agents stay a `gg work
 resume` the owner runs by hand.
 
-First show the owner the reason step 1's command printed. When the owner stopped the Ticket themselves with a
+First show the owner the reason and advice step 1's command printed. When the owner stopped the Ticket themselves with a
 `replan` answer, say so.
 
 Then look at the Ticket's worktree, the one on a `ticket/<ticket>-` branch, at main and at the PR:

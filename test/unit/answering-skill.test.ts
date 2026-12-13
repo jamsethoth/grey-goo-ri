@@ -233,6 +233,7 @@ test("no step reads the Ticket's comments or looks for gg's comment among them",
 test("step 1 reads gg's record and the Ticket's labels, and no comments, to pick its route", () => {
   const step1 = stepText(1);
   assert.match(step1, /load\('\.git', 'ticket', <ticket>\)/, "step 1 reads gg's record");
+  assert.match(step1, /r\?\.terminalStop\?\.advice/, "step 1 prints a stop's advice, which gg's stop comment held");
   const fields = ghCommandsIn(step1)
     .filter((command) => command.startsWith('gh issue view'))
     .map((command) => (/--json\s+(\S+)/.exec(command)?.[1] ?? '').split(','));
