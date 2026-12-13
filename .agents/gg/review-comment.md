@@ -9,7 +9,7 @@ _{{agent.harness}} {{agent.model}} ({{agent.effort}}), persona {{agent.persona}}
 - TDD evidence OK: {{#review.response.redGreenEvidenceOk}}yes{{/review.response.redGreenEvidenceOk}}{{^review.response.redGreenEvidenceOk}}no{{/review.response.redGreenEvidenceOk}}
 {{#review.response.findings}}
 
-**{{severity}}**
+**{{id}} {{severity}}**
 ```
 {{file}}
 ```

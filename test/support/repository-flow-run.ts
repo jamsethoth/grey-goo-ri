@@ -174,16 +174,30 @@ export const forOwner = (kind: 'choice' | 'question', itemText: string) => ({
   evidence: `the evidence for ${itemText}`,
 });
 
+// A choice the change made, as the review and QA schemas list it apart from their questions (#699 Q2 A).
+export const choice = (itemText: string) => ({ text: itemText, evidence: `the evidence for ${itemText}` });
+
 // `ownerSettled` is what a Visit that applies the owner's batch lists: each item the reply decides, with their words.
 export const greenResponse = (
   items: ReturnType<typeof forOwner>[] = [],
   testFiles: string[] = [],
   ownerSettled: { item: string; answer: string }[] = [],
 ) => exampleRun.greenResponse({ forOwner: items, testFiles, settled: ownerSettled });
-export const reviewResponse = (
-  claim: string,
-  { findings = [], items = [] }: { findings?: object[]; items?: ReturnType<typeof forOwner>[] } = {},
-) => exampleRun.reviewResponse(claim, { findings, forOwner: items });
+
+// The lists of a review's or QA's batch items, each item given the id its Agent numbers it by when the case gives none:
+// `R1`, `R2` for the review's, `A1` for QA's, over its findings, then its questions, then its choices (#699 Q3 A).
+interface BatchLists {
+  findings?: object[];
+  items?: object[];
+  choices?: ReturnType<typeof choice>[];
+}
+function numbered(prefix: string, { findings = [], items = [], choices = [] }: BatchLists) {
+  let count = 0;
+  const number = (list: object[]): object[] => list.map((item) => ({ id: `${prefix}${(count += 1)}`, ...item }));
+  return { findings: number(findings), forOwner: number(items), choices: number(choices) };
+}
+export const reviewResponse = (claim: string, lists: BatchLists = {}) =>
+  exampleRun.reviewResponse(claim, numbered('R', lists));
 export const minor = (issue: string) => ({
   severity: 'minor',
   file: 'lib/add.mjs',
@@ -202,12 +216,8 @@ export const qaCheck = (item: string, result: 'pass' | 'fail' | 'unverified' = '
 });
 export const qaResponse = (
   claim: string,
-  {
-    checks = [qaCheck('add returns the sum')],
-    findings = [],
-    items = [],
-  }: { checks?: ReturnType<typeof qaCheck>[]; findings?: object[]; items?: ReturnType<typeof forOwner>[] } = {},
-) => ({ claim, reason: 'none', summary: `QA says ${claim}.`, checks, findings, forOwner: items, diagnosis: '' });
+  { checks = [qaCheck('add returns the sum')], ...lists }: { checks?: ReturnType<typeof qaCheck>[] } & BatchLists = {},
+) => ({ claim, reason: 'none', summary: `QA says ${claim}.`, checks, ...numbered('A', lists), diagnosis: '' });
 // QA's Visit `visit` answering `response`.
 export const qaAnswers = (visit: number, response: object) => ({
   [exampleRun.call('qa', visit, 'qa')]: { files: {}, response },

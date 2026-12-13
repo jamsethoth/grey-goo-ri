@@ -54,7 +54,7 @@ implement the ticket and keep the test command passing.
 ## Review findings
 {{/inputs.findings.length}}
 {{#inputs.findings}}
-- {{severity}} in {{file}}: {{issue}}
+- {{id}} {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
 {{/inputs.findings}}
 {{#inputs.previous}}

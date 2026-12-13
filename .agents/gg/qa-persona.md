@@ -42,7 +42,7 @@ Run only the test files the change adds or changes, and your own.
 - A run that times out is a result: record it, and do not run it again.
 - Never commit, push or change a branch, in the scratch directory either.
 - Do not report again a minor finding the owner declined, or ask again about a line the owner said they checked.
-- Leave out a minor finding the review already lists: the owner gets both lists in one batch.
+- Leave out a minor finding, question or choice the review already lists: the owner gets both in one batch.
 
 ## Severity
 
@@ -75,4 +75,9 @@ Visit with one reason, and `diagnosis` says why:
 - `forOwner`: each Definition of done line you could not check, as a `question`: the line and what the owner should
   look at, and as its `evidence` why you could not check it; and each test file rename or split above. It goes to the
   owner before the PR is ready. Any other check you could not make stays in `checks` alone.
+- `choices`: each choice the change made that the owner may reverse, with its `evidence`, that the review has not
+  listed already. A choice alone does not hold the PR back: it goes to the PR description.
 - `diagnosis`: empty unless your claim is `blocked`; then why QA cannot go on.
+
+Give each finding, question and choice an `id`, A1, A2 and on, numbered across the three lists: the owner answers
+the batch by it.

@@ -59,6 +59,11 @@
         { "id": "ask", "do": "await-approval", "decisions": ["apply", "accept"] }
       ]
     },
+    "say-unclear": {
+      "actions": [
+        { "id": "post", "do": "comment", "target": "ticket", "body": "unclear-reply-comment.md" }
+      ]
+    },
     "base-check": {
       "actions": [
         { "id": "setup", "do": "check", "kind": "command", "command": "setup" },
@@ -101,7 +106,8 @@
         { "id": "commit", "do": "commit", "type": "feat" },
         { "id": "push", "do": "push" },
         { "id": "pr", "do": "pr-upsert", "body": "pr-body.md",
-          "with": { "report": "green.response", "red": "inputs.red", "green": "test.evidence", "redReport": "inputs.redReport" } }
+          "with": { "report": "green.response", "red": "inputs.red", "green": "test.evidence", "redReport": "inputs.redReport",
+            "choices": "inputs.choices", "qaChoices": "inputs.qaChoices" } }
       ],
       "recover": { "max": 1, "brief": "recover.md" },
       "passed": [],
@@ -124,7 +130,8 @@
         { "id": "commit", "do": "commit", "type": "fix" },
         { "id": "push", "do": "push" },
         { "id": "pr", "do": "pr-upsert", "body": "pr-body.md",
-          "with": { "report": "fix.response", "red": "inputs.red", "green": "test.evidence", "redReport": "inputs.redReport" } }
+          "with": { "report": "fix.response", "red": "inputs.red", "green": "test.evidence", "redReport": "inputs.redReport",
+            "choices": "inputs.choices", "qaChoices": "inputs.qaChoices" } }
       ],
       "recover": { "max": 1, "brief": "recover.md" },
       "passed": [],
@@ -146,13 +153,15 @@
         { "id": "commit", "do": "commit", "type": "fix" },
         { "id": "push", "do": "push" },
         { "id": "pr", "do": "pr-upsert", "body": "pr-body.md",
-          "with": { "report": "fix.response", "red": "inputs.red", "green": "test.evidence", "redReport": "inputs.redReport" } }
+          "with": { "report": "fix.response", "red": "inputs.red", "green": "test.evidence", "redReport": "inputs.redReport",
+            "choices": "inputs.choices", "qaChoices": "inputs.qaChoices" } }
       ],
       "recover": { "max": 1, "brief": "recover.md" },
       "passed": [],
       "failed": [],
       "stopped": [
-        { "when": { "response.reason": "misscoped" }, "outcome": "misscoped" }
+        { "when": { "response.reason": "misscoped" }, "outcome": "misscoped" },
+        { "when": { "response.reason": "unclear-reply" }, "outcome": "unclear-reply" }
       ]
     },
     "review": {
@@ -173,7 +182,8 @@
         { "id": "repeat", "do": "check", "kind": "repeat", "list": "response.findings", "fields": ["file", "severity", "issue"] },
         { "id": "comment", "do": "comment", "target": "pr", "body": "review-comment.md" },
         { "id": "pr", "do": "pr-upsert", "body": "pr-body.md",
-          "with": { "report": "inputs.report", "red": "inputs.red", "green": "inputs.green", "redReport": "inputs.redReport" } }
+          "with": { "report": "inputs.report", "red": "inputs.red", "green": "inputs.green", "redReport": "inputs.redReport",
+            "choices": "review.response.choices", "qaChoices": "inputs.qa.choices" } }
       ],
       "passed": [
         { "when": { "claim": "ok", "check.review-pass": "passed" }, "outcome": "ok" },
@@ -218,7 +228,8 @@
       "actions": [
         { "id": "test", "do": "check", "kind": "command", "command": "ci" },
         { "id": "pr", "do": "pr-upsert", "body": "pr-body.md",
-          "with": { "report": "inputs.report", "red": "inputs.red", "green": "inputs.green", "redReport": "inputs.redReport" } },
+          "with": { "report": "inputs.report", "red": "inputs.red", "green": "inputs.green", "redReport": "inputs.redReport",
+            "choices": "inputs.choices", "qaChoices": "inputs.qaChoices" } },
         { "id": "pr-ready", "do": "pr-ready" }
       ],
       "passed": [],
@@ -234,7 +245,7 @@
   },
   "flows": {
     "default": {
-      "actionCap": 300,
+      "actionCap": 310,
       "ticket": {
         "entry": "baseline",
         "routes": {
@@ -284,6 +295,8 @@
               "red": { "from": ["red.red-check.evidence", "senior-red.red-check.evidence"], "optional": true },
               "findings": { "from": "reviewer.review.response.findings", "optional": true },
               "previous": { "from": "green.rescue", "optional": true },
+              "choices": { "from": "reviewer.review.response.choices", "optional": true },
+              "qaChoices": { "from": "qa.qa.response.choices", "optional": true },
               "redReport": { "from": ["red.red.response", "senior-red.red.response"] }
             },
             "route": {
@@ -303,6 +316,8 @@
               "red": { "from": ["red.red-check.evidence", "senior-red.red-check.evidence"], "optional": true },
               "findings": { "from": "reviewer.review.response.findings", "optional": true },
               "previous": { "from": "green.rescue", "optional": true },
+              "choices": { "from": "reviewer.review.response.choices", "optional": true },
+              "qaChoices": { "from": "qa.qa.response.choices", "optional": true },
               "redReport": { "from": ["red.red.response", "senior-red.red.response"] }
             },
             "route": {
@@ -344,12 +359,13 @@
               "redReport": { "from": ["red.red.response", "senior-red.red.response"] },
               "findings": { "from": "reviewer.review.response.findings" },
               "items": { "from": "reviewer.review.response.forOwner" },
+              "choices": { "from": "reviewer.review.response.choices" },
               "earlier": { "from": "qa.qa.response", "optional": true },
               "settled": { "from": ["apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true }
             },
             "route": {
               "ok": "publish",
-              "batch": "owner-review",
+              "batch": { "to": "owner-review", "max": 3, "exhausted": "publish" },
               "changes": { "to": "implementer-fix", "max": 2, "exhausted": "senior-dev" },
               "repeat": { "to": "senior-dev", "max": 1, "exhausted": { "end": "needs-human" } }
             }
@@ -376,7 +392,9 @@
               "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence", "apply-decisions.test.evidence", "senior-apply.test.evidence"] },
               "findings": { "from": ["reviewer.review.response.findings", "qa.qa.response.findings"] },
               "testFiles": { "from": ["reviewer.review.response.findings", "qa.qa.response.findings"], "pick": "testFile" },
-              "previous": { "from": ["implementer-fix.rescue", "senior-red.rescue"], "optional": true }
+              "previous": { "from": ["implementer-fix.rescue", "senior-red.rescue"], "optional": true },
+              "choices": { "from": "reviewer.review.response.choices", "optional": true },
+              "qaChoices": { "from": "qa.qa.response.choices", "optional": true }
             },
             "route": { "ok": "reviewer", "failed": "senior-dev" }
           },
@@ -392,21 +410,39 @@
               "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence", "apply-decisions.test.evidence", "senior-apply.test.evidence"] },
               "findings": { "from": ["reviewer.review.response.findings", "qa.qa.response.findings"] },
               "testFiles": { "from": ["reviewer.review.response.findings", "qa.qa.response.findings"], "pick": "testFile" },
-              "previous": { "from": ["implementer-fix.rescue", "senior-red.rescue"], "optional": true }
+              "previous": { "from": ["implementer-fix.rescue", "senior-red.rescue"], "optional": true },
+              "choices": { "from": "reviewer.review.response.choices", "optional": true },
+              "qaChoices": { "from": "qa.qa.response.choices", "optional": true }
             },
             "route": { "ok": "reviewer" }
           },
           "owner-review": {
             "procedure": "ask-batch",
-            "max": 2,
-            "exhausted": "publish",
+            "max": 4,
+            "exhausted": { "end": "needs-human" },
             "inputs": {
               "findings": { "from": "reviewer.review.response.findings" },
               "items": { "from": "reviewer.review.response.forOwner" },
               "qaFindings": { "from": "qa.qa.response.findings" },
-              "qaItems": { "from": "qa.qa.response.forOwner" }
+              "qaItems": { "from": "qa.qa.response.forOwner" },
+              "choices": { "from": "reviewer.review.response.choices" },
+              "qaChoices": { "from": "qa.qa.response.choices" }
             },
             "route": { "apply": "apply-decisions", "accept": "publish" }
+          },
+          "reply-unclear": {
+            "procedure": "say-unclear",
+            "inputs": {
+              "why": { "from": ["apply-decisions.fix.response", "senior-apply.fix.response"] },
+              "reply": { "from": "owner-review.ask.decision" },
+              "findings": { "from": "reviewer.review.response.findings" },
+              "items": { "from": "reviewer.review.response.forOwner" },
+              "qaFindings": { "from": "qa.qa.response.findings" },
+              "qaItems": { "from": "qa.qa.response.forOwner" },
+              "choices": { "from": "reviewer.review.response.choices" },
+              "qaChoices": { "from": "qa.qa.response.choices" }
+            },
+            "route": { "ok": "owner-review" }
           },
           "apply-decisions": {
             "use": "implementer",
@@ -421,10 +457,12 @@
               "items": { "from": "reviewer.review.response.forOwner", "optional": true },
               "qaFindings": { "from": "qa.qa.response.findings" },
               "qaItems": { "from": "qa.qa.response.forOwner" },
+              "choices": { "from": "reviewer.review.response.choices" },
+              "qaChoices": { "from": "qa.qa.response.choices" },
               "settled": { "from": ["apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
               "previous": { "from": "apply-decisions.rescue", "optional": true }
             },
-            "route": { "ok": "reviewer", "failed": "senior-apply" }
+            "route": { "ok": "reviewer", "failed": "senior-apply", "unclear-reply": "reply-unclear" }
           },
           "senior-apply": {
             "use": "senior",
@@ -441,10 +479,12 @@
               "items": { "from": "reviewer.review.response.forOwner", "optional": true },
               "qaFindings": { "from": "qa.qa.response.findings" },
               "qaItems": { "from": "qa.qa.response.forOwner" },
+              "choices": { "from": "reviewer.review.response.choices" },
+              "qaChoices": { "from": "qa.qa.response.choices" },
               "settled": { "from": ["apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
               "previous": { "from": "apply-decisions.rescue", "optional": true }
             },
-            "route": { "ok": "reviewer" }
+            "route": { "ok": "reviewer", "unclear-reply": "reply-unclear" }
           },
           "publish": {
             "procedure": "publish",
@@ -452,7 +492,9 @@
               "report": { "from": ["green.green.response", "senior-green.green.response", "implementer-fix.fix.response", "senior-dev.fix.response", "apply-decisions.fix.response", "senior-apply.fix.response"] },
               "red": { "from": ["red.red-check.evidence", "senior-red.red-check.evidence"], "optional": true },
               "redReport": { "from": ["red.red.response", "senior-red.red.response"] },
-              "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence", "apply-decisions.test.evidence", "senior-apply.test.evidence"] }
+              "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence", "apply-decisions.test.evidence", "senior-apply.test.evidence"] },
+              "choices": { "from": "reviewer.review.response.choices" },
+              "qaChoices": { "from": "qa.qa.response.choices" }
             },
             "route": { "ok": "ready-check" }
           },

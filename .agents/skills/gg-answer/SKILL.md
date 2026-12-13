@@ -96,9 +96,9 @@ git -C <worktree> rev-list --count HEAD..origin/main
 - **There is no such worktree, or the status prints anything:** merge nothing, tell the owner, and end.
 - **The count is 0:** main has not moved. Go to step 3.
 - **Otherwise:** show the owner the request first (step 3), and say that main has moved, so this request is dropped and
-  a new review runs. gg asks at `owner-review` twice at most. The request's Pending Instance ends in
-  `:owner-review:<visit>:<number>`; when the visit is 2, say also that the new review, if it passes, publishes without
-  asking.
+  a new review runs. Whether gg then asks again, publishes or holds the Ticket for a person, the Bounds on
+  `owner-review` and on QA's route into it in `.agents/gg/gg.json` decide; do not predict it from the Pending Instance's
+  visit number, which counts each re-ask after an unclear reply too.
 
 Merge and push:
 

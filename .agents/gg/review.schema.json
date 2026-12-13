@@ -12,13 +12,14 @@
       "items": {
         "type": "object",
         "properties": {
+          "id": { "type": "string" },
           "severity": { "type": "string", "enum": ["blocker", "major", "minor"] },
           "file": { "type": "string" },
           "issue": { "type": "string" },
           "fix": { "type": "string" },
           "testFile": { "type": "string" }
         },
-        "required": ["severity", "file", "issue", "fix", "testFile"],
+        "required": ["id", "severity", "file", "issue", "fix", "testFile"],
         "additionalProperties": false
       }
     },
@@ -27,16 +28,30 @@
       "items": {
         "type": "object",
         "properties": {
-          "kind": { "type": "string", "enum": ["choice", "question"] },
+          "id": { "type": "string" },
+          "kind": { "type": "string", "enum": ["question"] },
           "text": { "type": "string" },
           "evidence": { "type": "string" }
         },
-        "required": ["kind", "text", "evidence"],
+        "required": ["id", "kind", "text", "evidence"],
+        "additionalProperties": false
+      }
+    },
+    "choices": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "text": { "type": "string" },
+          "evidence": { "type": "string" }
+        },
+        "required": ["id", "text", "evidence"],
         "additionalProperties": false
       }
     },
     "diagnosis": { "type": "string" }
   },
-  "required": ["claim", "reason", "summary", "definitionOfDoneMet", "redGreenEvidenceOk", "needsTest", "findings", "diagnosis", "forOwner"],
+  "required": ["claim", "reason", "summary", "definitionOfDoneMet", "redGreenEvidenceOk", "needsTest", "findings", "diagnosis", "forOwner", "choices"],
   "additionalProperties": false
 }

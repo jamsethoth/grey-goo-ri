@@ -21,7 +21,7 @@ _No checks._
 {{/qa.response.checks}}
 {{#qa.response.findings}}
 
-**{{severity}}**
+**{{id}} {{severity}}**
 ```
 {{file}}
 ```
@@ -44,7 +44,7 @@ _No findings._
 {{#qa.response.forOwner}}
 
 ```
-{{text}}
+{{id}} {{text}}
 Evidence: {{evidence}}
 ```
 {{/qa.response.forOwner}}

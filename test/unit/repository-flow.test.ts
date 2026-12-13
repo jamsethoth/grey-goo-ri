@@ -9,7 +9,7 @@ import * as repositoryFlow from '../support/repository-flow-run.ts';
 
 // This repository's own Flow (.agents/gg/), run over the fakes: Clarify's question rounds before red, and the owner's
 // batch after a passing review (#613).
-const { answer, applies, call, clarifyResponse, forOwner, minor, question, reviewResponse, settled } = {
+const { answer, applies, call, choice, clarifyResponse, forOwner, minor, question, reviewResponse, settled } = {
   ...repositoryFlow,
   call: exampleRun.call,
 };
@@ -39,7 +39,7 @@ const SCENARIO = {
     ...repositoryFlow.buildPass(
       reviewResponse('ok', {
         findings: [minor('the name add is vague')],
-        items: [forOwner('choice', 'chose a plain function over a class')],
+        choices: [choice('chose a plain function over a class')],
       }),
       repositoryFlow.greenResponse([forOwner('choice', 'chose a plain function over a class')]),
     ),
@@ -167,8 +167,9 @@ test('a Clarify that asks an eleventh round ends at needs-human after ten answer
   assert.equal(exampleRun.visited(fixture).filter((vertex) => vertex === 'owner-questions').length, 10);
 });
 
-// Q3: at most 2 batches; a third passing review with something for the owner publishes.
-test('a passing review with minors after two applied batches publishes without a third batch', async (t) => {
+// #613 Q3 set at most 2 batches; #699 Q4 A raises it to 3, so a reply sent back does not take the last. A fourth
+// passing review with something for the owner publishes.
+test('a passing review with minors after three applied batches publishes without a fourth batch', async (t) => {
   const withMinor = (issue: string) => ({ files: {}, response: reviewResponse('ok', { findings: [minor(issue)] }) });
   const fixture = await repositoryFlow.repositoryFixture(t, {
     [call('clarify', 1, 'clarify')]: { files: {}, response: clarifyResponse([]) },
@@ -177,12 +178,16 @@ test('a passing review with minors after two applied batches publishes without a
     [call('reviewer', 2, 'review')]: withMinor('second minor'),
     ...applies(2),
     [call('reviewer', 3, 'review')]: withMinor('third minor'),
+    ...applies(3),
+    [call('reviewer', 4, 'review')]: withMinor('fourth minor'),
   });
   const { result } = await repositoryFlow.runAnswering(fixture, [
-    answer('owner-review', 'apply', 'Fix the first.'),
-    answer('owner-review', 'apply', 'Fix the second.'),
+    answer('owner-review', 'apply', 'R1 fix'),
+    answer('owner-review', 'apply', 'R1 fix'),
+    answer('owner-review', 'apply', 'R1 fix'),
   ]);
   assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
+  const batch = ['owner-review', 'apply-decisions', 'reviewer', 'ci-check', 'qa'];
   assert.deepEqual(exampleRun.visited(fixture), [
     'baseline',
     'clarify',
@@ -191,16 +196,9 @@ test('a passing review with minors after two applied batches publishes without a
     'reviewer',
     'ci-check',
     'qa',
-    'owner-review',
-    'apply-decisions',
-    'reviewer',
-    'ci-check',
-    'qa',
-    'owner-review',
-    'apply-decisions',
-    'reviewer',
-    'ci-check',
-    'qa',
+    ...batch,
+    ...batch,
+    ...batch,
     ...repositoryFlow.PASSED,
   ]);
 });
@@ -440,9 +438,12 @@ test('an owner decision is read only where it pairs with what its Approval Reque
   });
   assert.ok(gates.includes('owner-review.ask.decision'), `the batch decision is read: ${JSON.stringify(gates)}`);
   assert.deepEqual(misread, []);
+  // #699 Q2 A: a batch that stops for a finding or question lists the choices made too.
   assert.deepEqual(sources(vertices['owner-review']).sort(), [
+    'qa.qa.response.choices',
     'qa.qa.response.findings',
     'qa.qa.response.forOwner',
+    'reviewer.review.response.choices',
     'reviewer.review.response.findings',
     'reviewer.review.response.forOwner',
   ]);
@@ -534,7 +535,7 @@ test("only the owner's reply grants a batch's test change, never a finding, and 
 
 // A list meant to last across Visits is restated by its producer from its own earlier output, as Clarify's is (#613).
 test("an owner item a fix round leaves unsettled reaches the next review's Brief and the batch", async (t) => {
-  const item = forOwner('choice', 'chose a plain function over a class');
+  const item = forOwner('question', 'should add take a list?');
   const fixture = await repositoryFlow.repositoryFixture(t, {
     [call('clarify', 1, 'clarify')]: { files: {}, response: clarifyResponse([]) },
     ...repositoryFlow.buildPass(
@@ -550,7 +551,7 @@ test("an owner item a fix round leaves unsettled reaches the next review's Brief
   const { result } = await repositoryFlow.runAnswering(fixture, [answer('owner-review', 'accept', 'Keep it.')]);
   assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
   const brief = exampleRun.briefOf(fixture, 'reviewer', 2) || '(no such Visit)';
-  assert.ok(brief.includes(`choice: ${item.text}`), `the earlier review's item in:\n${brief}`);
+  assert.ok(brief.includes(`question: ${item.text}`), `the earlier review's item in:\n${brief}`);
   assert.equal(repositoryFlow.ticketComments(fixture, item.text).length, 1, 'the batch comment holds the item');
 });
 
@@ -630,8 +631,8 @@ test("the questions comment gives each option's why, how, benefit, cost and prob
 test('the batch comment gives each item flagged for the owner with its evidence', async (t) => {
   const { fixture } = await runScenario(t);
   const [comment] = repositoryFlow.ticketComments(fixture, 'the name add is vague');
-  const item = forOwner('choice', 'chose a plain function over a class');
-  assert.ok(comment?.includes(`- choice: ${item.text}\n  Evidence: ${item.evidence}`), `the item in:\n${comment}`);
+  const item = choice('chose a plain function over a class');
+  assert.ok(comment?.includes(`${item.text}\n  Evidence: ${item.evidence}`), `the item in:\n${comment}`);
 });
 
 // D2 B: a batch may change the tests the owner's reply asks for; the apply step names them and gg frees only those.
