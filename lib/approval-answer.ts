@@ -58,7 +58,8 @@ export async function answer(options: Answer): Promise<string> {
   const held = executionRecord?.approvalRequest;
   // The request the record holds, live or not, so every refusal past it names what it declares (DoD 2).
   const declared = held ? declaredOutcomes(options, executionRecord.configHash, held.vertex) : [];
-  const declares = held && `request ${held.id} at Vertex ${held.vertex} declares the outcomes ${declared.join(', ')}`;
+  const outcomes = declared.length ? `the outcomes ${declared.join(', ')}` : 'no outcome gg can read';
+  const declares = held && `request ${held.id} at Vertex ${held.vertex} declares ${outcomes}`;
   const request = liveRequest(executionRecord, ticket);
   if (typeof request === 'string') throw new Error(`${none}: ${request}${declares ? `; its ${declares}` : ''}`);
   const { vertex } = request;
@@ -72,9 +73,11 @@ export async function answer(options: Answer): Promise<string> {
     const parsed = names.parse(name);
     return parsed?.family === 'decide' && labels.hasLabel([parsed.vertex], vertex);
   });
-  if (answered.length) throw new Error(`the ${answered.join(', ')} label already answers ${declares}`);
+  if (answered.length)
+    throw new Error(`the ${answered.join(', ')} label already answers Ticket ${ticket}'s request; its ${declares}`);
   const chosen = declared.find((decision) => labels.hasLabel([decision], outcome));
-  if (chosen === undefined) throw new Error(`${declares}, not ${outcome}`);
+  if (chosen === undefined)
+    throw new Error(`${outcome} is not an outcome of Ticket ${ticket}'s request; its ${declares}`);
   const decideLabel = names.decide(vertex, chosen);
   const posted = reply === undefined ? null : await gh.comment(ticket, reply, cwd);
   const failures: string[] = [];

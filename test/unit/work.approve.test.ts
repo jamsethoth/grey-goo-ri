@@ -2,6 +2,7 @@
 // the next gg run reads as it reads one added on GitHub (ADR 0003).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import * as approvalAnswer from '../../lib/approval-answer.ts';
 import * as record from '../../lib/record.ts';
 import * as stateDatabase from '../../lib/state-database/index.ts';
 import * as terminal from '../../lib/terminal.ts';
@@ -74,19 +75,19 @@ const REFUSALS: {
   {
     path: 'the request does not declare the outcome',
     outcome: 'maybe',
-    names: ['maybe', 'approved', 'rejected'],
+    names: ['maybe is not an outcome', 'approved', 'rejected'],
   },
   {
     path: 'a Decide Label already answers the request',
     outcome: 'rejected',
     arrange: ({ fixture }) => fixture.gh.humanAddsLabel(APPROVED_LABEL, OWNER),
-    names: [APPROVED_LABEL, 'approved', 'rejected'],
+    names: [APPROVED_LABEL, "already answers Ticket 15's request", 'approved', 'rejected'],
   },
   {
     path: 'a Decide Label already answers the request, and the outcome is not declared',
     outcome: 'maybe',
     arrange: ({ fixture }) => fixture.gh.humanAddsLabel(APPROVED_LABEL, OWNER),
-    names: [APPROVED_LABEL, 'approved', 'rejected'],
+    names: [APPROVED_LABEL, "already answers Ticket 15's request", 'approved', 'rejected'],
   },
   {
     path: 'the reply file is blank',
@@ -172,4 +173,19 @@ test("a Decide Label that fails after the comment is posted names the comment's 
     },
   );
   assert.equal(fixture.gh.labels.has(APPROVED_LABEL), false);
+});
+
+// A record whose Pinned Configuration gg cannot read declares no outcome approve can match (#708 QA).
+test('gg work approve names no outcome when it cannot read the Pinned Configuration, writing nothing', async (t) => {
+  const { fixture, options } = await pendingApproval.pending(t);
+  const callsBefore = fixture.gh.calls.length;
+  const database = { load: stateDatabase.load, loadPinnedConfiguration: () => null };
+  await assert.rejects(
+    approvalAnswer.answer({ ...options, outcome: 'approved', reply: undefined, database }),
+    new RegExp(
+      "approved is not an outcome of Ticket 15's request; " +
+        String.raw`its request \S+ at Vertex approve declares no outcome gg can read$`,
+    ),
+  );
+  assert.deepEqual(pendingApproval.writesSince(fixture.gh, callsBefore), []);
 });
