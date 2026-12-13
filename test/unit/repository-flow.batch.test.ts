@@ -1,3 +1,4 @@
+import { readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as briefs from '../../lib/briefs.ts';
@@ -93,6 +94,20 @@ test('the decisions batch ends with a reply line that names every id, after ever
     items.every((item) => lineOf(comment, item) < replyLine),
     `the reply line comes after every item in:\n${comment}`,
   );
+});
+
+// #699 Q3 A: an item keeps its id wherever a template shows it, so the owner and each Agent name it alike. Every
+// section over a review's or QA's list, in every template; the implementer's own report.forOwner carries no id.
+test('every template section over review or QA items shows each item by its id', () => {
+  const section =
+    /\{\{#([\w.]*(?:findings|forOwner|choices|items|qaFindings|qaItems|qaChoices))\}\}([\s\S]*?)\{\{\/\1\}\}/g;
+  const templates = readdirSync(new URL('../../.agents/gg/', import.meta.url)).filter((name) => name.endsWith('.md'));
+  const unshown = templates.flatMap((name) =>
+    [...repositoryFlow.text(name).matchAll(section)]
+      .filter(([, list, body]) => !list!.endsWith('report.forOwner') && !body!.includes('{{id}}'))
+      .map(([, list]) => `${name} ${list}`),
+  );
+  assert.deepEqual(unshown, []);
 });
 
 // #699 Q3 A: QA leaves out what the review already gives the owner, so an item both raise is shown once.

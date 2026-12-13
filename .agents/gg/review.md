@@ -61,11 +61,11 @@ Copy each one the diff still leaves open, a question into your `forOwner` and a 
 Restate in your `forOwner` or `choices` each item below that neither the owner's reply nor the diff has settled.
 {{/inputs.earlier}}
 {{#inputs.earlier.forOwner}}
-- {{kind}}: {{text}}
+- {{id}} {{kind}}: {{text}}
   Evidence: {{evidence}}
 {{/inputs.earlier.forOwner}}
 {{#inputs.earlier.choices}}
-- choice: {{text}}
+- {{id}} choice: {{text}}
   Evidence: {{evidence}}
 {{/inputs.earlier.choices}}
 {{#inputs.qa}}
@@ -78,15 +78,15 @@ Claim {{inputs.qa.claim}}: {{inputs.qa.summary}}
   Observed: {{observed}}
 {{/inputs.qa.checks}}
 {{#inputs.qa.findings}}
-- {{severity}} in {{file}}: {{issue}}
+- {{id}} {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
 {{/inputs.qa.findings}}
 {{#inputs.qa.forOwner}}
-- {{kind}}: {{text}}
+- {{id}} {{kind}}: {{text}}
   Evidence: {{evidence}}
 {{/inputs.qa.forOwner}}
 {{#inputs.qa.choices}}
-- choice: {{text}}
+- {{id}} choice: {{text}}
   Evidence: {{evidence}}
 {{/inputs.qa.choices}}
 {{#inputs.settled.length}}
@@ -104,7 +104,7 @@ it is. Do not report again a minor they declined or left, or ask again about an 
 Findings of your earlier review:
 {{/inputs.earlier.findings.length}}
 {{#inputs.earlier.findings}}
-- {{severity}} in {{file}}: {{issue}}
+- {{id}} {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
 {{/inputs.earlier.findings}}
 

@@ -57,7 +57,7 @@ Claim {{inputs.earlier.claim}}: {{inputs.earlier.summary}}
 The branch has changed since, so make every check again.
 {{/inputs.earlier}}
 {{#inputs.earlier.findings}}
-- {{severity}} in {{file}}: {{issue}}
+- {{id}} {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
 {{/inputs.earlier.findings}}
 {{#inputs.earlier.forOwner}}

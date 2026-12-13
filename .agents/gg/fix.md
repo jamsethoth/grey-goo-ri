@@ -33,7 +33,7 @@ You are on branch {{ticket.branch}}, created from {{baseBranch}}. Work only here
 ## Findings of the review or QA
 {{/inputs.findings.length}}
 {{#inputs.findings}}
-- {{severity}} in {{file}}: {{issue}}
+- {{id}} {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
 {{/inputs.findings}}
 {{#inputs.report.change}}

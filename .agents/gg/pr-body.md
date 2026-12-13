@@ -18,7 +18,7 @@ Closes #{{ticket.number}}
 The owner may reverse any of these.
 {{/choices.length}}
 {{#choices}}
-- {{text}}
+- {{id}} {{text}}
   Evidence: {{evidence}}
 {{/choices}}
 {{#qaChoices.length}}
@@ -27,7 +27,7 @@ The owner may reverse any of these.
 The owner may reverse any of these.
 {{/qaChoices.length}}
 {{#qaChoices}}
-- {{text}}
+- {{id}} {{text}}
   Evidence: {{evidence}}
 {{/qaChoices}}
 

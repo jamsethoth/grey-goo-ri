@@ -43,7 +43,7 @@ the two differ.
 The reviewer asked for a test. Its findings:
 {{/inputs.findings.length}}
 {{#inputs.findings}}
-- {{severity}} in {{file}}: {{issue}}
+- {{id}} {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
 {{/inputs.findings}}
 {{#inputs.previous.diagnosis}}
