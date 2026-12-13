@@ -85,7 +85,7 @@ export interface ApproveOptions {
 // (ADR 0003). The reply file is read first, as gg work resume reads its own, so one it cannot read stops it there.
 export async function approve({ replyFile, ...where }: ApproveOptions): Promise<string> {
   const reply = replyFile === undefined ? undefined : resumeNoteGiven({ replyFile });
-  return await approvalAnswer.answer({ ...where, reply });
+  return await approvalAnswer.answer({ ...where, reply, database: stateDatabase });
 }
 
 // The record states a person hands back or resolves: each end a hold, a fault, an abandonment or a stopping end lands

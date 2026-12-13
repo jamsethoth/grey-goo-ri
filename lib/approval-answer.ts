@@ -8,10 +8,9 @@ import type * as github from './github.ts';
 import * as labels from './labels.ts';
 import * as procedures from './procedures.ts';
 import type * as record from './record.ts';
-import * as stateDatabase from './state-database/index.ts';
 
-// What an answer reaches: the State Database for the request, GitHub for the Ticket's labels and the writes, and the
-// reply already read, if the person gave one (#708 Q2 A).
+// What an answer reaches: the State Database for the request and its pinned Flow, GitHub for the Ticket's labels and
+// the writes, and the reply already read, if the person gave one (#708 Q2 A).
 export interface Answer {
   ticket: number;
   outcome: string;
@@ -20,16 +19,14 @@ export interface Answer {
   cwd: string;
   labelPrefix: string;
   gh: github.Gh;
+  database: Pick<record.StateDatabase, 'load' | 'loadPinnedConfiguration'>;
 }
 
 // The outcomes the request's await-approval declares, from the Flow the record pins (X2), so an edit of the Flow since
 // the request changes nothing it accepts.
-function declaredOutcomes(executionRecord: record.ExecutionRecord, commonDir: string, vertex: string): string[] {
+function declaredOutcomes({ database, commonDir }: Answer, configHash: string, vertex: string): string[] {
   // gg saved the Pinned Configuration under the record's Config Hash when the Run started (lib/run.ts).
-  const pinned = stateDatabase.loadPinnedConfiguration(
-    commonDir,
-    executionRecord.configHash,
-  ) as config.PinnedConfiguration | null;
+  const pinned = database.loadPinnedConfiguration(commonDir, configHash) as config.PinnedConfiguration | null;
   const procedure = pinned?.flow.procedures[pinned.flow.ticket.vertices[vertex]?.procedure ?? ''];
   const asking = procedure && procedures.approvalActionOf(procedure.actions);
   return asking ? procedures.decisionsOf(asking) : [];
@@ -49,13 +46,14 @@ function liveRequest(
 
 // gg work approve's checks, then its writes: the comment first, since gg reads the reply's comments when it takes the
 // label, and the Decide Label once it has landed. Every refusal comes before the first write.
-export async function answer({ ticket, outcome, reply, commonDir, cwd, labelPrefix, gh }: Answer): Promise<string> {
+export async function answer(options: Answer): Promise<string> {
+  const { ticket, outcome, reply, commonDir, cwd, labelPrefix, gh, database } = options;
   const none = `Ticket ${ticket} has no live Approval Request`;
-  const executionRecord = stateDatabase.load(commonDir, 'ticket', ticket);
+  const executionRecord = database.load(commonDir, 'ticket', ticket);
   const request = liveRequest(executionRecord, ticket);
   if (typeof request === 'string') throw new Error(`${none}: ${request}`);
   const { vertex } = request;
-  const declared = declaredOutcomes(executionRecord!, commonDir, vertex);
+  const declared = declaredOutcomes(options, executionRecord!.configHash, vertex);
   const declares = `request ${request.id} at Vertex ${vertex} declares the outcomes ${declared.join(', ')}`;
   const names = labels.labelsFor(labelPrefix);
   const issueLabels = gh.labelNames(await gh.viewIssue(ticket, cwd));

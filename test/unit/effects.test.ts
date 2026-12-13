@@ -156,7 +156,8 @@ test('every Effect lib/effects/ exports is the one its persisted name looks up',
 
 const NAMES = EFFECT_NAMES.join('|');
 // The ways a module matches an Effect by its name: a comparison with one, a list of three or more, the lists this
-// ticket removed, or a comment posted by hand. The corrupt-row notice admission posts is no Action's, so not an Effect.
+// ticket removed, or a comment posted by hand. The corrupt-row notice admission posts is no Action's, so not an Effect,
+// nor is the reply gg work approve posts as the person's own act (#708).
 const SCATTERED: [RegExp, string][] = [
   [new RegExp(`\\beffect\\s*[!=]==?\\s*'(?:${NAMES})'`), 'compares an effect with a name'],
   [new RegExp(`'(?:${NAMES})'\\s*,\\s*'(?:${NAMES})'\\s*,\\s*'(?:${NAMES})'`), 'lists effect names'],
@@ -164,9 +165,10 @@ const SCATTERED: [RegExp, string][] = [
   [/\bgh\.comment\(/, 'posts a comment outside the comment Effect'],
 ];
 const scattered = (path: string, text: string) =>
-  SCATTERED.filter(([re, what]) => re.test(text) && !(what.startsWith('posts') && path === 'lib/admission.ts')).map(
-    ([, what]) => `${path} ${what}`,
-  );
+  SCATTERED.filter(
+    ([re, what]) =>
+      re.test(text) && !(what.startsWith('posts') && ['lib/admission.ts', 'lib/approval-answer.ts'].includes(path)),
+  ).map(([, what]) => `${path} ${what}`);
 
 test('no module outside lib/effects/ matches an Effect by its name or makes one by hand', () => {
   assert.deepEqual(scattered('lib/sample.ts', "if (entry.effect === 'commit') return;"), [
