@@ -6,15 +6,15 @@ description: Answer a Ticket's pending gg Approval Request with the owner's word
 # Answer gg's Approval Request
 
 gg stops a Ticket at an Approval Request and waits for the owner. The owner answers here, in the session. You show the
-request, post their answer on the Ticket, add the Decide Label the answer means, and run gg again. gg takes the label as
-the go-ahead and the route, and gives the comment's text to the next Agent. When gg stopped the Ticket instead, you
+request, give their answer to `gg work approve`, which posts it on the Ticket and adds the Decide Label the answer means,
+and run gg again. gg takes the label as the go-ahead and the route, and gives the comment's text to the next Agent. When gg stopped the Ticket instead, you
 hand it back as the owner says (step 7).
 
 ## What you may write
 
 The owner's answer in this session is the approval: do not ask for a second one. It approves only what it says.
 
-- **The answer:** one comment on the Ticket, in the owner's words, and one Decide Label.
+- **The answer:** one comment on the Ticket, in the owner's words, and one Decide Label, both through `gg work approve`.
 - **Follow-up issues:** each one the answer approves, and no other.
 - **A merge of main:** pushed to the Ticket's branch, where step 2 or 7 says so. The owner approved this for every
   Ticket.
@@ -77,7 +77,7 @@ Where a row says to leave the Ticket alone, merge nothing and run no gg, even wh
 The rest of this step is for the two Await rows only. When the Ticket already has a Decide Label for its request, the
 answer was given: skip step 2, tell the owner, and go to the gg run of step 5. When it has no such label but the owner's
 login commented after the request, show the owner that comment, since gg will read it as part of the answer. When the
-owner says that it is their whole answer, skip step 2, do not post it again, and go on from the label.
+owner says that it is their whole answer, skip step 2, do not post it again, and give gg only the label (step 5).
 
 ## 2. Merge main when it has moved
 
@@ -157,23 +157,30 @@ Ask before you post when:
 Ask so that the reply stands alone on the Ticket: "Q2: A or B?", not "did you mean B?", since a bare "yes" tells the
 next Agent nothing.
 
-## 5. Post the answer and run gg
+## 5. Give the answer and run gg
 
-Read the Ticket and gg's record again, as in step 1. If its newest Approval Request is not the one you showed, or step
-1's table gives another row, post nothing and go back to step 1. Do not check main again here: a merge now would lose the
-answer.
+Do not check main again here: a merge now would lose the answer.
 
 Write the owner's answer to a file in the system's temporary directory, since a file in a worktree would make gg hold a
 Ticket. Use your file-writing tool, not a shell, which may change quotes and backslashes. The file holds the owner's
 words as they typed them, from each message that is part of the answer, oldest first. Leave out their questions about
 the request, your own words and any summary.
 
-Post the comment, then add the label, in that order, since gg reads the comments when it takes the label:
+Give it to gg with the outcome the answer's Decide Label ends in (step 4's table: `answered`, `replan`, `apply` or
+`accept`). gg posts the file's text as a comment and then adds the label, under your login, only while the Ticket waits
+on a request that declares that outcome and has no Decide Label yet:
 
 ```
-gh issue comment <ticket> --body-file <answer-file>
-gh issue edit <ticket> --add-label <decide-label>
+node bin/gg.ts work approve <ticket> <outcome> --reply-file <answer-file>
 ```
+
+When the owner's own comment is already the whole answer (step 1), write no file and run
+`node bin/gg.ts work approve <ticket> <outcome>`, which adds only the label.
+
+gg prints the request it answered: when it is not the one you showed, tell the owner that the answer went to a newer
+request. When gg refuses, it posted nothing: tell the owner what it said and go back to step 1. When it names a comment
+it posted and a label it could not add, do not run it again, which would post the comment twice: tell the owner, and
+stop.
 
 Then file each follow-up issue the answer approves, and only those; with none, skip this. First see that no issue has it
 already (`gh issue list --state all --search "<title>"`). The body gives the problem and the change as the request and

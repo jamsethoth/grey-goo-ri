@@ -1,0 +1,84 @@
+// A person's answer to a Ticket's live Approval Request, for lib/work.ts's gg work approve alone (#708): the request
+// gg's record holds, the outcomes its await-approval declares, and the reply's comment and the Decide Label, written
+// under the person's own gh login (ADR 0003). gg run then reads the Decision from the label event, as it reads one a
+// person adds on GitHub.
+import type * as approval from './approval.ts';
+import type * as config from './config.ts';
+import type * as github from './github.ts';
+import * as labels from './labels.ts';
+import * as procedures from './procedures.ts';
+import type * as record from './record.ts';
+import * as stateDatabase from './state-database/index.ts';
+
+// What an answer reaches: the State Database for the request, GitHub for the Ticket's labels and the writes, and the
+// reply already read, if the person gave one (#708 Q2 A).
+export interface Answer {
+  ticket: number;
+  outcome: string;
+  reply: string | undefined;
+  commonDir: string;
+  cwd: string;
+  labelPrefix: string;
+  gh: github.Gh;
+}
+
+// The outcomes the request's await-approval declares, from the Flow the record pins (X2), so an edit of the Flow since
+// the request changes nothing it accepts.
+function declaredOutcomes(executionRecord: record.ExecutionRecord, commonDir: string, vertex: string): string[] {
+  // gg saved the Pinned Configuration under the record's Config Hash when the Run started (lib/run.ts).
+  const pinned = stateDatabase.loadPinnedConfiguration(
+    commonDir,
+    executionRecord.configHash,
+  ) as config.PinnedConfiguration | null;
+  const procedure = pinned?.flow.procedures[pinned.flow.ticket.vertices[vertex]?.procedure ?? ''];
+  const asking = procedure && procedures.approvalActionOf(procedure.actions);
+  return asking ? procedures.decisionsOf(asking) : [];
+}
+
+// The request gg's record holds while the Execution waits for a Decision, or why there is none.
+function liveRequest(
+  executionRecord: record.ExecutionRecord | null,
+  ticket: number,
+): approval.PendingInstance | string {
+  if (!executionRecord) return 'it has no Execution Record';
+  if (executionRecord.state !== 'active') return `it is ${executionRecord.state}`;
+  // A decided end the last Run did not finish: the next gg run finishes it, and reads no Decision.
+  if (executionRecord.terminalReason !== null) return `gg run ${ticket} has its end to finish`;
+  return executionRecord.approvalRequest ?? 'its Execution waits for no Decision';
+}
+
+// gg work approve's checks, then its writes: the comment first, since gg reads the reply's comments when it takes the
+// label, and the Decide Label once it has landed. Every refusal comes before the first write.
+export async function answer({ ticket, outcome, reply, commonDir, cwd, labelPrefix, gh }: Answer): Promise<string> {
+  const none = `Ticket ${ticket} has no live Approval Request`;
+  const executionRecord = stateDatabase.load(commonDir, 'ticket', ticket);
+  const request = liveRequest(executionRecord, ticket);
+  if (typeof request === 'string') throw new Error(`${none}: ${request}`);
+  const { vertex } = request;
+  const declared = declaredOutcomes(executionRecord!, commonDir, vertex);
+  const declares = `request ${request.id} at Vertex ${vertex} declares the outcomes ${declared.join(', ')}`;
+  const names = labels.labelsFor(labelPrefix);
+  const issueLabels = gh.labelNames(await gh.viewIssue(ticket, cwd));
+  // Without its Await Label the request is retired, and the next gg run asks again (lib/approval.ts's read).
+  if (!labels.hasLabel(issueLabels, names.await(vertex)))
+    throw new Error(`${none}: the ${names.await(vertex)} label is not on it; its ${declares}`);
+  const chosen = declared.find((decision) => labels.hasLabel([decision], outcome));
+  if (chosen === undefined) throw new Error(`${declares}, not ${outcome}`);
+  // One Decision answers a request; a second would make it ambiguous (#708 Q1 A).
+  const answered = issueLabels.filter((name) => {
+    const parsed = names.parse(name);
+    return parsed?.family === 'decide' && labels.hasLabel([parsed.vertex], vertex);
+  });
+  if (answered.length) throw new Error(`the ${answered.join(', ')} label already answers ${declares}`);
+  const decideLabel = names.decide(vertex, chosen);
+  const posted = reply === undefined ? null : await gh.comment(ticket, reply, cwd);
+  const failures: string[] = [];
+  const report = { log: (line: string) => failures.push(line), ev: () => {} };
+  if (!(await gh.setLabels(ticket, { add: [decideLabel] }, cwd, report))) {
+    // Run again, approve would post the comment twice, so the person adds the label by hand (#708 Clarify).
+    const kept = posted && `; the comment ${posted.url} is posted, so add ${decideLabel} on GitHub instead of a rerun`;
+    throw new Error(`${failures.join('; ')}${kept ?? ''}`);
+  }
+  const wrote = posted ? `posted ${posted.url} and added ${decideLabel}` : `added ${decideLabel}`;
+  return `gg work approve answered request ${request.id}: ${wrote} on Ticket ${ticket}; gg run ${ticket} reads it.\n`;
+}
