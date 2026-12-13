@@ -399,7 +399,7 @@ test("QA's Brief holds the Ticket, Clarify's answers, the change, its test, both
     'negative numbers',
     '- test-file: `node --test --test-timeout=180000`',
     '- Q1 - Which name?: A (owner: "keep the old name")',
-    '- minor in lib/add.mjs: the name add is vague',
+    '- R1 minor in lib/add.mjs: the name add is vague',
   ])
     assert.ok(brief.includes(shown), `${shown} in:\n${brief}`);
   // Red's named test, as a list item or a quoted name, and not the path of its file in the diff.

@@ -191,8 +191,8 @@ test('a reply the apply step finds unclear goes back to the owner with why; the 
   assert.equal(repositoryFlow.ticketComments(fixture, why).length, 1, 'one Ticket comment says why');
 });
 
-// #699 D1 A: the batch limit (3, then publish, #613 Q3 A) sits on QA's route into owner-review, and owner-review's own
-// limit is the ask limit, so an unclear reply to the last batch is asked again, and a spent ask holds for a person.
+// #699 D1 A: the batch Bound (3, then publish, #613 Q3 A) sits on QA's route into owner-review, and owner-review's own
+// Bound is the ask Bound, so an unclear reply to the last batch is asked again, and a spent ask holds for a person.
 async function runUnclearThirdBatch(t: Parameters<typeof repositoryFlow.repositoryFixture>[0], replies: string[]) {
   const withMinor = (issue: string) => ({ files: {}, response: reviewResponse('ok', { findings: [minor(issue)] }) });
   const fixture = await repositoryFlow.repositoryFixture(t, {

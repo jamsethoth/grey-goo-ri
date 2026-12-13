@@ -42,13 +42,13 @@ hold the change to them.
 ## What the review gives the owner
 Its minor findings, questions and choices, each by its id. The owner gets these with yours, so leave them out:
 {{#inputs.findings}}
-- {{severity}} in {{file}}: {{issue}} ({{id}})
+- {{id}} {{severity}} in {{file}}: {{issue}}
 {{/inputs.findings}}
 {{#inputs.items}}
-- {{kind}}: {{text}} ({{id}})
+- {{id}} {{kind}}: {{text}}
 {{/inputs.items}}
 {{#inputs.choices}}
-- choice: {{text}} ({{id}})
+- {{id}} choice: {{text}}
 {{/inputs.choices}}
 {{#inputs.earlier}}
 
