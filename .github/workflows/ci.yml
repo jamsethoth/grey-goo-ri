@@ -52,7 +52,8 @@ jobs:
     # Stable names: the Main ruleset requires these checks by name.
     name: coverage (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    # Windows takes 5 to 9 minutes and was cancelled at a cap of 10 while slow, not stalled (#705).
+    timeout-minutes: 20
     permissions:
       contents: read
     strategy:
