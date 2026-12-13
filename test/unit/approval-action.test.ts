@@ -533,6 +533,63 @@ test('an abandoned Pending request takes its Await Label down', async (t) => {
   assert.equal(fixture.gh.labels.has('gg:state:needs-human'), true, "the human's label stays");
 });
 
+// What one Run of the fixture printed, its lines joined, and how it ended.
+async function printedBy(fixture: golden.GoldenFixture, run: () => Promise<{ outcome: string }>) {
+  const from = fixture.logs.length;
+  const result = await run();
+  return { outcome: result.outcome, printed: fixture.logs.slice(from).join('\n') };
+}
+// The line that says how to answer with `gg work approve`, or a placeholder that names its absence.
+const approveLine = (printed: string) => /^.*\bgg work approve\b.*$/m.exec(printed)?.[0] ?? '(no gg work approve line)';
+
+// #709: every pending end at a request whose comment has landed says how to answer it, naming the Ticket and each
+// Outcome the request declares.
+test('a later Run that finds the request still waiting prints the gg work approve line again', async (t) => {
+  const fixture = await approvalFixture(t);
+  await interpreter.runExecution(fixture.options);
+  const { outcome, printed } = await printedBy(fixture, () => laterRun(fixture));
+  assert.equal(outcome, 'pending');
+  const line = approveLine(printed);
+  assert.match(line, /\b15\b/, printed);
+  assert.match(line, /\bapproved\b/, printed);
+  assert.match(line, /\brejected\b/, printed);
+});
+
+test('a Decision GitHub could not read prints the gg work approve line', async (t) => {
+  const fixture = await approvalFixture(t);
+  await interpreter.runExecution(fixture.options);
+  fixture.gh.humanAddsLabel(APPROVED_LABEL, OWNER);
+  approvalFlow.failTimelineRead(fixture);
+  const { outcome, printed } = await printedBy(fixture, () => laterRun(fixture));
+  assert.equal(outcome, 'pending');
+  const line = approveLine(printed);
+  assert.match(line, /\bapproved\b/, printed);
+  assert.match(line, /\brejected\b/, printed);
+});
+
+test('a run stop while the request waits prints the gg work approve line', async (t) => {
+  const fixture = await approvalFixture(t);
+  await interpreter.runExecution(fixture.options);
+  const runState = { ...sideEffect.createRunState(), stop: { failureClass: 'auth', ticket: 99 } };
+  const { outcome, printed } = await printedBy(fixture, () => laterRun(fixture, { runState }));
+  assert.equal(outcome, 'pending');
+  const line = approveLine(printed);
+  assert.match(line, /\bapproved\b/, printed);
+  assert.match(line, /\brejected\b/, printed);
+});
+
+// `gg work approve` refuses a request whose comment has not landed (#708), so no line offers it before then.
+test('a request prints the gg work approve line only once its comment has landed', async (t) => {
+  const fixture = await approvalFixture(t);
+  fixture.gh.fail({ matches: (args) => args.includes('--add-label') && args.includes(AWAIT_LABEL), status: 502 });
+  const unlanded = await printedBy(fixture, () => interpreter.runExecution(fixture.options));
+  assert.equal(unlanded.outcome, 'pending');
+  assert.equal(approveLine(unlanded.printed), '(no gg work approve line)', unlanded.printed);
+  const landed = await printedBy(fixture, () => laterRun(fixture));
+  assert.equal(landed.outcome, 'pending');
+  assert.match(approveLine(landed.printed), /\bapproved\b/, landed.printed);
+});
+
 // A run stop met in Reconciliation's wait for a saved retry deadline ends no Pending request either.
 test("a run stop met in Reconciliation's cooldown leaves a Pending request as it was", async (t) => {
   const fixture = await approvalFixture(t);

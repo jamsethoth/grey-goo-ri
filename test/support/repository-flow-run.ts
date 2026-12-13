@@ -96,16 +96,18 @@ export interface Answer {
 export const answer = (vertex: string, decision: string, reply: string): Answer => ({ vertex, decision, reply });
 
 // Runs the fixture's Execution; while it is pending, the owner answers with the next of `answers` and a later Run
-// goes on. Returns how the last Run ended and the Events.
+// goes on. Returns how the last Run ended, the Events, and what the last Run printed, its lines joined.
 export async function runAnswering(fixture: RepositoryFixture, answers: Answer[]) {
   let result = await interpreter.runExecution(fixture.options);
+  let printedFrom = 0;
   for (const { vertex, decision, reply } of answers) {
     if (result.outcome !== 'pending') break;
     fixture.gh.humanComments(reply, approvalFlow.OWNER);
     fixture.gh.humanAddsLabel(`gg:decide:${vertex}:${decision}`, approvalFlow.OWNER);
+    printedFrom = fixture.logs.length;
     result = await approvalFlow.laterRun(fixture);
   }
-  return { result, events: fixture.readEvents() };
+  return { result, events: fixture.readEvents(), printed: fixture.logs.slice(printedFrom).join('\n') };
 }
 
 // How a passing Execution ends: publish marks the PR ready, then ready-check runs the CI gate again (#580 Q1 A).
@@ -259,6 +261,14 @@ export const clarifyKeepsAsking = (visits: number) =>
 // The owner answering `count` question rounds.
 export const answersToRounds = (count: number) =>
   Array.from({ length: count }, (_, index) => answer('owner-questions', 'answered', `Q${index + 1}: A`));
+
+// The response an apply step gives when the owner's reply names an id the batch lacks or leaves one out (#699 Q4 A).
+export const unclearReply = (diagnosis: string) => ({
+  ...greenResponse(),
+  claim: 'blocked',
+  reason: 'unclear-reply',
+  diagnosis,
+});
 
 // apply-decisions' Visit `visit`: the implementer applies the owner's batch.
 export const applies = (visit: number) => ({
