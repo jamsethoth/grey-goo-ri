@@ -234,3 +234,51 @@ test("every comment that prints QA's forOwner titles it for all it holds", () =>
     { name: 'qa-comment.md', onlyUnchecked: false },
   ]);
 });
+
+// A Persona's list items and paragraphs, each as one line, since Persona lines wrap.
+const paragraphs = (persona: string) =>
+  repositoryFlow
+    .text(persona)
+    .split(/\n(?=- |\d+\. |\n)/)
+    .map((paragraph) => paragraph.replace(/\s+/g, ' ').trim());
+
+// #700 Q1 A: a Definition of done line no diff can meet is put to the owner before red; the review counts the answer,
+// "met" as met and any other answer as out of scope, where it judges the Definition of done and in definitionOfDoneMet.
+test('every reviewer Persona counts a Definition of done line the owner answered before red as the answer says', () => {
+  const { agents } = repositoryFlow.source();
+  const reviewers = repositoryFlow
+    .agentReports()
+    .filter(({ asked }) => asked.includes('definitionOfDoneMet'))
+    .map(({ name }) => name);
+  assert.deepEqual(reviewers, ['reviewer', 'reviewer-opus']);
+  const missing = reviewers.flatMap((name) =>
+    ['**Definition of done**', '- `definitionOfDoneMet`'].flatMap((site) => {
+      const item = paragraphs(agents[name]!.persona).find((paragraph) => paragraph.includes(site)) ?? '';
+      return [/\banswered before red\b/, /\bcounts as met\b/, /\bany other answer\b/, /\bout of scope\b/]
+        .filter((rule) => !rule.test(item))
+        .map((rule) => `${name} ${site}: ${String(rule)}`);
+    }),
+  );
+  assert.deepEqual(missing, []);
+});
+
+// #700 Q1 A, the question the review counts: Clarify asks it of every such line before red.
+test("the Clarify Persona asks if each Definition of done line no diff can meet is met or out of gg's scope", () => {
+  const { agents } = repositoryFlow.source();
+  const clarifiers = repositoryFlow
+    .agentReports()
+    .filter(({ vertices }) => vertices.includes('clarify'))
+    .map(({ name }) => name);
+  assert.deepEqual(clarifiers, ['clarifier']);
+  for (const name of clarifiers) {
+    const rule = paragraphs(agents[name]!.persona).find((paragraph) => paragraph.includes('no diff can meet')) ?? '';
+    for (const part of [
+      /\bevery Definition of done line no diff can meet\b/,
+      /\banother issue\b/,
+      /\ba comment\b/,
+      /\ba filed ticket\b/,
+      /\bmet\b.*\bout of gg's scope\b/,
+    ])
+      assert.match(rule, part, `${name}'s rule`);
+  }
+});
