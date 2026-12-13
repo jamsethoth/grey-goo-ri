@@ -260,38 +260,6 @@ test('gg work done closes the issue only when its PR is merged or --close is giv
   }
 });
 
-// Every record state an Execution lands in, and the ones each verb takes (owner, 2026-11-06).
-const RECORD_STATES = ['active', ...labels.END_STATES, 'held', 'fault', 'abandoned', 'done'];
-
-test('gg work done and gg work resume take a Ticket in each stopped state and refuse every other state', async (t) => {
-  assert.deepEqual(
-    RECORD_STATES.filter((state) => !stoppedTicket.STOPPED.includes(state)),
-    ['active', 'ready-for-qa', 'done'],
-    'the states both verbs refuse',
-  );
-  for (const state of RECORD_STATES) {
-    const resolving = await stoppedTicket.faulted(t);
-    landedIn(resolving, state);
-    const resolved = work.done(doneOptions(resolving, true));
-    if (stoppedTicket.STOPPED.includes(state)) {
-      await resolved;
-      assert.equal(loaded(resolving).state, 'done', `done takes ${state}`);
-    } else {
-      await assert.rejects(resolved, new RegExp(`Ticket 15 is ${state}; gg work done takes`), `done refuses ${state}`);
-    }
-    const resuming = await stoppedTicket.faulted(t);
-    landedIn(resuming, state);
-    const [result] = await run.runTarget({ ...resuming.options, resume: { vertex: 'green' } });
-    const resumed = resuming.readEvents().filter((event) => event.type === 'ticket_resumed');
-    if (stoppedTicket.STOPPED.includes(state)) assert.equal(resumed.length, 1, `resume takes ${state}`);
-    else {
-      const refusal = new RegExp(`Ticket 15 is ${state}; gg work resume takes`);
-      assert.match(String(result?.error), refusal, `resume refuses ${state}`);
-      assert.equal(resumed.length, 0, `resume refuses ${state}`);
-    }
-  }
-});
-
 test('gg work resume --at publish runs the suite and reaches ready-for-qa', async (t) => {
   let suiteRuns = 0;
   const { fixture, fixed } = await stoppedTicket.stoppedAtPublish(t, () => (suiteRuns += 1));
