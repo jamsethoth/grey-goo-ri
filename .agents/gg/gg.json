@@ -59,6 +59,11 @@
         { "id": "ask", "do": "await-approval", "decisions": ["apply", "accept"] }
       ]
     },
+    "say-unclear": {
+      "actions": [
+        { "id": "post", "do": "comment", "target": "ticket", "body": "unclear-reply-comment.md" }
+      ]
+    },
     "base-check": {
       "actions": [
         { "id": "setup", "do": "check", "kind": "command", "command": "setup" },
@@ -425,6 +430,20 @@
             },
             "route": { "apply": "apply-decisions", "accept": "publish" }
           },
+          "reply-unclear": {
+            "procedure": "say-unclear",
+            "inputs": {
+              "why": { "from": ["apply-decisions.fix.response", "senior-apply.fix.response"] },
+              "reply": { "from": "owner-review.ask.decision" },
+              "findings": { "from": "reviewer.review.response.findings" },
+              "items": { "from": "reviewer.review.response.forOwner" },
+              "qaFindings": { "from": "qa.qa.response.findings" },
+              "qaItems": { "from": "qa.qa.response.forOwner" },
+              "choices": { "from": "reviewer.review.response.choices" },
+              "qaChoices": { "from": "qa.qa.response.choices" }
+            },
+            "route": { "ok": "owner-review" }
+          },
           "apply-decisions": {
             "use": "implementer",
             "procedure": "apply",
@@ -443,7 +462,7 @@
               "settled": { "from": ["apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
               "previous": { "from": "apply-decisions.rescue", "optional": true }
             },
-            "route": { "ok": "reviewer", "failed": "senior-apply", "unclear-reply": "owner-review" }
+            "route": { "ok": "reviewer", "failed": "senior-apply", "unclear-reply": "reply-unclear" }
           },
           "senior-apply": {
             "use": "senior",
@@ -465,7 +484,7 @@
               "settled": { "from": ["apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
               "previous": { "from": "apply-decisions.rescue", "optional": true }
             },
-            "route": { "ok": "reviewer", "unclear-reply": "owner-review" }
+            "route": { "ok": "reviewer", "unclear-reply": "reply-unclear" }
           },
           "publish": {
             "procedure": "publish",

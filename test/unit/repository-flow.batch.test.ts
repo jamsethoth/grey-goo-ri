@@ -144,7 +144,7 @@ test("every Vertex that applies the owner's batch reply sends an unclear reply b
   });
   assert.deepEqual(
     routed,
-    appliers.map(([name]) => ({ name, held: null, next: 'owner-review', told: true })),
+    appliers.map(([name]) => ({ name, held: null, next: 'reply-unclear', told: true })),
   );
 });
 
@@ -165,6 +165,7 @@ test('a reply the apply step finds unclear goes back to the owner with why; the 
   assert.deepEqual(exampleRun.visited(fixture).slice(7), [
     'owner-review',
     'apply-decisions',
+    'reply-unclear',
     'owner-review',
     'apply-decisions',
     'reviewer',
