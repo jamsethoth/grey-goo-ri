@@ -2,6 +2,7 @@
 // gg's record holds, the outcomes its await-approval declares, and the reply's comment and the Decide Label, written
 // under the person's own gh login (ADR 0003). gg run then reads the Decision from the label event, as it reads one a
 // person adds on GitHub.
+import * as approvalAction from './approval-action.ts';
 import type * as approval from './approval.ts';
 import type * as config from './config.ts';
 import type * as github from './github.ts';
@@ -41,7 +42,11 @@ function liveRequest(
   if (executionRecord.state !== 'active') return `it is ${executionRecord.state}`;
   // A decided end the last Run did not finish: the next gg run finishes it, and reads no Decision.
   if (executionRecord.terminalReason !== null) return `gg run ${ticket} has its end to finish`;
-  return executionRecord.approvalRequest ?? 'its Execution waits for no Decision';
+  if (!executionRecord.approvalRequest) return 'its Execution waits for no Decision';
+  // A Run that stopped before the request comment: a reply now would precede it, where gg reads none (#708 review).
+  if (!approvalAction.requestCommented(executionRecord, executionRecord.approvalRequest))
+    return `gg run ${ticket} has not posted its request comment yet`;
+  return executionRecord.approvalRequest;
 }
 
 // gg work approve's checks, then its writes: the comment first, since gg reads the reply's comments when it takes the
@@ -50,24 +55,26 @@ export async function answer(options: Answer): Promise<string> {
   const { ticket, outcome, reply, commonDir, cwd, labelPrefix, gh, database } = options;
   const none = `Ticket ${ticket} has no live Approval Request`;
   const executionRecord = database.load(commonDir, 'ticket', ticket);
+  const held = executionRecord?.approvalRequest;
+  // The request the record holds, live or not, so every refusal past it names what it declares (DoD 2).
+  const declared = held ? declaredOutcomes(options, executionRecord.configHash, held.vertex) : [];
+  const declares = held && `request ${held.id} at Vertex ${held.vertex} declares the outcomes ${declared.join(', ')}`;
   const request = liveRequest(executionRecord, ticket);
-  if (typeof request === 'string') throw new Error(`${none}: ${request}`);
+  if (typeof request === 'string') throw new Error(`${none}: ${request}${declares ? `; its ${declares}` : ''}`);
   const { vertex } = request;
-  const declared = declaredOutcomes(options, executionRecord!.configHash, vertex);
-  const declares = `request ${request.id} at Vertex ${vertex} declares the outcomes ${declared.join(', ')}`;
   const names = labels.labelsFor(labelPrefix);
   const issueLabels = gh.labelNames(await gh.viewIssue(ticket, cwd));
   // Without its Await Label the request is retired, and the next gg run asks again (lib/approval.ts's read).
   if (!labels.hasLabel(issueLabels, names.await(vertex)))
     throw new Error(`${none}: the ${names.await(vertex)} label is not on it; its ${declares}`);
-  const chosen = declared.find((decision) => labels.hasLabel([decision], outcome));
-  if (chosen === undefined) throw new Error(`${declares}, not ${outcome}`);
   // One Decision answers a request; a second would make it ambiguous (#708 Q1 A).
   const answered = issueLabels.filter((name) => {
     const parsed = names.parse(name);
     return parsed?.family === 'decide' && labels.hasLabel([parsed.vertex], vertex);
   });
   if (answered.length) throw new Error(`the ${answered.join(', ')} label already answers ${declares}`);
+  const chosen = declared.find((decision) => labels.hasLabel([decision], outcome));
+  if (chosen === undefined) throw new Error(`${declares}, not ${outcome}`);
   const decideLabel = names.decide(vertex, chosen);
   const posted = reply === undefined ? null : await gh.comment(ticket, reply, cwd);
   const failures: string[] = [];

@@ -39,19 +39,31 @@ const REFUSALS: {
     outcome: 'approved',
     arrange: (pending) =>
       changeRecord(pending, { state: 'needs-human', terminalReason: terminal.resolvedReason(15, OWNER) }),
-    names: ['Ticket 15 has no live Approval Request', 'needs-human'],
+    names: ['Ticket 15 has no live Approval Request', 'needs-human', 'approved', 'rejected'],
   },
   {
     path: 'the record is active with an end gg has not finished',
     outcome: 'approved',
     arrange: (pending) => changeRecord(pending, { terminalReason: terminal.resolvedReason(15, OWNER) }),
-    names: ['Ticket 15 has no live Approval Request'],
+    names: ['Ticket 15 has no live Approval Request', 'approved', 'rejected'],
   },
   {
     path: 'the record holds no Approval Request',
     outcome: 'approved',
     arrange: (pending) => changeRecord(pending, { approvalRequest: null }),
     names: ['Ticket 15 has no live Approval Request'],
+  },
+  {
+    // A Run that stopped after the Await Label and before the request comment (#708 review): no comment, no log entry.
+    path: "the request's comment is not posted yet",
+    outcome: 'approved',
+    arrange: (pending) =>
+      changeRecord(pending, {
+        writeAheadLog: executionReads
+          .loadTicket(pending.fixture)
+          .writeAheadLog.filter((entry) => !entry.actionMarker.includes(':ask.comment.')),
+      }),
+    names: ['Ticket 15 has no live Approval Request', 'request comment', 'approved', 'rejected'],
   },
   {
     path: 'the Await Label is not on the Ticket',
@@ -67,6 +79,12 @@ const REFUSALS: {
   {
     path: 'a Decide Label already answers the request',
     outcome: 'rejected',
+    arrange: ({ fixture }) => fixture.gh.humanAddsLabel(APPROVED_LABEL, OWNER),
+    names: [APPROVED_LABEL, 'approved', 'rejected'],
+  },
+  {
+    path: 'a Decide Label already answers the request, and the outcome is not declared',
+    outcome: 'maybe',
     arrange: ({ fixture }) => fixture.gh.humanAddsLabel(APPROVED_LABEL, OWNER),
     names: [APPROVED_LABEL, 'approved', 'rejected'],
   },
@@ -93,15 +111,14 @@ for (const { path, outcome, reply, arrange, names } of REFUSALS)
     const callsBefore = fixture.gh.calls.length;
     // A reply that would be posted, unless the path is the reply's own, so a comment posted before a refusal shows.
     const replyFile = reply ? reply(pending) : pending.replyFile('Ship it.');
-    const refusal = await work.approve({ ...options, outcome, replyFile }).then(
-      (text) => new Error(`it did not refuse: ${text}`),
-      (err: Error) => err,
-    );
-    assert.deepEqual(
-      names.filter((name) => !refusal.message.includes(name)),
-      [],
-      `the refusal names each of ${names.join(', ')}: ${refusal.message}`,
-    );
+    await assert.rejects(work.approve({ ...options, outcome, replyFile }), (refusal: Error) => {
+      assert.deepEqual(
+        names.filter((name) => !refusal.message.includes(name)),
+        [],
+        `the refusal names each of ${names.join(', ')}: ${refusal.message}`,
+      );
+      return true;
+    });
     assert.deepEqual(pendingApproval.writesSince(fixture.gh, callsBefore), [], 'nothing is written to GitHub');
     assert.deepEqual([...fixture.gh.labels].sort(), labelsBefore, "the Ticket's labels are as they were");
   });
@@ -146,11 +163,13 @@ test('the next gg run routes on the Decision gg work approve gave, with the repl
 test("a Decide Label that fails after the comment is posted names the comment's link and the label", async (t) => {
   const { fixture, options, replyFile } = await pendingApproval.pending(t);
   fixture.gh.fail({ matches: (args) => args[0] === 'issue' && args.includes(APPROVED_LABEL), status: 502 });
-  const refusal = await work.approve({ ...options, outcome: 'approved', replyFile: replyFile('Ship it.') }).then(
-    (text) => new Error(`it did not fail: ${text}`),
-    (err: Error) => err,
+  await assert.rejects(
+    work.approve({ ...options, outcome: 'approved', replyFile: replyFile('Ship it.') }),
+    (err: Error) => {
+      assert.match(err.message, /issuecomment-\d+/, err.message);
+      assert.ok(err.message.includes(APPROVED_LABEL), err.message);
+      return true;
+    },
   );
-  assert.match(refusal.message, /issuecomment-\d+/, refusal.message);
-  assert.ok(refusal.message.includes(APPROVED_LABEL), refusal.message);
   assert.equal(fixture.gh.labels.has(APPROVED_LABEL), false);
 });
