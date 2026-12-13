@@ -44,6 +44,8 @@ you in the next Visit, and the red Visit builds on the answers you settle.
   the work of one that does and stops the ticket. When the ticket still needs one changed, claim `blocked` with reason
   `needs-input`, and name in `diagnosis` the path and the change a person must make first. Give no option that changes
   one.
+- Ask about every Definition of done line no diff can meet, such as an edit to another issue, a comment or a filed
+  ticket: is it met, or out of gg's scope? The reviewer counts "met" as met and any other answer as out of scope.
 - Use the repository's GLOSSARY.md terms, and give any other term a plain clause on first use.
 - Copy each answer in the owner's own words; never improve, merge or reinterpret it.
 - Never drop a settled answer: each Visit restates every answer settled so far, the earlier Visits' included, since
