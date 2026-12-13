@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import * as approvalFlow from '../support/approval-flow.ts';
 import * as exampleRun from '../support/example-run.ts';
 import type * as fakeHarness from '../support/fake-harness.ts';
 import * as golden from '../support/golden.ts';
@@ -7,7 +8,7 @@ import * as repositoryFlow from '../support/repository-flow-run.ts';
 
 // What `gg run` prints when this repository's own Flow (.agents/gg/), run over the fakes, stops for an Approval
 // Request: the Flow's comments to the owner and how to answer them (#709).
-const { answer, call, clarifyResponse, minor, reviewResponse } = { ...repositoryFlow, call: exampleRun.call };
+const { call, clarifyResponse, minor, reviewResponse } = { ...repositoryFlow, call: exampleRun.call };
 
 // Each Approval Request this repository's Flow raises: a Vertex whose Procedure has an await-approval Action, with the
 // Outcomes that Action declares.
@@ -44,15 +45,19 @@ test("every Approval Request the Flow raises prints the Flow's comment, then the
   const problems: string[] = [];
   for (const { vertex, decisions } of requests) {
     const fixture = await repositoryFlow.repositoryFixture(t, REACHES[vertex] ?? {});
-    const { result, printed } = await repositoryFlow.runAnswering(fixture, []);
+    const { result } = await repositoryFlow.runAnswering(fixture, []);
+    const printed = fixture.logs.join('\n');
     const stoppedAt = exampleRun.visited(fixture).at(-1);
     if (result.outcome !== 'pending' || stoppedAt !== vertex) {
       problems.push(`${vertex}: no scripted Run stops there (it ended ${result.outcome} at ${stoppedAt})`);
       continue;
     }
-    const [flowComment = '', ...more] = repositoryFlow.ticketComments(fixture, '');
-    if (more.length)
-      problems.push(`${vertex}: the Flow posted ${more.length + 1} Ticket comments, the case expects one`);
+    const flowComments = repositoryFlow.ticketComments(fixture, '').filter((body) => withoutMarker(body).trim());
+    const [flowComment = ''] = flowComments;
+    if (flowComments.length !== 1) {
+      problems.push(`${vertex}: ${flowComments.length} Flow comments with text, the case expects one`);
+      continue;
+    }
     const shown = printed.indexOf(withoutMarker(flowComment));
     if (shown < 0) problems.push(`${vertex}: the Flow's comment is not printed`);
     if (printed.includes('gg-action')) problems.push(`${vertex}: an Action Marker is printed`);
@@ -79,7 +84,12 @@ test('a request after an unclear reply prints why the reply did not fit, then th
     ...repositoryFlow.buildPass(reviewResponse('ok', { findings: [minor('the name add is vague')] })),
     [call('apply-decisions', 1, 'fix')]: { files: {}, response: repositoryFlow.unclearReply(why) },
   });
-  const { result, printed } = await repositoryFlow.runAnswering(fixture, [answer('owner-review', 'apply', 'R9 fix')]);
+  await repositoryFlow.runAnswering(fixture, []);
+  fixture.gh.humanComments('R9 fix', approvalFlow.OWNER);
+  fixture.gh.humanAddsLabel('gg:decide:owner-review:apply', approvalFlow.OWNER);
+  const printedFrom = fixture.logs.length;
+  const result = await approvalFlow.laterRun(fixture);
+  const printed = fixture.logs.slice(printedFrom).join('\n');
   assert.equal(result.outcome, 'pending', JSON.stringify(result));
   const [reason = '(no reason comment)'] = repositoryFlow.ticketComments(fixture, why);
   const [, secondBatch = '(no second batch)'] = repositoryFlow.ticketComments(fixture, 'the name add is vague');

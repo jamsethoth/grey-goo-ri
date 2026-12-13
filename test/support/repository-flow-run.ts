@@ -96,18 +96,16 @@ export interface Answer {
 export const answer = (vertex: string, decision: string, reply: string): Answer => ({ vertex, decision, reply });
 
 // Runs the fixture's Execution; while it is pending, the owner answers with the next of `answers` and a later Run
-// goes on. Returns how the last Run ended, the Events, and what the last Run printed, its lines joined.
+// goes on. Returns how the last Run ended and the Events.
 export async function runAnswering(fixture: RepositoryFixture, answers: Answer[]) {
   let result = await interpreter.runExecution(fixture.options);
-  let printedFrom = 0;
   for (const { vertex, decision, reply } of answers) {
     if (result.outcome !== 'pending') break;
     fixture.gh.humanComments(reply, approvalFlow.OWNER);
     fixture.gh.humanAddsLabel(`gg:decide:${vertex}:${decision}`, approvalFlow.OWNER);
-    printedFrom = fixture.logs.length;
     result = await approvalFlow.laterRun(fixture);
   }
-  return { result, events: fixture.readEvents(), printed: fixture.logs.slice(printedFrom).join('\n') };
+  return { result, events: fixture.readEvents() };
 }
 
 // How a passing Execution ends: publish marks the PR ready, then ready-check runs the CI gate again (#580 Q1 A).
