@@ -571,6 +571,21 @@ test('the implementer asks before narrowing the ticket; the reviewer holds a nar
   );
 });
 
+// #700's Definition of done: the owner's "met" before red reaches the review, and the Ticket passes without a stop.
+test('a Definition of done line answered "met" before red reaches the review Brief and ready-for-qa', async (t) => {
+  const met = settled('Q1', 'met', 'Is the line #331 item 16 points here met, or out of scope?', 'A - met');
+  const fixture = await repositoryFlow.repositoryFixture(t, {
+    [call('clarify', 1, 'clarify')]: { files: {}, response: clarifyResponse([question('Q1', 'done line')]) },
+    [call('clarify', 2, 'clarify')]: { files: {}, response: clarifyResponse([], [met]) },
+    ...repositoryFlow.buildPass(reviewResponse('ok')),
+  });
+  const { result } = await repositoryFlow.runAnswering(fixture, [answer('owner-questions', 'answered', 'met')]);
+  assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
+  const brief = exampleRun.briefOf(fixture, 'reviewer', 1);
+  const line = `- Q1 - ${met.question}: A - met (owner: "met")`;
+  assert.ok(brief.includes(line), `${line} in:\n${brief}`);
+});
+
 // D1 A: the owner answers in letters ("q1a"), so red reads each answer beside its question and the option it chose.
 test("a letters-only reply over two rounds reaches red's Brief with each question and its chosen option", async (t) => {
   const naming = settled('Q1', 'q1a', 'Which naming?', 'A - naming option A');
