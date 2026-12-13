@@ -590,6 +590,17 @@ test('a request prints the gg work approve line only once its comment has landed
   assert.match(approveLine(landed.printed), /\bapproved\b/, landed.printed);
 });
 
+// A consumption saved before its label write lands has taken the Decision, so the request offers no answer.
+test('a request whose Decision is consumed but not yet unlabeled prints no gg work approve line', async (t) => {
+  const fixture = await approvalFixture(t);
+  await interpreter.runExecution(fixture.options);
+  fixture.gh.humanAddsLabel(APPROVED_LABEL, OWNER);
+  fixture.gh.fail({ matches: (args) => args.includes('--remove-label') && args.includes(APPROVED_LABEL), status: 502 });
+  const { outcome, printed } = await printedBy(fixture, () => laterRun(fixture));
+  assert.equal(outcome, 'pending');
+  assert.equal(approveLine(printed), '(no gg work approve line)', printed);
+});
+
 // #709 Done when (3): the request keeps its Decide Labels for the GitHub path, and names the command a session uses.
 test('the Approval Request comment names gg work approve beside its Decide Labels', async (t) => {
   const fixture = await approvalFixture(t);

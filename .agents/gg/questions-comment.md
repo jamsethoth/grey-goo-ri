@@ -27,6 +27,7 @@ Settled so far:
 - {{id}} - {{question}}: {{choice}} (owner: "{{answer}}")
 {{/inputs.questions.settled}}
 
-Answer in a comment below, by question id (`Q1: A`), then add a Decide Label as gg's request below says.
+Answer by question id (`Q1: A`) with `answered`, which takes your answers back to clarify, or with `replan`, to have
+the Ticket rewritten.
 
 {{marker}}

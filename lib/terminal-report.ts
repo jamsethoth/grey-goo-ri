@@ -13,6 +13,7 @@ import * as events from './events.ts';
 import * as github from './github.ts';
 import * as labels from './labels.ts';
 import type * as marker from './marker.ts';
+import type * as model from './model.ts';
 import * as outcome from './outcome.ts';
 import * as record from './record.ts';
 import * as remoteEffects from './remote-effects.ts';
@@ -36,6 +37,8 @@ export interface TerminalContext extends sideEffect.EffectContext {
   // The configured base branch, which the PR is opened against.
   base?: string;
   run: string;
+  // The pinned Flow, whose Approval Request a Pending end names (#709).
+  flow: model.ResolvedFlow;
   publicText: (text: string) => string;
   enter: (actionIdentity: marker.ActionIdentity) => Promise<void>;
   markerOf: (actionIdentity: marker.ActionIdentity) => string;

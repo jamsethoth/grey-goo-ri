@@ -9,6 +9,7 @@ import * as label from './effects/label.ts';
 import * as sideEffect from './effects/side-effect.ts';
 import * as labels from './labels.ts';
 import * as marker from './marker.ts';
+import type * as model from './model.ts';
 import type * as record from './record.ts';
 import * as pendingReport from './pending-report.ts';
 import * as procedures from './procedures.ts';
@@ -51,22 +52,68 @@ const reportActionOf = ({ actionIdentity }: Running, instance: PendingInstance, 
   recovery: actionIdentity.recovery,
 });
 
+// Whether the log holds a step of one of the request's own Actions, in whichever Run.
+const requestLogged = (
+  executionRecord: Pick<record.ExecutionRecord, 'writeAheadLog'>,
+  instance: PendingInstance,
+  part: ReportAction,
+  logged: writeAhead.WriteAheadEntry['step'],
+) =>
+  executionRecord.writeAheadLog.some(({ step, actionMarker }) => {
+    const parts = marker.partsOf(actionMarker);
+    return (
+      step === logged &&
+      parts.execution === instance.execution &&
+      parts.vertex === instance.vertex &&
+      parts.visit === String(instance.visit) &&
+      parts.action.endsWith(`.${part}.${instance.nonce}`)
+    );
+  });
+
 // Whether the request's comment has landed, in whichever Run: until it has, the request is unfinished and a reply
 // posted now would come before it, where gg's reply reader does not look (#708).
 export const requestCommented = (
   executionRecord: Pick<record.ExecutionRecord, 'writeAheadLog'>,
   instance: PendingInstance,
-) =>
-  executionRecord.writeAheadLog.some(({ step, actionMarker }) => {
-    const parts = marker.partsOf(actionMarker);
-    return (
-      step === 'complete' &&
-      parts.execution === instance.execution &&
-      parts.vertex === instance.vertex &&
-      parts.visit === String(instance.visit) &&
-      parts.action.endsWith(`.comment.${instance.nonce}`)
-    );
-  });
+) => requestLogged(executionRecord, instance, 'comment', 'complete');
+
+// The Actions of the Procedure a Vertex runs, or none for a name the Flow lacks, such as a Terminal's.
+const actionsAt = (flow: model.ResolvedFlow, vertex: string) =>
+  flow.procedures.get(flow.ticket.vertices.get(vertex)?.procedure ?? '')?.actions ?? [];
+
+// The bodies of the comments the Flow's own comment Actions posted on the Ticket since the last Decision, or since the
+// start, oldest first, without their Action Markers (#709 Q1 B): an unclear reply's reason comes before the batch it
+// sends back, and a batch already answered does not print again.
+function flowComments(executionRecord: record.ExecutionRecord, flow: model.ResolvedFlow): string[] {
+  const posting = new Map<string, string>();
+  let bodies: string[] = [];
+  for (const entry of executionRecord.writeAheadLog) {
+    const { vertex, action } = marker.partsOf(entry.actionMarker);
+    if (entry.step === 'intent' && action.includes('.consume.')) bodies = [];
+    else if (entry.step === 'intent' && entry.effect === comment.effect.name) {
+      const { target, body } = writeAhead.payloadOf(entry, comment.readPayload);
+      const declared = actionsAt(flow, vertex).some(({ id, do: kind }) => id === action && kind === 'comment');
+      if (declared && target.kind === 'issue') posting.set(entry.actionMarker, body);
+    } else if (entry.step === 'complete' && posting.has(entry.actionMarker))
+      bodies.push(posting.get(entry.actionMarker)!.replace(/\s*<!-- gg-action [^\n]* -->\s*$/, ''));
+  }
+  return bodies;
+}
+
+// What gg run prints when it leaves a Ticket Pending on a request whose comment has landed, so the owner decides from
+// the session: the Flow's comments, then how to answer (#709). Before the comment lands gg work approve refuses the
+// request (#708), and once a Decision's consumption is saved the request is answered, so neither prints.
+export function waitingText(executionRecord: record.ExecutionRecord, flow: model.ResolvedFlow): string[] {
+  const instance = executionRecord.approvalRequest;
+  if (!instance || !requestCommented(executionRecord, instance)) return [];
+  if (requestLogged(executionRecord, instance, 'consume', 'intent')) return [];
+  const asking = procedures.approvalActionOf(actionsAt(flow, instance.vertex));
+  const outcomes = (asking ? procedures.decisionsOf(asking) : []).join('|');
+  return [
+    ...flowComments(executionRecord, flow),
+    `Answer with: gg work approve ${executionRecord.ticket} <${outcomes}> --reply-file <file with your reply>`,
+  ];
+}
 
 // The Approval Digest's inputs as they are now: what a Decision covers (request 3.5).
 const digestInput = async (runContext: RunContext): Promise<approval.DigestInput> => ({
