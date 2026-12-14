@@ -267,8 +267,8 @@ async function reposition(options: ResumeOptions): Promise<void> {
   const conflicts = await deps.git.conflictedPaths(worktree);
   if (conflicts.length > 0)
     throw new Error(
-      `the worktree ${worktree} of Ticket ${ticket} has an unresolved merge (${conflicts.join(', ')}); ` +
-        'resolve or abort it, then commit or discard its changes first',
+      `the worktree ${worktree} of Ticket ${ticket} has an unresolved merge; ` +
+        `resolve or abort it, then commit or discard its changes first. Conflicted paths:\n${conflicts.join('\n')}`,
     );
   if (!(await integrity.isCleanAt(worktree)))
     throw new Error(`the worktree ${worktree} of Ticket ${ticket} is not clean; commit or discard its changes first`);
