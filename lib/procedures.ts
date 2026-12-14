@@ -14,7 +14,7 @@ export const ACTION_KEYS = {
   'pr-upsert': ['body', 'with'],
   'pr-ready': [],
   comment: ['target', 'body'],
-  'await-approval': ['decisions'],
+  'await-approval': ['decisions', 'reply'],
 };
 export type ActionKind = keyof typeof ACTION_KEYS;
 // The keys whose value names a file of the Flow's Source, by where they sit: on any Action, in a Procedure's `recover`,

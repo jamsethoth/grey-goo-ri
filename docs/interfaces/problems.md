@@ -77,6 +77,7 @@ invalid-reuse
 invalid-tests-setting
 malformed-claim-token
 malformed-recover
+malformed-reply-check
 needs-agent-action
 pr-ready-without-checks
 repeated-action-id
@@ -196,6 +197,7 @@ The rule each code names, and its severity: an error unless the row says "(warni
 | `invalid-tests-setting` | `tests` is not `frozen`, `write` or `{ named }` |
 | `malformed-claim-token` | a Claim token is not of its declared shape |
 | `malformed-recover` | `recover` is not `{ max, brief }` |
+| `malformed-reply-check` | an await-approval's `reply` is not `{ ids, outcomes }`: non-empty lists of paths into `inputs` and of its Decisions |
 | `needs-agent-action` | what reads or serves the agent Action (a `commit` carrying its summary, `recover`, a `response` Check, `scratch`) is in a Procedure that has none |
 | `pr-ready-without-checks` | `pr-ready` publishes under a Claim token that requires no Check |
 | `repeated-action-id` | an Action id is repeated in a Procedure |
