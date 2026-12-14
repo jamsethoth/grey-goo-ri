@@ -19,6 +19,7 @@ const REPLIES: { reply: string; ids: string[]; missing: string[] }[] = [
   { reply: 'R1 fix; R2 keep; R9 fix; A1 leave', ids: ['R1', 'R2', 'A1'], missing: [] },
   { reply: 'R1 fix; R3 fix', ids: ['R1', 'R2'], missing: ['R2'] },
   { reply: '', ids: ['R1', 'R1'], missing: ['R1'] },
+  { reply: '', ids: ['R1', 'r1'], missing: ['R1'] },
 ];
 
 test('a reply names an id in any case, not inside a longer id, at least once, each missing id listed once', () => {

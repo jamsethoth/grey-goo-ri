@@ -26,10 +26,12 @@ export interface Answer {
   database: Pick<record.StateDatabase, 'load' | 'loadPinnedConfiguration'>;
 }
 
-// The ids of `ids` a reply leaves out, each once (#710 Q1 A). An id is named in any case, not inside a longer id,
-// though a letter may follow it ("q3a" names Q3). A reply may name an id the request lacks (#710 D6 A).
+// The ids of `ids` a reply leaves out, each once in any case (#710 Q1 A). An id is named in any case, not inside a
+// longer id, though a letter may follow it ("q3a" names Q3). A reply may name an id the request lacks (#710 D6 A).
+// .agents/gg/apply.md, implementer.md and batch-comment.md state this rule in words for the apply Agent (#710 D7 A).
 export function replyCheck(reply: string, ids: string[]): string[] {
-  return [...new Set(ids)].filter((id) => !new RegExp(`(?<![a-z0-9])${RegExp.escape(id)}(?![0-9])`, 'iu').test(reply));
+  const once = ids.filter((id, index) => ids.findIndex((other) => other.toLowerCase() === id.toLowerCase()) === index);
+  return once.filter((id) => !new RegExp(`(?<![a-z0-9])${RegExp.escape(id)}(?![0-9])`, 'iu').test(reply));
 }
 
 // The await-approval of the request the record holds, live or not, and the outcomes it declares, from the Flow the
