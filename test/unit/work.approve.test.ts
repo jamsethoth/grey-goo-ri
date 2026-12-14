@@ -214,8 +214,8 @@ function checkedAsks() {
   );
 }
 
-// For each checked ask: the scripted Attempts that bring a first Run to a pending end there, and three replies: one
-// that leaves out `missing`, one that names `unknown` beside every id, and one that names each id its request holds.
+// For each checked ask: the scripted Attempts that bring a first Run to a pending end there, and two replies: one
+// that leaves out `missing`, and one that names each id its request holds and an id it lacks.
 const CHECKED_ASKS: Record<
   string,
   {
@@ -223,8 +223,6 @@ const CHECKED_ASKS: Record<
     partial: string;
     missing: string[];
     extra: string;
-    unknown: string[];
-    full: string;
   }
 > = {
   'owner-questions': {
@@ -236,9 +234,7 @@ const CHECKED_ASKS: Record<
     },
     partial: 'Q2 B',
     missing: ['Q1'],
-    extra: 'Q1 A; Q2 B; Q3 A',
-    unknown: ['Q3'],
-    full: 'q1a q2b',
+    extra: 'q1a q2b, as Q3 was',
   },
   'owner-review': {
     responses: {
@@ -254,8 +250,6 @@ const CHECKED_ASKS: Record<
     partial: 'R1 fix; R2 ten',
     missing: ['R3'],
     extra: 'R1 fix; R2 ten; R3 keep; R4 fix',
-    unknown: ['R4'],
-    full: 'R1 fix; R2 ten; R3 keep',
   },
 };
 
@@ -276,9 +270,10 @@ async function approveWith({ fixture, options, replyFile }: PendingAsk, outcome:
   return { refusal, writes: pendingApproval.writesSince(fixture.gh, callsBefore) };
 }
 
-// #710 DoD 2: every ask that declares a check, reached through the Flow, refuses a reply that leaves out an id or names
-// one the request lacks, naming which and writing nothing, then posts a reply that names each, as before.
-test('at every ask that declares a reply check, approve refuses a reply missing or inventing an id', async (t) => {
+// #710 DoD 2: every ask that declares a check, reached through the Flow, refuses a reply that leaves out an id, naming
+// which and writing nothing, then posts a reply that names each, as before, though it also names an id the request
+// lacks (D6 A).
+test('at every ask that declares a reply check, approve refuses only a reply missing an id', async (t) => {
   const asks = checkedAsks();
   assert.deepEqual(
     asks.map(({ vertex }) => vertex),
@@ -294,20 +289,16 @@ test('at every ask that declares a reply check, approve refuses a reply missing 
     }
     for (const outcome of outcomes) {
       const pending = await pendingAtAsk(t, vertex);
-      for (const [reply, ids] of [
-        [ask.partial, ask.missing],
-        [ask.extra, ask.unknown],
-      ] as const) {
-        const { refusal, writes } = await approveWith(pending, outcome, reply);
-        if (refusal === null) problems.push(`${vertex} ${outcome}: "${reply}" was posted`);
-        else if (ids.some((id) => !refusal.includes(id)))
-          problems.push(`${vertex} ${outcome}: "${reply}" refused without naming ${ids.join(', ')}: ${refusal}`);
-        if (writes.length) problems.push(`${vertex} ${outcome}: "${reply}" wrote ${writes.join(' | ')}`);
-      }
-      const { refusal, writes } = await approveWith(pending, outcome, ask.full);
-      if (refusal !== null) problems.push(`${vertex} ${outcome}: "${ask.full}" was refused: ${refusal}`);
+      const partial = await approveWith(pending, outcome, ask.partial);
+      if (partial.refusal === null) problems.push(`${vertex} ${outcome}: "${ask.partial}" was posted`);
+      else if (ask.missing.some((id) => !partial.refusal?.includes(id)))
+        problems.push(`${vertex} ${outcome}: "${ask.partial}" refused without naming ${ask.missing.join(', ')}`);
+      if (partial.writes.length)
+        problems.push(`${vertex} ${outcome}: "${ask.partial}" wrote ${partial.writes.join(' | ')}`);
+      const { refusal, writes } = await approveWith(pending, outcome, ask.extra);
+      if (refusal !== null) problems.push(`${vertex} ${outcome}: "${ask.extra}" was refused: ${refusal}`);
       else if (writes.at(-1) !== `issue edit 15 --add-label gg:decide:${vertex}:${outcome}` || writes.length !== 2)
-        problems.push(`${vertex} ${outcome}: "${ask.full}" wrote ${writes.join(' | ')}, not its comment and label`);
+        problems.push(`${vertex} ${outcome}: "${ask.extra}" wrote ${writes.join(' | ')}, not its comment and label`);
     }
   }
   assert.deepEqual(problems, []);
@@ -360,4 +351,28 @@ test("with no reply file, the person's comment after the request is the reply ch
   const answered = await approveWith(pending, 'apply', undefined);
   assert.equal(answered.refusal, null);
   assert.deepEqual(answered.writes, ['issue edit 15 --add-label gg:decide:owner-review:apply']);
+});
+
+// #710 Q2 A, review r3 F1: the person's comment before the request answers nothing, so every id is still missing.
+test("a person's comment before the request is not the reply checked", async (t) => {
+  const fixture = await repositoryFlow.repositoryFixture(t, CHECKED_ASKS['owner-review']?.responses ?? {});
+  fixture.gh.humanComments('R1 fix; R2 ten; R3 keep', fakeGh.HUMAN_LOGIN);
+  const pending = await pendingApproval.pendingAt(t, fixture);
+  const unanswered = await approveWith(pending, 'apply', undefined);
+  assert.match(unanswered.refusal ?? '(posted)', /R1\b.*R2\b.*R3\b/s, 'every id is missing');
+  assert.deepEqual(unanswered.writes, []);
+});
+
+// The reply approve checked is the reply the next gg run records with the Decision.
+test('the next gg run reads the reply a checked approve posted', async (t) => {
+  const pending = await pendingAtAsk(t, 'owner-review');
+  const { refusal } = await approveWith(pending, 'apply', 'R1 fix; R2 ten; R3 keep');
+  assert.equal(refusal, null);
+  await approvalFlow.laterRun(pending.fixture);
+  const output = executionReads
+    .loadTicket(pending.fixture)
+    .outputs.find((each) => each.vertex === 'owner-review' && each.action === 'ask');
+  assert.deepEqual(output?.value, {
+    decision: { outcome: 'apply', actor: fakeGh.GG_LOGIN, reply: 'R1 fix; R2 ten; R3 keep' },
+  });
 });

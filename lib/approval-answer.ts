@@ -26,22 +26,10 @@ export interface Answer {
   database: Pick<record.StateDatabase, 'load' | 'loadPinnedConfiguration'>;
 }
 
-// The ids of `ids` a reply leaves out, and the ids it names that `ids` lacks (#710 Q1 A). An id is named in any case,
-// not inside a longer id, though a letter may follow it ("q3a" names Q3); an unknown id is a known id's letters with
-// another number, so a word such as sha256 names none.
-export function replyCheck(reply: string, ids: string[]): { missing: string[]; unknown: string[] } {
-  const named = (pattern: string) => new RegExp(`(?<![a-z0-9])${pattern}(?![0-9])`, 'giu');
-  const missing = ids.filter((id) => !named(RegExp.escape(id)).test(reply));
-  const known = new Set(ids.map((id) => id.toLowerCase()));
-  const prefixes = new Map(
-    ids.flatMap((id) => /^([a-z]+)[0-9]+$/iu.exec(id)?.[1] ?? []).map((prefix) => [prefix.toLowerCase(), prefix]),
-  );
-  const unknown = [...prefixes.values()].flatMap((prefix) =>
-    [...reply.matchAll(named(`${RegExp.escape(prefix)}([0-9]+)`))]
-      .map((match) => `${prefix}${match[1]}`)
-      .filter((id) => !known.has(id.toLowerCase())),
-  );
-  return { missing, unknown: [...new Set(unknown)] };
+// The ids of `ids` a reply leaves out, each once (#710 Q1 A). An id is named in any case, not inside a longer id,
+// though a letter may follow it ("q3a" names Q3). A reply may name an id the request lacks (#710 D6 A).
+export function replyCheck(reply: string, ids: string[]): string[] {
+  return [...new Set(ids)].filter((id) => !new RegExp(`(?<![a-z0-9])${RegExp.escape(id)}(?![0-9])`, 'iu').test(reply));
 }
 
 // The await-approval of the request the record holds, live or not, and the outcomes it declares, from the Flow the
@@ -60,7 +48,7 @@ function askingAction({ database, commonDir }: Answer, executionRecord: record.E
 }
 
 // The reply check the await-approval declares for `chosen`, run over what gg run will read as the reply (#710 Q2 A):
-// the person's comments after the request, then the reply file. A refusal names each id left out or unknown.
+// the person's comments after the request, then the reply file. A refusal names each id left out.
 async function checkReply(
   { ticket, cwd, gh, reply }: Answer,
   executionRecord: record.ExecutionRecord,
@@ -82,15 +70,11 @@ async function checkReply(
     requestComment: Math.max(...posted),
     posted,
   });
-  const { missing, unknown } = replyCheck([commented ?? '', reply ?? ''].join('\n\n'), ids);
-  const problems = [
-    ...(missing.length ? [`leaves out ${missing.join(', ')}`] : []),
-    ...(unknown.length ? [`names ${unknown.join(', ')}, which the request lacks`] : []),
-  ];
-  if (problems.length)
+  const missing = replyCheck([commented ?? '', reply ?? ''].join('\n\n'), ids);
+  if (missing.length)
     throw new Error(
-      `the reply to Ticket ${ticket}'s request ${request.id} ${problems.join(' and ')}, so gg work approve posted ` +
-        'nothing; name each id in the reply file or in your comment on the Ticket',
+      `the reply to Ticket ${ticket}'s request ${request.id} leaves out ${missing.join(', ')}, so gg work approve ` +
+        'posted nothing; name each id in the reply file or in your comment on the Ticket',
     );
 }
 
