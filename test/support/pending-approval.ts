@@ -1,6 +1,6 @@
 // A Ticket that waits for a Decision at Vertex approve, whose await-approval declares approved and rejected, for gg
 // work approve to answer: the approval Flow's first Run, which `pending` runs, and the options gg work approve takes
-// for the Ticket.
+// for the Ticket. `pendingAt` does the same for another Flow's fixture, such as this repository's.
 import type { TestContext } from 'node:test';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,8 +12,10 @@ import * as fakeGh from './fake-gh.ts';
 import * as golden from './golden.ts';
 import * as tempDirectory from './temp-directory.ts';
 
-export async function pending(t: TestContext) {
-  const fixture = await approvalFlow.approvalFixture(t);
+export const pending = async (t: TestContext) => pendingAt(t, await approvalFlow.approvalFixture(t));
+
+// `fixture`'s first Run, which must end pending at an Approval Request, and the options gg work approve takes for it.
+export async function pendingAt<Fixture extends golden.GoldenFixture>(t: TestContext, fixture: Fixture) {
   const first = await interpreter.runExecution(fixture.options);
   if (first.outcome !== 'pending') throw new Error(`the first Run ended ${first.outcome}, not pending`);
   // gg run saves each Flow it pins when a Run starts; the fixture runs the Execution without that start.

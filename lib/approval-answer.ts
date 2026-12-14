@@ -23,6 +23,11 @@ export interface Answer {
   database: Pick<record.StateDatabase, 'load' | 'loadPinnedConfiguration'>;
 }
 
+// The ids of `ids` a reply leaves out, and the ids it names that `ids` lacks (#710 Q1 A). Stub for Red.
+export function replyCheck(_reply: string, _ids: string[]): { missing: string[]; unknown: string[] } {
+  return { missing: [], unknown: [] };
+}
+
 // The outcomes the request's await-approval declares, from the Flow the record pins (X2), so an edit of the Flow since
 // the request changes nothing it accepts.
 function declaredOutcomes({ database, commonDir }: Answer, configHash: string, vertex: string): string[] {

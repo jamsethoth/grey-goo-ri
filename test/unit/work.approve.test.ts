@@ -1,6 +1,6 @@
 // gg work approve (#708): a person's answer to a live Approval Request, posted as their comment and Decide Label, which
 // the next gg run reads as it reads one added on GitHub (ADR 0003).
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import * as approvalAnswer from '../../lib/approval-answer.ts';
 import * as record from '../../lib/record.ts';
@@ -8,10 +8,13 @@ import * as stateDatabase from '../../lib/state-database/index.ts';
 import * as terminal from '../../lib/terminal.ts';
 import * as work from '../../lib/work.ts';
 import * as approvalFlow from '../support/approval-flow.ts';
+import * as exampleRun from '../support/example-run.ts';
 import * as executionReads from '../support/execution-reads.ts';
 import * as fakeGh from '../support/fake-gh.ts';
+import type * as fakeHarness from '../support/fake-harness.ts';
 import * as golden from '../support/golden.ts';
 import * as pendingApproval from '../support/pending-approval.ts';
+import * as repositoryFlow from '../support/repository-flow-run.ts';
 
 const { APPROVED_LABEL, AWAIT_LABEL, OWNER, REJECTED_LABEL } = approvalFlow;
 type Pending = Awaited<ReturnType<typeof pendingApproval.pending>>;
@@ -188,4 +191,173 @@ test('gg work approve names no outcome when it cannot read the Pinned Configurat
     ),
   );
   assert.deepEqual(pendingApproval.writesSince(fixture.gh, callsBefore), []);
+});
+
+// #710: the reply check an await-approval declares, run by gg work approve over this repository's Flow before it posts.
+const { call, choice, clarifyResponse, forOwner, minor, question, reviewResponse } = {
+  ...repositoryFlow,
+  call: exampleRun.call,
+};
+
+// Each ask of this repository's Flow whose await-approval declares a reply check: its Vertex, its Decisions and the
+// outcomes the check covers.
+function checkedAsks() {
+  const written = repositoryFlow.source();
+  return Object.entries(written.flows.default!.ticket.vertices).flatMap(([vertex, { procedure }]) =>
+    (written.procedures[procedure ?? '']?.actions ?? [])
+      .filter((action) => action.do === 'await-approval' && action.reply !== undefined)
+      .map((action) => ({
+        vertex,
+        decisions: action.decisions as string[],
+        outcomes: (action.reply as { outcomes: string[] }).outcomes,
+      })),
+  );
+}
+
+// For each checked ask: the scripted Attempts that bring a first Run to a pending end there, and three replies: one
+// that leaves out `missing`, one that names `unknown` beside every id, and one that names each id its request holds.
+const CHECKED_ASKS: Record<
+  string,
+  {
+    responses: fakeHarness.ScriptedResponses;
+    partial: string;
+    missing: string[];
+    extra: string;
+    unknown: string[];
+    full: string;
+  }
+> = {
+  'owner-questions': {
+    responses: {
+      [call('clarify', 1, 'clarify')]: {
+        files: {},
+        response: clarifyResponse([question('Q1', 'naming'), question('Q2', 'bound')]),
+      },
+    },
+    partial: 'Q2 B',
+    missing: ['Q1'],
+    extra: 'Q1 A; Q2 B; Q3 A',
+    unknown: ['Q3'],
+    full: 'q1a q2b',
+  },
+  'owner-review': {
+    responses: {
+      [call('clarify', 1, 'clarify')]: { files: {}, response: clarifyResponse([]) },
+      ...repositoryFlow.buildPass(
+        reviewResponse('ok', {
+          findings: [minor('the name add is vague')],
+          items: [forOwner('question', 'which bound?')],
+          choices: [choice('kept add in one file')],
+        }),
+      ),
+    },
+    partial: 'R1 fix; R2 ten',
+    missing: ['R3'],
+    extra: 'R1 fix; R2 ten; R3 keep; R4 fix',
+    unknown: ['R4'],
+    full: 'R1 fix; R2 ten; R3 keep',
+  },
+};
+
+// This repository's Flow, its first Run pending at `vertex`'s request.
+const pendingAtAsk = async (t: TestContext, vertex: string) =>
+  pendingApproval.pendingAt(t, await repositoryFlow.repositoryFixture(t, CHECKED_ASKS[vertex]?.responses ?? {}));
+type PendingAsk = Awaited<ReturnType<typeof pendingAtAsk>>;
+
+// gg work approve's answer of `outcome` with `reply` as its reply file (none when undefined): its refusal's message,
+// null when it answered, and the GitHub writes it made.
+async function approveWith({ fixture, options, replyFile }: PendingAsk, outcome: string, reply: string | undefined) {
+  const callsBefore = fixture.gh.calls.length;
+  const given = reply === undefined ? undefined : replyFile(reply);
+  const refusal = await work.approve({ ...options, outcome, replyFile: given }).then(
+    () => null,
+    (err: unknown) => (err as Error).message,
+  );
+  return { refusal, writes: pendingApproval.writesSince(fixture.gh, callsBefore) };
+}
+
+// #710 DoD 2: every ask that declares a check, reached through the Flow, refuses a reply that leaves out an id or names
+// one the request lacks, naming which and writing nothing, then posts a reply that names each, as before.
+test('at every ask that declares a reply check, approve refuses a reply missing or inventing an id', async (t) => {
+  const asks = checkedAsks();
+  assert.deepEqual(
+    asks.map(({ vertex }) => vertex),
+    ['owner-questions', 'owner-review'],
+    'the asks are found from the Flow',
+  );
+  const problems: string[] = [];
+  for (const { vertex, outcomes } of asks) {
+    const ask = CHECKED_ASKS[vertex];
+    if (!ask) {
+      problems.push(`${vertex}: no scripted Run reaches it`);
+      continue;
+    }
+    for (const outcome of outcomes) {
+      const pending = await pendingAtAsk(t, vertex);
+      for (const [reply, ids] of [
+        [ask.partial, ask.missing],
+        [ask.extra, ask.unknown],
+      ] as const) {
+        const { refusal, writes } = await approveWith(pending, outcome, reply);
+        if (refusal === null) problems.push(`${vertex} ${outcome}: "${reply}" was posted`);
+        else if (ids.some((id) => !refusal.includes(id)))
+          problems.push(`${vertex} ${outcome}: "${reply}" refused without naming ${ids.join(', ')}: ${refusal}`);
+        if (writes.length) problems.push(`${vertex} ${outcome}: "${reply}" wrote ${writes.join(' | ')}`);
+      }
+      const { refusal, writes } = await approveWith(pending, outcome, ask.full);
+      if (refusal !== null) problems.push(`${vertex} ${outcome}: "${ask.full}" was refused: ${refusal}`);
+      else if (writes.at(-1) !== `issue edit 15 --add-label gg:decide:${vertex}:${outcome}` || writes.length !== 2)
+        problems.push(`${vertex} ${outcome}: "${ask.full}" wrote ${writes.join(' | ')}, not its comment and label`);
+    }
+  }
+  assert.deepEqual(problems, []);
+});
+
+// #710 DoD 3: an outcome the check does not cover, in this Flow `replan` and `accept`, posts a reply naming no id.
+test('at every ask that declares a reply check, an outcome it does not cover posts without the check', async (t) => {
+  const uncovered = checkedAsks().flatMap(({ vertex, decisions, outcomes }) =>
+    decisions.filter((decision) => !outcomes.includes(decision)).map((decision) => ({ vertex, decision })),
+  );
+  assert.deepEqual(
+    uncovered,
+    [
+      { vertex: 'owner-questions', decision: 'replan' },
+      { vertex: 'owner-review', decision: 'accept' },
+    ],
+    'the outcomes are found from the Flow',
+  );
+  const problems: string[] = [];
+  for (const { vertex, decision } of uncovered) {
+    const { refusal, writes } = await approveWith(await pendingAtAsk(t, vertex), decision, 'Later.');
+    if (refusal !== null) problems.push(`${vertex} ${decision}: refused: ${refusal}`);
+    else if (writes.length !== 2) problems.push(`${vertex} ${decision}: wrote ${writes.join(' | ')}`);
+  }
+  assert.deepEqual(problems, []);
+});
+
+// #710 Q2 A: the reply checked is every comment gg run will read as the reply: the person's comments on the Ticket
+// after the request, then the reply file. A file that answers only part is refused alone, and passes once the person's
+// comment answers the rest.
+test("the reply checked is the person's comments after the request, then the reply file", async (t) => {
+  const pending = await pendingAtAsk(t, 'owner-review');
+  const alone = await approveWith(pending, 'apply', 'R2 ten; R3 keep');
+  assert.match(alone.refusal ?? '(posted)', /\bR1\b/, 'the file alone leaves out R1');
+  assert.deepEqual(alone.writes, []);
+  pending.fixture.gh.humanComments('R1 fix', fakeGh.HUMAN_LOGIN);
+  const withComment = await approveWith(pending, 'apply', 'R2 ten; R3 keep');
+  assert.equal(withComment.refusal, null);
+  assert.equal(withComment.writes.at(-1), 'issue edit 15 --add-label gg:decide:owner-review:apply');
+});
+
+// The gg-answer skill's no-file path (#708 Q2 A): with no comment after the request every id is missing, since the
+// batch comment gg posted before it is no reply; once the person's comment answers, approve adds only the label.
+test("with no reply file, the person's comment after the request is the reply checked", async (t) => {
+  const pending = await pendingAtAsk(t, 'owner-review');
+  const unanswered = await approveWith(pending, 'apply', undefined);
+  assert.match(unanswered.refusal ?? '(posted)', /R1\b.*R2\b.*R3\b/s, 'every id is missing');
+  assert.deepEqual(unanswered.writes, []);
+  pending.fixture.gh.humanComments('R1 fix; R2 ten; R3 keep', fakeGh.HUMAN_LOGIN);
+  const answered = await approveWith(pending, 'apply', undefined);
+  assert.equal(answered.refusal, null);
+  assert.deepEqual(answered.writes, ['issue edit 15 --add-label gg:decide:owner-review:apply']);
 });
