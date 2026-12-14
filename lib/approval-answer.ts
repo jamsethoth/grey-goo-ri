@@ -3,12 +3,15 @@
 // under the person's own gh login (ADR 0003). gg run then reads the Decision from the label event, as it reads one a
 // person adds on GitHub.
 import * as approvalAction from './approval-action.ts';
-import type * as approval from './approval.ts';
+import * as approval from './approval.ts';
 import type * as config from './config.ts';
+import * as commentEffect from './effects/comment.ts';
 import type * as github from './github.ts';
 import * as labels from './labels.ts';
 import * as procedures from './procedures.ts';
 import type * as record from './record.ts';
+import * as referencePaths from './reference-paths.ts';
+import * as visitScope from './visit-scope.ts';
 
 // What an answer reaches: the State Database for the request and its pinned Flow, GitHub for the Ticket's labels and
 // the writes, and the reply already read, if the person gave one (#708 Q2 A).
@@ -23,19 +26,72 @@ export interface Answer {
   database: Pick<record.StateDatabase, 'load' | 'loadPinnedConfiguration'>;
 }
 
-// The ids of `ids` a reply leaves out, and the ids it names that `ids` lacks (#710 Q1 A). Stub for Red.
-export function replyCheck(_reply: string, _ids: string[]): { missing: string[]; unknown: string[] } {
-  return { missing: [], unknown: [] };
+// The ids of `ids` a reply leaves out, and the ids it names that `ids` lacks (#710 Q1 A). An id is named in any case,
+// not inside a longer id, though a letter may follow it ("q3a" names Q3); an unknown id is a known id's letters with
+// another number, so a word such as sha256 names none.
+export function replyCheck(reply: string, ids: string[]): { missing: string[]; unknown: string[] } {
+  const named = (pattern: string) => new RegExp(`(?<![a-z0-9])${pattern}(?![0-9])`, 'giu');
+  const missing = ids.filter((id) => !named(RegExp.escape(id)).test(reply));
+  const known = new Set(ids.map((id) => id.toLowerCase()));
+  const prefixes = new Map(
+    ids.flatMap((id) => /^([a-z]+)[0-9]+$/iu.exec(id)?.[1] ?? []).map((prefix) => [prefix.toLowerCase(), prefix]),
+  );
+  const unknown = [...prefixes.values()].flatMap((prefix) =>
+    [...reply.matchAll(named(`${RegExp.escape(prefix)}([0-9]+)`))]
+      .map((match) => `${prefix}${match[1]}`)
+      .filter((id) => !known.has(id.toLowerCase())),
+  );
+  return { missing, unknown: [...new Set(unknown)] };
 }
 
-// The outcomes the request's await-approval declares, from the Flow the record pins (X2), so an edit of the Flow since
-// the request changes nothing it accepts.
-function declaredOutcomes({ database, commonDir }: Answer, configHash: string, vertex: string): string[] {
+// The await-approval of the request the record holds, live or not, and the outcomes it declares, from the Flow the
+// record pins (X2), so an edit of the Flow since the request changes nothing it accepts or checks.
+function askingAction({ database, commonDir }: Answer, executionRecord: record.ExecutionRecord | null) {
+  const held = executionRecord?.approvalRequest;
+  if (!held) return { asking: undefined, declared: [] };
   // gg saved the Pinned Configuration under the record's Config Hash when the Run started (lib/run.ts).
-  const pinned = database.loadPinnedConfiguration(commonDir, configHash) as config.PinnedConfiguration | null;
-  const procedure = pinned?.flow.procedures[pinned.flow.ticket.vertices[vertex]?.procedure ?? ''];
+  const pinned = database.loadPinnedConfiguration(
+    commonDir,
+    executionRecord.configHash,
+  ) as config.PinnedConfiguration | null;
+  const procedure = pinned?.flow.procedures[pinned.flow.ticket.vertices[held.vertex]?.procedure ?? ''];
   const asking = procedure && procedures.approvalActionOf(procedure.actions);
-  return asking ? procedures.decisionsOf(asking) : [];
+  return { asking, declared: asking ? procedures.decisionsOf(asking) : [] };
+}
+
+// The reply check the await-approval declares for `chosen`, run over what gg run will read as the reply (#710 Q2 A):
+// the person's comments after the request, then the reply file. A refusal names each id left out or unknown.
+async function checkReply(
+  { ticket, cwd, gh, reply }: Answer,
+  executionRecord: record.ExecutionRecord,
+  request: approval.PendingInstance,
+  { asking, chosen }: { asking: object | undefined; chosen: string },
+) {
+  const declared = (asking as { reply?: { ids: string[]; outcomes: string[] } } | undefined)?.reply;
+  if (!declared?.outcomes.includes(chosen)) return;
+  const scope = visitScope.visitScope(executionRecord, request);
+  const ids = declared.ids.flatMap((path) => {
+    const list = referencePaths.read(scope, path);
+    return Array.isArray(list) ? list.flatMap((item) => (item as { id?: string } | null)?.id ?? []) : [];
+  });
+  // gg posts nothing while the request waits, so its last comment is the request's, as gg work resume reads it.
+  const posted = commentEffect.postedIds(executionRecord);
+  const commented = approval.reply({
+    comments: await gh.comments(ticket, cwd),
+    actor: await gh.login(cwd),
+    requestComment: Math.max(...posted),
+    posted,
+  });
+  const { missing, unknown } = replyCheck([commented ?? '', reply ?? ''].join('\n\n'), ids);
+  const problems = [
+    ...(missing.length ? [`leaves out ${missing.join(', ')}`] : []),
+    ...(unknown.length ? [`names ${unknown.join(', ')}, which the request lacks`] : []),
+  ];
+  if (problems.length)
+    throw new Error(
+      `the reply to Ticket ${ticket}'s request ${request.id} ${problems.join(' and ')}, so gg work approve posted ` +
+        'nothing; name each id in the reply file or in your comment on the Ticket',
+    );
 }
 
 // The request gg's record holds while the Execution waits for a Decision, or why there is none.
@@ -62,7 +118,7 @@ export async function answer(options: Answer): Promise<string> {
   const executionRecord = database.load(commonDir, 'ticket', ticket);
   const held = executionRecord?.approvalRequest;
   // The request the record holds, live or not, so every refusal past it names what it declares (DoD 2).
-  const declared = held ? declaredOutcomes(options, executionRecord.configHash, held.vertex) : [];
+  const { asking, declared } = askingAction(options, executionRecord);
   const outcomes = declared.length ? `the outcomes ${declared.join(', ')}` : 'no outcome gg can read';
   const declares = held && `request ${held.id} at Vertex ${held.vertex} declares ${outcomes}`;
   const request = liveRequest(executionRecord, ticket);
@@ -83,6 +139,8 @@ export async function answer(options: Answer): Promise<string> {
   const chosen = declared.find((decision) => labels.hasLabel([decision], outcome));
   if (chosen === undefined)
     throw new Error(`${outcome} is not an outcome of Ticket ${ticket}'s request; its ${declares}`);
+  // A live request is held by a record (liveRequest).
+  await checkReply(options, executionRecord as record.ExecutionRecord, request, { asking, chosen });
   const decideLabel = names.decide(vertex, chosen);
   const posted = reply === undefined ? null : await gh.comment(ticket, reply, cwd);
   const failures: string[] = [];
