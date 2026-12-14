@@ -263,6 +263,13 @@ async function reposition(options: ResumeOptions): Promise<void> {
   if (why) throw new Error(why);
   const { worktree } = executionRecord;
   const integrity = deps.integrity ?? integrityModule.createIntegrity(deps.git, undefined, deps.locks);
+  // isCleanAt's snapshot runs git write-tree, which refuses an unresolved merge with git's raw error.
+  const conflicts = await deps.git.conflictedPaths(worktree);
+  if (conflicts.length > 0)
+    throw new Error(
+      `the worktree ${worktree} of Ticket ${ticket} has an unresolved merge (${conflicts.join(', ')}); ` +
+        'resolve or abort it, then commit or discard its changes first',
+    );
   if (!(await integrity.isCleanAt(worktree)))
     throw new Error(`the worktree ${worktree} of Ticket ${ticket} is not clean; commit or discard its changes first`);
   const human = await deps.gh.login(cwd);
