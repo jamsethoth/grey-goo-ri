@@ -72,9 +72,9 @@ and replied:
 {{inputs.reply.reply}}
 ```
 
-Before any edit, hold the reply to these ids. If it names an id that no finding or item above has, or leaves out one
-that is above, change nothing and claim blocked with reason `unclear-reply`, saying in "diagnosis" which ids it names
-that the batch lacks and which it leaves out: the owner gets the batch again with your diagnosis.
+Before any edit, hold the reply to these ids. If it leaves out one that is above, change nothing and claim blocked
+with reason `unclear-reply`, saying in "diagnosis" which ids it leaves out: the owner gets the batch again with your
+diagnosis. An id the reply names that the batch lacks is no matter.
 
 Apply what the reply decides. Leave a minor finding the reply does not ask to fix as it is.
 Give in `settled` each finding and item above that the reply decides: as its `item`, its line above without the dash,

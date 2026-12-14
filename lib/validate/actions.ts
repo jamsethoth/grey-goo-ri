@@ -4,6 +4,7 @@ import * as briefs from '../briefs.ts';
 import * as labels from '../labels.ts';
 import * as procedures from '../procedures.ts';
 import * as referencePaths from '../reference-paths.ts';
+import * as awaitApproval from './await-approval.ts';
 import * as declaredFlows from './declared.ts';
 import * as report from './report.ts';
 
@@ -249,29 +250,7 @@ function checkEffectAction(problems: report.Report, action: Value, location: str
         report.absentOr(action.target, 'target', 'invalid-comment-target', 'target must be pr or ticket'),
       );
     requireFile(problems, action, 'body', location);
-  } else if (action.do === 'await-approval' && action.decisions !== undefined) {
-    checkDecisions(problems, action.decisions, location);
-  }
-}
-
-// A Decide Label carries a Decision, and a Decision is an Outcome the engine may reserve (X1a, V4).
-function checkDecisions(problems: report.Report, decisions: unknown, location: string) {
-  const message = 'decisions must be a non-empty list of names';
-  if (!Array.isArray(decisions)) report.error(problems, location, 'not-a-list', message);
-  else if (!decisions.length) report.error(problems, location, 'empty-list', message);
-  else {
-    // Every mistake in the list at once, so one round of fixing clears it.
-    if (new Set(decisions).size !== decisions.length)
-      report.error(problems, location, 'repeated-decision', 'a Decision is repeated');
-    for (const decision of decisions) {
-      const shown = JSON.stringify(decision);
-      if (typeof decision !== 'string' || !/^[a-z][a-z0-9-]*$/.test(decision))
-        report.error(problems, location, 'invalid-name', `Decision ${shown} must match [a-z][a-z0-9-]*`, {
-          name: decision,
-        });
-      else report.checkReserved(problems, location, 'Decision', decision);
-    }
-  }
+  } else if (action.do === 'await-approval') awaitApproval.checkAwaitApproval(problems, action, location);
 }
 
 // The Actions in order, and what they declared between them; the Actions as typed, or Reported when one was.

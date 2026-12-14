@@ -137,7 +137,7 @@ test("every Vertex that applies the owner's batch reply sends an unclear reply b
     appliers.map(([name]) => name),
     ['apply-decisions', 'senior-apply'],
   );
-  const response = unclearReply('The reply names R9, which the batch lacks.');
+  const response = unclearReply('The reply leaves out R1.');
   const routed = appliers.map(([name, vertex]) => {
     const procedure = written.procedures[vertex.procedure!]!;
     const agentAction = procedure.actions.find((action) => action.do === 'agent')!;
@@ -155,8 +155,33 @@ test("every Vertex that applies the owner's batch reply sends an unclear reply b
   );
 });
 
+// #710: each ask declares the reply check `gg work approve` runs. The reply check an ask's await-approval declares.
+const replyCheckOf = (procedure: string) =>
+  repositoryFlow.source().procedures[procedure]?.actions.find((action) => action.do === 'await-approval')?.reply;
+
+// The clarify record's rule: the batch's reply names every list its Reply line renders, read from the line itself, so
+// a list added to the batch later is held too; `accept` publishes as it is, so only `apply` is checked.
+test("ask-batch's reply check covers apply over every list the batch comment's Reply line renders", () => {
+  const replyLine = repositoryFlow
+    .text('batch-comment.md')
+    .split('\n')
+    .find((line) => line.startsWith('`Reply:'));
+  const rendered = [...(replyLine ?? '').matchAll(/\{\{#(inputs\.\w+)\}\}/g)].map(([, list]) => list);
+  assert.equal(rendered.length, 6, `six lists in ${replyLine}`);
+  const declared = replyCheckOf('ask-batch') as { ids?: string[]; outcomes?: string[] } | undefined;
+  assert.deepEqual(
+    { ids: [...(declared?.ids ?? [])].sort(), outcomes: declared?.outcomes },
+    { ids: [...rendered].sort(), outcomes: ['apply'] },
+  );
+});
+
+// #710 Q3 A: the questions asked, not the settled ones the comment also shows; `replan` rewrites the Ticket, unchecked.
+test("ask-questions' reply check covers answered over the questions asked", () => {
+  assert.deepEqual(replyCheckOf('ask-questions'), { ids: ['inputs.questions.questions'], outcomes: ['answered'] });
+});
+
 test('a reply the apply step finds unclear goes back to the owner with why; the next is applied', async (t) => {
-  const why = 'The reply names R9, which the batch lacks, and leaves out R1.';
+  const why = 'The reply leaves out R1.';
   const fixture = await repositoryFlow.repositoryFixture(t, {
     [call('clarify', 1, 'clarify')]: { files: {}, response: clarifyResponse([]) },
     ...repositoryFlow.buildPass(reviewResponse('ok', { findings: [minor('the name add is vague')] })),
@@ -194,10 +219,12 @@ async function runUnclearThirdBatch(t: Parameters<typeof repositoryFlow.reposito
     [call('reviewer', 2, 'review')]: withMinor('second minor'),
     ...applies(2),
     [call('reviewer', 3, 'review')]: withMinor('third minor'),
-    [call('apply-decisions', 3, 'fix')]: { files: {}, response: unclearReply('The reply names R9, which it lacks.') },
+    [call('apply-decisions', 3, 'fix')]: { files: {}, response: unclearReply('The reply leaves out R1.') },
     ...(replies.at(-1) === 'R1 fix'
       ? applies(4)
-      : { [call('apply-decisions', 4, 'fix')]: { files: {}, response: unclearReply('Still R9.') } }),
+      : {
+          [call('apply-decisions', 4, 'fix')]: { files: {}, response: unclearReply('The reply still leaves out R1.') },
+        }),
     [call('reviewer', 4, 'review')]: { files: {}, response: reviewResponse('ok') },
   });
   const { result } = await repositoryFlow.runAnswering(fixture, [

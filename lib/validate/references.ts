@@ -85,26 +85,50 @@ const stringList =
           params: { path, type },
         };
 const anyType: Want = () => null;
-const repeatList =
-  (check: Record<string, unknown>): Want =>
+// A list of objects whose items carry `fields`: a repeat Check's `list`, or a reply check's `ids` (#710).
+const objectList =
+  (key: string, path: unknown, fields: unknown): Want =>
   (type, node) => {
     if (!conditions.isObjectList(type))
       return {
         code: 'not-a-list-of-objects',
-        message: `list must read a list of objects; ${JSON.stringify(check.list)} is ${JSON.stringify(type)}`,
-        params: { path: check.list, type },
+        message: `${key} must read a list of objects; ${JSON.stringify(path)} is ${JSON.stringify(type)}`,
+        params: { path, type },
       };
-    const field = (Array.isArray(check.fields) ? check.fields : []).find(
+    const field = (Array.isArray(fields) ? fields : []).find(
       (name) => report.isName(name) && conditions.itemField(node.items, name).error,
     );
     return field === undefined
       ? null
       : {
           code: 'unknown-item-field',
-          message: `fields: ${JSON.stringify(field)} is not a field of the list's items`,
+          message: `${JSON.stringify(field)} is not a field of the items of ${JSON.stringify(path)}`,
           params: { field },
         };
   };
+
+// A reply check's `ids`: the reply matcher reads each item's id as a string, so its type must be one (#710).
+// briefs.assertStrict already holds every enum to strings, and an untyped item is no list of objects (objectList).
+const isStringType = (type: referencePaths.FieldType | null | undefined) =>
+  type?.kind === 'string' || type?.kind === 'enum';
+const idList =
+  (path: unknown): Want =>
+  (type, node) => {
+    const problem = objectList('ids', path, [])(type, node, path);
+    if (problem) return problem;
+    const id = conditions.itemField(node.items, 'id');
+    const message = `reply: ids must read a list of objects with a string id; the id of ${JSON.stringify(path)} is `;
+    if (id.error) return { code: 'malformed-reply-check', message: message + 'missing', params: { path } };
+    return isStringType(id.type)
+      ? null
+      : {
+          code: 'malformed-reply-check',
+          message: message + JSON.stringify(id.type),
+          params: { path, type: id.type },
+        };
+  };
+
+const isInputPath = (path: unknown) => typeof path === 'string' && referencePaths.parse(path).steps?.[0] === 'inputs';
 
 const leftOut = (found: Found[], where: string, key: string, message: string) =>
   found.push({ where, path: undefined, code: 'required-key-missing', message, params: { key } });
@@ -122,8 +146,12 @@ function actionReferences(found: Found[], procedure: checked.CheckedProcedure, s
     }
     if (action.do === 'check' && action.kind === 'repeat') {
       if (action.list === undefined) leftOut(found, where, 'list', 'a repeat Check must name its list');
-      else typeReference(found, { where, path: action.list, scope }, repeatList(action));
+      else typeReference(found, { where, path: action.list, scope }, objectList('list', action.list, action.fields));
     }
+    // A reply names its items by id; a path outside inputs is the reply check's own malformed-reply-check.
+    if (action.do === 'await-approval' && referencePaths.isRecord(action.reply) && Array.isArray(action.reply.ids))
+      for (const path of action.reply.ids.filter(isInputPath))
+        typeReference(found, { where, path, scope }, idList(path));
     if (action.do === 'pr-upsert') {
       for (const path of Object.values(referencePaths.isRecord(action.with) ? action.with : {}))
         typeReference(found, { where, path, scope }, anyType);
@@ -238,8 +266,6 @@ function analyseTable(procedure: checked.CheckedProcedure, table: checked.TableN
     falls: report.unique(analysis.falls.map((box) => boxes[box].token)),
   };
 }
-
-const isInputPath = (path: unknown) => typeof path === 'string' && referencePaths.parse(path).steps?.[0] === 'inputs';
 
 // A Vertex of a Flow, where a Procedure is typed with that Vertex's inputs.
 export interface VertexPlace {
