@@ -261,3 +261,38 @@ for (const [what, path, schemas, code] of UNTYPED_REPLY) {
     ]);
   });
 }
+
+// The reply matcher reads each id as a string, so an id of any other type is reported where the list is typed.
+function findingsWithIdOf(idSchema: unknown) {
+  const files = findingsWithIds();
+  exampleSource.putAt(files['review.schema.json'], ['properties', 'findings', 'items', 'properties', 'id'], idSchema);
+  return files;
+}
+const ID_SCHEMAS: [string, unknown, boolean][] = [
+  ['a string', { type: 'string' }, true],
+  ['a string enum', { type: 'string', enum: ['F1', 'F2'] }, true],
+  ['an integer', { type: 'integer' }, false],
+  ['a boolean', { type: 'boolean' }, false],
+  [
+    'an object',
+    {
+      type: 'object',
+      properties: { count: { type: 'integer' } },
+      required: ['count'],
+      additionalProperties: false,
+    },
+    false,
+  ],
+  ['a list of strings', { type: 'array', items: { type: 'string' } }, false],
+];
+
+for (const [what, idSchema, valid] of ID_SCHEMAS) {
+  const outcome = valid ? 'valid' : 'reported at the asking Vertex';
+  test(`a reply check's id list whose items' id is ${what} is ${outcome}`, () => {
+    const { errors } = exampleSource.check(replyCheckConfig(REPLY), findingsWithIdOf(idSchema));
+    const expected = [
+      { at: 'procedures.approval.actions[0]', code: 'not-a-list-of-objects', flow: 'default', vertex: 'approve' },
+    ];
+    assert.deepEqual(exampleSource.firedAtVertices(errors), valid ? [] : expected);
+  });
+}

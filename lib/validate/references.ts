@@ -107,6 +107,27 @@ const objectList =
         };
   };
 
+// A reply check's `ids`: the reply matcher reads each item's id as a string, so its type must be one (#710).
+const isStringType = (type: referencePaths.FieldType | null | undefined) =>
+  type == null ||
+  type.kind === 'string' ||
+  (type.kind === 'enum' && (type as { values: unknown[] }).values.every((value) => typeof value === 'string'));
+const idList =
+  (path: unknown): Want =>
+  (type, node) => {
+    const problem = objectList('ids', path, ['id'])(type, node, path);
+    if (problem) return problem;
+    const idType = conditions.itemField(node.items, 'id').type;
+    const message = `ids must read a list of objects with a string id; the id of ${JSON.stringify(path)} is `;
+    return isStringType(idType)
+      ? null
+      : {
+          code: 'not-a-list-of-objects',
+          message: message + JSON.stringify(idType),
+          params: { path, type: idType },
+        };
+  };
+
 const isInputPath = (path: unknown) => typeof path === 'string' && referencePaths.parse(path).steps?.[0] === 'inputs';
 
 const leftOut = (found: Found[], where: string, key: string, message: string) =>
@@ -130,7 +151,7 @@ function actionReferences(found: Found[], procedure: checked.CheckedProcedure, s
     // A reply names its items by id; a path outside inputs is the reply check's own malformed-reply-check.
     if (action.do === 'await-approval' && referencePaths.isRecord(action.reply) && Array.isArray(action.reply.ids))
       for (const path of action.reply.ids.filter(isInputPath))
-        typeReference(found, { where, path, scope }, objectList('ids', path, ['id']));
+        typeReference(found, { where, path, scope }, idList(path));
     if (action.do === 'pr-upsert') {
       for (const path of Object.values(referencePaths.isRecord(action.with) ? action.with : {}))
         typeReference(found, { where, path, scope }, anyType);
