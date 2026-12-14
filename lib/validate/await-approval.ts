@@ -38,7 +38,7 @@ function checkDecisions(problems: report.Report, decisions: unknown, location: s
 // (references.ts).
 function replyMistakes(reply: unknown, decisions: string[]): string[] {
   if (!referencePaths.isRecord(reply)) return ['must be an object of ids and outcomes'];
-  const inputList = (path: unknown) => (referencePaths.parse(path).steps ?? [])[0] === 'inputs' && path !== 'inputs';
+  const inputList = (path: unknown) => (referencePaths.parse(path).steps ?? [])[0] === 'inputs';
   return [
     ...Object.keys(reply)
       .filter((key) => !REPLY_KEYS.includes(key))
@@ -56,7 +56,7 @@ function listMistakes(key: string, list: unknown, itemMistake: (item: unknown) =
   if (list === undefined) return [`a reply check must name its ${key}`];
   if (!Array.isArray(list) || !list.length) return [`${key} must be a non-empty list`];
   return list.flatMap((item, index) => {
-    const mistake = itemMistake(item);
+    const mistake = list.indexOf(item) < index ? 'is repeated' : itemMistake(item);
     return mistake ? [`${key}[${index}] ${JSON.stringify(item)} ${mistake}`] : [];
   });
 }

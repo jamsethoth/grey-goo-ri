@@ -108,10 +108,9 @@ const objectList =
   };
 
 // A reply check's `ids`: the reply matcher reads each item's id as a string, so its type must be one (#710).
+// briefs.assertStrict already holds every enum to strings, and an untyped item is no list of objects (objectList).
 const isStringType = (type: referencePaths.FieldType | null | undefined) =>
-  type == null ||
-  type.kind === 'string' ||
-  (type.kind === 'enum' && (type as { values: unknown[] }).values.every((value) => typeof value === 'string'));
+  type?.kind === 'string' || type?.kind === 'enum';
 const idList =
   (path: unknown): Want =>
   (type, node) => {

@@ -197,7 +197,7 @@ The rule each code names, and its severity: an error unless the row says "(warni
 | `invalid-tests-setting` | `tests` is not `frozen`, `write` or `{ named }` |
 | `malformed-claim-token` | a Claim token is not of its declared shape |
 | `malformed-recover` | `recover` is not `{ max, brief }` |
-| `malformed-reply-check` | an await-approval's `reply` is not `{ ids, outcomes }`: non-empty lists of paths into `inputs` and of its Decisions, each path reading a list of objects with a string `id` |
+| `malformed-reply-check` | an await-approval's `reply` is not `{ ids, outcomes }`: non-empty lists, each entry once, of paths into `inputs` and of its Decisions, each path reading a list of objects with a string `id` |
 | `needs-agent-action` | what reads or serves the agent Action (a `commit` carrying its summary, `recover`, a `response` Check, `scratch`) is in a Procedure that has none |
 | `pr-ready-without-checks` | `pr-ready` publishes under a Claim token that requires no Check |
 | `repeated-action-id` | an Action id is repeated in a Procedure |

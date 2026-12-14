@@ -230,6 +230,8 @@ const MALFORMED_REPLY: [string, unknown][] = [
   ['an empty outcomes list', { ids: ['inputs.findings'], outcomes: [] }],
   ['an outcome that is not a Decision of the await-approval', { ids: ['inputs.findings'], outcomes: ['deferred'] }],
   ['an outcome that is not a name', { ids: ['inputs.findings'], outcomes: [true] }],
+  ['a repeated outcome', { ids: ['inputs.findings'], outcomes: ['approved', 'approved'] }],
+  ['a repeated id list', { ids: ['inputs.findings', 'inputs.findings'], outcomes: ['approved'] }],
   ['a key a reply check does not declare', { ...REPLY, also: 'more' }],
 ];
 
@@ -251,6 +253,7 @@ const UNTYPED_REPLY: [string, string, () => ReturnType<typeof exampleSource.sche
   ['an input the Vertex does not take', 'inputs.missing', findingsWithIds, 'undefined-reference'],
   ['an input that is not a list of objects', 'inputs.summary', findingsWithIds, 'not-a-list-of-objects'],
   ['a list whose items carry no id', 'inputs.findings', exampleSource.schemas, 'malformed-reply-check'],
+  ['the inputs themselves', 'inputs', findingsWithIds, 'not-a-list-of-objects'],
 ];
 
 for (const [what, path, schemas, code] of UNTYPED_REPLY) {
