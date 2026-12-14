@@ -115,16 +115,17 @@ const isStringType = (type: referencePaths.FieldType | null | undefined) =>
 const idList =
   (path: unknown): Want =>
   (type, node) => {
-    const problem = objectList('ids', path, ['id'])(type, node, path);
+    const problem = objectList('ids', path, [])(type, node, path);
     if (problem) return problem;
-    const idType = conditions.itemField(node.items, 'id').type;
-    const message = `ids must read a list of objects with a string id; the id of ${JSON.stringify(path)} is `;
-    return isStringType(idType)
+    const id = conditions.itemField(node.items, 'id');
+    const message = `reply: ids must read a list of objects with a string id; the id of ${JSON.stringify(path)} is `;
+    if (id.error) return { code: 'malformed-reply-check', message: message + 'missing', params: { path } };
+    return isStringType(id.type)
       ? null
       : {
-          code: 'not-a-list-of-objects',
-          message: message + JSON.stringify(idType),
-          params: { path, type: idType },
+          code: 'malformed-reply-check',
+          message: message + JSON.stringify(id.type),
+          params: { path, type: id.type },
         };
   };
 

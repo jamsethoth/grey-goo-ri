@@ -250,7 +250,7 @@ test("the reply check's Problem code is a listed code", () => {
 const UNTYPED_REPLY: [string, string, () => ReturnType<typeof exampleSource.schemas>, string][] = [
   ['an input the Vertex does not take', 'inputs.missing', findingsWithIds, 'undefined-reference'],
   ['an input that is not a list of objects', 'inputs.summary', findingsWithIds, 'not-a-list-of-objects'],
-  ['a list whose items carry no id', 'inputs.findings', exampleSource.schemas, 'unknown-item-field'],
+  ['a list whose items carry no id', 'inputs.findings', exampleSource.schemas, 'malformed-reply-check'],
 ];
 
 for (const [what, path, schemas, code] of UNTYPED_REPLY) {
@@ -291,7 +291,7 @@ for (const [what, idSchema, valid] of ID_SCHEMAS) {
   test(`a reply check's id list whose items' id is ${what} is ${outcome}`, () => {
     const { errors } = exampleSource.check(replyCheckConfig(REPLY), findingsWithIdOf(idSchema));
     const expected = [
-      { at: 'procedures.approval.actions[0]', code: 'not-a-list-of-objects', flow: 'default', vertex: 'approve' },
+      { at: 'procedures.approval.actions[0]', code: 'malformed-reply-check', flow: 'default', vertex: 'approve' },
     ];
     assert.deepEqual(exampleSource.firedAtVertices(errors), valid ? [] : expected);
   });
