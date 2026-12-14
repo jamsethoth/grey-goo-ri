@@ -10,6 +10,7 @@ import type * as events from './events.ts';
 import type * as fallback from './fallback.ts';
 import * as flow from './flow.ts';
 import type * as github from './github.ts';
+import * as integrityComment from './integrity-comment.ts';
 import * as interpreter from './interpreter.ts';
 import * as labels from './labels.ts';
 import * as leftFiles from './left-files.ts';
@@ -256,7 +257,10 @@ function dirtyHold(
     fresh,
     terminalReasonText: reconcile.namingInterrupted(admitting.executionRecord, reason + kept),
     advice: advise(admitting, fresh, next),
-    detail: (conflicted ? `Conflicted paths:\n${held.conflicts.join('\n')}\n\n` : '') + held.stat,
+    // One list, conflicts then stat: a long list keeps its first whole lines and counts the rest (#694 Q1).
+    detail: integrityComment.listHead(
+      ((conflicted ? `Conflicted paths:\n${held.conflicts.join('\n')}\n\n` : '') + held.stat).trim().split('\n'),
+    ),
   };
 }
 

@@ -5,6 +5,7 @@ import type * as commandCleanup from './command-cleanup.ts';
 import * as effectErrors from './effect-errors.ts';
 import * as fallback from './fallback.ts';
 import type * as integrity from './integrity.ts';
+import * as integrityComment from './integrity-comment.ts';
 import type * as jsonValue from './json-value.ts';
 import * as record from './record.ts';
 import * as referencePaths from './reference-paths.ts';
@@ -249,13 +250,12 @@ export async function validateHeld(
   });
   if (!violations.length) return;
   const surfaces = [...new Set(violations.map(({ surface }) => surface))];
-  const changed = violations.flatMap(({ after }) => (Array.isArray(after) ? after : []));
   throw new effectErrors.EarlyTerminalError({
     next: 'hold',
     name: 'changed-while-held',
     reason:
-      `${surfaces.join(' and ')} changed while the Ticket waited for its cleanup, by a survivor or a human, so the ` +
-      'Ticket is held and nothing was reset.',
-    ...(changed.length && { detail: changed.join('\n') }),
+      `${integrityComment.surfacesText(surfaces)} changed while the Ticket waited for its cleanup, by a survivor ` +
+      'or a human, so the Ticket is held and nothing was reset.',
+    detail: integrityComment.detailText(violations, runContext.record.worktree, integrityComment.IN_WORKTREE),
   });
 }
