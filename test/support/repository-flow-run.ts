@@ -260,6 +260,14 @@ export const clarifyKeepsAsking = (visits: number) =>
 export const answersToRounds = (count: number) =>
   Array.from({ length: count }, (_, index) => answer('owner-questions', 'answered', `Q${index + 1}: A`));
 
+// The response an apply step gives when the owner's reply names an id the batch lacks or leaves one out (#699 Q4 A).
+export const unclearReply = (diagnosis: string) => ({
+  ...greenResponse(),
+  claim: 'blocked',
+  reason: 'unclear-reply',
+  diagnosis,
+});
+
 // apply-decisions' Visit `visit`: the implementer applies the owner's batch.
 export const applies = (visit: number) => ({
   [exampleRun.call('apply-decisions', visit, 'fix')]: {

@@ -1,5 +1,6 @@
 // Terminals: the hold, abandonment, fault and run stops that end an Execution, the Terminal it ends at, and the
 // sentences of their Terminal Reasons. A Terminal's report is terminal-report's.
+import * as approvalAction from './approval-action.ts';
 import * as briefs from './briefs.ts';
 import * as effectErrors from './effect-errors.ts';
 import * as effects from './effects/index.ts';
@@ -296,8 +297,11 @@ export function stopText(
 // An Execution ended early, as an Action found it must (effectErrors.EarlyTerminalError): held, abandoned, or stopped.
 export function endEarly(context: TerminalContext, ending: effectErrors.Ending): Promise<TerminalResult> {
   // A Pending Ticket lands no Terminal, so it prints its own line; every other end prints where its Terminal lands
-  // (terminalReport.report), once (#670).
-  const pending = () => context.log(`#${context.record.ticket} pending: ${ending.reason}`);
+  // (terminalReport.report), once (#670). One Pending on a request also prints what it asks and how to answer (#709).
+  const pending = () => {
+    context.log(`#${context.record.ticket} pending: ${ending.reason}`);
+    for (const line of approvalAction.waitingText(context.record, context.flow)) context.log(line);
+  };
   if (ending.next === 'pending') {
     pending();
     return Promise.resolve({ outcome: 'pending', ...(ending.unread && { unread: ending.unread }) });

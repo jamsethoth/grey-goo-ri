@@ -8,7 +8,7 @@ import * as repositoryFlow from '../support/repository-flow-run.ts';
 
 // The owner's decisions batch in this repository's own Flow (.agents/gg/), run over the fakes: what stops the Ticket
 // for it, the ids the owner answers by, and a reply that does not fit them (#699).
-const { answer, applies, call, choice, clarifyResponse, forOwner, minor, reviewResponse } = {
+const { answer, applies, call, choice, clarifyResponse, forOwner, minor, reviewResponse, unclearReply } = {
   ...repositoryFlow,
   call: exampleRun.call,
 };
@@ -122,14 +122,6 @@ test("QA's Brief lists the review's findings, questions and choices by id, to le
     [],
     brief,
   );
-});
-
-// The response an apply step gives when the owner's reply names an id the batch lacks or leaves one out (#699 Q4 A).
-const unclearReply = (diagnosis: string) => ({
-  ...repositoryFlow.greenResponse(),
-  claim: 'blocked',
-  reason: 'unclear-reply',
-  diagnosis,
 });
 
 // #699 Q4 A: by configuration, not gg code. Every Vertex whose writing Agent reads the owner's batch decision applies

@@ -55,7 +55,7 @@ answer, a choice keep or reverse.
 
 `Reply:{{#inputs.findings}} {{id}} fix|leave;{{/inputs.findings}}{{#inputs.items}} {{id}} your answer;{{/inputs.items}}{{#inputs.choices}} {{id}} keep|reverse;{{/inputs.choices}}{{#inputs.qaFindings}} {{id}} fix|leave;{{/inputs.qaFindings}}{{#inputs.qaItems}} {{id}} your answer;{{/inputs.qaItems}}{{#inputs.qaChoices}} {{id}} keep|reverse;{{/inputs.qaChoices}}`
 
-Then add a Decide Label as gg's request below says: apply to have the implementer apply your reply, accept to publish
-as it is. With apply, a reply that names an id this batch lacks, or leaves one out, comes back to you.
+Answer with `apply`, to have the implementer apply your reply, or with `accept`, to publish as it is. With `apply`, a
+reply that names an id this batch lacks, or leaves one out, comes back to you.
 
 {{marker}}

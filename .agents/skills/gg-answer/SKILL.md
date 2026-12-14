@@ -43,18 +43,14 @@ gh issue list --label gg:await:owner-review
 Read the Ticket:
 
 ```
-gh issue view <ticket> --json number,title,state,labels,comments
+gh issue view <ticket> --json number,title,state,labels
 ```
-
-Anyone may comment on a Ticket, and gg posts under the owner's login. So take a comment as gg's only when it starts with
-`### gg:` and its `viewerDidAuthor` is true. When a waiting Ticket has no `### gg: Approval Request` comment like that,
-stop and tell the owner: your login is not the one gg runs under.
 
 Then read gg's own record of the Ticket: its state, and why gg stopped it. This only reads. gg goes by this record, and
-the labels and comments can be behind it: a stop after a resume can change neither.
+the labels can be behind it: a stop after a resume can change none.
 
 ```
-node --input-type=module -e "import { load } from './lib/record.ts'; const r = load('.git', 'ticket', <ticket>); console.log(r?.state, '-', r?.terminalReason?.text, r?.terminalStop?.detail ?? '', r?.terminalStop?.error ?? '')"
+node --input-type=module -e "import { load } from './lib/record.ts'; const r = load('.git', 'ticket', <ticket>); console.log(r?.state, '-', r?.terminalReason?.text, r?.terminalStop?.detail ?? '', r?.terminalStop?.error ?? '', r?.terminalStop?.advice ?? '')"
 ```
 
 It prints `undefined` for a reason that is not there. An `active` record with a reason is an end gg has not finished: it
@@ -75,9 +71,9 @@ Take the first row that fits:
 Where a row says to leave the Ticket alone, merge nothing and run no gg, even when the owner says that it should go on.
 
 The rest of this step is for the two Await rows only. When the Ticket already has a Decide Label for its request, the
-answer was given: skip step 2, tell the owner, and go to the gg run of step 5. When it has no such label but the owner's
-login commented after the request, show the owner that comment, since gg will read it as part of the answer. When the
-owner says that it is their whole answer, skip step 2, do not post it again, and give gg only the label (step 5).
+answer was given: skip step 2, tell the owner, and go to the gg run of step 5. When it has no such label but the owner
+says they answered in a comment on the Ticket after the request, gg reads that comment as part of the answer. When they
+say that it is their whole answer, skip step 2, do not post it again, and give gg only the label (step 5).
 
 ## 2. Merge main when it has moved
 
@@ -129,9 +125,18 @@ This runs the Ticket on, so step 6 comes next. The owner answers the request the
 
 ## 3. Show the request
 
-Show the owner, whole, gg's comment just before its newest Approval Request: `### gg: questions before red` at
-`owner-questions`, `### gg: decisions for the owner` at `owner-review`. Keep its ids, options, recommendations and
-evidence. Give the link to it, and say what each answer does (the table in step 4).
+Show the owner, whole, what `gg run` printed when it left the Ticket waiting at the request: the Flow's comments to the
+owner since the last Decision (the questions at `owner-questions`, the decisions batch at `owner-review`, after any
+reason a reply did not fit), then the `gg work approve` line with the outcomes the request takes. Keep their ids,
+options, recommendations and evidence, and say what each answer does (the table in step 4).
+
+With no such printout in this session, run gg, which prints a waiting request again and writes nothing to GitHub:
+
+```
+node bin/gg.ts run <ticket>
+```
+
+When it prints no `gg work approve` line, the Ticket no longer waits for an answer: go back to step 1.
 
 Then wait. Answer the owner's questions about it here, reading the code or the PR as needed. None of that conversation
 is posted.
@@ -203,8 +208,8 @@ Delete the files you wrote, and give the owner the links to the comment and to e
 gg runs Agents, tests and CI, which can take hours. Run it in the background if your harness can, with no time limit
 that would kill it. Do not start a second run of the same Ticket, and change nothing in its worktree while one runs.
 
-When it ends, tell the owner how, and go back to step 1 for the same Ticket. A new request needs a new answer. If it
-says that it replaces an earlier one, gg did not take the answer you posted: say so.
+When it ends, tell the owner how, and go back to step 1 for the same Ticket. A new request needs a new answer. If gg
+printed that a request was retired and asked again, gg did not take the answer you posted: say so.
 
 ## 7. Hand a stopped Ticket back
 
@@ -212,9 +217,8 @@ gg stopped the Ticket. It goes on only as the owner says, and only in one of the
 waits for the owner's QA and takes only the "Merge main and review again" row: words for its Agents stay a `gg work
 resume` the owner runs by hand.
 
-First show the owner the reason step 1's command printed, and gg's newest comment. When the stop's own label is not
-there, say that the comment can be from before this stop. When the owner stopped the Ticket themselves with a `replan`
-answer, say so.
+First show the owner the reason and advice step 1's command printed. When the owner stopped the Ticket themselves with a
+`replan` answer, say so.
 
 Then look at the Ticket's worktree, the one on a `ticket/<ticket>-` branch, at main and at the PR:
 
@@ -226,9 +230,9 @@ git -C <worktree> rev-list --count HEAD..origin/main
 gh pr list --head <branch>
 ```
 
-With no such worktree, tell the owner and end. Otherwise show the owner what the status prints, the files gg's stop
-comment names among them, whether main has moved, and whether the branch has a PR. gg refuses any resume while the
-worktree holds a change: delete or commit nothing unless the owner says so, and check the status again after.
+With no such worktree, tell the owner and end. Otherwise show the owner what the status prints, whether main has
+moved, and whether the branch has a PR. gg refuses any resume while the worktree holds a change: delete or commit
+nothing unless the owner says so, and check the status again after.
 
 Ask the owner how the Ticket goes on, unless they have said, and take the row their answer names:
 
@@ -253,8 +257,8 @@ Ticket resumes at unless they named one, and run:
 node bin/gg.ts work resume <ticket> --at <vertex> --reply-file <answer-file>
 ```
 
-Without one, gg takes the owner's comments on the Ticket after gg's newest comment as the Resume Note. Show the owner
-any such comment from step 1's read, and go on only when they say so. Then run:
+Without one, gg takes the owner's comments on the Ticket after gg's newest comment as the Resume Note. Go on only when
+the owner says those comments are the note they mean. Then run:
 
 ```
 node bin/gg.ts work resume <ticket> --at reviewer
