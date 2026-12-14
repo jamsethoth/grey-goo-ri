@@ -65,6 +65,7 @@ export const PROBLEM_CODES = [
   'invalid-tests-setting',
   'malformed-claim-token',
   'malformed-recover',
+  'malformed-reply-check',
   'needs-agent-action',
   'pr-ready-without-checks',
   'repeated-action-id',

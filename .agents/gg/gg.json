@@ -50,13 +50,33 @@
     "ask-questions": {
       "actions": [
         { "id": "post", "do": "comment", "target": "ticket", "body": "questions-comment.md" },
-        { "id": "ask", "do": "await-approval", "decisions": ["answered", "replan"] }
+        {
+          "id": "ask",
+          "do": "await-approval",
+          "decisions": ["answered", "replan"],
+          "reply": { "ids": ["inputs.questions.questions"], "outcomes": ["answered"] }
+        }
       ]
     },
     "ask-batch": {
       "actions": [
         { "id": "post", "do": "comment", "target": "ticket", "body": "batch-comment.md" },
-        { "id": "ask", "do": "await-approval", "decisions": ["apply", "accept"] }
+        {
+          "id": "ask",
+          "do": "await-approval",
+          "decisions": ["apply", "accept"],
+          "reply": {
+            "ids": [
+              "inputs.findings",
+              "inputs.items",
+              "inputs.choices",
+              "inputs.qaFindings",
+              "inputs.qaItems",
+              "inputs.qaChoices"
+            ],
+            "outcomes": ["apply"]
+          }
+        }
       ]
     },
     "say-unclear": {

@@ -88,6 +88,7 @@ interface ProblemParams {
   'malformed-reference': Reference;
   'not-a-list-of-objects': Reference & { type: unknown };
   'not-a-list-of-strings': Reference & { type: unknown };
+  'malformed-reply-check': { path?: unknown; type?: unknown } & AtVertex;
   'reference-into-list': Reference & { list: string };
   'source-types-differ': { sources: unknown[] };
   'undefined-reference': Reference & { missing: string };
