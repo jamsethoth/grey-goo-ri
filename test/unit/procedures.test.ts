@@ -20,7 +20,7 @@ test('the Action kinds and the keys each may declare', () => {
     'pr-upsert': ['body', 'with'],
     'pr-ready': [],
     comment: ['target', 'body'],
-    'await-approval': ['decisions'],
+    'await-approval': ['decisions', 'reply'],
   });
 });
 

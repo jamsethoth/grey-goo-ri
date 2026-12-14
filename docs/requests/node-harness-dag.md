@@ -354,7 +354,7 @@ admission (`lib/procedures.ts` holds the lists):
 | `push`, `pr-ready` | none | | none |
 | `pr-upsert` | `body`, `with` | the PR body template; optional, a name for each reference path the body reads | none |
 | `comment` | `target`, `body` | `pr` or `ticket`; the comment template | none |
-| `await-approval` | `decisions` | the Decision values it accepts, `approved` and `rejected` by default (3.3) | `decision` |
+| `await-approval` | `decisions`, `reply` | the Decision values it accepts, `approved` and `rejected` by default (3.3); optional, `{ ids, outcomes }`: the paths into `inputs` of the lists whose item ids `gg work approve` holds a reply to, for the Decisions in `outcomes` (#710) | `decision` |
 
 A `push`, and a `pr-upsert` that finds no open PR, first counts the commits the branch has that origin's base lacks,
 after fetching it; at zero it makes no effect and ends the Visit with the engine Outcome `nothing-to-publish`, so no
