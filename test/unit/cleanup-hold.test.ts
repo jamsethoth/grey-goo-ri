@@ -16,6 +16,7 @@ import { firstVisitWith } from '../support/first-visit.ts';
 import * as golden from '../support/golden.ts';
 import * as keys from '../support/keys.ts';
 import { editRuns } from '../support/suite-runs.ts';
+import * as surfaceWords from '../support/surface-words.ts';
 
 const CLEANUP_LABEL = 'gg:await:cleanup';
 const GREEN_CALL = keys.responseKey({ vertex: 'green', visit: 1, action: 'green' });
@@ -263,7 +264,8 @@ test('a commit made while a cleanup hold waits holds the Ticket and nothing is r
   assert.equal(result.outcome, 'needs-human');
   assert.equal(result.held, true);
   const saved = loadTicket(fixture);
-  assert.match(saved.terminalReason!.text, /head and index changed while the Ticket waited/);
+  const { head, index } = surfaceWords.SURFACE_WORDS;
+  assert.ok(saved.terminalReason!.text.includes(`${head} and ${index} changed while the Ticket waited`));
   assert.deepEqual(intents(saved, 'reset'), []);
 });
 
@@ -280,7 +282,8 @@ test('a committed test changed while the Ticket waited fails Test Immutability o
   const result = await laterRun(fixture);
   assert.equal(result.held, true);
   const saved = loadTicket(fixture);
-  assert.match(saved.terminalReason!.text, /committed tests changed while the Ticket waited/);
+  const words = surfaceWords.SURFACE_WORDS['committed tests'];
+  assert.ok(saved.terminalReason!.text.includes(`${words} changed while the Ticket waited`));
   assert.deepEqual(intents(saved, 'reset'), []);
   assert.equal(readFileSync(join(fixture.worktree, 'test', 'add.test.mjs'), 'utf8'), 'export {};\n');
   assert.equal(attemptsOf(fixture, 'green', 'test').length, 0, 'before any Check');
@@ -329,7 +332,8 @@ test('a Check with no agent Action, held for cleanup, holds the Ticket if its tr
 
   assert.equal((await laterRun(fixture)).held, true);
   const ended = loadTicket(fixture);
-  assert.match(ended.terminalReason!.text, /tree changed while the Ticket waited/);
+  const words = surfaceWords.SURFACE_WORDS.tree;
+  assert.ok(ended.terminalReason!.text.includes(`${words} changed while the Ticket waited`));
   assert.deepEqual(intents(ended, 'reset'), []);
 });
 
