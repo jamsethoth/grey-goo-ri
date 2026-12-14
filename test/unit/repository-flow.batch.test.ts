@@ -137,7 +137,7 @@ test("every Vertex that applies the owner's batch reply sends an unclear reply b
     appliers.map(([name]) => name),
     ['apply-decisions', 'senior-apply'],
   );
-  const response = unclearReply('The reply names R9, which the batch lacks.');
+  const response = unclearReply('The reply leaves out R1.');
   const routed = appliers.map(([name, vertex]) => {
     const procedure = written.procedures[vertex.procedure!]!;
     const agentAction = procedure.actions.find((action) => action.do === 'agent')!;
@@ -181,7 +181,7 @@ test("ask-questions' reply check covers answered over the questions asked", () =
 });
 
 test('a reply the apply step finds unclear goes back to the owner with why; the next is applied', async (t) => {
-  const why = 'The reply names R9, which the batch lacks, and leaves out R1.';
+  const why = 'The reply leaves out R1.';
   const fixture = await repositoryFlow.repositoryFixture(t, {
     [call('clarify', 1, 'clarify')]: { files: {}, response: clarifyResponse([]) },
     ...repositoryFlow.buildPass(reviewResponse('ok', { findings: [minor('the name add is vague')] })),
@@ -219,10 +219,12 @@ async function runUnclearThirdBatch(t: Parameters<typeof repositoryFlow.reposito
     [call('reviewer', 2, 'review')]: withMinor('second minor'),
     ...applies(2),
     [call('reviewer', 3, 'review')]: withMinor('third minor'),
-    [call('apply-decisions', 3, 'fix')]: { files: {}, response: unclearReply('The reply names R9, which it lacks.') },
+    [call('apply-decisions', 3, 'fix')]: { files: {}, response: unclearReply('The reply leaves out R1.') },
     ...(replies.at(-1) === 'R1 fix'
       ? applies(4)
-      : { [call('apply-decisions', 4, 'fix')]: { files: {}, response: unclearReply('Still R9.') } }),
+      : {
+          [call('apply-decisions', 4, 'fix')]: { files: {}, response: unclearReply('The reply still leaves out R1.') },
+        }),
     [call('reviewer', 4, 'review')]: { files: {}, response: reviewResponse('ok') },
   });
   const { result } = await repositoryFlow.runAnswering(fixture, [

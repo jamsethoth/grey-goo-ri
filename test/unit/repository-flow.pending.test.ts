@@ -78,7 +78,7 @@ test("every Approval Request the Flow raises prints the Flow's comment, then the
 // #709 Q1 B: after an unclear reply gg posts why, then the batch again; both print, and the batch already answered
 // before the last Decision does not.
 test('a request after an unclear reply prints why the reply did not fit, then the batch, then the line', async (t) => {
-  const why = 'The reply names R9, which the batch lacks, and leaves out R1.';
+  const why = 'The reply leaves out R1.';
   const fixture = await repositoryFlow.repositoryFixture(t, {
     [call('clarify', 1, 'clarify')]: { files: {}, response: clarifyResponse([]) },
     ...repositoryFlow.buildPass(reviewResponse('ok', { findings: [minor('the name add is vague')] })),
