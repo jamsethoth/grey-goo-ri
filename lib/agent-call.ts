@@ -7,6 +7,7 @@ import * as fallback from './fallback.ts';
 import type * as integrity from './integrity.ts';
 import * as integrityComment from './integrity-comment.ts';
 import type * as jsonValue from './json-value.ts';
+import * as publicText from './public-text.ts';
 import * as record from './record.ts';
 import * as referencePaths from './reference-paths.ts';
 import type { Harness, HarnessResult, HarnessStarted, RunContext } from './run-context.ts';
@@ -256,6 +257,6 @@ export async function validateHeld(
     reason:
       `${integrityComment.surfacesText(surfaces)} changed while the Ticket waited for its cleanup, by a survivor ` +
       'or a human, so the Ticket is held and nothing was reset.',
-    detail: integrityComment.detailText(violations, runContext.record.worktree, integrityComment.IN_WORKTREE),
+    detail: integrityComment.detailText(violations, runContext.record.worktree, publicText.IN_WORKTREE),
   });
 }

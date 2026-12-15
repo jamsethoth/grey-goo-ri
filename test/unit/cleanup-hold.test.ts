@@ -14,6 +14,7 @@ import * as caseDatabase from '../support/case-database.ts';
 import { actionEvent, attemptsOf, intents, loadTicket } from '../support/execution-reads.ts';
 import { firstVisitWith } from '../support/first-visit.ts';
 import * as golden from '../support/golden.ts';
+import * as heldList from '../support/held-list.ts';
 import * as keys from '../support/keys.ts';
 import { editRuns } from '../support/suite-runs.ts';
 import * as surfaceWords from '../support/surface-words.ts';
@@ -267,6 +268,51 @@ test('a commit made while a cleanup hold waits holds the Ticket and nothing is r
   const { head, index } = surfaceWords.SURFACE_WORDS;
   assert.ok(saved.terminalReason!.text.includes(`${head} and ${index} changed while the Ticket waited`));
   assert.deepEqual(intents(saved, 'reset'), []);
+});
+
+// Protected Files, so each changed path is a line of its own.
+const WORKFLOWS = Array.from(
+  { length: 150 },
+  (_, index) => `.github/workflows/module-${String(index).padStart(3, '0')}.yml`,
+);
+
+// A red call held for cleanup, then 150 workflow files written and committed while the Ticket waited.
+async function changedWhileHeld(t: Parameters<typeof golden.fixture>[0]) {
+  const fixture = await golden.fixture(t, {
+    responses: firstVisitWith({ [RED_CALL]: { ...golden.firstVisitResponses[RED_CALL], cleanup: UNCONFIRMED } }),
+  });
+  await interpreter.runExecution(fixture.options);
+  for (const path of WORKFLOWS) fixture.fakeIntegrity!.write(fixture.worktree, path);
+  fixture.fakeIntegrity!.commit(fixture.worktree);
+  const result = await laterRun(fixture);
+  assert.equal(result.held, true);
+  const held = fixture.gh.comments.filter((comment) => comment.body.includes('changed while the Ticket waited'));
+  assert.equal(held.length, 1, 'the hold comment');
+  return { fixture, body: held[0]!.body };
+}
+
+test('a changed-while-held hold names each surface in words, not its code name (#694)', async (t) => {
+  const { fixture } = await changedWhileHeld(t);
+  const { head, index, protected: protectedWords } = surfaceWords.SURFACE_WORDS;
+  const { text } = loadTicket(fixture).terminalReason!;
+  assert.ok(text.includes(`${head} and ${index} and ${protectedWords} changed while the Ticket waited`), text);
+  assert.ok(!text.includes('head and index'), text);
+});
+
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test("a changed-while-held hold's long list keeps its first lines, each surface in words, and says how many more (#694)", async (t) => {
+  const { body } = await changedWhileHeld(t);
+  const shown = heldList.fencedLines(body);
+  assert.deepEqual(shown.slice(0, 3), [
+    "the branch's commit (HEAD) moved",
+    'the staged changes (the index) moved',
+    'a Protected File: .github/workflows/module-000.yml',
+  ]);
+  assert.deepEqual(shown.slice(-2), [
+    'a Protected File: .github/workflows/module-052.yml',
+    'and 97 more; git status in the worktree lists them all',
+  ]);
+  assert.equal(shown.length, 56, 'two moved surfaces, 53 paths and the closing line');
 });
 
 test('a committed test changed while the Ticket waited fails Test Immutability on resume, and is kept', async (t) => {

@@ -7,6 +7,7 @@ import * as executionContext from '../support/execution-context.ts';
 import * as executionReads from '../support/execution-reads.ts';
 import * as golden from '../support/golden.ts';
 import * as goldenRun from '../support/golden-run.ts';
+import * as heldList from '../support/held-list.ts';
 import * as keys from '../support/keys.ts';
 import * as runFixture from '../support/run-fixture.ts';
 
@@ -86,4 +87,39 @@ test('a Ticket handed back with gg work resume shows in-progress while it runs (
   await run.runTarget({ ...fixture.options, resume: { vertex: 'green' } });
   assert.deepEqual(shown, [[IN_PROGRESS_LABEL]], "at the resumed green Visit's one call");
   assert.deepEqual([...fixture.gh.labels], ['gg:state:ready-for-qa']);
+});
+
+const PATHS = Array.from({ length: 100 }, (_, index) => `src/module-${String(index).padStart(3, '0')}/index.ts`);
+// git's diff stat over PATHS, as diffSummary gives it.
+const STAT = `${PATHS.map((path) => ` ${path} | 4 ++--\n`).join('')} ${PATHS.length} files changed\n`;
+// The file dirtyTicket writes, which the hold's stat names as untracked.
+const UNTRACKED = ' human.txt (untracked)\n';
+
+// A fresh dirty Ticket whose git reports `conflicts` and STAT, held at admission; the hold's comment.
+async function admissionHoldComment(t: TestContext, conflicts: string[]) {
+  const { runFixture: fixture } = await runFixture.dirtyTicket(t, false);
+  const git = fixture.options.deps.git;
+  git.conflictedPaths = async () => conflicts;
+  git.diffSummary = async () => STAT;
+  await run.runTarget(fixture.options);
+  const comments = fixture.comments();
+  assert.equal(comments.length, 1, 'the hold comment');
+  return comments[0]!;
+}
+
+test("a merge-conflict hold's long list keeps its header and first paths and says how many more (#694)", async (t) => {
+  const body = await admissionHoldComment(t, PATHS);
+  assert.match(body, /merge conflict/);
+  const detail = `Conflicted paths:\n${PATHS.join('\n')}\n\n${STAT}${UNTRACKED}`;
+  heldList.assertHeadKept(body, detail.trim().split('\n'));
+  const shown = heldList.fencedLines(body);
+  assert.equal(shown[0], 'Conflicted paths:');
+  assert.equal(shown[1], PATHS[0]);
+});
+
+test("a dirty-worktree hold's long diff stat keeps its first lines and says how many more (#694)", async (t) => {
+  const body = await admissionHoldComment(t, []);
+  assert.match(body, /uncommitted changes the Execution Record does not account for/);
+  heldList.assertHeadKept(body, `${STAT}${UNTRACKED}`.trim().split('\n'));
+  assert.equal(heldList.fencedLines(body)[0], `${PATHS[0]} | 4 ++--`);
 });
