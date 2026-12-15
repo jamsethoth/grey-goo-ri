@@ -289,7 +289,7 @@ test('a commit with nothing to commit records files: [] and makes no commit', as
   );
 });
 
-// What real git makes of a deletion is test/contract/git/git.test.ts's (#724).
+// What real git makes of a deletion is test/contract/git/git.status.test.ts's (#724).
 test("a file an Agent deletes and one it renames are in gg's commit after it", async (t) => {
   const baseFiles = { 'gone.txt': 'gone', 'old.txt': 'kept' };
   const fixture = await golden.fixture(t, { responses: firstVisitWith(), baseFiles });
