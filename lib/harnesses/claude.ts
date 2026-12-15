@@ -166,10 +166,15 @@ function rulePathOf(directory: string) {
   return `/${drive === undefined ? posix : `/${drive.toLowerCase()}${posix.slice(2)}`}/**`;
 }
 
-// A read-only Agent may edit and write in its scratch directory alone; manual mode with no prompt refuses the rest
-// (ADR 0039 point 6). A writer's acceptEdits already covers a directory --add-dir adds.
-function scratchGrant(call: ClaudeCall, tools: ClaudeTools) {
-  if (call.access === 'workspace-write' || call.scratch == null) return { offered: tools.tools, allow: tools.allow };
+// What the call's access, which a Vertex may cap below its Agent's, adds to the Agent's tools and rules. A writer's
+// acceptEdits covers a directory --add-dir adds. It runs rm but asks before every mv (since Claude 2.1.340), so a rule
+// allows mv under Bash and Claude checks its paths; under PowerShell mv is Move-Item, which gg's hook judges (#724, ADR
+// 0025 point 7). A read-only Agent may edit and write in its scratch directory alone; manual mode with no prompt
+// refuses the rest (ADR 0039 point 6).
+function accessGrant(call: ClaudeCall, tools: ClaudeTools) {
+  if (call.access === 'workspace-write')
+    return { offered: tools.tools, allow: [...tools.allow, ...(tools.tools.includes('Bash') ? ['Bash(mv:*)'] : [])] };
+  if (call.scratch == null) return { offered: tools.tools, allow: tools.allow };
   const rule = rulePathOf(call.scratch);
   return { offered: [...tools.tools, 'Edit', 'Write'], allow: [...tools.allow, `Edit(${rule})`, `Write(${rule})`] };
 }
@@ -178,7 +183,7 @@ function scratchGrant(call: ClaudeCall, tools: ClaudeTools) {
 export function launchArgs(call: ClaudeCall, tools: ClaudeTools): Launch {
   const readOnly = call.access !== 'workspace-write';
   const { model: modelName, effort, contextBudget } = call.agent;
-  const { offered, allow } = scratchGrant(call, tools);
+  const { offered, allow } = accessGrant(call, tools);
   // Past its budget an Agent is asked to hand off (#430); its hook keeps each Session's last ask in the Run directory.
   // Under PowerShell a writer's deletions and renames need gg's other hook (#724, ADR 0025 point 6).
   const hooks = {

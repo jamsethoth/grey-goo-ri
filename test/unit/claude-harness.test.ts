@@ -683,8 +683,8 @@ function preToolUseHooks(launch: claude.Launch): { matcher: string; args: string
 }
 
 // Every launch an Attempt makes, with a scratch directory and without: a writer's on win32 carries the hook over its
-// worktree and its scratch directory, with forward slashes, and no other carries one. Claude's own rules cover rm and
-// mv under Bash, and the hook is for a workspace-write Agent alone.
+// worktree and its scratch directory, with forward slashes, and no other carries one. Under Bash Claude runs rm itself
+// and gg's rule allows mv, and the hook is for a workspace-write Agent alone.
 test('every launch of a workspace-write Agent on win32 carries the delete and rename hook, and no other does', () => {
   const slashed = (path: string) => path.replaceAll('\\', '/');
   const wrong = LAUNCH_SITES.flatMap(({ agent, resume, platform, contextBudget }) =>
@@ -701,5 +701,25 @@ test('every launch of a workspace-write Agent on win32 carries the delete and re
         : [`${agent.access} on ${platform}, scratch ${scratch}, budget ${contextBudget}: ${JSON.stringify(found)}`];
     }),
   );
+  assert.deepEqual(wrong, []);
+});
+
+// Claude asks before every mv, so a workspace-write call on Bash allows it by rule and Claude checks its paths (#724
+// Q1 A, round 3). On win32 mv is Move-Item, which the hook judges, so no rule may name either. A Vertex may cap a
+// writer Agent's call to read-only (H9), and that call carries no rule either.
+test('every workspace-write call on Bash carries the mv rule, and no read-only and no PowerShell call does', () => {
+  const sites = LAUNCH_SITES.flatMap((site) => [null, SCRATCH[site.platform]].map((scratch) => ({ ...site, scratch })));
+  const calls = sites.flatMap((site) =>
+    [...new Set([site.agent.access as string, 'read-only'])].map((access) => ({ ...site, access })),
+  );
+  const wrong = calls.flatMap(({ agent, resume, platform, contextBudget, scratch, access }) => {
+    const budgeted = contextBudget === undefined ? agent : { ...agent, contextBudget };
+    const launch = launched({ agent: budgeted, call: { resume, scratch, access }, platform });
+    const found = settingsOf(launch).permissions.allow.filter((rule) => /\((?:mv|Move-Item)\b/i.test(rule));
+    const expected = access === 'workspace-write' && platform === 'linux' ? ['Bash(mv:*)'] : [];
+    return isDeepStrictEqual(found, expected)
+      ? []
+      : [`${access} call of a ${agent.access} Agent on ${platform}, scratch ${scratch}: ${JSON.stringify(found)}`];
+  });
   assert.deepEqual(wrong, []);
 });

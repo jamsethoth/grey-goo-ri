@@ -116,6 +116,8 @@ export async function claudeFixture(
     for (const agent of Object.values(configured.agents)) Object.assign(agent, ON_CLAUDE);
   });
   fixture.options.harness = harness;
+  // The real model can call a Ticket that names no file misscoped (#724 Q2 A, round 3).
+  fixture.options.ticket.body = 'Add `add(a, b)` to `add.js`, exported with `module.exports`.';
   fixture.options.deps.exec = exec.createExec();
   mkdirSync(paths.runDirectory(fixture.commonDir, fixture.executionRecord.run), { recursive: true });
   // A test runner running the case sets NODE_TEST_CONTEXT, which the example's own node --test would inherit and so

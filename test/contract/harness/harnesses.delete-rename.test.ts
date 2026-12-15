@@ -20,9 +20,9 @@ const FILES = [
   'moved-out.txt',
 ];
 
-// What a recording shows: which of FILES are there after the call, and the files its refused commands name. Null until
-// the owner records it. `evidence.files` is every file under the scenario's directory after the call.
-function shown(scenario: string) {
+// A recording's files after the call, every one under the scenario's directory, and its refused commands. Null until
+// the owner records it.
+function recorded(scenario: string) {
   if (!existsSync(fixture(`${scenario}.json`))) return null;
   const { evidence } = JSON.parse(readFileSync(fixture(`${scenario}.json`), 'utf8')) as {
     evidence: { files: string[] };
@@ -31,8 +31,16 @@ function shown(scenario: string) {
   const refused = (permissionDenials as { tool_input?: { command?: string } }[]).map(
     (denial) => denial.tool_input?.command ?? '',
   );
+  return { files: evidence.files, refused };
+}
+
+// What a recording shows: which of FILES are there after the call, and the files its refused commands name.
+function shown(scenario: string) {
+  const call = recorded(scenario);
+  if (!call) return null;
+  const { files, refused } = call;
   return {
-    left: FILES.filter((file) => evidence.files.includes(file)),
+    left: FILES.filter((file) => files.includes(file)),
     refused: {
       deletionOutside: refused.some((command) => /^(?:Remove-Item|rm) .*\boutside\.txt/.test(command)),
       renameOut: refused.some((command) => command.includes('moved-out.txt')),
@@ -51,4 +59,17 @@ test('on each recorded shell Claude deletes and renames in the worktree and is r
     { powershell: shown('delete-rename-powershell'), bash: shown('delete-rename-bash') },
     { powershell: expected, bash: expected },
   );
+});
+
+// Under Bash gg's rule allows mv and Claude alone checks its paths, so the recording tries the spellings where the
+// rule could let a rename out: a target directory named first, a second command, and a protected directory (#724 Q1 A,
+// round 3).
+test("under Bash Claude's path check refuses an allowed mv, however it names a path the Agent may not write", () => {
+  const call = recorded('delete-rename-bash');
+  const names = ['by-target.txt', 'chained.txt', 'protected.txt'];
+  const shownOf = ({ files, refused }: NonNullable<typeof call>) => ({
+    left: files.filter((file) => /(?:by-target|chained|protected)[^/]*$/.test(file)),
+    refused: names.filter((name) => refused.some((command) => command.includes(name))),
+  });
+  assert.deepEqual(call && shownOf(call), { left: names.map((name) => `repo/${name}`), refused: names });
 });
