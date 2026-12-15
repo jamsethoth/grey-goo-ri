@@ -21,16 +21,15 @@ export interface HookOptions {
 
 interface PreToolUse {
   matcher: string;
-  hooks: { type: 'command'; command: string }[];
+  hooks: { type: 'command'; command: string; args: string[] }[];
 }
 
-// The hooks key of gg's settings file for an Agent whose renames stay in `roots`. Claude starts the command through a
-// shell, so its paths take forward slashes, as the hand-off hook's do.
+// The hooks key of gg's settings file for an Agent whose renames stay in `roots`. With `args` Claude starts the program
+// itself: a shell would expand a $ or a backtick in a path, and is PowerShell, which cannot start a quoted one, where
+// Claude finds no Git Bash.
 export function settings(roots: string[]): { PreToolUse: PreToolUse[] } {
-  const command = [process.execPath, fileURLToPath(import.meta.url), ...roots]
-    .map((path) => `"${path.replaceAll('\\', '/')}"`)
-    .join(' ');
-  return { PreToolUse: [{ matcher: 'PowerShell', hooks: [{ type: 'command', command }] }] };
+  const args = [fileURLToPath(import.meta.url), ...roots].map((path) => path.replaceAll('\\', '/'));
+  return { PreToolUse: [{ matcher: 'PowerShell', hooks: [{ type: 'command', command: process.execPath, args }] }] };
 }
 
 // A command's word: whole in one pair of quotes, or without any and not a comment, a splatted variable or a -- mark.

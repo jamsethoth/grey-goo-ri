@@ -41,7 +41,9 @@ owner decided 1 to 8 on 2026-11-16 and Clarify's Q1 to Q3 on 2026-11-18.
    inside the worktree or the Visit's scratch directory and under no name that starts with a dot, and has Claude run the
    two paths it resolved. A command it cannot read plainly gets no answer, so Claude refuses it: a wildcard deletion and
    a rename inside a longer command stay refused. This is a check of one command's text, not a sandbox, so point 3 and
-   ADR 0007 stand; it ends when Claude's own Windows sandbox ships. The launch profile rises to version 5.
+   ADR 0007 stand; it ends when Claude's own Windows sandbox ships. Claude starts the hook directly, with no shell,
+   since a shell would expand a `$` or a backtick in the worktree's path (owner, review round 1, D1 A). The launch
+   profile rises to version 5.
 7. **Under Bash a rule allows a workspace-write call's `mv`, and Claude checks its paths.** Added 2026-12-15 (grey-goo-ri
    issue #724, owner Q1 A of round 3). `acceptEdits` runs `rm` under Bash, but since Claude 2.1.340 it asks before every
    `mv`, which gg's launch refuses; a recording on 2.1.347 showed both. So gg's settings file allows `Bash(mv:*)`, beside

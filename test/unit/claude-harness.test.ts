@@ -670,15 +670,15 @@ test('the launch profile is claude-headless at version 5', () => {
 
 // --- Deletions and renames on Windows (#724 Q1 A)
 
-// The PreToolUse hooks gg's settings file installs for a launch: the tool each is for, and its command's quoted
-// arguments.
+// The PreToolUse hooks gg's settings file installs for a launch: the tool each is for, and the program it starts with
+// its arguments, which no shell reads.
 function preToolUseHooks(launch: claude.Launch): { matcher: string; args: string[] }[] {
   const path = flagValue(launch.argv, '--settings')!;
   const { hooks } = JSON.parse(launch.files[path]!) as {
-    hooks?: { PreToolUse?: { matcher: string; hooks: { type: string; command: string }[] }[] };
+    hooks?: { PreToolUse?: { matcher: string; hooks: { type: string; command: string; args?: string[] }[] }[] };
   };
   return (hooks?.PreToolUse ?? []).flatMap(({ matcher, hooks: installed }) =>
-    installed.map(({ command }) => ({ matcher, args: [...command.matchAll(/"([^"]*)"/g)].map((match) => match[1]!) })),
+    installed.map(({ command, args = [] }) => ({ matcher, args: [command, ...args] })),
   );
 }
 
@@ -702,6 +702,13 @@ test('every launch of a workspace-write Agent on win32 carries the delete and re
     }),
   );
   assert.deepEqual(wrong, []);
+});
+
+// A shell would expand these names, and hand the hook another worktree.
+test("the hook's roots are the worktree and scratch directory as named, whatever a shell reads in them", () => {
+  const named = 'C:/work$missing/`tree`/$(1)-add';
+  const [hook] = preToolUseHooks(launched({ call: { cwd: named, scratch: `${named}/s` }, platform: 'win32' }));
+  assert.deepEqual([hook?.args[0], ...(hook?.args.slice(2) ?? [])], [process.execPath, named, `${named}/s`]);
 });
 
 // Claude asks before every mv, so a workspace-write call on Bash allows it by rule and Claude checks its paths (#724
