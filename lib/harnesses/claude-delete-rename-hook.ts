@@ -33,28 +33,40 @@ export function settings(roots: string[]): { PreToolUse: PreToolUse[] } {
   return { PreToolUse: [{ matcher: 'PowerShell', hooks: [{ type: 'command', command }] }] };
 }
 
-// A command's word: whole in one pair of quotes, or without any.
-const WORD = `'[^']*'|"[^"]*"|[^\\s'"]+`;
+// A command's word: whole in one pair of quotes, or without any and not a comment, a splatted variable or a -- mark.
+const WORD = `'[^']*'|"[^"]*"|(?![#@]|--)[^\\s'"]+`;
 const COMMAND = new RegExp(`^(?:${WORD})(?:[ \\t]+(?:${WORD}))*$`);
 // A path PowerShell reads as it is written: no variable, wildcard, list, backtick or ~, and no colon but a drive's. A
 // network path is left out, since opening it would send this machine's login to the host it names.
 const PLAIN = /^(?![\\/]{2})(?:[A-Za-z]:(?=[\\/]))?[\w .\\/@+=#%!-]+$/;
 const CONFIRM_OFF = /^-confirm:\$false$/i;
+// -Confirm in any spelling PowerShell takes: shortened, or by its alias -cf.
+const CONFIRM = /^-c/i;
+const SWITCH = /^-(?:force|recurse)$/i;
+// Which of a rename's two paths each parameter that takes one gives.
+const VALUED = new Map<string, 'from' | 'to'>([
+  ['-path', 'from'],
+  ['-literalpath', 'from'],
+  ['-destination', 'to'],
+]);
 
 const isOnDisk = (path: string) => pathEntry.pathEntry(path) !== undefined;
 const unquoted = (word: string) => word.replace(/^(['"])(.*)\1$/, '$2');
 const quoted = (path: string) => `'${path.replaceAll("'", "''")}'`;
 
-// The source, destination and -Force of a rename's words, or null when a word is none of them.
+// The source, destination and -Force of a rename's words, or null when a word is none of them or one comes twice.
 function renameOf(words: string[]): { from: string; to: string; force: boolean } | null {
   const named: { from?: string; to?: string } = {};
   const positional: string[] = [];
   let force = false;
   for (let i = 0; i < words.length; i += 1) {
     const word = words[i]!;
-    if (/^-force$/i.test(word)) force = true;
-    else if (/^-(?:literal)?path$/i.test(word)) named.from = words[(i += 1)] ?? '';
-    else if (/^-destination$/i.test(word)) named.to = words[(i += 1)] ?? '';
+    const place = VALUED.get(word.toLowerCase());
+    if (place !== undefined) {
+      const value = words[(i += 1)];
+      if (named[place] !== undefined || value === undefined || value.startsWith('-')) return null;
+      named[place] = value;
+    } else if (/^-force$/i.test(word) && !force) force = true;
     else if (word.startsWith('-')) return null;
     else positional.push(word);
   }
@@ -89,6 +101,10 @@ function answerTo(command: string, cwd: string, options: HookOptions) {
   if (!COMMAND.test(command)) return null;
   const [name, ...given] = command.match(new RegExp(WORD, 'g'))!;
   const words = given.filter((word) => !CONFIRM_OFF.test(word));
+  // PowerShell refuses -Confirm given twice, and one that stands where a parameter's value should.
+  const beforeConfirm = given[given.findIndex((word) => CONFIRM_OFF.test(word)) - 1] ?? '';
+  if (given.filter((word) => CONFIRM.test(word)).length > 1) return null;
+  if (beforeConfirm.startsWith('-') && !SWITCH.test(beforeConfirm)) return null;
   if (/^remove-item$/i.test(name!)) {
     if (words.length === given.length || !words.every((word) => PLAIN.test(unquoted(word)))) return null;
     return { command: ['Remove-Item', ...words].join(' ') };
