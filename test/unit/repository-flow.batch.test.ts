@@ -2,7 +2,9 @@ import { readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as briefs from '../../lib/briefs.ts';
+import type * as fallback from '../../lib/fallback.ts';
 import type * as referencePaths from '../../lib/reference-paths.ts';
+import * as batchDecisions from '../support/batch-decisions.ts';
 import * as exampleRun from '../support/example-run.ts';
 import * as repositoryFlow from '../support/repository-flow-run.ts';
 
@@ -63,10 +65,19 @@ async function runEveryList(t: Parameters<typeof repositoryFlow.repositoryFixtur
 // held too: its id, and the words a line shows it by, a finding's issue or an item's text.
 const batchItems = (...responses: object[]) =>
   responses
-    .flatMap((response) => Object.values(response))
-    .filter((value): value is Record<string, string>[] => Array.isArray(value) && value.some((item) => item?.id))
-    .flat()
-    .map(({ id, issue, text }) => ({ id: id!, words: (issue ?? text)! }));
+    .flatMap((response) => Object.entries(response))
+    .filter((entry): entry is [string, Record<string, string>[]] => {
+      const [, value] = entry as [string, unknown];
+      return Array.isArray(value) && value.some((item) => item?.id);
+    })
+    .flatMap(([list, items]) =>
+      items.map(({ id, issue, text, evidence }) => ({
+        id: id!,
+        words: (issue ?? text)!,
+        list: list as batchDecisions.BatchList,
+        evidence,
+      })),
+    );
 // The index of the first line of `text` that shows `item` by its id and its words, or -1.
 const lineOf = (text: string, { id, words }: { id: string; words: string }) =>
   text.split('\n').findIndex((line) => new RegExp(`\\b${id}\\b`).test(line) && line.includes(words));
@@ -81,6 +92,65 @@ test("each batch item shows the id the owner answers by, and apply-decisions' Br
     ...(lineOf(brief, item) < 0 ? [`${item.id} ${item.words} in apply-decisions' Brief`] : []),
   ]);
   assert.deepEqual(unshown, [], `${comment}\n---\n${brief}`);
+});
+
+// The lists of the batch, `inputs.<name>` each, read from the comment's Reply line, so a list added later is held too.
+const replyLists = () => {
+  const replyLine = repositoryFlow
+    .text('batch-comment.md')
+    .split('\n')
+    .find((line) => line.startsWith('`Reply:'));
+  return [...(replyLine ?? '').matchAll(/\{\{#(inputs\.\w+)\}\}/g)].map(([, list]) => list!);
+};
+
+// Each of the responses' items with what the owner decides it from, and the block of `text` that shows it: from its
+// own line to the next item's. An item `text` does not show has an empty block.
+function decisionBlocks(text: string, ...responses: Record<string, unknown>[]) {
+  const lines = text.split('\n');
+  const shown = batchItems(...responses).map((item) => ({ ...item, line: lineOf(text, item) }));
+  return shown.map(({ id, list, evidence, line }) => {
+    const next = Math.min(lines.length, ...shown.map((other) => other.line).filter((other) => other > line));
+    const given = batchDecisions.decision(id, list);
+    return { id, ...given, evidence: evidence ?? given.evidence, block: lines.slice(line, line < 0 ? -1 : next) };
+  });
+}
+
+// #717 Done when (1): the owner compares an item's options in the table Clarify's questions use.
+test('the batch comment gives each item a table of its options, the recommended one and the evidence', async (t) => {
+  const { comment } = await runEveryList(t);
+  const items = decisionBlocks(comment, EVERY_LIST.review, EVERY_LIST.qa);
+  assert.equal(items.length, replyLists().length, 'an item in each list the Reply line renders');
+  const unshown = items.flatMap(({ id, options, recommendation, evidence, block }) =>
+    [
+      ['|', ...options.map((option) => option.id)],
+      ['| ---', ...options.map(() => '---')],
+      ['| Why', ...options.map((option) => option.why)],
+      ['| How', ...options.map((option) => option.text)],
+      ['| Benefit', ...options.map((option) => option.benefit)],
+      ['| Cost', ...options.map((option) => option.cost)],
+    ]
+      .map((cells) => `${cells.join(' | ')} |`)
+      .concat(`Recommended: ${recommendation}`, `Evidence: ${evidence}`)
+      .filter((expected) => !block.some((line) => line.trim() === expected))
+      .map((expected) => `${id}: ${expected}`),
+  );
+  assert.deepEqual(unshown, [], comment);
+});
+
+// #717 Q1 A: the owner may answer with an option's letter alone, so the step that applies it reads what it means.
+test("apply-decisions' Brief lists each batch item's options by id and text", async (t) => {
+  const { fixture } = await runEveryList(t);
+  const brief = exampleRun.briefOf(fixture, 'apply-decisions', 1) || '(no such Visit)';
+  const items = decisionBlocks(brief, EVERY_LIST.review, EVERY_LIST.qa);
+  assert.equal(items.length, replyLists().length, 'an item in each list the Reply line renders');
+  const unlisted = items.flatMap(({ id, options, recommendation, block }) =>
+    options
+      .map((option) => `- ${option.id}: ${option.text}`)
+      .concat(`Recommended: ${recommendation}`)
+      .filter((expected) => !block.some((line) => line.trim() === expected))
+      .map((expected) => `${id}: ${expected}`),
+  );
+  assert.deepEqual(unlisted, [], brief);
 });
 
 // #699 Q4 A: the owner answers each item on one line, which the step that applies it can hold the reply to.
@@ -124,15 +194,91 @@ test("QA's Brief lists the review's findings, questions and choices by id, to le
   );
 });
 
-// #699 Q4 A: by configuration, not gg code. Every Vertex whose writing Agent reads the owner's batch decision applies
-// it, so each holds the reply to the batch's ids.
-test("every Vertex that applies the owner's batch reply sends an unclear reply back to owner-review", () => {
+// #717: what an Agent that fills a list of the batch answers in and is told, found from gg.json: each list the Reply
+// line renders is an input of the Vertex that posts it, read from the response of another Vertex's agent Action.
+function batchSources() {
   const written = repositoryFlow.source();
-  const appliers = Object.entries(written.flows.default!.ticket.vertices).filter(
+  const { vertices } = written.flows.default!.ticket;
+  const agents: Record<string, fallback.Listed & { persona: string }> = written.agents;
+  const ask = Object.values(vertices).find(({ procedure }) =>
+    written.procedures[procedure!]!.actions.some((action) => action.body === 'batch-comment.md'),
+  )!;
+  return replyLists().map((rendered) => {
+    const path = ask.inputs![rendered.replace('inputs.', '')]!.from as string;
+    const [producer, actionId, , list] = path.split('.') as [string, string, string, string];
+    const { use, procedure } = vertices[producer]!;
+    const action = written.procedures[procedure!]!.actions.find(({ id }) => id === actionId)!;
+    const names = [use!, ...(agents[use!]!.fallback ?? []).map((entry) => entry.use)];
+    const prompts = [action.brief as string, ...names.map((name) => agents[name]!.persona)];
+    return { rendered, list, schema: action.schema!, prompts };
+  });
+}
+
+// #717 Done when (1): a field the schema does not require is one an Agent may leave out of the owner's table.
+test("each batch list's schema requires its items' options, recommendation and evidence", () => {
+  const missing = batchSources().flatMap(({ rendered, list, schema }) => {
+    const item = (JSON.parse(repositoryFlow.text(schema)) as referencePaths.SchemaNode).properties![list]!.items!;
+    const option = item.properties!.options?.items;
+    return [
+      ...['options', 'recommendation', 'evidence'].filter((field) => !item.required!.includes(field)),
+      ...['id', 'text', 'why', 'benefit', 'cost'].filter((field) => !option?.required?.includes(field)),
+    ].map((field) => `${schema} ${rendered} ${field}`);
+  });
+  assert.deepEqual(missing, []);
+});
+
+// #717 Done when (1): the schema cannot ask for two options or name them, so each prompt of an Agent that fills a list
+// does: fix and leave at least for a finding, keep and reverse for a choice, as the Reply line takes them.
+test('every Brief and Persona that fills a batch list names the options each kind of item takes', () => {
+  const prompts = [...new Set(batchSources().flatMap((source) => source.prompts))].sort();
+  const asked = ['`options`', '`why`', '`benefit`', '`cost`', '`fix` and `leave`', '`keep` and `reverse`'];
+  const unasked = prompts.flatMap((name) => {
+    const prompt = repositoryFlow.text(name).replace(/\s+/g, ' ');
+    return [
+      ...asked,
+      '`A`, `B` and on',
+      '`text` (the how: what changes)',
+      "`recommendation`, an option's id and why",
+      '`evidence` it rests on',
+      'on one line with no `|`',
+    ]
+      .filter((words) => !prompt.includes(words))
+      .map((words) => `${name}: ${words}`);
+  });
+  assert.deepEqual(prompts, ['qa-persona.md', 'qa.md', 'review.md', 'reviewer-opus.md', 'reviewer.md']);
+  assert.deepEqual(unasked, []);
+});
+
+// Every Vertex whose writing Agent reads the owner's batch decision applies it.
+const batchAppliers = (written = repositoryFlow.source()) =>
+  Object.entries(written.flows.default!.ticket.vertices).filter(
     ([, vertex]) =>
       written.agents[vertex.use ?? '']?.access === 'workspace-write' &&
       Object.values(vertex.inputs ?? {}).some(({ from }) => [from].flat().includes('owner-review.ask.decision')),
   );
+
+// #717 Q1 A: the next review and QA read `settled` in place of the batch, so the option a letter picks is named there.
+test("every Vertex that applies the batch reply is told to give the picked option's id and text in settled", () => {
+  const written = repositoryFlow.source();
+  const prompts = batchAppliers().flatMap(([, vertex]) => [
+    written.procedures[vertex.procedure!]!.actions.find((action) => action.do === 'agent')!.brief as string,
+    written.agents[vertex.use!]!.persona,
+  ]);
+  // The paragraph or list item that says what `settled` holds.
+  const asks = /`settled`(?:(?!\n\n|\n- `)[^])*?\boption's\s+id\s+and\s+text\b/;
+  assert.deepEqual(
+    [...new Set(prompts)].map((name) => ({ name, told: asks.test(repositoryFlow.text(name)) })),
+    [
+      { name: 'apply.md', told: true },
+      { name: 'implementer.md', told: true },
+    ],
+  );
+});
+
+// #699 Q4 A: by configuration, not gg code. Each Vertex that applies the batch holds the reply to its ids.
+test("every Vertex that applies the owner's batch reply sends an unclear reply back to owner-review", () => {
+  const written = repositoryFlow.source();
+  const appliers = batchAppliers(written);
   assert.deepEqual(
     appliers.map(([name]) => name),
     ['apply-decisions', 'senior-apply'],
@@ -159,15 +305,11 @@ test("every Vertex that applies the owner's batch reply sends an unclear reply b
 const replyCheckOf = (procedure: string) =>
   repositoryFlow.source().procedures[procedure]?.actions.find((action) => action.do === 'await-approval')?.reply;
 
-// The clarify record's rule: the batch's reply names every list its Reply line renders, read from the line itself, so
-// a list added to the batch later is held too; `accept` publishes as it is, so only `apply` is checked.
+// The clarify record's rule: the batch's reply names every list its Reply line renders; `accept` publishes as it is, so
+// only `apply` is checked.
 test("ask-batch's reply check covers apply over every list the batch comment's Reply line renders", () => {
-  const replyLine = repositoryFlow
-    .text('batch-comment.md')
-    .split('\n')
-    .find((line) => line.startsWith('`Reply:'));
-  const rendered = [...(replyLine ?? '').matchAll(/\{\{#(inputs\.\w+)\}\}/g)].map(([, list]) => list);
-  assert.equal(rendered.length, 6, `six lists in ${replyLine}`);
+  const rendered = replyLists();
+  assert.equal(rendered.length, 6, `six lists in ${rendered.join(', ')}`);
   const declared = replyCheckOf('ask-batch') as { ids?: string[]; outcomes?: string[] } | undefined;
   assert.deepEqual(
     { ids: [...(declared?.ids ?? [])].sort(), outcomes: declared?.outcomes },

@@ -161,10 +161,16 @@ sleep, wall-clock time, randomness, network, test order or shared state.
 Return claim ok only if there are no blocker or major findings, changes otherwise. In `forOwner`, list each open
 question, and in `choices` each choice the change made that the owner may reverse, the implementer's and your earlier
 review's still open among them; a choice alone does not hold the PR back. Give each finding, question and choice an
-`id`, numbered R1, R2 and on across the three lists. A choice is never a change to the ticket's scope or a Definition
-of done line: one built without the owner's answer is a major finding. Set
-`needsTest: true` when the change needed a test that red did not write. Give each finding a `testFile`: the one test
-file its fix may add to or change, or `""` when the fix needs no test change; the fix may change no other test file.
+`id`, numbered R1, R2 and on across the three lists.
+Give each minor finding, question and choice what the owner decides it from: its `options`, each with an `id`, its
+`text` (the how: what changes), `why` (how it settles the item), `benefit` and `cost`; your `recommendation`, an
+option's id and why; and the `evidence` it rests on. A minor finding's options are `fix` and `leave` at least, a
+choice's `keep` and `reverse`, and a question's `A`, `B` and on. Write each option field on one line with no `|`: the
+owner compares them in a table. A blocker or major finding goes to a fix, not to the owner: give it `[]` and `""`.
+A choice is never a change to the ticket's scope or a Definition of done line: one built without the owner's answer is a
+major finding. Set `needsTest: true` when the change needed a test that red did not write. Give each finding a
+`testFile`: the one test file its fix may add to or change, or `""` when the fix needs no test change; the fix may
+change no other test file.
 Never ask in a finding to rename or split a test file: add it to `forOwner`, with each path, for the owner to approve.
 If the review cannot go on, claim blocked and say why in "diagnosis", with reason misscoped when the ticket itself is
 wrong or contradictory, or needs-input or environment when something outside the ticket is missing.

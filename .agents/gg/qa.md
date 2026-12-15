@@ -86,5 +86,10 @@ file. Never ask in a finding to rename or split a test file: add it to `forOwner
 approve. In `forOwner`, list also each definition-of-done line you could not check, as a question. In `choices`, list
 each choice the change made that the owner may reverse; a choice alone does not hold the PR back. Give each finding,
 question and choice an `id`, numbered A1, A2 and on across the three lists.
+Give each minor finding, question and choice what the owner decides it from: its `options`, each with an `id`, its
+`text` (the how: what changes), `why` (how it settles the item), `benefit` and `cost`; your `recommendation`, an
+option's id and why; and the `evidence` it rests on. A minor finding's options are `fix` and `leave` at least, a
+choice's `keep` and `reverse`, and a question's `A`, `B` and on. Write each option field on one line with no `|`: the
+owner compares them in a table. A blocker or major finding goes to a fix, not to the owner: give it `[]` and `""`.
 If QA cannot go on, claim blocked and say why in "diagnosis", with reason misscoped when the ticket itself is wrong or
 contradictory, or needs-input or environment when something outside the ticket is missing.
