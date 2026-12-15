@@ -243,6 +243,26 @@ test('an apostrophe in the worktree path stays inside the quoted path', () => {
   );
 });
 
+// PowerShell ends a single-quoted string at any of these five quotes, and reads two of one kind as that character.
+const POWERSHELL_STRING = /'((?:[^'\u2018-\u201b]|(['\u2018-\u201b])\2)*)'/.source;
+const RENAME = new RegExp(`^Move-Item -LiteralPath ${POWERSHELL_STRING} -Destination ${POWERSHELL_STRING}$`);
+const readByPowerShell = (text = '') => text.replace(/(['\u2018-\u201b])\1/g, '$1');
+
+test('PowerShell reads an approved rename as the two paths gg checked, whatever character its directory holds', () => {
+  const inNoName = '<>:"/\\|?*';
+  const characters = Array.from({ length: 0x10000 - 0x20 }, (_, i) => String.fromCharCode(i + 0x20));
+  const misread = characters.filter((character) => {
+    if (inNoName.includes(character)) return false;
+    const worktree = `C:\\work\\x${character}; New-Item o #`;
+    const options = { roots: [worktree], realpath: (path: string) => path };
+    const stdout = claudeDeleteRenameHook.respond(hookInput('Move-Item a.txt z.txt', worktree), options);
+    const { hookSpecificOutput } = JSON.parse(stdout ?? '{}') as { hookSpecificOutput?: Answer };
+    const [, from, , to] = RENAME.exec(hookSpecificOutput?.updatedInput?.command ?? '') ?? [];
+    return !isDeepStrictEqual([from, to].map(readByPowerShell), [`${worktree}\\a.txt`, `${worktree}\\z.txt`]);
+  });
+  assert.deepEqual(misread, []);
+});
+
 // Every place a rename's command line takes a path: source and destination, positional and named.
 const PLACES: ((path: string) => string)[] = [
   (path) => `Move-Item ${path} z.txt`,
@@ -342,6 +362,15 @@ const REFUSED = [
   '"lib/b.txt',
   "'lib/b.txt",
   '""',
+  // A Windows device name, of which PowerShell makes a file git cannot add when a separator follows it.
+  'NUL',
+  'nul/',
+  'lib/con/',
+  'nul.txt/',
+  "'aux .txt/'",
+  'prn/new.txt',
+  'COM1/',
+  'lpt9\\',
   // A comment, a splatted variable, and a parameter where a value should be.
   '#later',
   '@paths',

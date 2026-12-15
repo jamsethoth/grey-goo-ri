@@ -38,6 +38,8 @@ const COMMAND = new RegExp(`^(?:${WORD})(?:[ \\t]+(?:${WORD}))*$`);
 // A path PowerShell reads as it is written: no variable, wildcard, list, backtick or ~, and no colon but a drive's. A
 // network path is left out, since opening it would send this machine's login to the host it names.
 const PLAIN = /^(?![\\/]{2})(?:[A-Za-z]:(?=[\\/]))?[\w .\\/@+=#%!-]+$/;
+// A name Windows reads as a device: with a separator after it PowerShell makes a file of it, which git cannot add.
+const DEVICE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9]) *(?:\.|$)/i;
 const CONFIRM_OFF = /^-confirm:\$false$/i;
 // -Confirm in any spelling PowerShell takes: shortened, or by its alias -cf.
 const CONFIRM = /^-c/i;
@@ -51,7 +53,8 @@ const VALUED = new Map<string, 'from' | 'to'>([
 
 const isOnDisk = (path: string) => pathEntry.pathEntry(path) !== undefined;
 const unquoted = (word: string) => word.replace(/^(['"])(.*)\1$/, '$2');
-const quoted = (path: string) => `'${path.replaceAll("'", "''")}'`;
+// PowerShell ends a single-quoted string at a curly single quote too, which a directory's name can hold.
+const quoted = (path: string) => `'${path.replace(/['\u2018-\u201b]/g, '$&$&')}'`;
 
 // The source, destination and -Force of a rename's words, or null when a word is none of them or one comes twice.
 function renameOf(words: string[]): { from: string; to: string; force: boolean } | null {
@@ -87,7 +90,7 @@ function isInside(path: string, options: HookOptions): boolean {
     }
   };
   // PowerShell drops a name's last dots and spaces, where node keeps them, so `out.` would pass for a new file.
-  if (path.split('\\').some((name) => /[ .]$/.test(name))) return false;
+  if (path.split('\\').some((name) => /[ .]$/.test(name) || DEVICE.test(name))) return false;
   const target = real(path);
   return roots.some((root) => {
     const rest = relative(real(root), target);
