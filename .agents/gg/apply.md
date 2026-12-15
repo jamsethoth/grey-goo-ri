@@ -39,6 +39,7 @@ You are on branch {{ticket.branch}}, created from {{baseBranch}}. Work only here
 {{#options}}
   - {{id}}: {{text}}
 {{/options}}
+  Recommended: {{recommendation}}
 {{/inputs.findings}}
 {{#inputs.qaFindings.length}}
 
@@ -51,6 +52,7 @@ You are on branch {{ticket.branch}}, created from {{baseBranch}}. Work only here
 {{#options}}
   - {{id}}: {{text}}
 {{/options}}
+  Recommended: {{recommendation}}
 {{/inputs.qaFindings}}
 {{#inputs.reply}}
 
@@ -64,6 +66,7 @@ them:
 {{#options}}
   - {{id}}: {{text}}
 {{/options}}
+  Recommended: {{recommendation}}
 {{/inputs.items}}
 {{#inputs.choices}}
 - {{id}} choice: {{text}}
@@ -72,6 +75,7 @@ them:
 {{#options}}
   - {{id}}: {{text}}
 {{/options}}
+  Recommended: {{recommendation}}
 {{/inputs.choices}}
 {{#inputs.qaItems}}
 - {{id}} {{kind}}: {{text}}
@@ -80,6 +84,7 @@ them:
 {{#options}}
   - {{id}}: {{text}}
 {{/options}}
+  Recommended: {{recommendation}}
 {{/inputs.qaItems}}
 {{#inputs.qaChoices}}
 - {{id}} choice: {{text}}
@@ -88,6 +93,7 @@ them:
 {{#options}}
   - {{id}}: {{text}}
 {{/options}}
+  Recommended: {{recommendation}}
 {{/inputs.qaChoices}}
 
 and replied:

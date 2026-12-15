@@ -142,9 +142,10 @@ test("apply-decisions' Brief lists each batch item's options by id and text", as
   const brief = exampleRun.briefOf(fixture, 'apply-decisions', 1) || '(no such Visit)';
   const items = decisionBlocks(brief, EVERY_LIST.review, EVERY_LIST.qa);
   assert.equal(items.length, replyLists().length, 'an item in each list the Reply line renders');
-  const unlisted = items.flatMap(({ id, options, block }) =>
+  const unlisted = items.flatMap(({ id, options, recommendation, block }) =>
     options
       .map((option) => `- ${option.id}: ${option.text}`)
+      .concat(`Recommended: ${recommendation}`)
       .filter((expected) => !block.some((line) => line.trim() === expected))
       .map((expected) => `${id}: ${expected}`),
   );
@@ -232,7 +233,7 @@ test('every Brief and Persona that fills a batch list names the options each kin
   const asked = ['`options`', '`why`', '`benefit`', '`cost`', '`fix` and `leave`', '`keep` and `reverse`'];
   const unasked = prompts.flatMap((name) => {
     const prompt = repositoryFlow.text(name).replace(/\s+/g, ' ');
-    return [...asked, '`recommendation`']
+    return [...asked, '`recommendation`', 'on one line with no `|`']
       .filter((words) => !prompt.includes(words))
       .map((words) => `${name}: ${words}`);
   });

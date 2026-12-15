@@ -26,7 +26,7 @@ export const decision = (id: string, list: BatchList) => ({
 export interface BatchLists {
   findings?: object[];
   items?: object[];
-  choices?: object[];
+  choices?: { text: string; evidence: string }[];
 }
 export function numbered(prefix: string, { findings = [], items = [], choices = [] }: BatchLists) {
   let count = 0;
