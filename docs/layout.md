@@ -113,7 +113,7 @@
 | `lib/github.ts` | gh verbs, and the label writes and the read of the repository's `owner/name` that never throw; a failed gh process is a `GhError` carrying its HTTP status and rate limit (ported) |
 | `lib/gh-answer.ts` | gh's JSON answers read field by field into the types `lib/github.ts` declares: a field of the wrong type fails the verb, naming its path (#354) |
 | `lib/render.ts` | the template renderer, commit messages, PR body, comments, provenance |
-| `lib/public-text.ts` | redaction of the local directories in text gg publishes |
+| `lib/public-text.ts` | redaction of the local directories in text gg publishes, and the cut of a long list to its first lines |
 | `lib/templates/` | gg's own templates, which no source declares: the Terminal Reason comment, the Approval Request and cleanup hold comments, the parse-retry nudge, the default recovery section, the hand-off section and the Resume Note section |
 | `lib/resume-note.ts` | the Resume Note in a Brief: the History entries `gg work resume` adds (why the Ticket stopped, with a stop token's diagnosis, and the Resume Note), and gg's section of them in every later Agent Brief, which a Brief's printed History leaves out (#675) |
 | `lib/work.ts` | `gg work`'s verbs: under the ticket lock, `abandon` (the Execution Record forgotten, readable or not, its worktree and branch kept), `done` (a person's end, L12) and `resume`, which gg run calls before admission (the record re-entered at a new Visit, L12, L16, with the tip the person left as its Test Immutability baseline); `approve`, whose reply file is read as resume reads one; the rest of `gg work` and the Registry are to come |

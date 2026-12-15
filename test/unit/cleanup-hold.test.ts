@@ -14,6 +14,7 @@ import * as caseDatabase from '../support/case-database.ts';
 import { actionEvent, attemptsOf, intents, loadTicket } from '../support/execution-reads.ts';
 import { firstVisitWith } from '../support/first-visit.ts';
 import * as golden from '../support/golden.ts';
+import * as heldList from '../support/held-list.ts';
 import * as keys from '../support/keys.ts';
 import { editRuns } from '../support/suite-runs.ts';
 
@@ -263,8 +264,109 @@ test('a commit made while a cleanup hold waits holds the Ticket and nothing is r
   assert.equal(result.outcome, 'needs-human');
   assert.equal(result.held, true);
   const saved = loadTicket(fixture);
-  assert.match(saved.terminalReason!.text, /head and index changed while the Ticket waited/);
+  assert.ok(
+    saved.terminalReason!.text.includes(
+      "the branch's commit (HEAD) and the staged changes (the index) changed while the Ticket waited",
+    ),
+  );
   assert.deepEqual(intents(saved, 'reset'), []);
+});
+
+// Protected Files, so each changed path is a line of its own.
+const WORKFLOWS = Array.from(
+  { length: 150 },
+  (_, index) => `.github/workflows/module-${String(index).padStart(3, '0')}.yml`,
+);
+
+// A red call held for cleanup, then 150 workflow files written and committed while the Ticket waited.
+async function changedWhileHeld(t: Parameters<typeof golden.fixture>[0]) {
+  const fixture = await golden.fixture(t, {
+    responses: firstVisitWith({ [RED_CALL]: { ...golden.firstVisitResponses[RED_CALL], cleanup: UNCONFIRMED } }),
+  });
+  await interpreter.runExecution(fixture.options);
+  for (const path of WORKFLOWS) fixture.fakeIntegrity!.write(fixture.worktree, path);
+  fixture.fakeIntegrity!.commit(fixture.worktree);
+  const result = await laterRun(fixture);
+  assert.equal(result.held, true);
+  const held = fixture.gh.comments.filter((comment) => comment.body.includes('changed while the Ticket waited'));
+  assert.equal(held.length, 1, 'the hold comment');
+  return { fixture, body: held[0]!.body };
+}
+
+test('a changed-while-held hold names each surface in words, not its code name (#694)', async (t) => {
+  const { fixture } = await changedWhileHeld(t);
+  const { text } = loadTicket(fixture).terminalReason!;
+  const named =
+    "the branch's commit (HEAD) and the staged changes (the index) and a Protected File changed while the Ticket " +
+    'waited';
+  assert.ok(text.includes(named), text);
+  assert.ok(!text.includes('head and index'), text);
+});
+
+// The changed-while-held hold's fenced lines: two moved surfaces and 53 paths fit; 97 paths do not.
+const CHANGED_HELD = [
+  "the branch's commit (HEAD) moved",
+  'the staged changes (the index) moved',
+  'a Protected File: .github/workflows/module-000.yml',
+  'a Protected File: .github/workflows/module-001.yml',
+  'a Protected File: .github/workflows/module-002.yml',
+  'a Protected File: .github/workflows/module-003.yml',
+  'a Protected File: .github/workflows/module-004.yml',
+  'a Protected File: .github/workflows/module-005.yml',
+  'a Protected File: .github/workflows/module-006.yml',
+  'a Protected File: .github/workflows/module-007.yml',
+  'a Protected File: .github/workflows/module-008.yml',
+  'a Protected File: .github/workflows/module-009.yml',
+  'a Protected File: .github/workflows/module-010.yml',
+  'a Protected File: .github/workflows/module-011.yml',
+  'a Protected File: .github/workflows/module-012.yml',
+  'a Protected File: .github/workflows/module-013.yml',
+  'a Protected File: .github/workflows/module-014.yml',
+  'a Protected File: .github/workflows/module-015.yml',
+  'a Protected File: .github/workflows/module-016.yml',
+  'a Protected File: .github/workflows/module-017.yml',
+  'a Protected File: .github/workflows/module-018.yml',
+  'a Protected File: .github/workflows/module-019.yml',
+  'a Protected File: .github/workflows/module-020.yml',
+  'a Protected File: .github/workflows/module-021.yml',
+  'a Protected File: .github/workflows/module-022.yml',
+  'a Protected File: .github/workflows/module-023.yml',
+  'a Protected File: .github/workflows/module-024.yml',
+  'a Protected File: .github/workflows/module-025.yml',
+  'a Protected File: .github/workflows/module-026.yml',
+  'a Protected File: .github/workflows/module-027.yml',
+  'a Protected File: .github/workflows/module-028.yml',
+  'a Protected File: .github/workflows/module-029.yml',
+  'a Protected File: .github/workflows/module-030.yml',
+  'a Protected File: .github/workflows/module-031.yml',
+  'a Protected File: .github/workflows/module-032.yml',
+  'a Protected File: .github/workflows/module-033.yml',
+  'a Protected File: .github/workflows/module-034.yml',
+  'a Protected File: .github/workflows/module-035.yml',
+  'a Protected File: .github/workflows/module-036.yml',
+  'a Protected File: .github/workflows/module-037.yml',
+  'a Protected File: .github/workflows/module-038.yml',
+  'a Protected File: .github/workflows/module-039.yml',
+  'a Protected File: .github/workflows/module-040.yml',
+  'a Protected File: .github/workflows/module-041.yml',
+  'a Protected File: .github/workflows/module-042.yml',
+  'a Protected File: .github/workflows/module-043.yml',
+  'a Protected File: .github/workflows/module-044.yml',
+  'a Protected File: .github/workflows/module-045.yml',
+  'a Protected File: .github/workflows/module-046.yml',
+  'a Protected File: .github/workflows/module-047.yml',
+  'a Protected File: .github/workflows/module-048.yml',
+  'a Protected File: .github/workflows/module-049.yml',
+  'a Protected File: .github/workflows/module-050.yml',
+  'a Protected File: .github/workflows/module-051.yml',
+  'a Protected File: .github/workflows/module-052.yml',
+  'and 97 more; git status in the worktree lists them all',
+];
+
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test("a changed-while-held hold's long list keeps its first lines, each surface in words, and says how many more (#694)", async (t) => {
+  const { body } = await changedWhileHeld(t);
+  assert.deepEqual(heldList.fencedLines(body), CHANGED_HELD);
 });
 
 test('a committed test changed while the Ticket waited fails Test Immutability on resume, and is kept', async (t) => {
@@ -280,7 +382,7 @@ test('a committed test changed while the Ticket waited fails Test Immutability o
   const result = await laterRun(fixture);
   assert.equal(result.held, true);
   const saved = loadTicket(fixture);
-  assert.match(saved.terminalReason!.text, /committed tests changed while the Ticket waited/);
+  assert.ok(saved.terminalReason!.text.includes('a committed test changed while the Ticket waited'));
   assert.deepEqual(intents(saved, 'reset'), []);
   assert.equal(readFileSync(join(fixture.worktree, 'test', 'add.test.mjs'), 'utf8'), 'export {};\n');
   assert.equal(attemptsOf(fixture, 'green', 'test').length, 0, 'before any Check');
@@ -329,7 +431,7 @@ test('a Check with no agent Action, held for cleanup, holds the Ticket if its tr
 
   assert.equal((await laterRun(fixture)).held, true);
   const ended = loadTicket(fixture);
-  assert.match(ended.terminalReason!.text, /tree changed while the Ticket waited/);
+  assert.ok(ended.terminalReason!.text.includes('the files of a read-only worktree changed while the Ticket waited'));
   assert.deepEqual(intents(ended, 'reset'), []);
 });
 

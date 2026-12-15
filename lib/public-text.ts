@@ -81,5 +81,25 @@ export function lastLines(text: string, limit: number, fallback: (text: string) 
   return newline >= 0 && newline < text.length - 1 ? text.slice(newline + 1) : fallback(text);
 }
 
-export const publicTail = (given: unknown, redact: Redact = publicText, limit = 3000): string =>
+// The tail every stop comment's detail is cut to (publicTail's default): a list held under it keeps its head in
+// whichever comment carries it, the stop's or a fault's.
+const DETAIL_LIMIT = 3000;
+
+export const publicTail = (given: unknown, redact: Redact = publicText, limit = DETAIL_LIMIT): string =>
   lastLines(redact(String(given ?? '')), limit, (text) => text.slice(-limit));
+
+// Where a hold's whole list is kept when its comment cuts it: the worktree, which the hold keeps (#694 Q2).
+export const IN_WORKTREE = 'git status in the worktree lists them all';
+
+// A list past DETAIL_LIMIT keeps its first whole lines, or the head of a first line too long to fit, and says how many
+// it left out and `whole` keeps them all, with room kept for that last line.
+export const listHead = (lines: string[], whole = IN_WORKTREE): string => {
+  let kept = 0;
+  for (let size = 0; kept < lines.length && size + lines[kept]!.length + 1 <= DETAIL_LIMIT - 200; kept++)
+    size += lines[kept]!.length + 1;
+  // A first line too long to fit keeps its head, so the comment still names a surface and the start of a path (#670).
+  const shown = kept || !lines.length ? lines.slice(0, kept) : [`${lines[0]!.slice(0, DETAIL_LIMIT - 300)}...`];
+  const more = lines.length - shown.length;
+  if (more) shown.push(`and ${more} more; ${whole}`);
+  return shown.join('\n');
+};

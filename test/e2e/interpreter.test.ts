@@ -13,6 +13,7 @@ import { actionEvent, actionMarker, intents, loadTicket } from '../support/execu
 import { firstVisitWith } from '../support/first-visit.ts';
 import * as keys from '../support/keys.ts';
 import * as suiteRuns from '../support/suite-runs.ts';
+import * as surfaceWords from '../support/surface-words.ts';
 import { FIRST_VISIT, TDD_VERTICES, terminalReasonOf } from '../support/golden-run.ts';
 import { contendRepoLock, onLockedGit } from '../support/repo-lock-contention.ts';
 import { ticketComments } from '../support/review-flow.ts';
@@ -337,7 +338,8 @@ test('a workflow file a survivor changed is an integrity violation on resume', a
   assert.equal(result.outcome, 'needs-human');
   assert.equal(result.held, true);
   const saved = loadTicket(fixture);
-  assert.match(saved.terminalReason!.text, /protected changed while the Ticket waited/);
+  const words = surfaceWords.SURFACE_WORDS.protected;
+  assert.ok(saved.terminalReason!.text.includes(`${words} changed while the Ticket waited`));
   assert.deepEqual(intents(saved, 'reset'), [], 'nothing tells a survivor from a human, so nothing is reset');
   assert.equal(readFileSync(join(fixture.worktree, '.github', 'workflows', 'ci.yml'), 'utf8'), 'name: changed\n');
 });
@@ -355,7 +357,8 @@ test('an ignored Protected File a survivor changed is an integrity violation on 
   assert.equal(result.outcome, 'needs-human');
   assert.equal(result.held, true);
   const saved = loadTicket(fixture);
-  assert.match(saved.terminalReason!.text, /protected changed while the Ticket waited/);
+  const words = surfaceWords.SURFACE_WORDS.protected;
+  assert.ok(saved.terminalReason!.text.includes(`${words} changed while the Ticket waited`));
   assert.deepEqual(intents(saved, 'reset'), []);
   assert.equal(readFileSync(local, 'utf8'), '{"survivor":true}\n', 'it is kept for a human to judge');
 });

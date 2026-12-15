@@ -256,7 +256,10 @@ function dirtyHold(
     fresh,
     terminalReasonText: reconcile.namingInterrupted(admitting.executionRecord, reason + kept),
     advice: advise(admitting, fresh, next),
-    detail: (conflicted ? `Conflicted paths:\n${held.conflicts.join('\n')}\n\n` : '') + held.stat,
+    // One list, conflicts then stat: a long list keeps its first whole lines and counts the rest (#694 Q1).
+    detail: publicText.listHead(
+      ((conflicted ? `Conflicted paths:\n${held.conflicts.join('\n')}\n\n` : '') + held.stat).trim().split('\n'),
+    ),
   };
 }
 
