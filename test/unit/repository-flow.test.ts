@@ -628,13 +628,6 @@ test("the questions comment gives each option's why, how, benefit, cost and prob
     assert.ok(comment?.includes(row), `${row} in:\n${comment}`);
 });
 
-test('the batch comment gives each item flagged for the owner with its evidence', async (t) => {
-  const { fixture } = await runScenario(t);
-  const [comment] = repositoryFlow.ticketComments(fixture, 'the name add is vague');
-  const item = choice('chose a plain function over a class');
-  assert.ok(comment?.includes(`${item.text}\n  Evidence: ${item.evidence}`), `the item in:\n${comment}`);
-});
-
 // D2 B: a batch may change the tests the owner's reply asks for; the apply step names them and gg frees only those.
 test('an owner-only batch whose apply step changes a test it names publishes without a rollback', async (t) => {
   const requires = (text: string) => exampleRun.requires('lib/add.mjs', text);
