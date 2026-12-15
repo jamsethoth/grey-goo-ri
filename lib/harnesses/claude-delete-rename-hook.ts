@@ -114,7 +114,8 @@ function answerTo(command: string, cwd: string, options: HookOptions) {
   if (!named.every((path) => PLAIN.test(path))) return null;
   const paths = named.map((path) => resolve(cwd, path));
   if (!paths.every((path) => isInside(path, options))) return null;
-  const [from, to] = paths.map(quoted);
+  // PowerShell refuses `a.txt/` where a.txt is a file, so the separator a path ends in, which resolve drops, goes back.
+  const [from, to] = paths.map((path, i) => quoted(path + /[\\/]?$/.exec(named[i]!)![0]));
   return {
     permissionDecision: 'allow',
     command: `Move-Item -LiteralPath ${from} -Destination ${to}${rename.force ? ' -Force' : ''}`,

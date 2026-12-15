@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import * as claudeDeleteRenameHook from '../../lib/harnesses/claude-delete-rename-hook.ts';
 import * as tempDirectory from '../support/temp-directory.ts';
 
@@ -160,10 +161,64 @@ test('a rename inside the worktree is approved as the rename of the two paths gg
     ['Move-Item "my dir/c.txt" lib', String.raw`'C:\work\tree\my dir\c.txt' -Destination 'C:\work\tree\lib'`],
     ['Move-Item a.txt z.txt -Confirm:$false', String.raw`'C:\work\tree\a.txt' -Destination 'C:\work\tree\z.txt'`],
     ['move-item lib lib2', String.raw`'C:\work\tree\lib' -Destination 'C:\work\tree\lib2'`],
+    [
+      'Move-Item a.txt lib/b.txt/ -Force',
+      String.raw`'C:\work\tree\a.txt' -Destination 'C:\work\tree\lib\b.txt/' -Force`,
+    ],
+    [String.raw`Move-Item a.txt\ z.txt`, String.raw`'C:\work\tree\a.txt\' -Destination 'C:\work\tree\z.txt'`],
   ];
   assert.deepEqual(
     decisions(renames.map(([sent]) => sent!)),
     renames.map(([sent, paths]) => [sent, 'allow', `Move-Item -LiteralPath ${paths}`]),
+  );
+});
+
+// The ways a path can end, and what the rewrite keeps of each: PowerShell refuses `a.txt/` where a.txt is a file, even
+// with -Force.
+const ENDINGS = [
+  { written: '', kept: '' },
+  { written: '/', kept: '/' },
+  { written: '\\', kept: '\\' },
+  { written: '//', kept: '/' },
+  { written: '/.', kept: '' },
+  { written: '/./', kept: '/' },
+];
+// The ways a command spells the path of one name in the worktree.
+const SPELLINGS: ((name: string) => string)[] = [
+  (name) => name,
+  (name) => `./${name}`,
+  (name) => `lib/../${name}`,
+  (name) => `'${name}'`,
+  (name) => `"${name}"`,
+  (name) => `${WORKTREE}\\${name}`,
+];
+const spelled = (name: string) =>
+  SPELLINGS.flatMap((spell) =>
+    ENDINGS.map(({ written, kept }) => ({ word: spell(name + written), path: `${WORKTREE}\\${name}${kept}` })),
+  );
+const FORCES = ['', ' -Force'];
+
+test('a rewritten rename keeps the separator each path ends in and its -Force, however the paths are spelled', () => {
+  const renames = spelled('a.txt').flatMap((from) =>
+    spelled('z.txt').flatMap((to) =>
+      FORCES.map((force) => [
+        `Move-Item ${from.word} ${to.word}${force}`,
+        'allow',
+        `Move-Item -LiteralPath '${from.path}' -Destination '${to.path}'${force}`,
+      ]),
+    ),
+  );
+  assert.deepEqual(
+    decisions(renames.map(([sent]) => sent!)).filter((decided, i) => !isDeepStrictEqual(decided, renames[i])),
+    [],
+  );
+});
+
+test('a rewritten deletion keeps every word but -Confirm:$false, however its path is spelled', () => {
+  const deletions = spelled('lib').flatMap(({ word }) => FORCES.map((force) => `Remove-Item ${word} -Recurse${force}`));
+  assert.deepEqual(
+    decisions(deletions.map((deletion) => `${deletion} -Confirm:$false`)),
+    deletions.map((deletion) => [`${deletion} -Confirm:$false`, 'no decision', deletion]),
   );
 });
 
