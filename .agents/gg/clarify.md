@@ -41,7 +41,7 @@ The questions you asked:
 
 Ask only what changes what gets built, at most 5 questions, each with its options (each with its why, how, benefit,
 cost and probe), your recommendation, its evidence and the alternatives you searched; claim none when nothing is left
-to ask. In "settled", restate every answer settled so far, earlier rounds' included: its question, the option it
-chose, and the owner's words. If you cannot go on, claim blocked and say why in "diagnosis", with reason misscoped
-when the ticket itself is wrong or contradictory, or needs-input or environment when something outside the ticket is
-missing.
+to ask. Write each option field on one line with no `|`: the owner compares them in a table. In "settled", restate
+every answer settled so far, earlier rounds' included: its question, the option it chose, and the owner's words. If
+you cannot go on, claim blocked and say why in "diagnosis", with reason misscoped when the ticket itself is wrong or
+contradictory, or needs-input or environment when something outside the ticket is missing.

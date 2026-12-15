@@ -8,6 +8,7 @@ import * as interpreter from '../../lib/interpreter.ts';
 import * as outcome from '../../lib/outcome.ts';
 import * as addSuite from './add-suite.ts';
 import * as approvalFlow from './approval-flow.ts';
+import * as batchDecisions from './batch-decisions.ts';
 import * as exampleRun from './example-run.ts';
 import type * as fakeHarnessModule from './fake-harness.ts';
 import * as golden from './golden.ts';
@@ -127,15 +128,8 @@ export function gateRuns(fixture: RepositoryFixture, { failing = 0, lastLine = '
   return runs;
 }
 
-// A Clarify option as the clarify schema holds it: its how (`text`) and the other four fields of the decision rules.
-const option = (id: string, topic: string) => ({
-  id,
-  text: `${topic} option ${id}`,
-  why: `${topic} why ${id}`,
-  benefit: `${topic} benefit ${id}`,
-  cost: `${topic} cost ${id}`,
-  probe: `${topic} probe ${id}`,
-});
+// A Clarify option as the clarify schema holds it: an option with the fifth field of the decision rules.
+const option = (id: string, topic: string) => ({ ...batchDecisions.option(id, topic), probe: `${topic} probe ${id}` });
 // A Clarify question as the clarify schema holds it: its options, the recommended one, the evidence for it and the
 // alternatives searched.
 export const question = (id: string, topic: string) => ({
@@ -184,20 +178,8 @@ export const greenResponse = (
   ownerSettled: { item: string; answer: string }[] = [],
 ) => exampleRun.greenResponse({ forOwner: items, testFiles, settled: ownerSettled });
 
-// The lists of a review's or QA's batch items, each item given the id its Agent numbers it by when the case gives none:
-// `R1`, `R2` for the review's, `A1` for QA's, over its findings, then its questions, then its choices (#699 Q3 A).
-interface BatchLists {
-  findings?: object[];
-  items?: object[];
-  choices?: ReturnType<typeof choice>[];
-}
-function numbered(prefix: string, { findings = [], items = [], choices = [] }: BatchLists) {
-  let count = 0;
-  const number = (list: object[]): object[] => list.map((item) => ({ id: `${prefix}${(count += 1)}`, ...item }));
-  return { findings: number(findings), forOwner: number(items), choices: number(choices) };
-}
-export const reviewResponse = (claim: string, lists: BatchLists = {}) =>
-  exampleRun.reviewResponse(claim, numbered('R', lists));
+export const reviewResponse = (claim: string, lists: batchDecisions.BatchLists = {}) =>
+  exampleRun.reviewResponse(claim, batchDecisions.numbered('R', lists));
 export const minor = (issue: string) => ({
   severity: 'minor',
   file: 'lib/add.mjs',
@@ -216,8 +198,18 @@ export const qaCheck = (item: string, result: 'pass' | 'fail' | 'unverified' = '
 });
 export const qaResponse = (
   claim: string,
-  { checks = [qaCheck('add returns the sum')], ...lists }: { checks?: ReturnType<typeof qaCheck>[] } & BatchLists = {},
-) => ({ claim, reason: 'none', summary: `QA says ${claim}.`, checks, ...numbered('A', lists), diagnosis: '' });
+  {
+    checks = [qaCheck('add returns the sum')],
+    ...lists
+  }: { checks?: ReturnType<typeof qaCheck>[] } & batchDecisions.BatchLists = {},
+) => ({
+  claim,
+  reason: 'none',
+  summary: `QA says ${claim}.`,
+  checks,
+  ...batchDecisions.numbered('A', lists),
+  diagnosis: '',
+});
 // QA's Visit `visit` answering `response`.
 export const qaAnswers = (visit: number, response: object) => ({
   [exampleRun.call('qa', visit, 'qa')]: { files: {}, response },

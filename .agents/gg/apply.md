@@ -35,6 +35,11 @@ You are on branch {{ticket.branch}}, created from {{baseBranch}}. Work only here
 {{#inputs.findings}}
 - {{id}} {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
+  Options:
+{{#options}}
+  - {{id}}: {{text}}
+{{/options}}
+  Recommended: {{recommendation}}
 {{/inputs.findings}}
 {{#inputs.qaFindings.length}}
 
@@ -43,6 +48,11 @@ You are on branch {{ticket.branch}}, created from {{baseBranch}}. Work only here
 {{#inputs.qaFindings}}
 - {{id}} {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
+  Options:
+{{#options}}
+  - {{id}}: {{text}}
+{{/options}}
+  Recommended: {{recommendation}}
 {{/inputs.qaFindings}}
 {{#inputs.reply}}
 
@@ -52,18 +62,38 @@ them:
 {{#inputs.items}}
 - {{id}} {{kind}}: {{text}}
   Evidence: {{evidence}}
+  Options:
+{{#options}}
+  - {{id}}: {{text}}
+{{/options}}
+  Recommended: {{recommendation}}
 {{/inputs.items}}
 {{#inputs.choices}}
 - {{id}} choice: {{text}}
   Evidence: {{evidence}}
+  Options:
+{{#options}}
+  - {{id}}: {{text}}
+{{/options}}
+  Recommended: {{recommendation}}
 {{/inputs.choices}}
 {{#inputs.qaItems}}
 - {{id}} {{kind}}: {{text}}
   Evidence: {{evidence}}
+  Options:
+{{#options}}
+  - {{id}}: {{text}}
+{{/options}}
+  Recommended: {{recommendation}}
 {{/inputs.qaItems}}
 {{#inputs.qaChoices}}
 - {{id}} choice: {{text}}
   Evidence: {{evidence}}
+  Options:
+{{#options}}
+  - {{id}}: {{text}}
+{{/options}}
+  Recommended: {{recommendation}}
 {{/inputs.qaChoices}}
 
 and replied:
@@ -78,8 +108,9 @@ diagnosis. An id the reply names that the batch lacks is no matter.
 
 Apply what the reply decides. Leave a minor finding the reply does not ask to fix as it is.
 Give in `settled` each finding and item above that the reply decides: as its `item`, its line above without the dash,
-and as its `answer`, the owner's words for it. List a minor the reply leaves as it is too, with the words that decline
-it, or `""` when the reply does not mention it. Leave out a choice or question the reply does not answer.
+then, when the reply picks one of its options, that option's id and text; and as its `answer`, the owner's words for
+it. List a minor the reply leaves as it is too, with the words that decline it, or `""` when the reply does not mention
+it. Leave out a choice or question the reply does not answer.
 {{#inputs.settled.length}}
 Before those, restate each entry already settled as it is, once:
 {{/inputs.settled.length}}

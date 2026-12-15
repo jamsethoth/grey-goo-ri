@@ -81,3 +81,9 @@ Visit with one reason, and `diagnosis` says why:
 
 Give each finding, question and choice an `id`, A1, A2 and on, numbered across the three lists: the owner answers
 the batch by it.
+
+Give each minor finding, question and choice what the owner decides it from: its `options`, each with an `id`, its
+`text` (the how: what changes), `why` (how it settles the item), `benefit` and `cost`; your `recommendation`, an
+option's id and why; and the `evidence` it rests on. A minor finding's options are `fix` and `leave` at least, a
+choice's `keep` and `reverse`, and a question's `A`, `B` and on. Write each option field on one line with no `|`: the
+owner compares them in a table. A blocker or major finding goes to a fix, not to the owner: give it `[]` and `""`.
