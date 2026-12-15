@@ -7,7 +7,17 @@ The review and QA passed. These items are yours to decide before the PR is marke
 {{/inputs.findings.length}}
 {{#inputs.findings}}
 - {{id}} {{severity}} in `{{file}}`: {{issue}}
-  Proposed fix: {{fix}}
+
+  | | {{#options}}{{id}} | {{/options}}
+  | --- | {{#options}}--- | {{/options}}
+  | Why | {{#options}}{{why}} | {{/options}}
+  | How | {{#options}}{{text}} | {{/options}}
+  | Benefit | {{#options}}{{benefit}} | {{/options}}
+  | Cost | {{#options}}{{cost}} | {{/options}}
+
+  Recommended: {{recommendation}}
+
+  Evidence: {{evidence}}
 {{/inputs.findings}}
 {{#inputs.items.length}}
 
@@ -15,6 +25,16 @@ The review and QA passed. These items are yours to decide before the PR is marke
 {{/inputs.items.length}}
 {{#inputs.items}}
 - {{id}} {{kind}}: {{text}}
+
+  | | {{#options}}{{id}} | {{/options}}
+  | --- | {{#options}}--- | {{/options}}
+  | Why | {{#options}}{{why}} | {{/options}}
+  | How | {{#options}}{{text}} | {{/options}}
+  | Benefit | {{#options}}{{benefit}} | {{/options}}
+  | Cost | {{#options}}{{cost}} | {{/options}}
+
+  Recommended: {{recommendation}}
+
   Evidence: {{evidence}}
 {{/inputs.items}}
 {{#inputs.choices.length}}
@@ -23,6 +43,16 @@ The review and QA passed. These items are yours to decide before the PR is marke
 {{/inputs.choices.length}}
 {{#inputs.choices}}
 - {{id}} choice: {{text}}
+
+  | | {{#options}}{{id}} | {{/options}}
+  | --- | {{#options}}--- | {{/options}}
+  | Why | {{#options}}{{why}} | {{/options}}
+  | How | {{#options}}{{text}} | {{/options}}
+  | Benefit | {{#options}}{{benefit}} | {{/options}}
+  | Cost | {{#options}}{{cost}} | {{/options}}
+
+  Recommended: {{recommendation}}
+
   Evidence: {{evidence}}
 {{/inputs.choices}}
 {{#inputs.qaFindings.length}}
@@ -31,7 +61,17 @@ The review and QA passed. These items are yours to decide before the PR is marke
 {{/inputs.qaFindings.length}}
 {{#inputs.qaFindings}}
 - {{id}} {{severity}} in `{{file}}`: {{issue}}
-  Proposed fix: {{fix}}
+
+  | | {{#options}}{{id}} | {{/options}}
+  | --- | {{#options}}--- | {{/options}}
+  | Why | {{#options}}{{why}} | {{/options}}
+  | How | {{#options}}{{text}} | {{/options}}
+  | Benefit | {{#options}}{{benefit}} | {{/options}}
+  | Cost | {{#options}}{{cost}} | {{/options}}
+
+  Recommended: {{recommendation}}
+
+  Evidence: {{evidence}}
 {{/inputs.qaFindings}}
 {{#inputs.qaItems.length}}
 
@@ -39,6 +79,16 @@ The review and QA passed. These items are yours to decide before the PR is marke
 {{/inputs.qaItems.length}}
 {{#inputs.qaItems}}
 - {{id}} {{kind}}: {{text}}
+
+  | | {{#options}}{{id}} | {{/options}}
+  | --- | {{#options}}--- | {{/options}}
+  | Why | {{#options}}{{why}} | {{/options}}
+  | How | {{#options}}{{text}} | {{/options}}
+  | Benefit | {{#options}}{{benefit}} | {{/options}}
+  | Cost | {{#options}}{{cost}} | {{/options}}
+
+  Recommended: {{recommendation}}
+
   Evidence: {{evidence}}
 {{/inputs.qaItems}}
 {{#inputs.qaChoices.length}}
@@ -47,6 +97,16 @@ The review and QA passed. These items are yours to decide before the PR is marke
 {{/inputs.qaChoices.length}}
 {{#inputs.qaChoices}}
 - {{id}} choice: {{text}}
+
+  | | {{#options}}{{id}} | {{/options}}
+  | --- | {{#options}}--- | {{/options}}
+  | Why | {{#options}}{{why}} | {{/options}}
+  | How | {{#options}}{{text}} | {{/options}}
+  | Benefit | {{#options}}{{benefit}} | {{/options}}
+  | Cost | {{#options}}{{cost}} | {{/options}}
+
+  Recommended: {{recommendation}}
+
   Evidence: {{evidence}}
 {{/inputs.qaChoices}}
 
