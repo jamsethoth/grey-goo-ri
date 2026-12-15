@@ -34,7 +34,8 @@ export function settings(roots: string[]): { PreToolUse: PreToolUse[] } {
 
 // A command's word: whole in one pair of quotes, or without any and not a comment, a splatted variable or a -- mark.
 const WORD = `'[^']*'|"[^"]*"|(?![#@]|--)[^\\s'"]+`;
-const COMMAND = new RegExp(`^(?:${WORD})(?:[ \\t]+(?:${WORD}))*$`);
+// trim() would take a byte order mark off an end too, where PowerShell reads it as part of the word.
+const COMMAND = new RegExp(`^[ \\t\\r\\n]*(?:${WORD})(?:[ \\t]+(?:${WORD}))*[ \\t\\r\\n]*$`);
 // A path PowerShell reads as it is written: no variable, wildcard, list, backtick or ~, and no colon but a drive's. A
 // network path is left out, since opening it would send this machine's login to the host it names.
 const PLAIN = /^(?![\\/]{2})(?:[A-Za-z]:(?=[\\/]))?[\w .\\/@+=#%!-]+$/;
@@ -132,7 +133,7 @@ export function respond(input: unknown, options: HookOptions): string | null {
     if (!referencePaths.isRecord(input) || !referencePaths.isRecord(input.tool_input)) return null;
     const { cwd, tool_input: toolInput } = input;
     if (typeof cwd !== 'string' || typeof toolInput.command !== 'string') return null;
-    const answer = answerTo(toolInput.command.trim(), cwd, options);
+    const answer = answerTo(toolInput.command, cwd, options);
     if (answer === null) return null;
     const { command, ...decision } = answer;
     const updatedInput = { ...toolInput, command };

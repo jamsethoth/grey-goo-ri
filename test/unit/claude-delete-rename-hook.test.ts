@@ -243,6 +243,8 @@ test('an apostrophe in the worktree path stays inside the quoted path', () => {
   );
 });
 
+const EVERY_CHARACTER = Array.from({ length: 0x10000 }, (_, i) => String.fromCharCode(i));
+
 // PowerShell ends a single-quoted string at any of these five quotes, and reads two of one kind as that character.
 const POWERSHELL_STRING = /'((?:[^'\u2018-\u201b]|(['\u2018-\u201b])\2)*)'/.source;
 const RENAME = new RegExp(`^Move-Item -LiteralPath ${POWERSHELL_STRING} -Destination ${POWERSHELL_STRING}$`);
@@ -250,8 +252,7 @@ const readByPowerShell = (text = '') => text.replace(/(['\u2018-\u201b])\1/g, '$
 
 test('PowerShell reads an approved rename as the two paths gg checked, whatever character its directory holds', () => {
   const inNoName = '<>:"/\\|?*';
-  const characters = Array.from({ length: 0x10000 - 0x20 }, (_, i) => String.fromCharCode(i + 0x20));
-  const misread = characters.filter((character) => {
+  const misread = EVERY_CHARACTER.slice(0x20).filter((character) => {
     if (inNoName.includes(character)) return false;
     const worktree = `C:\\work\\x${character}; New-Item o #`;
     const options = { roots: [worktree], realpath: (path: string) => path };
@@ -261,6 +262,35 @@ test('PowerShell reads an approved rename as the two paths gg checked, whatever 
     return !isDeepStrictEqual([from, to].map(readByPowerShell), [`${worktree}\\a.txt`, `${worktree}\\z.txt`]);
   });
   assert.deepEqual(misread, []);
+});
+
+// Where one more character can stand in a command, and which of them the hook may leave out there, as PowerShell does.
+const AT_AN_END = ['\t', '\n', '\r', ' '];
+const BETWEEN_WORDS = ['\t', ' '];
+const ADDED: { command: (added: string) => string; leftOut: string[] }[] = [
+  { command: (added) => `${added}Move-Item a.txt z.txt`, leftOut: AT_AN_END },
+  { command: (added) => `Move-Item -Force a.txt z.txt${added}`, leftOut: AT_AN_END },
+  { command: (added) => `Move-Item a.txt ${added}z.txt`, leftOut: BETWEEN_WORDS },
+  { command: (added) => `Move-Item a.txt z${added}.txt`, leftOut: [] },
+  { command: (added) => `Move-Item a.txt 'z.txt${added}'`, leftOut: [] },
+  { command: (added) => `${added}Remove-Item a.txt -Confirm:$false`, leftOut: AT_AN_END },
+  { command: (added) => `Remove-Item a.txt -Confirm:$false${added}`, leftOut: AT_AN_END },
+  { command: (added) => `Remove-Item -Confirm:$false a.txt${added}`, leftOut: AT_AN_END },
+  { command: (added) => `Remove-Item ${added}a.txt -Confirm:$false`, leftOut: BETWEEN_WORDS },
+  { command: (added) => `Remove-Item "a.txt${added}" -Confirm:$false`, leftOut: [] },
+];
+
+test('a rewritten command leaves out no character but a space, a tab or a line end around a word', () => {
+  const given = (command: string) => answered(hookInput(command))?.updatedInput?.command;
+  const missing = ADDED.map(({ command }) => {
+    const plain = given(command(''));
+    assert.ok(plain !== undefined, command(''));
+    return [command(''), EVERY_CHARACTER.filter((character) => given(command(character)) === plain)];
+  });
+  assert.deepEqual(
+    missing,
+    ADDED.map(({ command, leftOut }) => [command(''), leftOut]),
+  );
 });
 
 // Every place a rename's command line takes a path: source and destination, positional and named.
