@@ -63,6 +63,8 @@ export interface ClaudeCall {
   schema: object;
   resume: string | null;
   runDirectory: string;
+  // The worktree the call runs in.
+  cwd: string;
   access: string;
   network?: boolean;
   // The Visit's scratch directory, the one place a read-only Agent may write, or null (ADR 0039).
@@ -239,7 +241,6 @@ export interface ClaudeCli {
 // What run reads of the call beyond launchArgs's (docs/interfaces/harness.md, SentCall).
 interface RunCall extends ClaudeCall {
   brief: string;
-  cwd: string;
   previousUsage: events.Usage | null;
   tools: ClaudeTools;
   timeouts: { stallMs?: number; wallMs?: number };

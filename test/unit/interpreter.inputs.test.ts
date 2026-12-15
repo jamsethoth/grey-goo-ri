@@ -1,5 +1,7 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, renameSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import * as interpreter from '../../lib/interpreter.ts';
 import * as marker from '../../lib/marker.ts';
 import type * as record from '../../lib/record.ts';
@@ -284,6 +286,33 @@ test('a commit with nothing to commit records files: [] and makes no commit', as
     await subjects(fixture),
     ['test: Add two numbers (#15)', 'feat: Add two numbers (#15)'],
     'no fix commit',
+  );
+});
+
+// What real git makes of a deletion is test/contract/git/git.test.ts's (#724).
+test("a file an Agent deletes and one it renames are in gg's commit after it", async (t) => {
+  const baseFiles = { 'gone.txt': 'gone', 'old.txt': 'kept' };
+  const fixture = await golden.fixture(t, { responses: firstVisitWith(), baseFiles });
+  const { run } = fixture.harness;
+  fixture.harness.run = async (call) => {
+    if (call.vertex === 'green') {
+      rmSync(join(fixture.worktree, 'gone.txt'));
+      renameSync(join(fixture.worktree, 'old.txt'), join(fixture.worktree, 'new.txt'));
+    }
+    return run(call);
+  };
+  const { outcome } = await interpreter.runExecution(fixture.options);
+  assert.equal(outcome, 'ready-for-qa');
+  const committed = fixture.executionRecord.outputs.find(
+    (output) => output.vertex === 'green' && output.action === 'commit',
+  );
+  assert.deepEqual([...(committed!.value.files as string[])].sort(), ['gone.txt', 'lib/add.mjs', 'new.txt']);
+  // Nothing left to commit: each path the Agent removed is gone from the commit, as from the worktree.
+  const { changed } = await fixture.options.deps.git.statusPaths(fixture.worktree);
+  assert.deepEqual([...changed], []);
+  assert.deepEqual(
+    ['gone.txt', 'old.txt'].filter((path) => existsSync(join(fixture.worktree, path))),
+    [],
   );
 });
 

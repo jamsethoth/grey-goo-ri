@@ -13,6 +13,11 @@ import * as tempDirectory from '../support/temp-directory.ts';
 // environment of its launch profile (request 3.2, bullets 1-3).
 
 const RUN_DIRECTORY = join('common', 'gg', 'runs', 'run-1');
+// The worktree a call runs in, on each platform the launch sites build for.
+const WORKTREE = {
+  win32: String.raw`C:\dev\work trees\1-add`,
+  linux: '/home/person/worktrees/1-add',
+} as const;
 const PERSONA = { name: 'implementer.md', bytes: 'You are the implementer.\n', hash: 'a'.repeat(64) };
 const SCHEMA = {
   type: 'object',
@@ -62,6 +67,7 @@ function launched({ agent = WRITER, call = {}, platform = 'linux', harness: chos
     schema: SCHEMA,
     resume: null,
     runDirectory: RUN_DIRECTORY,
+    cwd: WORKTREE[platform === 'win32' ? 'win32' : 'linux'],
     access,
     ...(agent.network !== undefined && { network: agent.network }),
     ...call,
@@ -657,6 +663,43 @@ test('a read-only call with a scratch directory may edit and write only there, u
 });
 
 // A scratch call adds to the argv and the settings file, so the profile the Config Hash pins moves (ADR 0039 point 6).
-test('the launch profile is claude-headless at version 4', () => {
-  assert.deepEqual(claude.launchProfile, { name: 'claude-headless', version: 4 });
+// The delete and rename hook changes the settings file, which moves it again (#724).
+test('the launch profile is claude-headless at version 5', () => {
+  assert.deepEqual(claude.launchProfile, { name: 'claude-headless', version: 5 });
+});
+
+// --- Deletions and renames on Windows (#724 Q1 A)
+
+// The PreToolUse hooks gg's settings file installs for a launch: the tool each is for, and its command's quoted
+// arguments.
+function preToolUseHooks(launch: claude.Launch): { matcher: string; args: string[] }[] {
+  const path = flagValue(launch.argv, '--settings')!;
+  const { hooks } = JSON.parse(launch.files[path]!) as {
+    hooks?: { PreToolUse?: { matcher: string; hooks: { type: string; command: string }[] }[] };
+  };
+  return (hooks?.PreToolUse ?? []).flatMap(({ matcher, hooks: installed }) =>
+    installed.map(({ command }) => ({ matcher, args: [...command.matchAll(/"([^"]*)"/g)].map((match) => match[1]!) })),
+  );
+}
+
+// Every launch an Attempt makes, with a scratch directory and without: a writer's on win32 carries the hook over its
+// worktree and its scratch directory, with forward slashes, and no other carries one. Claude's own rules cover rm and
+// mv under Bash, and the hook is for a workspace-write Agent alone.
+test('every launch of a workspace-write Agent on win32 carries the delete and rename hook, and no other does', () => {
+  const slashed = (path: string) => path.replaceAll('\\', '/');
+  const wrong = LAUNCH_SITES.flatMap(({ agent, resume, platform, contextBudget }) =>
+    [null, SCRATCH[platform]].flatMap((scratch) => {
+      const budgeted = contextBudget === undefined ? agent : { ...agent, contextBudget };
+      const found = preToolUseHooks(launched({ agent: budgeted, call: { resume, scratch }, platform }));
+      const roots = [WORKTREE.win32, ...(scratch === null ? [] : [scratch])].map(slashed);
+      const expected =
+        agent.access === 'workspace-write' && platform === 'win32' ? [{ matcher: 'PowerShell', roots }] : [];
+      const shown = found.map(({ matcher, args }) => ({ matcher, roots: args.slice(2) }));
+      const ours = found.every(({ args }) => args[1]?.endsWith('/claude-delete-rename-hook.ts'));
+      return ours && isDeepStrictEqual(shown, expected)
+        ? []
+        : [`${agent.access} on ${platform}, scratch ${scratch}, budget ${contextBudget}: ${JSON.stringify(found)}`];
+    }),
+  );
+  assert.deepEqual(wrong, []);
 });

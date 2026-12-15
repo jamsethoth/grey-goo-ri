@@ -17,6 +17,7 @@ const NOT_HARNESSES = [
   'contract.ts',
   'shipped.ts',
   'claude-stream.ts',
+  'claude-delete-rename-hook.ts',
   'claude-doctor.ts',
   'claude-handoff-hook.ts',
   'claude-plugins.ts',

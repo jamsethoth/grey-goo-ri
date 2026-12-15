@@ -124,7 +124,16 @@ function launchOf(scenario: Scenario, directories: Directories, values: Record<s
   if (dropAllow) tools.allow = tools.allow.filter((rule) => !dropAllow.test(rule));
   const persona = { name: 'recorder', bytes: PERSONA, hash: createHash('sha256').update(PERSONA).digest('hex') };
   const scratch = scenario.scratch ? join(directories.base, 'scratch') : null;
-  const call = { agent, persona, schema: SCHEMA, resume, runDirectory: directories.run, access, scratch };
+  const call = {
+    agent,
+    persona,
+    schema: SCHEMA,
+    resume,
+    runDirectory: directories.run,
+    cwd: directories.repo,
+    access,
+    scratch,
+  };
   const launch = claude.launchArgs(call, tools);
   const schemaAt = launch.argv.indexOf('--json-schema');
   if (scenario.noSchema) launch.argv.splice(schemaAt, 2);
