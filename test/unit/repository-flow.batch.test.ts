@@ -123,6 +123,7 @@ test('the batch comment gives each item a table of its options, the recommended 
   const unshown = items.flatMap(({ id, options, recommendation, evidence, block }) =>
     [
       ['|', ...options.map((option) => option.id)],
+      ['| ---', ...options.map(() => '---')],
       ['| Why', ...options.map((option) => option.why)],
       ['| How', ...options.map((option) => option.text)],
       ['| Benefit', ...options.map((option) => option.benefit)],
@@ -233,7 +234,14 @@ test('every Brief and Persona that fills a batch list names the options each kin
   const asked = ['`options`', '`why`', '`benefit`', '`cost`', '`fix` and `leave`', '`keep` and `reverse`'];
   const unasked = prompts.flatMap((name) => {
     const prompt = repositoryFlow.text(name).replace(/\s+/g, ' ');
-    return [...asked, '`recommendation`', 'on one line with no `|`']
+    return [
+      ...asked,
+      '`A`, `B` and on',
+      '`text` (the how: what changes)',
+      "`recommendation`, an option's id and why",
+      '`evidence` it rests on',
+      'on one line with no `|`',
+    ]
       .filter((words) => !prompt.includes(words))
       .map((words) => `${name}: ${words}`);
   });

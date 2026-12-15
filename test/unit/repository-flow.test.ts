@@ -93,12 +93,21 @@ test("the questions comment on the Ticket carries each question's options, recom
   for (const shown of [
     'Q1',
     'Which naming?',
+    '| --- | --- | --- |',
     'naming option A',
     'naming option B',
     'A, for naming',
     'the naming evidence',
   ])
     assert.ok(comment?.includes(shown), `${shown} in:\n${comment}`);
+});
+
+// #717: the owner compares a question's options in a table, which a `|` or a line break in a field would break.
+test("Clarify's Brief and Persona ask for each option field on one line with no pipe", () => {
+  for (const name of ['clarify.md', 'clarifier.md']) {
+    const prompt = repositoryFlow.text(name).replace(/\s+/g, ' ');
+    assert.ok(prompt.includes('Write each option field on one line with no `|`'), name);
+  }
 });
 
 test("Clarify's next Visit reads its earlier questions and the owner's reply", async (t) => {
