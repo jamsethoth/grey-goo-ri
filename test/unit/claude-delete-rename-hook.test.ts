@@ -390,3 +390,45 @@ test('the hook process approves a rename in a real worktree and none out of it',
     `Move-Item -LiteralPath '${join(worktree, 'a.txt')}' -Destination '${join(worktree, 'lib', 'a2.txt')}'`,
   );
 });
+
+// PowerShell reads `out.` and `out ` as `out`, the link out of the worktree, where node finds no such file.
+test('a rename gets no answer with a name that ends in a dot or a space', () => {
+  const paths = ['out.', 'out./o.txt', 'out../new.txt', "'out '", "'out /new.txt'", "'lib/b.txt. '"];
+  assert.deepEqual(
+    inEveryPlace(paths).filter((command) => answered(hookInput(command)) !== null),
+    [],
+  );
+});
+
+test('a rename gets no answer through a link whose target is gone', () => {
+  const gone = String.raw`C:\work\tree\gone`;
+  const options = { roots: [WORKTREE], realpath, isNamed: (path: string) => path === gone };
+  const commands = inEveryPlace(['gone', 'gone/o.txt']);
+  assert.deepEqual(
+    commands.filter((command) => claudeDeleteRenameHook.respond(hookInput(command), options) !== null),
+    [],
+  );
+});
+
+// Windows sends this machine's login to a host whose share it opens.
+test('a network path in a rename is not opened', () => {
+  const opened: string[] = [];
+  const seen = (path: string) => {
+    opened.push(path);
+    return realpath(path);
+  };
+  const paths = [String.raw`\\host\share\o.txt`, '//host/share/o.txt', String.raw`"/\host/share/o.txt"`];
+  for (const command of inEveryPlace(paths))
+    claudeDeleteRenameHook.respond(hookInput(command), { roots: [WORKTREE], realpath: seen });
+  assert.deepEqual(
+    opened.filter((path) => path.includes('host')),
+    [],
+  );
+});
+
+test('two quoted words with no space between them, which PowerShell reads as one name, get no answer', () => {
+  assert.deepEqual(decisions([`Move-Item 'a''b.txt'`, `Remove-Item 'a''b.txt' -Confirm:$false`]), [
+    [`Move-Item 'a''b.txt'`, 'no decision', null],
+    [`Remove-Item 'a''b.txt' -Confirm:$false`, 'no decision', null],
+  ]);
+});

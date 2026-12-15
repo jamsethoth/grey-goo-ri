@@ -162,8 +162,9 @@ test('each shipped Harness keeps its launch profile, and the fake declares none'
       codex: built.codex!.launchProfile,
       fake: ((await fakeHarness()) as Record<string, unknown>).launchProfile,
     },
-    // The hand-off hook joined gg's settings file at version 3 (#430); a scratch directory moved both (ADR 0039).
-    { claude: { name: 'claude-headless', version: 4 }, codex: { name: 'codex-exec', version: 3 }, fake: null },
+    // The hand-off hook joined gg's settings file at version 3 (#430); a scratch directory moved both (ADR 0039), and
+    // the delete and rename hook Claude's to 5 (#724).
+    { claude: { name: 'claude-headless', version: 5 }, codex: { name: 'codex-exec', version: 3 }, fake: null },
   );
 });
 

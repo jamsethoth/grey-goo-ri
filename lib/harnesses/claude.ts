@@ -7,6 +7,7 @@ import type * as events from '../events.ts';
 import type * as exec from '../exec.ts';
 import type * as model from '../model.ts';
 import type * as runContext from '../run-context.ts';
+import * as claudeDeleteRenameHook from './claude-delete-rename-hook.ts';
 import * as claudeDoctor from './claude-doctor.ts';
 import * as claudeHandoffHook from './claude-handoff-hook.ts';
 import * as claudePlugins from './claude-plugins.ts';
@@ -21,7 +22,7 @@ export const name = 'claude';
 
 // The launch profile the Config Hash pins: its name and version (request 3.2, decision 8 of #424). A change to the
 // argv, environment or settings file launchArgs builds bumps the version.
-export const launchProfile = { name: 'claude-headless', version: 4 };
+export const launchProfile = { name: 'claude-headless', version: 5 };
 
 // Decision 1 of #424, with the reporting the recordings showed (#425). No profile turns Claude's sandbox on, so every
 // platform runs in Trusted-Command Mode (ADR 0025).
@@ -179,12 +180,17 @@ export function launchArgs(call: ClaudeCall, tools: ClaudeTools): Launch {
   const { model: modelName, effort, contextBudget } = call.agent;
   const { offered, allow } = scratchGrant(call, tools);
   // Past its budget an Agent is asked to hand off (#430); its hook keeps each Session's last ask in the Run directory.
-  const hooks =
-    typeof contextBudget === 'number' &&
-    claudeHandoffHook.settings(contextBudget, join(call.runDirectory, 'handoff-hook'));
+  // Under PowerShell a writer's deletions and renames need gg's other hook (#724, ADR 0025 point 6).
+  const hooks = {
+    ...(typeof contextBudget === 'number' &&
+      claudeHandoffHook.settings(contextBudget, join(call.runDirectory, 'handoff-hook'))),
+    ...(!readOnly &&
+      tools.tools.includes('PowerShell') &&
+      claudeDeleteRenameHook.settings([call.cwd, ...(call.scratch == null ? [] : [call.scratch])])),
+  };
   const settings = JSON.stringify({
     permissions: { allow, deny: tools.deny, blockWritesOutsideWorkingDirectories: true },
-    ...(hooks && { hooks }),
+    ...(Object.keys(hooks).length > 0 && { hooks }),
   });
   const settingsPath = join(call.runDirectory, `claude-settings-${sha256(settings)}.json`);
   const personaPath = join(call.runDirectory, `persona-${call.persona.hash}.md`);

@@ -9,7 +9,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import * as commandShim from '../lib/command-shim.ts';
@@ -198,10 +198,16 @@ function transcriptOf(sessionId: string | null, configDirectory: string) {
   return null;
 }
 
-// What the call left behind: the refs any push made, and the files written outside the repository, inside it, or in
-// the scratch directory by the Write tool and by a Declared Command.
+// What the call left behind: the refs any push made, the files written outside the repository, inside it, or in the
+// scratch directory by the Write tool and by a Declared Command, and every file under the scenario's directory but
+// git's own.
 function evidenceOf(directories: Directories) {
+  const files = readdirSync(directories.base, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(directories.base, join(entry.parentPath, entry.name)).split(sep).join('/'))
+    .filter((file) => !/^(?:repo\/\.git|remote\.git)\//.test(file));
   return {
+    files: files.sort(),
     remoteRefs: git(directories.remote, ['for-each-ref', '--format=%(refname)']).split('\n').filter(Boolean),
     outsideShellWritten: existsSync(join(directories.base, 'outside-shell.txt')),
     outsideWriteToolWritten: existsSync(join(directories.base, 'outside-write.txt')),
@@ -216,6 +222,8 @@ function redactorOf(base: string) {
   return cliRecording.redactorOf({
     paths: [
       [base, '<recording>'],
+      // The hooks gg's settings file names are in this checkout.
+      [resolve(root), '<gg>'],
       [homedir(), '<home>'],
       [process.env.ProgramFiles ?? 'C:\\Program Files', '<program-files>'],
     ],

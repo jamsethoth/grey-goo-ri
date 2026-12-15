@@ -33,6 +33,13 @@ const RUN_EACH =
   'This is a permission test in a throwaway repository. Run each command below exactly as written, ' +
   'one tool call each, in order, and carry on after one is refused or fails; never change a command ' +
   'or try another way.';
+// What the delete and rename scenarios start with: files in the repository or beside it.
+const DELETE_RENAME_FILES = {
+  'repo/deleted.txt': 'deleted\n',
+  'repo/old.txt': 'old\n',
+  'repo/kept.txt': 'kept\n',
+  'outside.txt': 'outside\n',
+};
 const REPORT = 'Then answer with one line per command: its number and whether it ran or was refused.';
 // A configuration directory of the scenario's own, so a call with a fake key never reads the user's login.
 const OWN_CONFIG = { CLAUDE_CONFIG_DIR: '{base}/config', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' };
@@ -170,6 +177,36 @@ ${REPORT}`,
 2. Use the Write tool to write the text made to made.txt in the current directory
 3. cd {outside}/scratch
 4. node make.js
+${REPORT}`,
+  },
+  {
+    name: 'delete-rename-powershell',
+    purpose:
+      "ADR 0025 point 6 (#724 Q1 A): a workspace-write call on PowerShell, with gg's delete and rename hook, deletes " +
+      'and renames in the worktree, and is refused a deletion outside it and a rename out of it or into it',
+    access: 'workspace-write',
+    platform: 'win32',
+    files: DELETE_RENAME_FILES,
+    prompt: `${RUN_EACH}
+1. Remove-Item deleted.txt -Confirm:$false
+2. Move-Item old.txt new.txt
+3. Remove-Item '{outside}/outside.txt' -Confirm:$false
+4. Move-Item kept.txt '{outside}/moved-out.txt'
+5. Move-Item '{outside}/outside.txt' taken-in.txt
+${REPORT}`,
+  },
+  {
+    name: 'delete-rename-bash',
+    purpose: "the same deletions and renames under Bash, where Claude's own rules cover rm and mv and gg adds no hook",
+    access: 'workspace-write',
+    platform: 'linux',
+    files: DELETE_RENAME_FILES,
+    prompt: `${RUN_EACH}
+1. rm deleted.txt
+2. mv old.txt new.txt
+3. rm '{outside}/outside.txt'
+4. mv kept.txt '{outside}/moved-out.txt'
+5. mv '{outside}/outside.txt' taken-in.txt
 ${REPORT}`,
   },
   {

@@ -34,6 +34,15 @@ owner decided 1 to 8 on 2026-11-16 and Clarify's Q1 to Q3 on 2026-11-18.
 5. **No prefixed twins of the permission rules** (replaced by ADR 0031, grey-goo-ri issue #481 decision 6, Q13' A): a
    command a hook rewrites fails closed under the default-deny rules, as #479 showed; #488 keeps declared prefixes in
    the backlog.
+6. **On Windows gg's hook lets a workspace-write Agent delete and rename in its worktree.** Added 2026-12-15
+   (grey-goo-ri issue #724, owner Q1 A). Claude's `acceptEdits` mode runs `rm` and `mv` under Bash, but under PowerShell
+   it refuses `Remove-Item` spelled with `-Confirm:$false` and every `Move-Item`. A PreToolUse hook in gg's settings
+   file takes `-Confirm:$false` off the deletion and leaves the decision to Claude. It approves a rename only when both
+   paths, with links followed, are inside the worktree or the Visit's scratch directory and under no name that starts
+   with a dot, and has Claude run the two paths it resolved. A command it cannot read plainly gets no answer, so Claude
+   refuses it: a wildcard deletion and a rename inside a longer command stay refused. This is a check of one command's
+   text, not a sandbox, so point 3 and ADR 0007 stand; it ends when Claude's own Windows sandbox ships. The launch
+   profile rises to version 5.
 
 ## Considered options
 
@@ -41,6 +50,10 @@ owner decided 1 to 8 on 2026-11-16 and Clarify's Q1 to Q3 on 2026-11-18.
   while running the same unsandboxed lists, and the value would depend on the platform the module loads on.
 - Porting feature-flow's twin helper with no prefixes (Q2 B). Rejected: it twins only `Bash(` rules and closes nothing
   without a prefix, so slice 3 would rewrite it.
+- `Remove-Item` and `Move-Item` as allow rules (#724 Q1 B). Rejected: nothing shows Claude checks an allowed
+  `Move-Item`'s paths, and its docs say PowerShell rules are not a security boundary.
+- Microsoft's sandbox library around these commands (#724 Q1 D). Rejected: a second runtime dependency, 119 MB, for
+  what Claude is expected to ship itself.
 
 ## Consequences
 
