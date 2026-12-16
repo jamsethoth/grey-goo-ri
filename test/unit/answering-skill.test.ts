@@ -257,3 +257,51 @@ test('step 3 shows the request gg run printed, running gg run when there is none
   assert.match(step3, /\bprinted\b/, 'step 3 shows what gg run printed');
   assert.match(sequenceIn(step3), /^gg run\b/, `step 3 runs gg run: ${sequenceIn(step3)}`);
 });
+
+// Each place a text has the session read the Ticket's labels or gg's record, in order: a command that shows a Ticket or
+// asks for labels, and step 1's command, written out or named.
+const READS =
+  /\bgh (?:issue view|api)[^\n`]*|\bgh [^\n`]*(?:--label|\blabels\b)[^\n`]*|\brecord\.ts\b|\brun step 1's command/gi;
+const readsIn = (text: string) => (text.match(READS) ?? []).map((found) => found.trim());
+const MAIN_NOT_MOVED = '**The count is 0:**';
+
+// #718 Done when (1): gg work approve checks the record and the labels itself, so the session shows a request gg run
+// printed and answers it with neither read. The way there starts above the steps' first command, and goes through step
+// 2, as far as main has not moved, and steps 3 to 5.
+test("a request gg run printed is answered with no read of the Ticket's labels or gg's record", () => {
+  const [beforeCommands = ''] = read(STEPS).split(/^```/m);
+  const way = beforeCommands
+    .split(/\r?\n\r?\n/)
+    .filter((paragraph) =>
+      [/\bgg run\b/, /\bprinted\b/, /\bstep 2\b/i, /\bstep 3\b/i].every((each) => each.test(paragraph)),
+    );
+  assert.equal(way.length, 1, 'one paragraph above the first command sends a printed request to step 2 or 3');
+  const [untilNotMoved = '', ...afterNotMoved] = stepText(2).split(MAIN_NOT_MOVED);
+  assert.equal(afterNotMoved.length, 1, 'step 2 says what follows when main has not moved');
+  assert.match(stepText(5), /gg\.ts work approve/, 'the way ends in step 5');
+  assert.deepEqual(
+    { 2: readsIn(untilNotMoved), 3: readsIn(stepText(3)), 4: readsIn(stepText(4)), 5: readsIn(stepText(5)) },
+    { 2: [], 3: [], 4: [], 5: [] },
+  );
+});
+
+// #718 Q1 A: gg work approve is not reached when main has moved, so the session looks for a person's State Label
+// itself, once, before the merge is pushed.
+test("when main has moved, step 2 reads the labels once and merges nothing over a person's State Label", () => {
+  const moved = stepText(2).split(MAIN_NOT_MOVED)[1] ?? '';
+  const [beforeMerge = '', afterMerge = ''] = moved.split(/^git -C <worktree> merge --no-edit.*$/m);
+  assert.deepEqual(readsIn(beforeMerge), ['gh issue view <ticket> --json labels'], 'one read, before the merge');
+  assert.deepEqual(
+    readsIn(afterMerge),
+    ["Run step 1's command"],
+    'after it, only the record of the stopped Ticket (Q2 A)',
+  );
+  const rule = beforeMerge.split(/\r?\n\r?\n/).find((paragraph) => paragraph.includes('gg:state:in-progress')) ?? '';
+  assert.match(rule, /`gg:state:` label other than\s+`gg:state:in-progress`/, 'the rule names the label');
+  assert.match(rule, /\bmerge nothing\b/, 'the rule stops the merge');
+});
+
+// #718 Q2 A: the line gg run prints at a stop leaves out a fault's error and a failed Check's output.
+test("after gg run ends, step 6 still sends a stopped Ticket to step 1's read of gg's record", () => {
+  assert.match(stepText(6), /\bstep 1\b/);
+});
