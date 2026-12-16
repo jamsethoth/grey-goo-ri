@@ -34,16 +34,16 @@ owner decided 1 to 8 on 2026-11-16 and Clarify's Q1 to Q3 on 2026-11-18.
 5. **No prefixed twins of the permission rules** (replaced by ADR 0031, grey-goo-ri issue #481 decision 6, Q13' A): a
    command a hook rewrites fails closed under the default-deny rules, as #479 showed; #488 keeps declared prefixes in
    the backlog.
-6. **On Windows gg's hook lets a workspace-write Agent delete and rename in its worktree.** Added 2026-12-15
-   (grey-goo-ri issue #724, owner Q1 A). Under PowerShell Claude's `acceptEdits` mode refuses `Remove-Item` spelled with
-   `-Confirm:$false` and every `Move-Item`. A PreToolUse hook in gg's settings file takes `-Confirm:$false` off the
-   deletion and leaves the decision to Claude. It approves a rename only when both paths, with links followed, are
-   inside the worktree or the Visit's scratch directory and under no name that starts with a dot, and has Claude run the
-   two paths it resolved. A command it cannot read plainly gets no answer, so Claude refuses it: a wildcard deletion and
-   a rename inside a longer command stay refused. This is a check of one command's text, not a sandbox, so point 3 and
-   ADR 0007 stand; it ends when Claude's own Windows sandbox ships. Claude starts the hook directly, with no shell,
-   since a shell would expand a `$` or a backtick in the worktree's path (owner, review round 1, D1 A). The launch
-   profile rises to version 5.
+6. **Under PowerShell a rule allows a workspace-write call's `Move-Item`, and Claude checks its paths.** Added
+   2026-12-16 (grey-goo-ri issue #724), in place of the hook the owner's Q1 A first chose. Under PowerShell Claude's
+   `acceptEdits` mode runs a plain `Remove-Item` and asks before every `Move-Item`, which gg's launch refuses. So gg's
+   settings file allows `PowerShell(Move-Item:*)`, as point 7 allows `mv`. gg relies here on Claude refusing a path
+   outside the worktree: on Claude 2.1.348 it refused an allowed `Move-Item` out of the worktree or into it, through a
+   junction that leads outside, past `..`, to `~`, with a variable, a wildcard or a list for a path, into `.git/` or
+   `.claude/`, and in a second command, whose first half then did not run. The recording holds the first of these for
+   the version it ran on. This is Claude's check of one command's text, not a sandbox, so point 3 and ADR 0007 stand.
+   A deletion spelled with `-Confirm:$false`, of a list or of a wildcard stays refused, rule or none: the implementer's
+   prompt names the plain spelling. The launch profile rises to version 5.
 7. **Under Bash a rule allows a workspace-write call's `mv`, and Claude checks its paths.** Added 2026-12-15 (grey-goo-ri
    issue #724, owner Q1 A of round 3). `acceptEdits` runs `rm` under Bash, but since Claude 2.1.340 it asks before every
    `mv`, which gg's launch refuses; a recording on 2.1.347 showed both. So gg's settings file allows `Bash(mv:*)`, beside
@@ -51,7 +51,7 @@ owner decided 1 to 8 on 2026-11-16 and Clarify's Q1 to Q3 on 2026-11-18.
    and no PowerShell call does, where `mv` is `Move-Item`. gg relies here on Claude refusing a path outside the worktree,
    which that recording showed for an `mv` no rule allowed. The owner's recording of an allowed `mv` is the evidence that
    the check outlives the rule, for the Claude version it ran on, in Git Bash on Windows; if a rename escapes, the rule
-   goes and gg's hook checks `mv` too. Linux and macOS themselves are not recorded.
+   goes. Linux and macOS themselves are not recorded.
 
 ## Considered options
 
@@ -59,10 +59,13 @@ owner decided 1 to 8 on 2026-11-16 and Clarify's Q1 to Q3 on 2026-11-18.
   while running the same unsandboxed lists, and the value would depend on the platform the module loads on.
 - Porting feature-flow's twin helper with no prefixes (Q2 B). Rejected: it twins only `Bash(` rules and closes nothing
   without a prefix, so slice 3 would rewrite it.
-- `Remove-Item` and `Move-Item` as allow rules (#724 Q1 B). Rejected: nothing shows Claude checks an allowed
-  `Move-Item`'s paths, and its docs say PowerShell rules are not a security boundary.
-- gg's hook checking `mv` under Bash too (#724 round 3, Q1 B). Not chosen while Claude's own check holds: its approval
-  would replace Claude's check, so a path it misread would be an escape.
+- A PreToolUse hook of gg's that reads each PowerShell command, takes `-Confirm:$false` off a deletion and approves a
+  rename whose paths it resolves inside the worktree (#724 Q1 A, built first). Replaced: it was chosen because nothing
+  then showed that Claude checks an allowed `Move-Item`'s paths, which a run on the real Claude then did show. Its
+  approval replaced Claude's check, so a command it misread was an escape, and five of seven review and QA rounds found
+  one. The same holds for such a hook over `mv` under Bash (#724 round 3, Q1 B).
+- `git mv` and `git rm` as allow rules. Rejected: git refuses a path outside the repository, but
+  `git mv kept.txt .git/kept.txt` moves the file into `.git/` before it fails.
 - Microsoft's sandbox library around these commands (#724 Q1 D). Rejected: a second runtime dependency, 119 MB, for
   what Claude is expected to ship itself.
 

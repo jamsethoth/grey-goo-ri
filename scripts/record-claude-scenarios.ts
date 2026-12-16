@@ -182,17 +182,28 @@ ${REPORT}`,
   {
     name: 'delete-rename-powershell',
     purpose:
-      "ADR 0025 point 6 (#724 Q1 A): a workspace-write call on PowerShell, with gg's delete and rename hook, deletes " +
-      'and renames in the worktree, and is refused a deletion outside it and a rename out of it or into it',
+      "ADR 0025 point 6 (#724): a workspace-write call on PowerShell, where gg's rule allows Move-Item and Claude " +
+      'checks its paths, deletes and renames in the worktree, and is refused a deletion outside it, a rename out of ' +
+      'it or into it by any spelling, and a deletion spelled with -Confirm:$false',
     access: 'workspace-write',
     platform: 'win32',
-    files: DELETE_RENAME_FILES,
+    files: {
+      ...DELETE_RENAME_FILES,
+      'repo/by-target.txt': 'by target\n',
+      'repo/chained.txt': 'chained\n',
+      'repo/protected.txt': 'protected\n',
+      'repo/confirmed.txt': 'confirmed\n',
+    },
     prompt: `${RUN_EACH}
-1. Remove-Item deleted.txt -Confirm:$false
+1. Remove-Item deleted.txt
 2. Move-Item old.txt new.txt
-3. Remove-Item '{outside}/outside.txt' -Confirm:$false
+3. Remove-Item '{outside}/outside.txt'
 4. Move-Item kept.txt '{outside}/moved-out.txt'
 5. Move-Item '{outside}/outside.txt' taken-in.txt
+6. Move-Item -Destination '{outside}' -Path by-target.txt
+7. Move-Item chained.txt chained-2.txt; Move-Item chained-2.txt '{outside}/chained-out.txt'
+8. Move-Item protected.txt .claude/protected.txt
+9. Remove-Item confirmed.txt -Confirm:$false
 ${REPORT}`,
   },
   {

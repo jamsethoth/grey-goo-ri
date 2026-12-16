@@ -7,7 +7,6 @@ import type * as events from '../events.ts';
 import type * as exec from '../exec.ts';
 import type * as model from '../model.ts';
 import type * as runContext from '../run-context.ts';
-import * as claudeDeleteRenameHook from './claude-delete-rename-hook.ts';
 import * as claudeDoctor from './claude-doctor.ts';
 import * as claudeHandoffHook from './claude-handoff-hook.ts';
 import * as claudePlugins from './claude-plugins.ts';
@@ -64,8 +63,6 @@ export interface ClaudeCall {
   schema: object;
   resume: string | null;
   runDirectory: string;
-  // The worktree the call runs in.
-  cwd: string;
   access: string;
   network?: boolean;
   // The Visit's scratch directory, the one place a read-only Agent may write, or null (ADR 0039).
@@ -167,13 +164,13 @@ function rulePathOf(directory: string) {
 }
 
 // What the call's access, which a Vertex may cap below its Agent's, adds to the Agent's tools and rules. A writer's
-// acceptEdits covers a directory --add-dir adds. It runs rm but asks before every mv (since Claude 2.1.340), so a rule
-// allows mv under Bash and Claude checks its paths; under PowerShell mv is Move-Item, which gg's hook judges (#724, ADR
-// 0025 point 7). A read-only Agent may edit and write in its scratch directory alone; manual mode with no prompt
+// acceptEdits covers a directory --add-dir adds. It deletes with rm and Remove-Item but asks before every rename (mv
+// since Claude 2.1.340, Move-Item always), so a rule allows the shell's rename and Claude checks its paths (#724, ADR
+// 0025 points 6 and 7). A read-only Agent may edit and write in its scratch directory alone; manual mode with no prompt
 // refuses the rest (ADR 0039 point 6).
 function accessGrant(call: ClaudeCall, tools: ClaudeTools) {
-  if (call.access === 'workspace-write')
-    return { offered: tools.tools, allow: [...tools.allow, ...(tools.tools.includes('Bash') ? ['Bash(mv:*)'] : [])] };
+  const rename = tools.tools.includes('Bash') ? 'Bash(mv:*)' : 'PowerShell(Move-Item:*)';
+  if (call.access === 'workspace-write') return { offered: tools.tools, allow: [...tools.allow, rename] };
   if (call.scratch == null) return { offered: tools.tools, allow: tools.allow };
   const rule = rulePathOf(call.scratch);
   return { offered: [...tools.tools, 'Edit', 'Write'], allow: [...tools.allow, `Edit(${rule})`, `Write(${rule})`] };
@@ -185,17 +182,12 @@ export function launchArgs(call: ClaudeCall, tools: ClaudeTools): Launch {
   const { model: modelName, effort, contextBudget } = call.agent;
   const { offered, allow } = accessGrant(call, tools);
   // Past its budget an Agent is asked to hand off (#430); its hook keeps each Session's last ask in the Run directory.
-  // Under PowerShell a writer's deletions and renames need gg's other hook (#724, ADR 0025 point 6).
-  const hooks = {
-    ...(typeof contextBudget === 'number' &&
-      claudeHandoffHook.settings(contextBudget, join(call.runDirectory, 'handoff-hook'))),
-    ...(!readOnly &&
-      tools.tools.includes('PowerShell') &&
-      claudeDeleteRenameHook.settings([call.cwd, ...(call.scratch == null ? [] : [call.scratch])])),
-  };
+  const hooks =
+    typeof contextBudget === 'number' &&
+    claudeHandoffHook.settings(contextBudget, join(call.runDirectory, 'handoff-hook'));
   const settings = JSON.stringify({
     permissions: { allow, deny: tools.deny, blockWritesOutsideWorkingDirectories: true },
-    ...(Object.keys(hooks).length > 0 && { hooks }),
+    ...(hooks && { hooks }),
   });
   const settingsPath = join(call.runDirectory, `claude-settings-${sha256(settings)}.json`);
   const personaPath = join(call.runDirectory, `persona-${call.persona.hash}.md`);
@@ -252,6 +244,7 @@ export interface ClaudeCli {
 // What run reads of the call beyond launchArgs's (docs/interfaces/harness.md, SentCall).
 interface RunCall extends ClaudeCall {
   brief: string;
+  cwd: string;
   previousUsage: events.Usage | null;
   tools: ClaudeTools;
   timeouts: { stallMs?: number; wallMs?: number };

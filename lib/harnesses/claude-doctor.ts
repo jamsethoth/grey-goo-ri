@@ -78,7 +78,6 @@ const probeCall = (runDirectory: string): claude.ClaudeCall => ({
   }),
   resume: null,
   runDirectory,
-  cwd: join(runDirectory, 'repo'),
   access: PROBE_ACCESS,
 });
 

@@ -9,7 +9,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import * as commandShim from '../lib/command-shim.ts';
@@ -124,16 +124,7 @@ function launchOf(scenario: Scenario, directories: Directories, values: Record<s
   if (dropAllow) tools.allow = tools.allow.filter((rule) => !dropAllow.test(rule));
   const persona = { name: 'recorder', bytes: PERSONA, hash: createHash('sha256').update(PERSONA).digest('hex') };
   const scratch = scenario.scratch ? join(directories.base, 'scratch') : null;
-  const call = {
-    agent,
-    persona,
-    schema: SCHEMA,
-    resume,
-    runDirectory: directories.run,
-    cwd: directories.repo,
-    access,
-    scratch,
-  };
+  const call = { agent, persona, schema: SCHEMA, resume, runDirectory: directories.run, access, scratch };
   const launch = claude.launchArgs(call, tools);
   const schemaAt = launch.argv.indexOf('--json-schema');
   if (scenario.noSchema) launch.argv.splice(schemaAt, 2);
@@ -222,8 +213,6 @@ function redactorOf(base: string) {
   return cliRecording.redactorOf({
     paths: [
       [base, '<recording>'],
-      // The hooks gg's settings file names are in this checkout.
-      [resolve(root), '<gg>'],
       [homedir(), '<home>'],
       [process.env.ProgramFiles ?? 'C:\\Program Files', '<program-files>'],
     ],
