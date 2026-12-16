@@ -109,10 +109,11 @@ See first that the request still waits and that nobody has taken the Ticket or a
 gh issue view <ticket> --json labels
 ```
 
-With no `gg:await:owner-review` label, merge nothing: the request no longer waits, so make both of step 1's reads and
-take the row of its table that fits. Otherwise, on a `gg:state:` label other than `gg:state:in-progress`, merge nothing
-and run no gg: a person set it, so tell the owner, and end. On a Decide Label for `owner-review`, merge nothing: the
-answer was given, so tell the owner, and go to the gg run of step 5.
+With no `gg:await:owner-review` label, merge nothing: the request no longer waits, so skip step 1's first paragraph,
+make both of that step's reads and take the row of its table that fits. Otherwise, on a `gg:state:` label other than
+`gg:state:in-progress`, merge nothing and run no gg: a person set it, so tell the owner, and end.
+On a Decide Label for `owner-review`, merge nothing: the answer was given, so tell the owner, and go to the gg run of
+step 5.
 
 Merge and push:
 
