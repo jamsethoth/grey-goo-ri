@@ -15,10 +15,10 @@
     "test": "node scripts/run-suite.ts"
   },
   "devDependencies": {
-    "@stylistic/eslint-plugin": "^6.0.1",
+    "@stylistic/eslint-plugin": "^6.1.0",
     "@types/node": "^26.6.11",
     "eslint": "^10.16.0",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.2",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0"
   },
