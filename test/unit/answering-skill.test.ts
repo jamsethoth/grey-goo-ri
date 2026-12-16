@@ -266,8 +266,8 @@ const readsIn = (text: string) => (text.match(READS) ?? []).map((found) => found
 const MAIN_NOT_MOVED = '**The count is 0:**';
 
 // #718 Done when (1): gg work approve checks the record and the labels itself, so the session shows a request gg run
-// printed and answers it with neither read. The way there starts above the steps' first command, and goes through step
-// 2, as far as main has not moved, and steps 3 to 5.
+// printed and answers it with neither read. The way there goes through the skill's opening, step 1's first and last
+// paragraphs, step 2, as far as main has not moved, and steps 3 to 5.
 test("a request gg run printed is answered with no read of the Ticket's labels or gg's record", () => {
   const [beforeCommands = ''] = read(STEPS).split(/^```/m);
   const way = beforeCommands
@@ -279,10 +279,12 @@ test("a request gg run printed is answered with no read of the Ticket's labels o
   const [untilNotMoved = '', ...afterNotMoved] = stepText(2).split(MAIN_NOT_MOVED);
   assert.equal(afterNotMoved.length, 1, 'step 2 says what follows when main has not moved');
   assert.match(stepText(5), /gg\.ts work approve/, 'the way ends in step 5');
-  assert.deepEqual(
-    { 2: readsIn(untilNotMoved), 3: readsIn(stepText(3)), 4: readsIn(stepText(4)), 5: readsIn(stepText(5)) },
-    { 2: [], 3: [], 4: [], 5: [] },
-  );
+  const commentRule = stepText(1)
+    .trim()
+    .split(/\r?\n\r?\n/)
+    .at(-1);
+  const scanned = [stepText(0), way[0], commentRule, untilNotMoved, stepText(3), stepText(4), stepText(5)];
+  assert.deepEqual(readsIn(scanned.join('\n')), [], 'no part a printed request passes through reads either');
 });
 
 const oneLine = (text: string) => text.replace(/\s+/g, ' ');
