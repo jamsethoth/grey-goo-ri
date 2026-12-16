@@ -18,6 +18,7 @@ import type * as reconcile from './reconcile.ts';
 import type * as record from './record.ts';
 import * as remoteEffects from './remote-effects.ts';
 import * as publicText from './public-text.ts';
+import * as runProgress from './run-progress.ts';
 import * as stateDatabase from './state-database/index.ts';
 import type * as terminalReport from './terminal-report.ts';
 import type * as visit from './visit.ts';
@@ -289,10 +290,11 @@ function attachActionMethods(runContext: RunContext) {
   const { record: executionRecord, flow, clock } = runContext;
   runContext.harnessOf = (agent = executionRecord.configurationSnapshot?.agent) =>
     agent == null ? null : (runContext.harnesses?.[agent.harness] ?? runContext.harness ?? null);
+  runContext.progress = runProgress.createProgress(executionRecord, runContext.log);
   // Records one Action Event: the Action's identity (with its attempt), when it began, and its outcome and payload. An
   // agent Action's names the Harness of the Agent that ran it, which a fallback may have picked.
-  runContext.emit = (actionIdentity, startedAt, fields) =>
-    runContext.events('action', {
+  runContext.emit = (actionIdentity, startedAt, fields) => {
+    const recorded = {
       flow: flow.name,
       configHash: executionRecord.configHash,
       ...profileOf(runContext.harnessOf(fields.harness == null ? undefined : { harness: fields.harness })),
@@ -304,7 +306,10 @@ function attachActionMethods(runContext: RunContext) {
       durationMs: clock.now() - startedAt,
       ...actionIdentity,
       ...fields,
-    });
+    };
+    runContext.events('action', recorded);
+    runContext.progress.recorded(recorded);
+  };
   runContext.markerOf = (actionIdentity) =>
     marker.formatMarker({
       execution: executionRecord.execution,

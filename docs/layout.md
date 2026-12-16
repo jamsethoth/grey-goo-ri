@@ -19,7 +19,7 @@
 | `lib/ticket-worktree.ts` | the worktree admission runs a Ticket in: the branch checks that hold it, and the other ticket worktrees |
 | `lib/interpreter.ts` | `runExecution`: one Execution from its cursor to a Terminal, after a cut-off call is counted first (#504) and after Reconciliation of a resumed record or a pending report's finish; `resumption`, what a Run does with a record it finds; gg's own Protected Files |
 | `lib/run-context.ts` | what `runExecution` takes (`ExecutionOptions`), where everything the Config Hash covers is one value, `pinned`, with that hash; the Run context every step reads (`RunContext`), the deps a test replaces (`Deps`), and how each Action is entered, marked and recorded |
-| `lib/run-progress.ts` | what a Run says of a Visit as it goes (#720): the line at its start and at each of its Actions' end, with the Execution's running cost, read from the calls its Execution Record holds |
+| `lib/run-progress.ts` | what a Run says of a Visit as it goes (#720): the line at its start and at each of its Actions' end, with the Execution's running cost, read from the calls its Execution Record holds; and when they print (`Progress`): each Action's once its save has landed, and none before the Run enters a Visit |
 | `lib/clock.ts` | the `Clock` a Run and the locks read, and the wall clock they default to |
 | `lib/visit-runner.ts` | one Visit: its Configuration Snapshot and inputs, its Actions and recovery passes, the saved result of each (`settleOf`, the only writer of `visitState.settled`), a stop and its rollback, and the Visit's Outcome |
 | `lib/visit-inputs.ts` | the Vertex inputs a Visit pins at its entry, read from the outputs of the Visits before it |
