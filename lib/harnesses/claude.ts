@@ -164,13 +164,18 @@ function rulePathOf(directory: string) {
 }
 
 // What the call's access, which a Vertex may cap below its Agent's, adds to the Agent's tools and rules. A writer's
-// acceptEdits covers a directory --add-dir adds. It deletes with rm and Remove-Item but asks before every rename (mv
-// since Claude 2.1.340, Move-Item always), so a rule allows the shell's rename and Claude checks its paths (#724, ADR
-// 0025 points 6 and 7). A read-only Agent may edit and write in its scratch directory alone; manual mode with no prompt
-// refuses the rest (ADR 0039 point 6).
+// acceptEdits covers a directory --add-dir adds. It deletes with rm and Remove-Item and copies with cp, but asks before
+// every rename (mv since Claude 2.1.340) and every PowerShell copy, so a rule allows each and Claude checks its paths
+// (#724, ADR 0025 points 6 and 7). A read-only Agent may edit and write in its scratch directory alone; manual mode
+// with no prompt refuses the rest (ADR 0039 point 6).
+const WRITER_RULES = {
+  Bash: ['Bash(mv:*)'],
+  PowerShell: ['PowerShell(Move-Item:*)', 'PowerShell(Rename-Item:*)', 'PowerShell(Copy-Item:*)'],
+};
+
 function accessGrant(call: ClaudeCall, tools: ClaudeTools) {
-  const rename = tools.tools.includes('Bash') ? 'Bash(mv:*)' : 'PowerShell(Move-Item:*)';
-  if (call.access === 'workspace-write') return { offered: tools.tools, allow: [...tools.allow, rename] };
+  const rules = WRITER_RULES[tools.tools.includes('Bash') ? 'Bash' : 'PowerShell'];
+  if (call.access === 'workspace-write') return { offered: tools.tools, allow: [...tools.allow, ...rules] };
   if (call.scratch == null) return { offered: tools.tools, allow: tools.allow };
   const rule = rulePathOf(call.scratch);
   return { offered: [...tools.tools, 'Edit', 'Write'], allow: [...tools.allow, `Edit(${rule})`, `Write(${rule})`] };

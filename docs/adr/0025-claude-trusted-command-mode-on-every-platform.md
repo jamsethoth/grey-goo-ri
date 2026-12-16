@@ -34,7 +34,7 @@ owner decided 1 to 8 on 2026-11-16 and Clarify's Q1 to Q3 on 2026-11-18.
 5. **No prefixed twins of the permission rules** (replaced by ADR 0031, grey-goo-ri issue #481 decision 6, Q13' A): a
    command a hook rewrites fails closed under the default-deny rules, as #479 showed; #488 keeps declared prefixes in
    the backlog.
-6. **Under PowerShell a rule allows a workspace-write call's `Move-Item`, and Claude checks its paths.** Added
+6. **Under PowerShell rules allow a workspace-write call's renames and copies, and Claude checks their paths.** Added
    2026-12-16 (grey-goo-ri issue #724), in place of the hook the owner's Q1 A first chose. Under PowerShell Claude's
    `acceptEdits` mode runs a plain `Remove-Item` and asks before every `Move-Item`, which gg's launch refuses. So gg's
    settings file allows `PowerShell(Move-Item:*)`, as point 7 allows `mv`. gg relies here on Claude refusing a path
@@ -43,7 +43,9 @@ owner decided 1 to 8 on 2026-11-16 and Clarify's Q1 to Q3 on 2026-11-18.
    `.claude/`, and in a second command, whose first half then did not run. The recording holds the first of these for
    the version it ran on. This is Claude's check of one command's text, not a sandbox, so point 3 and ADR 0007 stand.
    A deletion spelled with `-Confirm:$false`, of a list or of a wildcard stays refused, rule or none: the implementer's
-   prompt names the plain spelling. The launch profile rises to version 5.
+   prompt names the plain spelling. `Rename-Item` and `Copy-Item` are refused the same way and get the same rule, with
+   the same check shown: under Bash Claude runs `cp` itself. `New-Item`, which the Write tool stands in for, and under
+   Bash `ln`, `chmod` and an `mv` or `cp` with a flag stay refused. The launch profile rises to version 5.
 7. **Under Bash a rule allows a workspace-write call's `mv`, and Claude checks its paths.** Added 2026-12-15 (grey-goo-ri
    issue #724, owner Q1 A of round 3). `acceptEdits` runs `rm` under Bash, but since Claude 2.1.340 it asks before every
    `mv`, which gg's launch refuses; a recording on 2.1.347 showed both. So gg's settings file allows `Bash(mv:*)`, beside

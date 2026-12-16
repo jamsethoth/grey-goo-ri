@@ -88,3 +88,18 @@ test('under PowerShell Claude refuses a deletion spelled with -Confirm:$false, a
     { left: true, refused: ['Remove-Item confirmed.txt -Confirm:$false'] },
   );
 });
+
+// Claude refuses Rename-Item and Copy-Item too until a rule allows each; under Bash it runs cp itself.
+test('under PowerShell Claude renames with Rename-Item and copies in the worktree, and is refused outside it', () => {
+  const call = recorded('delete-rename-powershell');
+  const names = ['renamed.txt', 'renamed-2.txt', 'renamed-in.txt', 'copied.txt', 'copied-2.txt', 'copied-out.txt'];
+  assert.deepEqual(
+    call && {
+      left: call.files.filter((file) => names.some((name) => file.endsWith(`/${name}`) || file === name)),
+      refused: call.refused
+        .filter((command) => /^(?:Rename|Copy)-Item /.test(command))
+        .map((command) => command.split(' ')[0]),
+    },
+    { left: ['repo/copied-2.txt', 'repo/copied.txt', 'repo/renamed-2.txt'], refused: ['Rename-Item', 'Copy-Item'] },
+  );
+});
