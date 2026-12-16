@@ -33,9 +33,9 @@ failure by itself: the Ticket needs a human. Read what gg printed, and go on onl
 
 ## 1. Find the request
 
-When the last `gg run` of the Ticket in this session left it waiting and printed its request, and `gg work approve` has
-refused no answer to that request, take only this step's last paragraph, then go to step 2 at `owner-review` or step 3 at
-`owner-questions`: `gg work approve` checks the labels and gg's record itself.
+When the last `gg run` or `gg work resume` of the Ticket in this session left it waiting and printed its request, and
+`gg work approve` has refused no answer to that request, take only this step's last paragraph, then go to step 2 at
+`owner-review` or step 3 at `owner-questions`: `gg work approve` checks the labels and gg's record itself.
 
 With no Ticket number from the owner, list the Tickets that wait, and ask which one when there are several:
 
@@ -102,16 +102,17 @@ git -C <worktree> rev-list --count HEAD..origin/main
   `owner-review` and on QA's route into it in `.agents/gg/gg.json` decide; do not predict it from the Pending Instance's
   visit number, which counts each re-ask after an unclear reply too.
 
-See first that nobody has taken the Ticket or answered the request on GitHub, since `gg work approve` is not reached
-here:
+See first that the request still waits and that nobody has taken the Ticket or answered on GitHub, since
+`gg work approve` is not reached here:
 
 ```
 gh issue view <ticket> --json labels
 ```
 
-On a `gg:state:` label other than `gg:state:in-progress`, merge nothing and run no gg: a person set it, so tell the
-owner, and end. On a Decide Label for `owner-review`, merge nothing: the answer was given, so tell the owner, and go to
-the gg run of step 5.
+With no `gg:await:owner-review` label, merge nothing: the request no longer waits, so make both of step 1's reads and
+take the row of its table that fits. Otherwise, on a `gg:state:` label other than `gg:state:in-progress`, merge nothing
+and run no gg: a person set it, so tell the owner, and end. On a Decide Label for `owner-review`, merge nothing: the
+answer was given, so tell the owner, and go to the gg run of step 5.
 
 Merge and push:
 
@@ -142,10 +143,11 @@ This runs the Ticket on, so step 6 comes next. The owner answers the request the
 
 ## 3. Show the request
 
-Show the owner, whole, what `gg run` printed when it left the Ticket waiting at the request: the Flow's comments to the
-owner since the last Decision (the questions at `owner-questions`, the decisions batch at `owner-review`, after any
-reason a reply did not fit), then the `gg work approve` line with the outcomes the request takes. Keep their ids,
-options, recommendations and evidence, and say what each answer does (the table in step 4).
+Show the owner, whole, what `gg run` or `gg work resume` printed when it left the Ticket waiting at the request: the
+Flow's comments to the owner since the last Decision (the questions at `owner-questions`, the decisions batch at
+`owner-review`, after any reason a reply did not fit), then the `gg work approve` line with the outcomes the
+request takes. Keep their ids, options, recommendations and evidence, and say what each answer does (the table in step
+4).
 
 With no such printout in this session, run gg, which prints a waiting request again and writes nothing to GitHub:
 

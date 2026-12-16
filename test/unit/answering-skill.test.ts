@@ -285,6 +285,23 @@ test("a request gg run printed is answered with no read of the Ticket's labels o
   );
 });
 
+const oneLine = (text: string) => text.replace(/\s+/g, ' ');
+
+// #718: each rule the way of a printed request rests on, whole, since a word of one is also in the rule beside it.
+test('the way of a printed request keeps each of its rules whole', () => {
+  const rules: [step: number, rule: string][] = [
+    [1, 'When the last `gg run` or `gg work resume` of the Ticket in this session left it waiting and printed its'],
+    [1, "request, and `gg work approve` has refused no answer to that request, take only this step's last paragraph,"],
+    [1, 'their whole answer, skip step 2, do not post it again, and give gg only the label (step 5).'],
+    [3, 'what `gg run` or `gg work resume` printed when it left the Ticket waiting'],
+    [5, 'When gg refuses, it posted nothing: tell the owner what it said and go back to step 1.'],
+  ];
+  assert.deepEqual(
+    rules.filter(([step, rule]) => !oneLine(stepText(step)).includes(rule)),
+    [],
+  );
+});
+
 // #718 Q1 A: gg work approve is not reached when main has moved, so the session looks for a person's State Label
 // itself, once, before the merge is pushed.
 test("when main has moved, step 2 reads the labels once and merges nothing over a person's State Label", () => {
@@ -296,9 +313,13 @@ test("when main has moved, step 2 reads the labels once and merges nothing over 
     ["Run step 1's command"],
     'after it, only the record of the stopped Ticket (Q2 A)',
   );
-  const rule = beforeMerge.split(/\r?\n\r?\n/).find((paragraph) => paragraph.includes('gg:state:in-progress')) ?? '';
-  assert.match(rule, /`gg:state:` label other than\s+`gg:state:in-progress`/, 'the rule names the label');
-  assert.match(rule, /\bmerge nothing\b/, 'the rule stops the merge');
+  const rules =
+    "With no `gg:await:owner-review` label, merge nothing: the request no longer waits, so make both of step 1's " +
+    'reads and take the row of its table that fits. Otherwise, on a `gg:state:` label other than ' +
+    '`gg:state:in-progress`, merge nothing and run no gg: a person set it, so tell the owner, and end. ' +
+    'On a Decide Label for `owner-review`, merge nothing: the answer was given, so tell the owner, and ' +
+    'go to the gg run of step 5.';
+  assert.ok(oneLine(beforeMerge).includes(rules), `each label has its rule, in this order: ${oneLine(beforeMerge)}`);
 });
 
 // #718 Q2 A: the line gg run prints at a stop leaves out a fault's error and a failed Check's output.
