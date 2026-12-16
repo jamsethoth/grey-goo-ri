@@ -346,6 +346,7 @@ test('a Run whose run.log takes no more lines ends its Ticket as it would, and p
   const kept = await runOnce(false);
   const refused = await runOnce(true);
 
+  assert.ok(kept.logs.length > 0, 'the Run prints lines, so the first one set up the refusal');
   assert.deepEqual(refused.ended, kept.ended, 'the Ticket ends the same');
   assert.deepEqual(
     kept.ended,
