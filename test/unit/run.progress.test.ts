@@ -412,3 +412,22 @@ test('a Run that skips a Ticket an earlier Run ended prints its start and the sk
   assert.equal(lines.length, 1, JSON.stringify(lines));
   assert.match(lines[0]!, /^\[o\/r\] #15 skipped: /);
 });
+
+// The call that faults leaves its intent open and no Usage saved, and gg work resume closes it with none.
+test('the running cost counts a call that faulted as one without a cost, once, after gg work resume', async (t) => {
+  const greenAgain = keys.responseKey({ vertex: 'green', visit: 2, action: 'green' });
+  const fixture = await stoppedTicket.faulted(t, {
+    responses: { [greenAgain]: goldenRun.greenWrites({ 'lib/add.mjs': goldenRun.RIGHT_ADD }) },
+  });
+  const before = fixture.logs.length;
+
+  await run.runTarget({ ...fixture.options, resume: { vertex: 'green' } });
+
+  assert.deepEqual(
+    fixture.logs.slice(before).filter((line) => / visit \d+ started; /.test(line)),
+    [
+      '[o/r] #15 green visit 2 started; spent $0.00 + 3 without a cost',
+      '[o/r] #15 publish visit 1 started; spent $0.00 + 4 without a cost',
+    ],
+  );
+});

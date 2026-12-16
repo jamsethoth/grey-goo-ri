@@ -28,14 +28,14 @@ function time(ms: number): string {
   return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 }
 
-// The cost of every call the Execution Record holds, an earlier Run's too (Q1 A). A call whose Harness reported none is
-// counted beside it, never taken for zero (Q2 A).
+// The cost of every call the Execution Record holds, an earlier Run's too (Q1 A). A call with none is counted beside
+// it, never taken for zero (Q2 A): its Harness reported none, or it faulted before its Usage was saved. So the calls
+// are counted by their intents.
 function spent({ writeAheadLog }: Spending): string {
-  const costs = writeAheadLog.flatMap(({ evidence }) =>
-    evidence?.usageDelta === undefined ? [] : [evidence.usageDelta.costUsd],
-  );
-  const total = dollars(costs.reduce<number>((sum, cost) => sum + (cost ?? 0), 0));
-  const unreported = costs.filter((cost) => cost === null).length;
+  const calls = writeAheadLog.filter(({ step, effect }) => step === 'intent' && effect === 'call').length;
+  const costs = writeAheadLog.flatMap(({ evidence }) => evidence?.usageDelta?.costUsd ?? []);
+  const total = dollars(costs.reduce((sum, cost) => sum + cost, 0));
+  const unreported = calls - costs.length;
   return `spent ${total}${unreported ? ` + ${unreported} without a cost` : ''}`;
 }
 
