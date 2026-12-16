@@ -305,3 +305,15 @@ test("when main has moved, step 2 reads the labels once and merges nothing over 
 test("after gg run ends, step 6 still sends a stopped Ticket to step 1's read of gg's record", () => {
   assert.match(stepText(6), /\bstep 1\b/);
 });
+
+// #718: the owner may have answered on GitHub after gg run printed the request. A session that skips step 1's reads
+// still learns not to post that comment again, and not to merge main over an answer already labelled.
+test('a printed request still reaches the rules for an answer the owner gave on GitHub', () => {
+  const paragraphs = stepText(1)
+    .trim()
+    .split(/\r?\n\r?\n/);
+  assert.match(paragraphs[1] ?? '', /\bprinted\b[\s\S]*\bthis step's last paragraph\b/, 'the way there keeps one rule');
+  assert.match(paragraphs.at(-1) ?? '', /answered in a comment[\s\S]*do not post it again/, 'the rule on a comment');
+  const beforeMerge = stepText(2).split(/^git -C <worktree> merge --no-edit.*$/m)[0] ?? '';
+  assert.match(beforeMerge, /On a Decide Label for `owner-review`, merge nothing\b/, 'no merge over an answer');
+});
