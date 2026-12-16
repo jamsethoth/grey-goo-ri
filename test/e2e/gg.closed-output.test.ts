@@ -43,3 +43,14 @@ test('gg run whose standard error has no reader exits with the code of its refus
 
   assert.equal((await exited).code, 2, 'a gg that dies of its standard error exits 1');
 });
+
+test('gg says its output was lost and exits 1 when nothing else keeps it', async () => {
+  const child = spawn(process.execPath, [ggOverFakeGh, '--help'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const exited = childExit.exitOf(child);
+  child.stdout.destroy();
+
+  const { code, err } = await exited;
+
+  assert.match(err, /^gg: output lost: /);
+  assert.equal(code, 1);
+});

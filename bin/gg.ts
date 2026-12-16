@@ -242,9 +242,15 @@ init, doctor, run, work and ask-session act on the repository holding the curren
 // the fake one, since no test runs the real gh (#372). `harnesses` joins the shipped Harnesses by name, so the tests
 // that spawn gg run their Agents on a stand-in that starts no CLI (F4, #481).
 export async function main(argv: string[], gh: github.Gh, harnesses: Harnesses = {}): Promise<void> {
-  // A console that takes no more lines (its reader gone, its disk full) neither ends gg nor changes its exit code (#720
-  // D4 A).
-  for (const stream of [process.stdout, process.stderr]) stream.on('error', () => {});
+  // A console that takes no more lines (its reader gone, its disk full) does not end gg (#720 D4 A).
+  process.stderr.on('error', () => {});
+  process.stdout.on('error', (err) => {
+    // A Run's lines are in run.log, and each gg work verb has saved what it did. What any other command prints is kept
+    // nowhere else, so losing it is a failure (#720 D5 A).
+    if (argv[0] === 'run' || argv[0] === 'work') return;
+    process.stderr.write(`gg: output lost: ${err.message}\n`);
+    process.exitCode = 1;
+  });
   const name = argv[0];
   if (name === undefined || name === '--help') {
     process.stdout.write(usage);
