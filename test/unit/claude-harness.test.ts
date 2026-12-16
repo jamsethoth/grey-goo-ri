@@ -13,11 +13,6 @@ import * as tempDirectory from '../support/temp-directory.ts';
 // environment of its launch profile (request 3.2, bullets 1-3).
 
 const RUN_DIRECTORY = join('common', 'gg', 'runs', 'run-1');
-// The worktree a call runs in, on each platform the launch sites build for.
-const WORKTREE = {
-  win32: String.raw`C:\dev\work trees\1-add`,
-  linux: '/home/person/worktrees/1-add',
-} as const;
 const PERSONA = { name: 'implementer.md', bytes: 'You are the implementer.\n', hash: 'a'.repeat(64) };
 const SCHEMA = {
   type: 'object',
@@ -67,7 +62,6 @@ function launched({ agent = WRITER, call = {}, platform = 'linux', harness: chos
     schema: SCHEMA,
     resume: null,
     runDirectory: RUN_DIRECTORY,
-    cwd: WORKTREE[platform === 'win32' ? 'win32' : 'linux'],
     access,
     ...(agent.network !== undefined && { network: agent.network }),
     ...call,
@@ -663,58 +657,17 @@ test('a read-only call with a scratch directory may edit and write only there, u
 });
 
 // A scratch call adds to the argv and the settings file, so the profile the Config Hash pins moves (ADR 0039 point 6).
-// The delete and rename hook changes the settings file, which moves it again (#724).
+// The rename rule changes the settings file, which moves it again (#724).
 test('the launch profile is claude-headless at version 5', () => {
   assert.deepEqual(claude.launchProfile, { name: 'claude-headless', version: 5 });
 });
 
-// --- Deletions and renames on Windows (#724 Q1 A)
+// --- Renames (#724)
 
-// The PreToolUse hooks gg's settings file installs for a launch: the tool each is for, and the program it starts with
-// its arguments, which no shell reads.
-function preToolUseHooks(launch: claude.Launch): { matcher: string; args: string[] }[] {
-  const path = flagValue(launch.argv, '--settings')!;
-  const { hooks } = JSON.parse(launch.files[path]!) as {
-    hooks?: { PreToolUse?: { matcher: string; hooks: { type: string; command: string; args?: string[] }[] }[] };
-  };
-  return (hooks?.PreToolUse ?? []).flatMap(({ matcher, hooks: installed }) =>
-    installed.map(({ command, args = [] }) => ({ matcher, args: [command, ...args] })),
-  );
-}
-
-// Every launch an Attempt makes, with a scratch directory and without: a writer's on win32 carries the hook over its
-// worktree and its scratch directory, with forward slashes, and no other carries one. Under Bash Claude runs rm itself
-// and gg's rule allows mv, and the hook is for a workspace-write Agent alone.
-test('every launch of a workspace-write Agent on win32 carries the delete and rename hook, and no other does', () => {
-  const slashed = (path: string) => path.replaceAll('\\', '/');
-  const wrong = LAUNCH_SITES.flatMap(({ agent, resume, platform, contextBudget }) =>
-    [null, SCRATCH[platform]].flatMap((scratch) => {
-      const budgeted = contextBudget === undefined ? agent : { ...agent, contextBudget };
-      const found = preToolUseHooks(launched({ agent: budgeted, call: { resume, scratch }, platform }));
-      const roots = [WORKTREE.win32, ...(scratch === null ? [] : [scratch])].map(slashed);
-      const expected =
-        agent.access === 'workspace-write' && platform === 'win32' ? [{ matcher: 'PowerShell', roots }] : [];
-      const shown = found.map(({ matcher, args }) => ({ matcher, roots: args.slice(2) }));
-      const ours = found.every(({ args }) => args[1]?.endsWith('/claude-delete-rename-hook.ts'));
-      return ours && isDeepStrictEqual(shown, expected)
-        ? []
-        : [`${agent.access} on ${platform}, scratch ${scratch}, budget ${contextBudget}: ${JSON.stringify(found)}`];
-    }),
-  );
-  assert.deepEqual(wrong, []);
-});
-
-// A shell would expand these names, and hand the hook another worktree.
-test("the hook's roots are the worktree and scratch directory as named, whatever a shell reads in them", () => {
-  const named = 'C:/work$missing/`tree`/$(1)-add';
-  const [hook] = preToolUseHooks(launched({ call: { cwd: named, scratch: `${named}/s` }, platform: 'win32' }));
-  assert.deepEqual([hook?.args[0], ...(hook?.args.slice(2) ?? [])], [process.execPath, named, `${named}/s`]);
-});
-
-// Claude asks before every mv, so a workspace-write call on Bash allows it by rule and Claude checks its paths (#724
-// Q1 A, round 3). On win32 mv is Move-Item, which the hook judges, so no rule may name either. A Vertex may cap a
-// writer Agent's call to read-only (H9), and that call carries no rule either.
-test('every workspace-write call on Bash carries the mv rule, and no read-only and no PowerShell call does', () => {
+// Claude asks before every rename and every PowerShell copy, so a workspace-write call allows its shell's by rule and
+// Claude checks their paths (#724, ADR 0025 points 6 and 7). A Vertex may cap a writer Agent's call to read-only (H9),
+// and that call carries no rule.
+test("every workspace-write call carries its own shell's rename and copy rules, and no read-only call does", () => {
   const sites = LAUNCH_SITES.flatMap((site) => [null, SCRATCH[site.platform]].map((scratch) => ({ ...site, scratch })));
   const calls = sites.flatMap((site) =>
     [...new Set([site.agent.access as string, 'read-only'])].map((access) => ({ ...site, access })),
@@ -722,9 +675,12 @@ test('every workspace-write call on Bash carries the mv rule, and no read-only a
   const wrong = calls.flatMap(({ agent, resume, platform, contextBudget, scratch, access }) => {
     const budgeted = contextBudget === undefined ? agent : { ...agent, contextBudget };
     const launch = launched({ agent: budgeted, call: { resume, scratch, access }, platform });
-    const found = settingsOf(launch).permissions.allow.filter((rule) => /\((?:mv|Move-Item)\b/i.test(rule));
-    const expected = access === 'workspace-write' && platform === 'linux' ? ['Bash(mv:*)'] : [];
-    return isDeepStrictEqual(found, expected)
+    const found = settingsOf(launch).permissions.allow.filter((rule) => /\((?:mv|cp|\w+-Item)\b/i.test(rule));
+    const rules =
+      platform === 'win32'
+        ? ['PowerShell(Move-Item:*)', 'PowerShell(Rename-Item:*)', 'PowerShell(Copy-Item:*)']
+        : ['Bash(mv:*)'];
+    return isDeepStrictEqual(found, access === 'workspace-write' ? rules : [])
       ? []
       : [`${access} call of a ${agent.access} Agent on ${platform}, scratch ${scratch}: ${JSON.stringify(found)}`];
   });

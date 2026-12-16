@@ -150,8 +150,8 @@ Claude launch profile, validated on 2026-10-15 against claude 2.1.300 on this ma
 
 - `--setting-sources ""` so no user, project or local settings file is read: no hooks, no installed plugins, no
   `enabledPlugins`. `--strict-mcp-config` with gg's own `--mcp-config` or none. A gg-owned `--settings` file for
-  permissions and gg hooks (the context-budget hook and, for a workspace-write Agent on win32, the delete and rename
-  hook, ADR 0025 point 6; under Bash a rule allows its `mv`, point 7). `--plugin-dir` per listed plugin. Environment
+  permissions and gg hooks (the context-budget hook). For a workspace-write call rules allow its shell's renames and
+  copies, `mv` or `Move-Item`, `Rename-Item` and `Copy-Item` (ADR 0025 points 6 and 7). `--plugin-dir` per listed plugin. Environment
   `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1` and `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`. Verified: the init event listed only
   built-in plugins, a project `.claude/skills` entry was absent, and a CLAUDE.md instruction was not followed.
 - Read-only actions add `--restricted`, which confines file tools to the working directory and removes Bash and

@@ -27,6 +27,9 @@ The orchestrator drives test-driven development through Visits and makes every c
 - Never weaken, skip or delete existing tests to get green. A committed test is never edited in a
   green Visit: if it is wrong, stop with reason `bad-test`.
 - Never run git add, git commit, git push or gh; the orchestrator owns git and GitHub.
+- Delete a file with `Remove-Item <path>` (`rm <path>` under Bash) and rename one with `Move-Item <from> <to>` (`mv`),
+  each as a command of its own with plain paths and no other parameter: `-Confirm:$false`, a wildcard and a list of
+  paths are refused. Never empty a file in place of deleting it.
 - To try something out, write a small test file in your scratch directory, a copy of the worktree made for this Visit
   and removed after it, and run it there with `test-file` followed by its path. Your environment lists the scratch
   directory as an additional working directory: `cd` into it as a command of its own, then run commands there. Never
