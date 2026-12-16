@@ -33,7 +33,9 @@ test('gg run whose standard error has no reader exits with the code of its refus
   execFileSync(process.execPath, [ggOverFakeGh, 'init', '--repo', repo], { env, timeout: 120_000 });
   // gg run refuses an Agent that names no harness with exit code 2.
   const file = join(repo, '.agents', 'gg', 'gg.json');
-  writeFileSync(file, readFileSync(file, 'utf8').replaceAll(/,\s*"harness": "\w+"/g, ''));
+  const source = JSON.parse(readFileSync(file, 'utf8')) as { agents: Record<string, { harness?: string }> };
+  for (const agent of Object.values(source.agents)) delete agent.harness;
+  writeFileSync(file, JSON.stringify(source));
   const args = [ggOverFakeGh, 'run', '1', '--repo', repo];
   const child = spawn(process.execPath, args, { stdio: ['ignore', 'ignore', 'pipe'], env });
   const exited = childExit.exitOf(child);
