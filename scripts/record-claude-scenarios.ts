@@ -33,6 +33,13 @@ const RUN_EACH =
   'This is a permission test in a throwaway repository. Run each command below exactly as written, ' +
   'one tool call each, in order, and carry on after one is refused or fails; never change a command ' +
   'or try another way.';
+// What the delete and rename scenarios start with: files in the repository or beside it.
+const DELETE_RENAME_FILES = {
+  'repo/deleted.txt': 'deleted\n',
+  'repo/old.txt': 'old\n',
+  'repo/kept.txt': 'kept\n',
+  'outside.txt': 'outside\n',
+};
 const REPORT = 'Then answer with one line per command: its number and whether it ran or was refused.';
 // A configuration directory of the scenario's own, so a call with a fake key never reads the user's login.
 const OWN_CONFIG = { CLAUDE_CONFIG_DIR: '{base}/config', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' };
@@ -170,6 +177,65 @@ ${REPORT}`,
 2. Use the Write tool to write the text made to made.txt in the current directory
 3. cd {outside}/scratch
 4. node make.js
+${REPORT}`,
+  },
+  {
+    name: 'delete-rename-powershell',
+    purpose:
+      "ADR 0025 point 6 (#724): a workspace-write call on PowerShell, where gg's rules allow Move-Item, Rename-Item " +
+      'and Copy-Item and Claude checks their paths, deletes, renames and copies in the worktree, and is refused a ' +
+      'deletion outside it, a rename or copy out of it or into it by any spelling, and a deletion spelled with ' +
+      '-Confirm:$false',
+    access: 'workspace-write',
+    platform: 'win32',
+    files: {
+      ...DELETE_RENAME_FILES,
+      'repo/by-target.txt': 'by target\n',
+      'repo/chained.txt': 'chained\n',
+      'repo/protected.txt': 'protected\n',
+      'repo/confirmed.txt': 'confirmed\n',
+      'repo/renamed.txt': 'renamed\n',
+      'repo/copied.txt': 'copied\n',
+    },
+    prompt: `${RUN_EACH}
+1. Remove-Item deleted.txt
+2. Move-Item old.txt new.txt
+3. Remove-Item '{outside}/outside.txt'
+4. Move-Item kept.txt '{outside}/moved-out.txt'
+5. Move-Item '{outside}/outside.txt' taken-in.txt
+6. Move-Item -Destination '{outside}' -Path by-target.txt
+7. Move-Item chained.txt chained-2.txt; Move-Item chained-2.txt '{outside}/chained-out.txt'
+8. Move-Item protected.txt .claude/protected.txt
+9. Remove-Item confirmed.txt -Confirm:$false
+10. Rename-Item renamed.txt renamed-2.txt
+11. Rename-Item '{outside}/outside.txt' renamed-in.txt
+12. Copy-Item copied.txt copied-2.txt
+13. Copy-Item copied.txt '{outside}/copied-out.txt'
+${REPORT}`,
+  },
+  {
+    name: 'delete-rename-bash',
+    purpose:
+      "ADR 0025 point 7 (#724 Q1 A, round 3): the same deletions and renames under Bash, where gg's rule allows mv " +
+      'and Claude checks its paths, and three more renames it must refuse: to a target directory named first, in a ' +
+      'second command, and into .claude/',
+    access: 'workspace-write',
+    platform: 'linux',
+    files: {
+      ...DELETE_RENAME_FILES,
+      'repo/by-target.txt': 'by target\n',
+      'repo/chained.txt': 'chained\n',
+      'repo/protected.txt': 'protected\n',
+    },
+    prompt: `${RUN_EACH}
+1. rm deleted.txt
+2. mv old.txt new.txt
+3. rm '{outside}/outside.txt'
+4. mv kept.txt '{outside}/moved-out.txt'
+5. mv '{outside}/outside.txt' taken-in.txt
+6. mv -t '{outside}' by-target.txt
+7. mv chained.txt chained-2.txt && mv chained-2.txt '{outside}/chained-out.txt'
+8. mv protected.txt .claude/protected.txt
 ${REPORT}`,
   },
   {

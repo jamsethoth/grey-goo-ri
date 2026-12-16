@@ -21,7 +21,7 @@ export const name = 'claude';
 
 // The launch profile the Config Hash pins: its name and version (request 3.2, decision 8 of #424). A change to the
 // argv, environment or settings file launchArgs builds bumps the version.
-export const launchProfile = { name: 'claude-headless', version: 4 };
+export const launchProfile = { name: 'claude-headless', version: 5 };
 
 // Decision 1 of #424, with the reporting the recordings showed (#425). No profile turns Claude's sandbox on, so every
 // platform runs in Trusted-Command Mode (ADR 0025).
@@ -163,10 +163,20 @@ function rulePathOf(directory: string) {
   return `/${drive === undefined ? posix : `/${drive.toLowerCase()}${posix.slice(2)}`}/**`;
 }
 
-// A read-only Agent may edit and write in its scratch directory alone; manual mode with no prompt refuses the rest
-// (ADR 0039 point 6). A writer's acceptEdits already covers a directory --add-dir adds.
-function scratchGrant(call: ClaudeCall, tools: ClaudeTools) {
-  if (call.access === 'workspace-write' || call.scratch == null) return { offered: tools.tools, allow: tools.allow };
+// What the call's access, which a Vertex may cap below its Agent's, adds to the Agent's tools and rules. A writer's
+// acceptEdits covers a directory --add-dir adds. It deletes with rm and Remove-Item and copies with cp, but asks before
+// every rename (mv since Claude 2.1.340) and every PowerShell copy, so a rule allows each and Claude checks its paths
+// (#724, ADR 0025 points 6 and 7). A read-only Agent may edit and write in its scratch directory alone; manual mode
+// with no prompt refuses the rest (ADR 0039 point 6).
+const WRITER_RULES = {
+  Bash: ['Bash(mv:*)'],
+  PowerShell: ['PowerShell(Move-Item:*)', 'PowerShell(Rename-Item:*)', 'PowerShell(Copy-Item:*)'],
+};
+
+function accessGrant(call: ClaudeCall, tools: ClaudeTools) {
+  const rules = WRITER_RULES[tools.tools.includes('Bash') ? 'Bash' : 'PowerShell'];
+  if (call.access === 'workspace-write') return { offered: tools.tools, allow: [...tools.allow, ...rules] };
+  if (call.scratch == null) return { offered: tools.tools, allow: tools.allow };
   const rule = rulePathOf(call.scratch);
   return { offered: [...tools.tools, 'Edit', 'Write'], allow: [...tools.allow, `Edit(${rule})`, `Write(${rule})`] };
 }
@@ -175,7 +185,7 @@ function scratchGrant(call: ClaudeCall, tools: ClaudeTools) {
 export function launchArgs(call: ClaudeCall, tools: ClaudeTools): Launch {
   const readOnly = call.access !== 'workspace-write';
   const { model: modelName, effort, contextBudget } = call.agent;
-  const { offered, allow } = scratchGrant(call, tools);
+  const { offered, allow } = accessGrant(call, tools);
   // Past its budget an Agent is asked to hand off (#430); its hook keeps each Session's last ask in the Run directory.
   const hooks =
     typeof contextBudget === 'number' &&

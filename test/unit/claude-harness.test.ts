@@ -657,6 +657,32 @@ test('a read-only call with a scratch directory may edit and write only there, u
 });
 
 // A scratch call adds to the argv and the settings file, so the profile the Config Hash pins moves (ADR 0039 point 6).
-test('the launch profile is claude-headless at version 4', () => {
-  assert.deepEqual(claude.launchProfile, { name: 'claude-headless', version: 4 });
+// The rename rule changes the settings file, which moves it again (#724).
+test('the launch profile is claude-headless at version 5', () => {
+  assert.deepEqual(claude.launchProfile, { name: 'claude-headless', version: 5 });
+});
+
+// --- Renames (#724)
+
+// Claude asks before every rename and every PowerShell copy, so a workspace-write call allows its shell's by rule and
+// Claude checks their paths (#724, ADR 0025 points 6 and 7). A Vertex may cap a writer Agent's call to read-only (H9),
+// and that call carries no rule.
+test("every workspace-write call carries its own shell's rename and copy rules, and no read-only call does", () => {
+  const sites = LAUNCH_SITES.flatMap((site) => [null, SCRATCH[site.platform]].map((scratch) => ({ ...site, scratch })));
+  const calls = sites.flatMap((site) =>
+    [...new Set([site.agent.access as string, 'read-only'])].map((access) => ({ ...site, access })),
+  );
+  const wrong = calls.flatMap(({ agent, resume, platform, contextBudget, scratch, access }) => {
+    const budgeted = contextBudget === undefined ? agent : { ...agent, contextBudget };
+    const launch = launched({ agent: budgeted, call: { resume, scratch, access }, platform });
+    const found = settingsOf(launch).permissions.allow.filter((rule) => /\((?:mv|cp|\w+-Item)\b/i.test(rule));
+    const rules =
+      platform === 'win32'
+        ? ['PowerShell(Move-Item:*)', 'PowerShell(Rename-Item:*)', 'PowerShell(Copy-Item:*)']
+        : ['Bash(mv:*)'];
+    return isDeepStrictEqual(found, access === 'workspace-write' ? rules : [])
+      ? []
+      : [`${access} call of a ${agent.access} Agent on ${platform}, scratch ${scratch}: ${JSON.stringify(found)}`];
+  });
+  assert.deepEqual(wrong, []);
 });

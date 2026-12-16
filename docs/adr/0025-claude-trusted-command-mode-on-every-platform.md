@@ -34,6 +34,26 @@ owner decided 1 to 8 on 2026-11-16 and Clarify's Q1 to Q3 on 2026-11-18.
 5. **No prefixed twins of the permission rules** (replaced by ADR 0031, grey-goo-ri issue #481 decision 6, Q13' A): a
    command a hook rewrites fails closed under the default-deny rules, as #479 showed; #488 keeps declared prefixes in
    the backlog.
+6. **Under PowerShell rules allow a workspace-write call's renames and copies, and Claude checks their paths.** Added
+   2026-12-16 (grey-goo-ri issue #724), in place of the hook the owner's Q1 A first chose. Under PowerShell Claude's
+   `acceptEdits` mode runs a plain `Remove-Item` and asks before every `Move-Item`, which gg's launch refuses. So gg's
+   settings file allows `PowerShell(Move-Item:*)`, as point 7 allows `mv`. gg relies here on Claude refusing a path
+   outside the worktree: on Claude 2.1.348 it refused an allowed `Move-Item` out of the worktree or into it, through a
+   junction that leads outside, past `..`, to `~`, with a variable, a wildcard or a list for a path, into `.git/` or
+   `.claude/`, and in a second command, whose first half then did not run. The recording holds the first of these for
+   the version it ran on. This is Claude's check of one command's text, not a sandbox, so point 3 and ADR 0007 stand.
+   A deletion spelled with `-Confirm:$false`, of a list or of a wildcard stays refused, rule or none: the implementer's
+   prompt names the plain spelling. `Rename-Item` and `Copy-Item` are refused the same way and get the same rule, with
+   the same check shown: under Bash Claude runs `cp` itself. `New-Item`, which the Write tool stands in for, and under
+   Bash `ln`, `chmod` and an `mv` or `cp` with a flag stay refused. The launch profile rises to version 5.
+7. **Under Bash a rule allows a workspace-write call's `mv`, and Claude checks its paths.** Added 2026-12-15 (grey-goo-ri
+   issue #724, owner Q1 A of round 3). `acceptEdits` runs `rm` under Bash, but since Claude 2.1.340 it asks before every
+   `mv`, which gg's launch refuses; a recording on 2.1.347 showed both. So gg's settings file allows `Bash(mv:*)`, beside
+   point 2's list, when the call itself is workspace-write: a Vertex that caps its Agent to read-only gets no such rule,
+   and no PowerShell call does, where `mv` is `Move-Item`. gg relies here on Claude refusing a path outside the worktree,
+   which that recording showed for an `mv` no rule allowed. The owner's recording of an allowed `mv` is the evidence that
+   the check outlives the rule, for the Claude version it ran on, in Git Bash on Windows; if a rename escapes, the rule
+   goes. Linux and macOS themselves are not recorded.
 
 ## Considered options
 
@@ -41,6 +61,15 @@ owner decided 1 to 8 on 2026-11-16 and Clarify's Q1 to Q3 on 2026-11-18.
   while running the same unsandboxed lists, and the value would depend on the platform the module loads on.
 - Porting feature-flow's twin helper with no prefixes (Q2 B). Rejected: it twins only `Bash(` rules and closes nothing
   without a prefix, so slice 3 would rewrite it.
+- A PreToolUse hook of gg's that reads each PowerShell command, takes `-Confirm:$false` off a deletion and approves a
+  rename whose paths it resolves inside the worktree (#724 Q1 A, built first). Replaced: it was chosen because nothing
+  then showed that Claude checks an allowed `Move-Item`'s paths, which a run on the real Claude then did show. Its
+  approval replaced Claude's check, so a command it misread was an escape, and five of seven review and QA rounds found
+  one. The same holds for such a hook over `mv` under Bash (#724 round 3, Q1 B).
+- `git mv` and `git rm` as allow rules. Rejected: git refuses a path outside the repository, but
+  `git mv kept.txt .git/kept.txt` moves the file into `.git/` before it fails.
+- Microsoft's sandbox library around these commands (#724 Q1 D). Rejected: a second runtime dependency, 119 MB, for
+  what Claude is expected to ship itself.
 
 ## Consequences
 

@@ -1,4 +1,5 @@
-// lib/git.ts's status reads, run against real git and the fake: what a worktree holds that its HEAD does not.
+// lib/git.ts's status reads, run against real git and the fake: what a worktree holds that its HEAD does not,
+// and gg's commit of a deletion and a rename.
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
@@ -56,6 +57,23 @@ for (const [name, repoOf] of [
       { untracked, changed: [...changed].sort() },
       { untracked: ['n/u.txt'], changed: ['a.txt', 'b.txt', 'c.txt', 'd.txt', 'moved.txt'] },
     );
+  });
+
+  // What an Agent deletes and renames reaches gg's commit through these two (#724).
+  test(`stageAll and commitStaged commit a deletion and a rename (${name} git)`, async (t) => {
+    const { git, mainRoot: directory, commit } = repoOf(t);
+    const inWorktree = (path: string) => join(directory, path);
+    writeFileSync(inWorktree('gone.txt'), 'gone');
+    writeFileSync(inWorktree('old.txt'), 'kept');
+    const parent = commit(directory, 'two files');
+    rmSync(inWorktree('gone.txt'));
+    renameSync(inWorktree('old.txt'), inWorktree('new.txt'));
+    assert.equal(await git.stageAll(directory), true);
+    const sha = await git.commitStaged(directory, 'test: delete and rename');
+    assert.ok(sha !== null, 'a commit is made');
+    // git names a moved file by its new path; with nothing left to commit, the old path is gone from the commit too.
+    assert.deepEqual((await git.changedPaths(directory, parent, sha)).sort(), ['gone.txt', 'new.txt']);
+    assert.deepEqual(await git.statusPaths(directory), { untracked: [], changed: [] });
   });
 }
 

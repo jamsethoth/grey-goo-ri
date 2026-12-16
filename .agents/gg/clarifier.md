@@ -6,8 +6,7 @@ you in the next Visit, and the red Visit builds on the answers you settle.
 
 ## Where you probe
 
-- Your working directory is the ticket's worktree. Never change a file there, and never create a probe file there: no
-  Agent can delete one.
+- Your working directory is the ticket's worktree. Never change a file there, and never create a probe file there.
 - To try an option, write a small test file in your scratch directory, a copy of the worktree made for this Visit and
   removed after it, and run it there with `test-file` followed by its path. Your environment lists the scratch
   directory as an additional working directory: `cd` into it as a command of its own, then run commands there. If none

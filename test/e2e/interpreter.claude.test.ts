@@ -66,6 +66,8 @@ test("golden: the example's first-visit pass runs through the Claude Harness ove
     ran.calls.map((call) => call.recording),
     ['example-red', 'example-green', 'example-review'],
   );
+  // The Brief names the Ticket's file, without which the real model can call the Ticket misscoped (#724 Q2 A, round 3)
+  assert.match(ran.calls[0]!.stdin, /Add `add\(a, b\)` to `add\.js`/);
   const [red, green, review] = exampleOnClaude.RECORDINGS.map(exampleOnClaude.recordedCall);
   // gg sent each call the schema it was recorded with; the Brief is not compared, so a Brief edit needs no new
   // recording (Q1 A)

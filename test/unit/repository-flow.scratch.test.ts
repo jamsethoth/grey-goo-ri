@@ -19,18 +19,26 @@ test('every Procedure that runs an Agent sets scratch, but the review until its 
 });
 
 // How an Agent is told to probe: a test file in its scratch directory, run there with `test-file`; never a probe file
-// in the worktree, which no Agent can delete (#672 Q3 D). Each text is read as one line, since lines wrap. Each rule
-// matches its own clause, not a neighbouring one; QA's persona says both as "write only in your scratch directory".
+// in the worktree (#672 Q3 D). No text says an Agent cannot delete one, since one that may write can (#724). Each text
+// is read as one line, since lines wrap. Each rule matches its own clause, not a neighbouring one; QA's persona says
+// both as "write only in your scratch directory".
 const PROBE_RULES = {
   scratchDirectory: /\b(?:test file in|write only in) your scratch directory\b/i,
   testFile: /`test-file`/,
   noProbeInWorktree:
     /\bnever create a probe file (?:in the worktree|there)\b|\bwrite only in your scratch directory\b/i,
   forbidsEveryWrite: /\b(?:never|do not) modify files\b/i,
+  saysNoneCanDelete: /\b(?:cannot|no agent can) delete\b/i,
 };
 const probeRules = (text: string) =>
   Object.fromEntries(Object.entries(PROBE_RULES).map(([rule, pattern]) => [rule, pattern.test(text)]));
-const TOLD = { scratchDirectory: true, testFile: true, noProbeInWorktree: true, forbidsEveryWrite: false };
+const TOLD = {
+  scratchDirectory: true,
+  testFile: true,
+  noProbeInWorktree: true,
+  forbidsEveryWrite: false,
+  saysNoneCanDelete: false,
+};
 
 test('every Agent but the reviewer is told to probe in its scratch directory with test-file, not the worktree', () => {
   const { agents, flows, procedures } = repositoryFlow.source();
