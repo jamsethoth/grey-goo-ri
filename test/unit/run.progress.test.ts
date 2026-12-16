@@ -2,7 +2,7 @@
 // a Visit. What each line says is lib/run-progress.ts's, in run-progress.test.ts.
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type * as events from '../../lib/events.ts';
@@ -317,6 +317,46 @@ test("the terminal and run.log hold a Run's every Visit and Action, and at each 
     runLogOf(fixture).replace(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z /gm, ''),
     fixture.logs.map((line) => `${line}\n`).join(''),
     'run.log holds every line, after its timestamp',
+  );
+});
+
+// Every line goes through one write, so refusing them all covers each kind (the owner, 2026-12-16: "d1a").
+test('a Run whose run.log takes no more lines ends its Ticket as it would, and prints every line', async (t) => {
+  const editsATest = goldenRun.greenWrites({ 'lib/add.mjs': goldenRun.RIGHT_ADD, 'test/add.test.mjs': '// edited' });
+  const responses = {
+    ...structuredClone(golden.firstVisitResponses),
+    [keys.responseKey({ vertex: 'green', visit: 1, action: 'green' })]: editsATest,
+  } as golden.GoldenOptions['responses'];
+  const runOnce = async (refuses: boolean) => {
+    const fixture = runFixture.fixture(t, { responses });
+    const { log } = fixture.options;
+    fixture.options.log = (line) => {
+      log(line);
+      if (!refuses || fixture.logs.length > 1) return;
+      // A directory in the file's place refuses every append after the Run's first.
+      const runLog = join(fixture.commonDir, 'gg', 'runs', runFixture.lastRun(fixture)!, 'run.log');
+      rmSync(runLog);
+      mkdirSync(runLog);
+    };
+    const [result] = await run.runTarget(fixture.options);
+    const editLeft = existsSync(join(fixture.worktree, 'test/add.test.mjs'));
+    return { logs: fixture.logs.slice(1), ended: { outcome: result!.outcome, fault: result!.fault, editLeft } };
+  };
+
+  const kept = await runOnce(false);
+  const refused = await runOnce(true);
+
+  assert.deepEqual(refused.ended, kept.ended, 'the Ticket ends the same');
+  assert.deepEqual(
+    kept.ended,
+    { outcome: 'needs-human', fault: undefined, editLeft: false },
+    'its violation rolled back',
+  );
+  const isWarning = (line: string) => line.startsWith('[o/r] warning: run.log does not hold the next line: E');
+  assert.deepEqual(
+    refused.logs.map((line) => (isWarning(line) ? 'warning' : line)),
+    kept.logs.flatMap((line) => ['warning', line]),
+    'the terminal has every line, each after its warning',
   );
 });
 
