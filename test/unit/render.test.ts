@@ -203,6 +203,20 @@ test('inside a list section a name reads the item first, then the outer context'
   );
 });
 
+test('a list inside a list item renders once per inner item, reading the inner item before the outer', async () => {
+  const options = [
+    { id: 'A', cost: 'one line' },
+    { id: 'B', cost: 'ten lines' },
+  ];
+  assert.equal(
+    await render.renderTemplate(
+      '{{#questions}}{{id}}:{{#options}} {{id}} for {{topic}} costs {{cost}};{{/options}}{{/questions}}',
+      { questions: [{ id: 'Q1', topic: 'names', options }] },
+    ),
+    'Q1: A for names costs one line; B for names costs ten lines;',
+  );
+});
+
 test('a section tag alone on its line leaves no line behind', async () => {
   assert.equal(
     await render.renderTemplate('head\n  {{#items}}\n- {{.}}\n  {{/items}}\n{{^items}}\nnone\n{{/items}}\ntail', {

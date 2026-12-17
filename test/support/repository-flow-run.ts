@@ -17,11 +17,6 @@ import * as tempDirectory from './temp-directory.ts';
 const DIRECTORY = new URL('../../.agents/gg/', import.meta.url);
 // A file of the repository's configuration.
 export const text = (name: string) => readFileSync(new URL(name, DIRECTORY), 'utf8');
-// A Persona's list items and paragraphs, each as one line, since Persona lines wrap.
-export const paragraphs = (persona: string) =>
-  text(persona)
-    .split(/\n(?=- |\d+\. |\n)/)
-    .map((paragraph) => paragraph.replace(/\s+/g, ' ').trim());
 
 export interface RepositoryAgent {
   persona: string;

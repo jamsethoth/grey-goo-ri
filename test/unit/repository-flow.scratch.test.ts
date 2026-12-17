@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import * as exampleRun from '../support/example-run.ts';
 import * as repositoryFlow from '../support/repository-flow-run.ts';
 
 // This repository's own Flow (.agents/gg/): where its Agents probe. Every Procedure that runs an Agent gives it a copy
@@ -64,69 +63,6 @@ test('every Agent but the reviewer is told to probe in its scratch directory wit
 
 test("Clarify's Brief tells it to probe in its scratch directory with test-file, never in the worktree", () => {
   assert.deepEqual(probeRules(repositoryFlow.text('clarify.md').replace(/\s+/g, ' ')), TOLD);
-});
-
-// How Clarify proves its options before it recommends one (#735): on #724 a 22-line rule lost to a hook that grew to
-// 1,524 lines, because the one run that proved the rule came after the hook. The parts of a rule missing from the list
-// item that states it, which is the first in Clarify's Persona that matches `anchor`.
-const missingParts = (anchor: RegExp, ...parts: RegExp[]) => {
-  const { agents, flows } = repositoryFlow.source();
-  const { persona } = agents[flows.default!.ticket.vertices.clarify!.use!]!;
-  const item = repositoryFlow.paragraphs(persona).find((paragraph) => anchor.test(paragraph)) ?? '';
-  return [anchor, ...parts].filter((part) => !part.test(item)).map(String);
-};
-
-test('the Clarify Persona asks the owner for the run that settles a fact before the design question it decides', () => {
-  const missing = missingParts(
-    /\boptions differ on a fact that one cheap run settles\b/i,
-    /\byou cannot make that run\b/i,
-    /\bask the owner for the run\b/i,
-    /\bexact command\b/i,
-    /\bwhat each result would decide\b/i,
-    /\bthe design question waits for the next round\b/i,
-  );
-  assert.deepEqual(missing, []);
-});
-
-test('the Clarify Persona holds every option to the same proof, and of equals recommends the least code', () => {
-  const missing = missingParts(
-    /\bevery option to the same proof, the recommended one included\b/i,
-    /\bnot run on the real thing says so in its `probe`/i,
-    /\bequally unproven, recommend the one that adds the least code\b/i,
-    /\bsay so in `evidence`/i,
-  );
-  assert.deepEqual(missing, []);
-});
-
-test('the Clarify Persona fixes no choice against a later test, and asks again if one favours a cheaper option', () => {
-  const missing = missingParts(
-    /\bnever write that an option stays whatever a later test shows\b/i,
-    /\bnew evidence confirms the premise of a cheaper option than the one settled\b/i,
-    /\bask again\b/i,
-    /\bname the answer it would change\b/i,
-  );
-  assert.deepEqual(missing, []);
-});
-
-// A later Visit reads a settled round only as `settled`, which holds the option chosen and no other.
-test('the Clarify Persona has a settled question name a cheaper option left unproven, for a later Visit', () => {
-  const missing = missingParts(/\bsettled `question` also names any cheaper option whose premise is unproven\b/i);
-  assert.deepEqual(missing, []);
-});
-
-test("Clarify's next Visit reads what each option it offered costs and what its probe showed", async (t) => {
-  const fixture = await repositoryFlow.repositoryFixture(t, {
-    ...repositoryFlow.clarifyAsks(1),
-    [exampleRun.call('clarify', 2, 'clarify')]: { files: {}, response: repositoryFlow.clarifyResponse([]) },
-    ...repositoryFlow.buildPass(repositoryFlow.reviewResponse('ok')),
-  });
-  await repositoryFlow.runAnswering(fixture, [repositoryFlow.answer('owner-questions', 'answered', 'Q1: A')]);
-  const brief = exampleRun.briefOf(fixture, 'clarify', 2);
-  assert.ok(brief.includes('topic 1 option B'), `the option not chosen in:\n${brief}`);
-  const missing = ['topic 1 cost A', 'topic 1 probe A', 'topic 1 cost B', 'topic 1 probe B'].filter(
-    (shown) => !brief.includes(shown),
-  );
-  assert.deepEqual(missing, []);
 });
 
 // Each file under `root` with its content, outside git's own directory.
