@@ -76,9 +76,17 @@ export function repositoryConfig(): golden.GoldenConfig {
 
 // The golden fixture configured as this repository, its Execution at the Flow's entry, on the requires suite, with
 // approvalFlow.OWNER holding write permission and a scratch root for QA's Visits. A QA Visit `responses` does not
-// script passes with nothing to report. It runs nothing.
-export async function repositoryFixture(t: TestContext, responses: fakeHarnessModule.ScriptedResponses) {
-  const fixture = await exampleRun.exampleFixture(t, { responses: { ...qaPasses(4), ...responses } });
+// script passes with nothing to report. Each later review and QA settles the earlier items it leaves out, unless the
+// case scripts what they do with them (`asScripted`, #722). It runs nothing.
+export async function repositoryFixture(
+  t: TestContext,
+  responses: fakeHarnessModule.ScriptedResponses,
+  { asScripted = false } = {},
+) {
+  const scripted = { ...qaPasses(4), ...responses };
+  const fixture = await exampleRun.exampleFixture(t, {
+    responses: asScripted ? scripted : batchDecisions.settling(scripted),
+  });
   const configured = repositoryConfig();
   golden.configure(fixture, (goldenConfig) => Object.assign(goldenConfig, configured));
   fixture.files = configured.files;
@@ -345,7 +353,8 @@ export function nextVertex(vertex: string, outcomeName: string | null): string |
 }
 
 // The Outcome a Visit of `procedure` decides for an agent response that parsed: each response Check judged on it, as
-// the Visit runs it, and every other Check (a repeat) passed or failed as `othersPass` says. `inputs` are the Vertex's.
+// the Visit runs it, an items-kept Check passed, as at a first Visit (#722), and every other Check (a repeat) passed or
+// failed as `othersPass` says. `inputs` are the Vertex's.
 export function visitOutcome(
   procedure: RepositoryProcedure,
   response: { claim: string; [field: string]: unknown },
@@ -358,7 +367,7 @@ export function visitOutcome(
       passed:
         action.kind === 'response'
           ? checksModule.responseCheck(response, action as checksModule.ResponseCondition).passed
-          : othersPass,
+          : action.kind === 'items-kept' || othersPass,
       integrity: false,
     }));
   const scope = {

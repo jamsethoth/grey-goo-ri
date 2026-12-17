@@ -1,6 +1,9 @@
 // The items of the owner's batch as this repository's review and QA schemas hold them: each finding, question and
 // choice with its id, and the options, recommendation and evidence the owner decides it from (#699, #717).
 
+import * as exampleRun from './example-run.ts';
+import type * as fakeHarness from './fake-harness.ts';
+
 // An option as the review and QA schemas hold it: its how (`text`), why, benefit and cost.
 export const option = (id: string, topic: string) => ({
   id,
@@ -22,7 +25,7 @@ export const decision = (id: string, list: BatchList) => ({
 
 // The lists of a review's or QA's batch items, each item given what the case leaves out: the id its Agent numbers it
 // by, `R1`, `R2` for the review's, `A1` for QA's, over its findings, then its questions, then its choices (#699 Q3 A),
-// and its decision fields.
+// and its decision fields. An item a later response brings back names its own id (#722).
 export interface BatchLists {
   findings?: object[];
   items?: object[];
@@ -34,7 +37,7 @@ export function numbered(prefix: string, { findings = [], items = [], choices = 
   let count = 0;
   const number = (list: BatchList, listed: object[]): object[] =>
     listed.map((item) => {
-      const id = `${prefix}${(count += 1)}`;
+      const { id = `${prefix}${(count += 1)}` } = item as { id?: string };
       return { id, ...decision(id, list), ...item };
     });
   return {
@@ -43,4 +46,31 @@ export function numbered(prefix: string, { findings = [], items = [], choices = 
     choices: number('choices', choices),
     settled,
   };
+}
+
+type Listed = { id: string; issue?: string; text?: string };
+// `scripted` with each later review's and QA's response also settling the earlier items it leaves out, as the Agent is
+// asked to (#722): a case whose subject is not the items' history scripts only the new ones.
+export function settling(scripted: fakeHarness.ScriptedResponses): fakeHarness.ScriptedResponses {
+  const completed = { ...scripted };
+  const agentActions = [
+    ['reviewer', 'review'],
+    ['qa', 'qa'],
+  ] as const;
+  for (const [vertex, action] of agentActions) {
+    const earlier = new Map<string, string>();
+    for (const visit of Object.keys(scripted).keys()) {
+      const key = exampleRun.call(vertex, visit + 1, action);
+      const response = scripted[key]?.response as Record<string, Listed[]> | undefined;
+      if (!response) continue;
+      const { findings = [], forOwner = [], choices = [], settled = [] } = response;
+      const listed = [...findings, ...forOwner, ...choices, ...settled];
+      const leftOut = [...earlier]
+        .filter(([id]) => !listed.some((item) => item.id === id))
+        .map(([id, text]) => ({ id, text, state: 'settled', why: 'The code it names changed.' }));
+      for (const { id, issue, text } of listed) earlier.set(id, (issue ?? text)!);
+      completed[key] = { ...scripted[key], response: { ...response, settled: [...settled, ...leftOut] } };
+    }
+  }
+  return completed;
 }

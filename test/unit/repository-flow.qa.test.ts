@@ -66,7 +66,7 @@ async function runBlockerThenMinor(t: TestContext) {
       response: repositoryFlow.greenResponse(),
     },
     ...reviewed(2),
-    ...qaAnswers(2, qaResponse('ok', { findings: [minor('the error text is vague')] })),
+    ...qaAnswers(2, qaResponse('ok', { findings: [{ id: 'A2', ...minor('the error text is vague') }] })),
   });
   const { result } = await repositoryFlow.runAnswering(fixture, [answer('owner-review', 'accept', 'Leave it.')]);
   return { fixture, result };
@@ -154,12 +154,12 @@ test("QA's findings go twice to implementer-fix, then to senior-dev", async (t) 
     ...qaAnswers(1, qaResponse('changes', { findings: [major('first problem')] })),
     ...fixes('implementer-fix', 1),
     ...reviewed(2),
-    ...qaAnswers(2, qaResponse('changes', { findings: [major('second problem')] })),
+    ...qaAnswers(2, qaResponse('changes', { findings: [{ id: 'A2', ...major('second problem') }] })),
     ...fixes('implementer-fix', 2),
     ...reviewed(3),
     ...qaAnswers(
       3,
-      qaResponse('changes', { findings: [{ ...major('third problem'), testFile: 'test/adds.test.mjs' }] }),
+      qaResponse('changes', { findings: [{ id: 'A3', ...major('third problem'), testFile: 'test/adds.test.mjs' }] }),
     ),
     [call('senior-dev', 1, 'fix')]: {
       files: {
@@ -247,7 +247,7 @@ async function runSharedBatch(t: TestContext) {
     },
     ...qaAnswers(1, qaResponse('ok', { findings: [minor('the error text is vague')], items: [UNCHECKED] })),
     ...fixes('apply-decisions', 1, SHARED_SETTLED),
-    [call('reviewer', 2, 'review')]: { files: {}, response: reviewResponse('ok', { items: [OPEN] }) },
+    [call('reviewer', 2, 'review')]: { files: {}, response: reviewResponse('ok', { items: [{ id: 'R2', ...OPEN }] }) },
   });
   const { result } = await repositoryFlow.runAnswering(fixture, [
     answer('owner-review', 'apply', 'Fix the error text; the help text reads well.'),
@@ -315,10 +315,10 @@ async function runTwoBatches(t: TestContext) {
     ...qaAnswers(1, qaResponse('ok', { findings: [minor('the error text is vague')] })),
     ...fixes('apply-decisions', 1, FIRST_BATCH),
     ...reviewed(2),
-    ...qaAnswers(2, qaResponse('changes', { findings: [major('add joins strings')] })),
+    ...qaAnswers(2, qaResponse('changes', { findings: [{ id: 'A2', ...major('add joins strings') }] })),
     ...fixes('implementer-fix', 1),
     ...reviewed(3),
-    ...qaAnswers(3, qaResponse('ok', { findings: [minor('the usage line is long')] })),
+    ...qaAnswers(3, qaResponse('ok', { findings: [{ id: 'A3', ...minor('the usage line is long') }] })),
     [call('apply-decisions', 2, 'fix')]: breaks,
     [call('apply-decisions', 2, 'fix', { recovery: 1 })]: { ...breaks, files: {} },
     ...fixes('senior-apply', 1, SECOND_BATCH),

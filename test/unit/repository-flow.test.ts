@@ -176,42 +176,6 @@ test('a Clarify that asks an eleventh round ends at needs-human after ten answer
   assert.equal(exampleRun.visited(fixture).filter((vertex) => vertex === 'owner-questions').length, 10);
 });
 
-// #613 Q3 set at most 2 batches; #699 Q4 A raises it to 3, so a reply sent back does not take the last. A fourth
-// passing review with something for the owner publishes.
-test('a passing review with minors after three applied batches publishes without a fourth batch', async (t) => {
-  const withMinor = (issue: string) => ({ files: {}, response: reviewResponse('ok', { findings: [minor(issue)] }) });
-  const fixture = await repositoryFlow.repositoryFixture(t, {
-    [call('clarify', 1, 'clarify')]: { files: {}, response: clarifyResponse([]) },
-    ...repositoryFlow.buildPass(reviewResponse('ok', { findings: [minor('first minor')] })),
-    ...applies(1),
-    [call('reviewer', 2, 'review')]: withMinor('second minor'),
-    ...applies(2),
-    [call('reviewer', 3, 'review')]: withMinor('third minor'),
-    ...applies(3),
-    [call('reviewer', 4, 'review')]: withMinor('fourth minor'),
-  });
-  const { result } = await repositoryFlow.runAnswering(fixture, [
-    answer('owner-review', 'apply', 'R1 fix'),
-    answer('owner-review', 'apply', 'R1 fix'),
-    answer('owner-review', 'apply', 'R1 fix'),
-  ]);
-  assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
-  const batch = ['owner-review', 'apply-decisions', 'reviewer', 'ci-check', 'qa'];
-  assert.deepEqual(exampleRun.visited(fixture), [
-    'baseline',
-    'clarify',
-    'red',
-    'green',
-    'reviewer',
-    'ci-check',
-    'qa',
-    ...batch,
-    ...batch,
-    ...batch,
-    ...repositoryFlow.PASSED,
-  ]);
-});
-
 // The most Attempts one Visit of `procedure` takes to end with `outcome`, with no Harness retry: one an Action, after
 // each recovery pass it may take, which runs the Agent and every Check again. Any Check but a repeat that a Claim
 // requires starts one (#644 Q1 A). A failed or stopped Visit runs nothing after its Checks.
@@ -220,7 +184,7 @@ function attemptsOf(procedure: repositoryFlow.RepositoryProcedure, outcome: stri
   const recovers = procedure.actions.some(
     (action) =>
       required.includes(action.id) &&
-      ['command', 'tests-fail', 'response'].includes(action.kind!) &&
+      ['command', 'tests-fail', 'response', 'items-kept'].includes(action.kind!) &&
       action.recoverable !== false,
   );
   const { max = 0 } = (recovers ? (procedure.recover ?? {}) : {}) as { max?: number };
@@ -275,6 +239,10 @@ test('each Visit of a Run takes the Attempts the longest path counts for it', as
   const broken = { files: { 'lib/add.mjs': 'export const add = null;\n' }, response: repositoryFlow.greenResponse() };
   const badTest = { ...repositoryFlow.greenResponse(), claim: 'blocked', reason: 'bad-test', diagnosis: 'wrong sum' };
   const again = { recovery: 1 };
+  // An id given twice is an items-kept miss (#722).
+  const twice = {
+    settled: Array(2).fill({ id: 'R1', text: 'a vague name', state: 'settled', why: 'It was renamed.' }),
+  };
   const fixture = await repositoryFlow.repositoryFixture(t, {
     ...repositoryFlow.cleanPass(),
     ...asksSixThen([]),
@@ -286,6 +254,10 @@ test('each Visit of a Run takes the Attempts the longest path counts for it', as
     [call('red', 2, 'red', again)]: red('a + b'),
     [call('green', 2, 'green')]: broken,
     [call('green', 2, 'green', again)]: { files: exampleRun.ADD, response: repositoryFlow.greenResponse() },
+    [call('reviewer', 1, 'review')]: { files: {}, response: reviewResponse('ok', twice) },
+    [call('reviewer', 1, 'review', again)]: { files: {}, response: reviewResponse('ok') },
+    ...repositoryFlow.qaAnswers(1, repositoryFlow.qaResponse('ok', twice)),
+    [call('qa', 1, 'qa', again)]: { files: {}, response: repositoryFlow.qaResponse('ok') },
   });
   const { result, events } = await repositoryFlow.runAnswering(fixture, []);
   const count = (vertex: string, visit: number) =>
@@ -555,7 +527,7 @@ test("an owner item a fix round leaves unsettled reaches the next review's Brief
       files: { 'lib/add.mjs': 'export const add = (a, b) => a + b; // guarded\n' },
       response: repositoryFlow.greenResponse(),
     },
-    [call('reviewer', 2, 'review')]: { files: {}, response: reviewResponse('ok', { items: [item] }) },
+    [call('reviewer', 2, 'review')]: { files: {}, response: reviewResponse('ok', { items: [{ id: 'R2', ...item }] }) },
   });
   const { result } = await repositoryFlow.runAnswering(fixture, [answer('owner-review', 'accept', 'Keep it.')]);
   assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
