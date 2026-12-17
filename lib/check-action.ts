@@ -6,6 +6,7 @@ import * as checks from './checks.ts';
 import * as cleanupHold from './cleanup-hold.ts';
 import * as commandCleanup from './command-cleanup.ts';
 import * as integrity from './integrity.ts';
+import * as itemsKept from './items-kept.ts';
 import type * as procedures from './procedures.ts';
 import type * as record from './record.ts';
 import * as referencePaths from './reference-paths.ts';
@@ -150,8 +151,23 @@ const CHECK_KINDS: Record<procedures.CheckKind, CheckKind> = {
       return { passed: !repeat, ran: false, outputs: { findingsHash: hash } };
     },
   },
-  // Stub (#722): Green compares the response with the Vertex's earlier ones through itemsKept.misses.
-  'items-kept': { tree: false, run: () => Promise.resolve({ passed: true, ran: false }) },
+  // Each item an earlier Visit of this Vertex listed in this Execution is in the response as it was, or settled there
+  // with why (#722). The agent can answer again, so every failure is recoverable.
+  'items-kept': {
+    tree: false,
+    run(runContext, { actionIdentity, action, state }) {
+      const earlier = runContext.record.outputs
+        .filter(({ vertex, visit: number }) => vertex === actionIdentity.vertex && number !== actionIdentity.visit)
+        .flatMap(({ value }) => (value.response === undefined ? [] : [value.response]));
+      const misses = itemsKept.misses(action as unknown as itemsKept.ItemsKept, state.response, earlier);
+      return Promise.resolve({
+        passed: !misses.length,
+        ran: false,
+        recoverable: true,
+        reason: misses.join('\n') || undefined,
+      });
+    },
+  },
 };
 
 // Runs the Check on the tree it reads. A Check must leave the tree it checked as it found it (T1b).

@@ -140,6 +140,25 @@ test('an item listed twice, open and settled, is a miss', () => {
   assert.deepEqual(itemsKept.misses(HELD, next, [earlier]), ['R1 is listed 2 times. List it once.']);
 });
 
+// Each Visit would miss with "listed 2 times" if the item counted once for each held list that names its list.
+test('a list two held lists name lists each item once, and holds the items either where takes', () => {
+  const lists = ['minor', 'question'].map((severity) => ({ list: 'findings', fields: ['issue'], where: { severity } }));
+  const held = { ...HELD, lists };
+  const earlier = response({
+    findings: [finding('R1', 'vague name'), finding('R2', 'why?', { severity: 'question' })],
+  });
+  assert.deepEqual(
+    [itemsKept.misses(held, earlier, [earlier]), itemsKept.misses(held, response({}), [earlier])],
+    [
+      [],
+      [
+        'R1 is missing. Return it as it was, or in settled with why: {"id":"R1","issue":"vague name"}',
+        'R2 is missing. Return it as it was, or in settled with why: {"id":"R2","issue":"why?"}',
+      ],
+    ],
+  );
+});
+
 test('an item whose file, line numbers, spacing or key order changed is the same item', () => {
   const earlier = response({ findings: [finding('R1', 'vague name at line 94')] });
   const moved = finding('R1', 'vague  name at line 97', {

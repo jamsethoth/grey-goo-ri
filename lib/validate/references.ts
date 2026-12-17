@@ -107,10 +107,8 @@ const objectList =
         };
   };
 
-// A reply check's `ids`: the reply matcher reads each item's id as a string, so its type must be one (#710).
-// briefs.assertStrict already holds every enum to strings, and an untyped item is no list of objects (objectList).
-const isStringType = (type: referencePaths.FieldType | null | undefined) =>
-  type?.kind === 'string' || type?.kind === 'enum';
+// A reply check's `ids`: the reply matcher reads each item's id as a string, so its type must be one (#710). An untyped
+// item is no list of objects (objectList).
 const idList =
   (path: unknown): Want =>
   (type, node) => {
@@ -119,7 +117,7 @@ const idList =
     const id = conditions.itemField(node.items, 'id');
     const message = `reply: ids must read a list of objects with a string id; the id of ${JSON.stringify(path)} is `;
     if (id.error) return { code: 'malformed-reply-check', message: message + 'missing', params: { path } };
-    return isStringType(id.type)
+    return conditions.isStringType(id.type)
       ? null
       : {
           code: 'malformed-reply-check',

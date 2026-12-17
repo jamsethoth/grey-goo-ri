@@ -5,6 +5,7 @@ import * as labels from '../labels.ts';
 import * as procedures from '../procedures.ts';
 import * as referencePaths from '../reference-paths.ts';
 import * as awaitApproval from './await-approval.ts';
+import * as conditions from './conditions.ts';
 import * as declaredFlows from './declared.ts';
 import * as report from './report.ts';
 
@@ -35,7 +36,7 @@ export interface DeclaredSoFar {
   schema: referencePaths.SchemaNode;
   schemaName: string | null;
   checks: Value[];
-  responseConditions: [Value, string][];
+  responseChecks: [Value, string][];
 }
 
 function loadSchema(declaring: ProcedureContext, name: string, location: string) {
@@ -74,34 +75,6 @@ const requireFile = (problems: report.Report, action: Value, key: string, locati
   if (!report.isName(action[key]))
     report.error(problems, location, 'file-not-named', `${key} must name a file`, { key });
 };
-
-// Each rule a repeat Check's fields can break has its own sentence, and each item that is not a name is named by its
-// index, since one shared sentence left the reader to find the bad item (#301).
-function requireFields(problems: report.Report, fields: unknown, location: string) {
-  if (fields === undefined) {
-    const message = 'a repeat Check must name its fields, a non-empty list of field names';
-    return report.error(problems, location, 'required-key-missing', message, { key: 'fields' });
-  }
-  if (!Array.isArray(fields))
-    return report.error(
-      problems,
-      location,
-      'not-a-list',
-      `fields must be a list of field names, not ${JSON.stringify(fields)}`,
-      { value: fields },
-    );
-  if (!fields.length) return report.error(problems, location, 'empty-list', 'fields must name at least one field');
-  fields.forEach((name, index) => {
-    if (!report.isName(name))
-      report.error(
-        problems,
-        location,
-        'invalid-name',
-        `fields[${index}] must be a field name, not ${JSON.stringify(name)}`,
-        { name, index },
-      );
-  });
-}
 
 // How a sentence names an Action with its id left out. A present null is a wrong value, which it prints; params name
 // an id only where there is one.
@@ -230,8 +203,10 @@ function checkCheckAction(declaring: ProcedureContext, declared: DeclaredSoFar, 
   }
   if (check.kind === 'command' && check.reuse !== undefined && check.reuse !== 'tree')
     report.error(problems, location, 'invalid-reuse', 'reuse may only be tree');
-  if (check.kind === 'response') declared.responseConditions.push([check, location]);
-  if (check.kind === 'repeat') requireFields(problems, check.fields, location);
+  if (check.kind === 'response' || check.kind === 'items-kept') declared.responseChecks.push([check, location]);
+  if (check.kind === 'repeat')
+    for (const finding of conditions.fieldsProblems(check.fields, 'a repeat Check'))
+      report.errorOf(problems, location, finding);
 }
 
 function checkEffectAction(problems: report.Report, action: Value, location: string) {
@@ -261,7 +236,7 @@ export function checkActions(declaring: ProcedureContext, actions: unknown[], lo
     schema: referencePaths.ANY,
     schemaName: null,
     checks: [],
-    responseConditions: [],
+    responseChecks: [],
   };
   const typed: procedures.Action[] = [];
   let refused: report.Reported | undefined;
