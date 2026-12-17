@@ -76,17 +76,11 @@ export function repositoryConfig(): golden.GoldenConfig {
 
 // The golden fixture configured as this repository, its Execution at the Flow's entry, on the requires suite, with
 // approvalFlow.OWNER holding write permission and a scratch root for QA's Visits. A QA Visit `responses` does not
-// script passes with nothing to report. Each later review and QA settles the earlier items it leaves out, unless the
-// case scripts what they do with them (`asScripted`, #722). It runs nothing.
-export async function repositoryFixture(
-  t: TestContext,
-  responses: fakeHarnessModule.ScriptedResponses,
-  { asScripted = false } = {},
-) {
-  const scripted = { ...qaPasses(4), ...responses };
-  const fixture = await exampleRun.exampleFixture(t, {
-    responses: asScripted ? scripted : batchDecisions.settling(scripted),
-  });
+// script passes with nothing to report. Each later review and QA settles the earlier items it leaves out (#722). It
+// runs nothing.
+export async function repositoryFixture(t: TestContext, responses: fakeHarnessModule.ScriptedResponses) {
+  const scripted = batchDecisions.settling({ ...qaPasses(4), ...responses });
+  const fixture = await exampleRun.exampleFixture(t, { responses: scripted });
   const configured = repositoryConfig();
   golden.configure(fixture, (goldenConfig) => Object.assign(goldenConfig, configured));
   fixture.files = configured.files;

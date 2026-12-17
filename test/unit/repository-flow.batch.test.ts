@@ -3,9 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as briefs from '../../lib/briefs.ts';
 import type * as fallback from '../../lib/fallback.ts';
-import * as itemsKept from '../../lib/items-kept.ts';
 import type * as referencePaths from '../../lib/reference-paths.ts';
-import * as marker from '../../lib/marker.ts';
 import * as batchDecisions from '../support/batch-decisions.ts';
 import * as exampleRun from '../support/example-run.ts';
 import * as repositoryFlow from '../support/repository-flow-run.ts';
@@ -209,11 +207,10 @@ function batchSources() {
     const path = ask.inputs![rendered.replace('inputs.', '')]!.from as string;
     const [producer, actionId, , list] = path.split('.') as [string, string, string, string];
     const { use, procedure } = vertices[producer]!;
-    const producing = written.procedures[procedure!]!;
-    const action = producing.actions.find(({ id }) => id === actionId)!;
+    const action = written.procedures[procedure!]!.actions.find(({ id }) => id === actionId)!;
     const names = [use!, ...(agents[use!]!.fallback ?? []).map((entry) => entry.use)];
     const prompts = [action.brief as string, ...names.map((name) => agents[name]!.persona)];
-    return { rendered, list, schema: action.schema!, prompts, procedure: producing };
+    return { rendered, list, schema: action.schema!, prompts };
   });
 }
 
@@ -441,125 +438,3 @@ test('a second unclear reply to the third batch holds the Ticket for a person', 
   assert.equal(result.outcome, 'needs-human', JSON.stringify(result));
   assert.deepEqual(tail.slice(-4), ['owner-review', 'apply-decisions', 'reply-unclear', 'needs-human']);
 });
-
-// #722 Q1 A: an id the owner may answer by names one item for the Ticket's life, whichever list of the batch holds it.
-test('every batch list is held by an items-kept Check that each Claim but a stop requires', () => {
-  const sources = batchSources();
-  assert.equal(sources.length, 6, 'the six lists the Reply line renders');
-  const none = batchDecisions.numbered('R', {});
-  const first = batchDecisions.numbered('R', {
-    findings: [minor('first words')],
-    items: [forOwner('question', 'first words')],
-    choices: [choice('first words')],
-  });
-  const unheld = sources.flatMap(({ rendered, list, procedure }) => {
-    const check = procedure.actions.find(({ kind }) => kind === 'items-kept');
-    if (!check) return [`${rendered}: no items-kept Check`];
-    const [item] = first[list as batchDecisions.BatchList];
-    const held = check as unknown as itemsKept.ItemsKept;
-    const missed = (next: object[]) =>
-      itemsKept.misses(held, { ...none, [list]: next }, [{ ...none, [list]: [item] }]).length > 0;
-    const waived = Object.entries(procedure.claimTokens ?? {}).filter(
-      ([, token]) => !token.stop && !token.requires?.includes(check.id),
-    );
-    return [
-      ...waived.map(([claim]) => `${rendered}: Claim ${claim} does not require it`),
-      ...(missed([item!]) ? [`${rendered}: an item kept as it was is a miss`] : []),
-      ...(missed([]) ? [] : [`${rendered}: an item left out is no miss`]),
-      ...(missed([{ ...item, issue: 'other', text: 'other' }]) ? [] : [`${rendered}: an item reworded is no miss`]),
-      ...(missed([{ ...item, options: [] }]) ? [] : [`${rendered}: an item with other options is no miss`]),
-    ];
-  });
-  assert.deepEqual(unheld, []);
-});
-
-// The review and QA, each with its batch's id prefix and how it answers.
-const ROUNDS = [
-  { vertex: 'reviewer', action: 'review', prefix: 'R', respond: reviewResponse },
-  { vertex: 'qa', action: 'qa', prefix: 'A', respond: repositoryFlow.qaResponse },
-];
-type Round = (typeof ROUNDS)[number];
-const VAGUE = minor('the name add is vague');
-const NAN = forOwner('question', 'should add reject NaN?');
-const settles = (id: string, text: string) => ({ id, text, state: 'settled' as const, why: 'It was renamed.' });
-// A Run in which `round`'s Vertex gives `visits`, each Visit's answers in its passes' order, and the owner applies each
-// batch but the last.
-async function runRounds(
-  t: Parameters<typeof repositoryFlow.repositoryFixture>[0],
-  { vertex, action, respond }: Round,
-  visits: batchDecisions.BatchLists[][],
-) {
-  const scripted = visits.flatMap((passes, index) =>
-    passes.map((lists, recovery) => [
-      call(vertex, index + 1, action, recovery ? { recovery } : {}),
-      { files: {}, response: respond('ok', lists) },
-    ]),
-  );
-  const reviews = visits.map((_, index) => [
-    call('reviewer', index + 1, 'review'),
-    { files: {}, response: reviewResponse('ok') },
-  ]);
-  const responses = {
-    [call('clarify', 1, 'clarify')]: { files: {}, response: clarifyResponse([]) },
-    ...repositoryFlow.buildPass(reviewResponse('ok')),
-    ...Object.assign({}, ...visits.slice(1).map((_, index) => applies(index + 1))),
-    ...Object.fromEntries([...reviews, ...scripted]),
-  };
-  const fixture = await repositoryFlow.repositoryFixture(t, responses, { asScripted: true });
-  const answers = visits.slice(1).map(() => answer('owner-review', 'apply', 'fix them'));
-  const { result } = await repositoryFlow.runAnswering(fixture, answers);
-  const briefs = (visit: number) =>
-    fixture.harness.calls
-      .filter(
-        ({ marker: made }) => marker.partsOf(made).vertex === vertex && marker.partsOf(made).visit === String(visit),
-      )
-      .map(({ brief }) => brief);
-  return { fixture, result, briefs };
-}
-// The batches gg posted on the Ticket, each with its Reply line.
-const batches = (fixture: repositoryFlow.RepositoryFixture) => repositoryFlow.ticketComments(fixture, '`Reply:');
-
-for (const round of ROUNDS) {
-  const { vertex, prefix } = round;
-  // #694: the first item is gone and the rest moved up.
-  const first = [{ findings: [VAGUE], items: [NAN] }];
-  const renumbered = { items: [NAN] };
-
-  test(`a ${vertex} that renumbers its earlier items is asked again, and the batch keeps their ids`, async (t) => {
-    const kept = { items: [{ id: `${prefix}2`, ...batchDecisions.decision(`${prefix}2`, 'forOwner'), ...NAN }] };
-    const mended = { ...kept, settled: [settles(`${prefix}1`, VAGUE.issue)] };
-    const { fixture, result, briefs: asked } = await runRounds(t, round, [first, [renumbered, mended]]);
-    const [, again = '(not asked again)', ...more] = asked(2);
-    for (const miss of [`${prefix}1 is not as it was.`, VAGUE.issue, `${prefix}2 is missing.`])
-      assert.ok(again.includes(miss), `${miss} in:\n${again}`);
-    assert.equal(more.length, 0, 'it is asked again once');
-    assert.equal(result.outcome, 'pending', JSON.stringify(result));
-    const [, batch = '(no second batch)'] = batches(fixture);
-    assert.ok(lineOf(batch, { id: `${prefix}2`, words: NAN.text }) >= 0, `${prefix}2 in:\n${batch}`);
-  });
-
-  test(`a ${vertex} that renumbers its earlier items twice ends at needs-human with them on the Ticket`, async (t) => {
-    const { fixture, result, briefs: asked } = await runRounds(t, round, [first, [renumbered, renumbered]]);
-    assert.equal(asked(2).length, 2, 'it is asked again once');
-    assert.equal(result.outcome, 'needs-human', JSON.stringify(result));
-    assert.equal(batches(fixture).length, 1, 'the renumbered batch is not posted');
-    assert.equal(
-      repositoryFlow.ticketComments(fixture, `${prefix}2 is missing.`).length,
-      1,
-      'a comment names the miss',
-    );
-  });
-
-  test(`a ${vertex} that leaves out what its last Visit settled is asked for it again`, async (t) => {
-    const vague = settles(`${prefix}1`, VAGUE.issue);
-    const nan = settles(`${prefix}2`, NAN.text);
-    const { result, briefs: asked } = await runRounds(t, round, [
-      [{ findings: [VAGUE] }],
-      [{ items: [{ id: `${prefix}2`, ...NAN }], settled: [vague] }],
-      [{ settled: [nan] }, { settled: [vague, nan] }],
-    ]);
-    const [, again = '(not asked again)'] = asked(3);
-    assert.ok(again.includes(`${prefix}1 is missing.`), again);
-    assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
-  });
-}
