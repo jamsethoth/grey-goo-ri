@@ -112,6 +112,16 @@ export async function answer(options: Answer): Promise<string> {
   const { vertex } = request;
   const names = labels.labelsFor(labelPrefix);
   const issueLabels = gh.labelNames(await gh.viewIssue(ticket, cwd));
+  // gg leaves only in-progress on a waiting Ticket, so a person set any other State Label and took the Ticket (#718).
+  const taken = issueLabels.filter((name) => {
+    const parsed = names.parse(name);
+    return parsed?.family === 'state' && parsed.name !== 'in-progress';
+  });
+  if (taken.length)
+    throw new Error(
+      `a person set the ${taken.join(', ')} label on Ticket ${ticket}, so gg work approve posted nothing; ` +
+        `its ${declares}`,
+    );
   // Without its Await Label the request is retired, and the next gg run asks again (lib/approval.ts's read).
   if (!labels.hasLabel(issueLabels, names.await(vertex)))
     throw new Error(`${none}: the ${names.await(vertex)} label is not on it; its ${declares}`);

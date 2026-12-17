@@ -257,3 +257,72 @@ test('step 3 shows the request gg run printed, running gg run when there is none
   assert.match(step3, /\bprinted\b/, 'step 3 shows what gg run printed');
   assert.match(sequenceIn(step3), /^gg run\b/, `step 3 runs gg run: ${sequenceIn(step3)}`);
 });
+
+// Each place a text has the session read the Ticket's labels or gg's record, in order: a command that shows a Ticket or
+// asks for labels, and step 1's command, written out or named.
+const READS =
+  /\bgh (?:issue view|api)[^\n`]*|\bgh [^\n`]*(?:--label|\blabels\b)[^\n`]*|\brecord\.ts\b|\brun step 1's command/gi;
+const readsIn = (text: string) => (text.match(READS) ?? []).map((found) => found.trim());
+const MAIN_NOT_MOVED = '**The count is 0:**';
+
+// #718 Done when (1): gg work approve checks the record and the labels itself, so the session shows a request gg run
+// printed and answers it with neither read. The way there goes through the skill's opening, step 1's first and last
+// paragraphs, step 2, as far as main has not moved, and steps 3 to 5.
+test("a request gg run printed is answered with no read of the Ticket's labels or gg's record", () => {
+  const [beforeCommands = ''] = read(STEPS).split(/^```/m);
+  const way = beforeCommands
+    .split(/\r?\n\r?\n/)
+    .filter((paragraph) =>
+      [/\bgg run\b/, /\bprinted\b/, /\bstep 2\b/i, /\bstep 3\b/i].every((each) => each.test(paragraph)),
+    );
+  assert.equal(way.length, 1, 'one paragraph above the first command sends a printed request to step 2 or 3');
+  const [untilNotMoved = '', ...afterNotMoved] = stepText(2).split(MAIN_NOT_MOVED);
+  assert.equal(afterNotMoved.length, 1, 'step 2 says what follows when main has not moved');
+  assert.match(stepText(5), /gg\.ts work approve/, 'the way ends in step 5');
+  const commentRule = stepText(1)
+    .trim()
+    .split(/\r?\n\r?\n/)
+    .at(-1);
+  const scanned = [stepText(0), way[0], commentRule, untilNotMoved, stepText(3), stepText(4), stepText(5)];
+  assert.deepEqual(readsIn(scanned.join('\n')), [], 'no part a printed request passes through reads either');
+});
+
+const oneLine = (text: string) => text.replace(/\s+/g, ' ');
+
+// #718 Q1 A: gg work approve is not reached when main has moved, so the session looks for a person's State Label
+// itself, once, before the merge is pushed.
+test("when main has moved, step 2 reads the labels once and merges nothing over a person's State Label", () => {
+  const moved = stepText(2).split(MAIN_NOT_MOVED)[1] ?? '';
+  const [beforeMerge = '', afterMerge = ''] = moved.split(/^git -C <worktree> merge --no-edit.*$/m);
+  assert.deepEqual(readsIn(beforeMerge), ['gh issue view <ticket> --json labels'], 'one read, before the merge');
+  assert.deepEqual(
+    readsIn(afterMerge),
+    ["Run step 1's command"],
+    'after it, only the record of the stopped Ticket (Q2 A)',
+  );
+  const rules =
+    "With no `gg:await:owner-review` label, merge nothing: the request no longer waits, so skip step 1's " +
+    "first paragraph, make both of that step's reads and take the row of its table that fits. " +
+    'Otherwise, on a `gg:state:` label other than ' +
+    '`gg:state:in-progress`, merge nothing and run no gg: a person set it, so tell the owner, and end. ' +
+    'On a Decide Label for `owner-review`, merge nothing: the answer was given, so tell the owner, and ' +
+    'go to the gg run of step 5.';
+  assert.ok(oneLine(beforeMerge).includes(rules), `each label has its rule, in this order: ${oneLine(beforeMerge)}`);
+});
+
+// #718 Q2 A: the line gg run prints at a stop leaves out a fault's error and a failed Check's output.
+test("after gg run ends, step 6 still sends a stopped Ticket to step 1's read of gg's record", () => {
+  assert.match(stepText(6), /\bstep 1\b/);
+});
+
+// #718: the owner may have answered on GitHub after gg run printed the request. A session that skips step 1's reads
+// still learns not to post that comment again, and not to merge main over an answer already labelled.
+test('a printed request still reaches the rules for an answer the owner gave on GitHub', () => {
+  const paragraphs = stepText(1)
+    .trim()
+    .split(/\r?\n\r?\n/);
+  assert.match(paragraphs[1] ?? '', /\bprinted\b[\s\S]*\bthis step's last paragraph\b/, 'the way there keeps one rule');
+  assert.match(paragraphs.at(-1) ?? '', /answered in a comment[\s\S]*do not post it again/, 'the rule on a comment');
+  const beforeMerge = stepText(2).split(/^git -C <worktree> merge --no-edit.*$/m)[0] ?? '';
+  assert.match(beforeMerge, /On a Decide Label for `owner-review`, merge nothing\b/, 'no merge over an answer');
+});

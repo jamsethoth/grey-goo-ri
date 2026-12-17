@@ -480,7 +480,8 @@ with the work command.
 _Avoid_: discarded, cancelled
 
 **State Label**:
-A GitHub label gg writes to mirror an Execution's state.
+A GitHub label gg writes to mirror an Execution's state. Its form is `gg:state:<name>`; a name with a further
+colon, such as `gg:state:on:hold`, is not a State Label, and gg ignores it.
 _Avoid_: status label, lifecycle label
 
 **Await Label**:

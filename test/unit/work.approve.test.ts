@@ -3,6 +3,7 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import * as approvalAnswer from '../../lib/approval-answer.ts';
+import * as labels from '../../lib/labels.ts';
 import * as record from '../../lib/record.ts';
 import * as stateDatabase from '../../lib/state-database/index.ts';
 import * as terminal from '../../lib/terminal.ts';
@@ -22,6 +23,14 @@ type Pending = Awaited<ReturnType<typeof pendingApproval.pending>>;
 // The saved record with `change` made to it, as a later Run would have left it.
 const changeRecord = ({ fixture }: Pending, change: Partial<record.ExecutionRecord>) =>
   record.save({ ...executionReads.loadTicket(fixture), ...change });
+
+// Every State Label gg never leaves on a waiting Ticket, so a person set it (#718): each gg knows but in-progress, one
+// it does not know, and one in another letter case.
+const PERSONS_STATE_LABELS = [
+  ...labels.STATE_NAMES.filter((name) => name !== 'in-progress').map((name) => labels.labelsFor('gg').state(name)),
+  'gg:state:paused',
+  'GG:State:Done',
+];
 
 // Every way gg work approve refuses (#708 Clarify), each from the waiting Ticket `pending` builds: the change that
 // makes it refuse, the outcome and reply given, and what the refusal must name. A refusal path not listed is a gap.
@@ -104,6 +113,31 @@ const REFUSALS: {
     reply: (pending) => pending.missingFile,
     names: ['no-answer.md'],
   },
+  ...PERSONS_STATE_LABELS.map((label) => ({
+    path: `a person set the ${label} label`,
+    outcome: 'approved',
+    arrange: ({ fixture }: Pending) => fixture.gh.humanAddsLabel(label, OWNER),
+    names: ['a person set', label, 'approved', 'rejected'],
+  })),
+  {
+    // Told that the request is already answered, the gg-answer skill would run gg on the person's Ticket (#718).
+    path: 'a person set a State Label and a Decide Label already answers the request',
+    outcome: 'approved',
+    arrange: ({ fixture }) => {
+      fixture.gh.humanAddsLabel(APPROVED_LABEL, OWNER);
+      fixture.gh.humanAddsLabel('gg:state:done', OWNER);
+    },
+    names: ['a person set', 'gg:state:done', 'approved', 'rejected'],
+  },
+  {
+    path: 'a person set a State Label and took the Await Label off',
+    outcome: 'approved',
+    arrange: ({ fixture }) => {
+      fixture.gh.humanRemovesLabel(AWAIT_LABEL, OWNER);
+      fixture.gh.humanAddsLabel('gg:state:done', OWNER);
+    },
+    names: ['a person set', 'gg:state:done', 'approved', 'rejected'],
+  },
 ];
 
 for (const { path, outcome, reply, arrange, names } of REFUSALS)
@@ -126,6 +160,23 @@ for (const { path, outcome, reply, arrange, names } of REFUSALS)
     assert.deepEqual(pendingApproval.writesSince(fixture.gh, callsBefore), [], 'nothing is written to GitHub');
     assert.deepEqual([...fixture.gh.labels].sort(), labelsBefore, "the Ticket's labels are as they were");
   });
+
+// GitHub matches label names in any case, and a missing State Label says nothing of a person's (#718).
+test('gg work approve answers a Ticket whose in-progress label is in another letter case', async (t) => {
+  const { fixture, options } = await pendingApproval.pending(t);
+  fixture.gh.labels.delete('gg:state:in-progress');
+  fixture.gh.humanAddsLabel('GG:State:In-Progress', OWNER);
+  await work.approve({ ...options, outcome: 'approved' });
+  assert.ok(fixture.gh.labels.has(APPROVED_LABEL));
+});
+
+test('gg work approve answers a Ticket that carries no State Label', async (t) => {
+  const { fixture, options } = await pendingApproval.pending(t);
+  fixture.gh.humanRemovesLabel('gg:state:in-progress', OWNER);
+  assert.deepEqual([...fixture.gh.labels], [AWAIT_LABEL]);
+  await work.approve({ ...options, outcome: 'approved' });
+  assert.ok(fixture.gh.labels.has(APPROVED_LABEL));
+});
 
 // gg reads the comments when it takes the label, so the comment goes first (#708 Clarify).
 test("gg work approve posts the reply file's text as a comment, then adds the outcome's Decide Label", async (t) => {

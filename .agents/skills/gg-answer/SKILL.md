@@ -33,6 +33,10 @@ failure by itself: the Ticket needs a human. Read what gg printed, and go on onl
 
 ## 1. Find the request
 
+When the last `gg run` or `gg work resume` of the Ticket in this session left it waiting and printed its request, and
+`gg work approve` has refused no answer to that request, take only this step's last paragraph, then go to step 2 at
+`owner-review` or step 3 at `owner-questions`: `gg work approve` checks the labels and gg's record itself.
+
 With no Ticket number from the owner, list the Tickets that wait, and ask which one when there are several:
 
 ```
@@ -71,9 +75,11 @@ Take the first row that fits:
 Where a row says to leave the Ticket alone, merge nothing and run no gg, even when the owner says that it should go on.
 
 The rest of this step is for the two Await rows only. When the Ticket already has a Decide Label for its request, the
-answer was given: skip step 2, tell the owner, and go to the gg run of step 5. When it has no such label but the owner
-says they answered in a comment on the Ticket after the request, gg reads that comment as part of the answer. When they
-say that it is their whole answer, skip step 2, do not post it again, and give gg only the label (step 5).
+answer was given: skip step 2, tell the owner, and go to the gg run of step 5.
+
+When the owner says they answered in a comment on the Ticket after the request, gg reads that comment as part of the
+answer. When they say that it is their whole answer, skip step 2, do not post it again, and give gg only the label
+(step 5).
 
 ## 2. Merge main when it has moved
 
@@ -95,6 +101,19 @@ git -C <worktree> rev-list --count HEAD..origin/main
   a new review runs. Whether gg then asks again, publishes or holds the Ticket for a person, the Bounds on
   `owner-review` and on QA's route into it in `.agents/gg/gg.json` decide; do not predict it from the Pending Instance's
   visit number, which counts each re-ask after an unclear reply too.
+
+See first that the request still waits and that nobody has taken the Ticket or answered on GitHub, since
+`gg work approve` is not reached here:
+
+```
+gh issue view <ticket> --json labels
+```
+
+With no `gg:await:owner-review` label, merge nothing: the request no longer waits, so skip step 1's first paragraph,
+make both of that step's reads and take the row of its table that fits. Otherwise, on a `gg:state:` label other than
+`gg:state:in-progress`, merge nothing and run no gg: a person set it, so tell the owner, and end.
+On a Decide Label for `owner-review`, merge nothing: the answer was given, so tell the owner, and go to the gg run of
+step 5.
 
 Merge and push:
 
@@ -125,10 +144,11 @@ This runs the Ticket on, so step 6 comes next. The owner answers the request the
 
 ## 3. Show the request
 
-Show the owner, whole, what `gg run` printed when it left the Ticket waiting at the request: the Flow's comments to the
-owner since the last Decision (the questions at `owner-questions`, the decisions batch at `owner-review`, after any
-reason a reply did not fit), then the `gg work approve` line with the outcomes the request takes. Keep their ids,
-options, recommendations and evidence, and say what each answer does (the table in step 4).
+Show the owner, whole, what `gg run` or `gg work resume` printed when it left the Ticket waiting at the request: the
+Flow's comments to the owner since the last Decision (the questions at `owner-questions`, the decisions batch at
+`owner-review`, after any reason a reply did not fit), then the `gg work approve` line with the outcomes the
+request takes. Keep their ids, options, recommendations and evidence, and say what each answer does (the table in step
+4).
 
 With no such printout in this session, run gg, which prints a waiting request again and writes nothing to GitHub:
 
@@ -173,7 +193,7 @@ the request, your own words and any summary.
 
 Give it to gg with the outcome the answer's Decide Label ends in (step 4's table: `answered`, `replan`, `apply` or
 `accept`). gg posts the file's text as a comment and then adds the label, under your login, only while the Ticket waits
-on a request that declares that outcome and has no Decide Label yet:
+on a request that declares that outcome, has no Decide Label yet and has no `gg:state:` label a person set:
 
 ```
 node bin/gg.ts work approve <ticket> <outcome> --reply-file <answer-file>
