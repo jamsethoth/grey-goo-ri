@@ -257,9 +257,10 @@ function save(
   settle?.(done.resolution);
   const event = eventOf(context, actionIdentity, startedAt, done);
   const opened = !!writeAhead.findEntry(executionRecord, actionMarker, 'intent');
-  if (!opened) return void database.save(executionRecord, event);
-  database.complete(executionRecord, actionMarker, { evidence: done.evidence, event });
-  effectErrors.crashPoint(context, actionMarker, 'after-completion');
+  if (opened) database.complete(executionRecord, actionMarker, { evidence: done.evidence, event });
+  else database.save(executionRecord, event);
+  context.progress.saved();
+  if (opened) effectErrors.crashPoint(context, actionMarker, 'after-completion');
 }
 
 // An Effect's saved result is fixed, so an Attempt that names no other resumes to it.
@@ -316,6 +317,7 @@ export async function runHeld<Worked, Settled extends visit.Resolution>(
   // The new Resolution replaces the one the hold saved; what the call saved of itself (its Usage, its Agent) stays.
   if (saved?.evidence?.usageDelta !== undefined) saved.evidence = structuredClone({ ...saved.evidence, ...settled });
   database.save(executionRecord, eventOf(context, actionIdentity, startedAt, { ...done, resolution }));
+  context.progress.saved();
   if (actionMarker) effectErrors.crashPoint(context, actionMarker, 'after-completion');
   return resolution;
 }
@@ -328,8 +330,7 @@ export interface FailedLaunch {
 }
 
 // A remote Action whose Attempt fails for good records its Action Event where it fails, in a Visit or a Terminal alike:
-// its class, its error, and the outcome and rule of what it leads to, a run stop or a fault (#251). Its save failing is
-// fatal, as any Event's is.
+// its class, its error, and the outcome and rule of what it leads to (#251). Its save failing is fatal, as any Event's.
 export function failed(
   context: Context,
   { actionMarker, startedAt, err }: FailedLaunch,
@@ -360,6 +361,7 @@ export function failed(
       },
     );
   context.database.save(context.record, event);
+  context.progress.saved();
 }
 
 // One Effect's Attempt: its payload made in the bracket (after `prepare`, when given), launched write-ahead, and

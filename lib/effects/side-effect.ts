@@ -6,6 +6,7 @@ import type * as marker from '../marker.ts';
 import type * as outcome from '../outcome.ts';
 import type * as reconcile from '../reconcile.ts';
 import type * as record from '../record.ts';
+import type * as runProgress from '../run-progress.ts';
 import * as remoteEffects from '../remote-effects.ts';
 import type * as events from '../events.ts';
 import * as writeAhead from '../write-ahead.ts';
@@ -50,6 +51,8 @@ export interface EffectContext {
   log: (line: string) => void;
   // Records one Action Event: the Action's identity, when it began, and its outcome and payload.
   emit: (actionIdentity: marker.ActionIdentity, startedAt: number, fields: events.EventInput<'action'>) => void;
+  // Prints each Action recorded, once its caller says the save has landed.
+  progress: runProgress.Progress;
   markerOf: (actionIdentity: marker.ActionIdentity) => string;
   gh: reconcile.ReconcileGh;
   git?: effects.EvidenceGit;
