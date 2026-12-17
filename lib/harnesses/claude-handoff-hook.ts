@@ -11,12 +11,11 @@ import * as referencePaths from '../reference-paths.ts';
 // How far past the budget the context grows before the hook asks again.
 const STEP = 40_000;
 
-// The hooks key of gg's settings file for an Agent with `budget`. Claude starts the command through a shell, so its
-// paths take forward slashes, which node reads on every platform and no shell escapes.
+// The hooks key of gg's settings file for an Agent with `budget`. Given `args`, Claude starts node itself, with no
+// shell to read a path, so each arrives as named, and Windows needs no Git Bash (its hooks page; #724 D1 A).
 export function settings(budget: number, stateDirectory: string) {
-  const slashed = (path: string) => `"${path.replaceAll('\\', '/')}"`;
-  const command = [slashed(process.execPath), slashed(fileURLToPath(import.meta.url)), budget, slashed(stateDirectory)];
-  return { PostToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: command.join(' ') }] }] };
+  const args = [fileURLToPath(import.meta.url), String(budget), stateDirectory];
+  return { PostToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: process.execPath, args }] }] };
 }
 
 // The context the latest request sent, as the API reports it on the transcript's last assistant entry.

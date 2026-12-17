@@ -28,12 +28,13 @@ export const profileKeys = (cwd: string, hooks: boolean) => [
   'allow_login_shell=false',
 ];
 
-// The keys of an Agent with a contextBudget (#485): the hand-off hook, its command its commandWindows too (request
-// 3.2), which keeps each thread's last ask in the Run directory, and compaction at 125% of the budget as the backstop
-// behind it (ADR 0029 point 1; #479 `compaction` shows the key compacts).
+// The keys of an Agent with a contextBudget (#485): the hand-off hook, with a command line for each platform's
+// shell (request 3.2), which keeps each thread's last ask in the Run directory, and compaction at 125% of the budget as
+// the backstop behind it (ADR 0029 point 1; #479 `compaction` shows the key compacts).
 export function handoffKeys(budget: number, runDirectory: string) {
-  const command = tomlString(codexHandoffHook.command(budget, join(runDirectory, 'handoff-hook')));
-  const handler = `{type="command",command=${command},commandWindows=${command},timeout=30}`;
+  const { command, commandWindows } = codexHandoffHook.commands(budget, join(runDirectory, 'handoff-hook'));
+  const lines = `command=${tomlString(command)},commandWindows=${tomlString(commandWindows)}`;
+  const handler = `{type="command",${lines},timeout=30}`;
   return [
     `hooks={PostToolUse=[{matcher=".*",hooks=[${handler}]}]}`,
     `model_auto_compact_token_limit=${Math.ceil(budget * 1.25)}`,
