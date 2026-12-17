@@ -176,6 +176,7 @@ function visitStateOf(executionRecord: record.ExecutionRecord, resuming: boolean
 export async function runVisit(runContext: RunContext, vertexId: string, visitNumber: number): Promise<VisitEnd> {
   const { flow, record: executionRecord } = runContext;
   const resuming = await enterVisit(runContext, vertexId, visitNumber);
+  runContext.progress.enterVisit({ vertex: vertexId, visit: visitNumber, resumed: resuming });
   const procedure = model.procedure(flow, executionRecord.configurationSnapshot!.procedure.name);
   if (!resuming) {
     const held = await heldDirty(runContext, vertexId);

@@ -232,6 +232,19 @@ test('gg work done records the human end and swaps the label', async (t) => {
   assert.equal(text, 'gg work done resolved Ticket 15 as done, decided by octo-human, and closed issue #15.\n');
 });
 
+// It enters no Visit, so it is as quiet as a Run that enters none (#720).
+test("gg work done prints no line for its own Actions, after a Run that printed its Visits'", async (t) => {
+  const fixture = await stoppedTicket.faulted(t);
+  const { logs } = fixture;
+  assert.ok(logs.includes('[o/r] #15 red visit 1 started; spent $0.00'), JSON.stringify(logs));
+  const before = logs.length;
+
+  await work.done(doneOptions(fixture, true));
+  const resolved = fixture.readEvents().filter((event) => event.type === 'action' && event.vertex === labels.DONE);
+  assert.ok(resolved.length > 0, 'its Actions are recorded');
+  assert.deepEqual(logs.slice(before), []);
+});
+
 test('gg work done closes the issue only when its PR is merged or --close is given', async (t) => {
   const noMergedPr = /Ticket 15 has no merged PR; pass --close when no change was needed/;
   const open = /PR #9 of Ticket 15 is open; merge or close it first/;

@@ -229,7 +229,12 @@ function startRun(
   for (const { hash, configuration } of flows) database.savePinnedConfiguration(repo.gitCommonDir, hash, configuration);
   const runLog = (message: string) => {
     const line = named(message);
-    appendFileSync(join(runDir, 'run.log'), `${new Date().toISOString()} ${line}\n`);
+    // A line run.log refuses never stops the work it names (#720 D1 A): the caller's log has it, after a warning.
+    try {
+      appendFileSync(join(runDir, 'run.log'), `${new Date().toISOString()} ${line}\n`);
+    } catch (err) {
+      log(named(`warning: run.log does not hold the next line: ${effectErrors.errorText(err)}`));
+    }
     log(line);
   };
   return { runId, runLog };
