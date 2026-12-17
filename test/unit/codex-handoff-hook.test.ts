@@ -1,9 +1,11 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as codexHandoffHook from '../../lib/harnesses/codex-handoff-hook.ts';
+import type * as codexKeys from '../../lib/harnesses/codex-keys.ts';
+import * as codexHookHandlers from '../support/codex-hook-handlers.ts';
 import * as tempDirectory from '../support/temp-directory.ts';
 
 // Codex's hand-off hook (#485): what it says to an agent whose latest request sent a context past its contextBudget,
@@ -150,3 +152,43 @@ test('a thread with no session id is asked whatever another one was', (t) => {
   assert.ok(addedContext(codexHandoffHook.respond(firstInput, options)).includes('151k'));
   assert.ok(addedContext(codexHandoffHook.respond(secondInput, options)).includes('152k'));
 });
+
+// What a shell reads in a path the issue names, as a POSIX shell and PowerShell each take it literally: in single
+// quotes, where only an apostrophe needs more, and PowerShell reads the curly U+2018 to U+201B as one too (#730).
+const READ_BY_A_SHELL: [named: string, posix: string, powershell: string][] = [
+  ['$missing', '$missing', '$missing'],
+  ['$(mkdir PWNED)', '$(mkdir PWNED)', '$(mkdir PWNED)'],
+  ['`mkdir PWNED`', '`mkdir PWNED`', '`mkdir PWNED`'],
+  ['a space', 'a space', 'a space'],
+  ["an'apostrophe", "an'\\''apostrophe", "an''apostrophe"],
+  ['a\u2018curly', 'a\u2018curly', 'a\u2018\u2018curly'],
+  ['a\u2019curly', 'a\u2019curly', 'a\u2019\u2019curly'],
+  ['a\u201acurly', 'a\u201acurly', 'a\u201a\u201acurly'],
+  ['a\u201bcurly', 'a\u201bcurly', 'a\u201b\u201bcurly'],
+];
+
+// Codex starts the hook through the user's shell, PowerShell on Windows, so each of its lines quotes every path for its
+// own shell. The case holds each key the launch's handler has, so a line added to it is judged too. The paths are
+// node's, the hook script's and the state directory's; the script's is its checkout's, so each case loads a copy of
+// lib/ from a checkout so named.
+for (const [named, posix, powershell] of READ_BY_A_SHELL)
+  test(`each line of Codex's hand-off hook gives its shell every path as named, each holding ${named}`, async (t) => {
+    const root = realpathSync(tempDirectory.tempDirectory(t, 'gg-codex-handoff-hook-'));
+    const checkout = join(root, named);
+    cpSync(join(import.meta.dirname, '..', '..', 'lib'), join(checkout, 'lib'), { recursive: true });
+    const script = join(checkout, 'lib', 'harnesses', 'codex-keys.ts');
+    const copied = (await import(pathToFileURL(script).href)) as typeof codexKeys;
+    t.mock.property(process, 'execPath', join(checkout, 'bin', 'node'));
+    const argv = copied.handoffKeys(BUDGET, join(checkout, 'run')).flatMap((key) => ['-c', key]);
+    const line = (quoted: string) => {
+      const path = `${root.replaceAll('\\', '/')}/${quoted}`;
+      return `'${path}/bin/node' '${path}/lib/harnesses/codex-handoff-hook.ts' 150000 '${path}/run/handoff-hook'`;
+    };
+    const keys = {
+      type: 'command',
+      command: line(posix),
+      commandWindows: `& ${line(powershell)}`,
+      timeout: '30',
+    };
+    assert.deepEqual(codexHookHandlers.hookHandlers(argv), [{ event: 'PostToolUse', keys }]);
+  });
