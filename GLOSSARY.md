@@ -260,7 +260,7 @@ _Avoid_: locked file, reserved path
 A deterministic verification the orchestrator performs itself, whose result feeds an Outcome. Named kinds include
 the Red Check, the Green Check, Quality Gates, Integrity Assertions, the Findings Hash comparison and the Approval
 Admission Check. A Procedure declares its Checks as Actions, each with an id, a Check kind (`command`, `tests-fail`,
-`response` or `repeat`) and that kind's parameters; its result is the Check signal.
+`response`, `repeat` or `items-kept`) and that kind's parameters; its result is the Check signal.
 _Avoid_: gate (alone), test (when a check is meant), validation (reserved for configuration)
 
 **Red Check**:

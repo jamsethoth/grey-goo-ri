@@ -77,6 +77,8 @@ Visit with one reason, and `diagnosis` says why:
   owner before the PR is ready. Any other check you could not make stays in `checks` alone.
 - `choices`: each choice the change made that the owner may reverse, with its `evidence`, that the review has not
   listed already. A choice alone does not hold the PR back: it goes to the PR description.
+- `settled`: each item of your earlier rounds that no longer stands, by its `id`, with its `text`, its `state` (`answered` by the
+  owner, or `settled`) and `why`; empty when there is none.
 - `diagnosis`: empty unless your claim is `blocked`; then why QA cannot go on.
 
 Give each finding, question and choice an `id`, A1, A2 and on, numbered across the three lists: the owner answers

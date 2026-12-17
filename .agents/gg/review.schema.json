@@ -99,8 +99,22 @@
         "additionalProperties": false
       }
     },
+    "settled": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "text": { "type": "string" },
+          "state": { "type": "string", "enum": ["answered", "settled"] },
+          "why": { "type": "string" }
+        },
+        "required": ["id", "text", "state", "why"],
+        "additionalProperties": false
+      }
+    },
     "diagnosis": { "type": "string" }
   },
-  "required": ["claim", "reason", "summary", "definitionOfDoneMet", "redGreenEvidenceOk", "needsTest", "findings", "diagnosis", "forOwner", "choices"],
+  "required": ["claim", "reason", "summary", "definitionOfDoneMet", "redGreenEvidenceOk", "needsTest", "findings", "diagnosis", "forOwner", "choices", "settled"],
   "additionalProperties": false
 }

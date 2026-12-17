@@ -27,8 +27,10 @@ export interface BatchLists {
   findings?: object[];
   items?: object[];
   choices?: { text: string; evidence: string }[];
+  // The earlier items that no longer stand (#722).
+  settled?: { id: string; text: string; state: 'answered' | 'settled'; why: string }[];
 }
-export function numbered(prefix: string, { findings = [], items = [], choices = [] }: BatchLists) {
+export function numbered(prefix: string, { findings = [], items = [], choices = [], settled = [] }: BatchLists) {
   let count = 0;
   const number = (list: BatchList, listed: object[]): object[] =>
     listed.map((item) => {
@@ -39,5 +41,6 @@ export function numbered(prefix: string, { findings = [], items = [], choices = 
     findings: number('findings', findings),
     forOwner: number('forOwner', items),
     choices: number('choices', choices),
+    settled,
   };
 }

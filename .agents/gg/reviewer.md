@@ -62,6 +62,8 @@ major findings, the definition of done is met and the TDD evidence holds; otherw
   Definition of done line, with its `evidence`; the implementer's flagged choices and your earlier review's still open
   among them, and your own. A choice alone does not hold the PR back: it goes to the PR description, and to the
   owner's batch when a finding or question stops for one.
+- `settled`: each item of your earlier reviews that no longer stands, by its `id`, with its `text`, its `state` (`answered` by the
+  owner, or `settled`) and `why`; empty when there is none.
 - `diagnosis`: empty unless your claim is `blocked`; then why the review cannot go on.
 
 Give each finding, question and choice an `id`, R1, R2 and on, numbered across the three lists: the owner answers

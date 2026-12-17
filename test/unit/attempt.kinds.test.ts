@@ -27,6 +27,7 @@ import type * as writeAhead from '../../lib/write-ahead.ts';
 import * as approvalFlow from '../support/approval-flow.ts';
 import * as caseDatabase from '../support/case-database.ts';
 import * as exampleRun from '../support/example-run.ts';
+import * as exampleSource from '../support/example-source.ts';
 import * as support from '../support/execution-context.ts';
 import * as golden from '../support/golden.ts';
 import * as goldenRun from '../support/golden-run.ts';
@@ -260,8 +261,37 @@ async function checkBrackets(t: Parameters<typeof golden.fixture>[0], fixture: g
     });
 }
 
+// The example's Execution, its review also holding its Findings, each given an id, to an items-kept Check (#722).
+async function itemsKeptFixture(t: Parameters<typeof golden.fixture>[0]) {
+  const review = exampleRun.reviewResponse('ok', { settled: [] });
+  const fixture = await exampleRun.exampleFixture(t, {
+    responses: {
+      ...exampleRun.firstPass(),
+      [exampleRun.call('reviewer', 1, 'review')]: { files: {}, response: review },
+    },
+  });
+  golden.configure(fixture, (configured) => {
+    const schema = exampleSource.schemas()['review.schema.json']!;
+    const { findings } = schema.properties!;
+    Object.assign(findings!.items!.properties!, { id: procedures.STRING });
+    findings!.items!.required!.push('id');
+    const settled = procedures.object({ id: procedures.STRING, why: procedures.STRING });
+    Object.assign(schema.properties!, { settled: { type: 'array', items: settled } });
+    schema.required!.push('settled');
+    configured.files['review.schema.json'] = golden.sourceFile(JSON.stringify(schema));
+    configured.procedures.review!.actions.splice(3, 0, {
+      id: 'kept',
+      do: 'check',
+      kind: 'items-kept',
+      lists: [{ list: 'findings', fields: ['issue'] }],
+      settled: 'settled',
+    });
+  });
+  return fixture;
+}
+
 test('a Check opens one bracket when its kind reads the tree and none otherwise, in any recovery pass', async (t) => {
-  const example = await checkBrackets(t, await exampleRun.exampleFixture(t));
+  const example = await checkBrackets(t, await itemsKeptFixture(t));
   // green's Check fails, its recover call fixes the sum, and the Check runs again in recovery pass 1.
   const recovered = await checkBrackets(
     t,
@@ -279,6 +309,7 @@ test('a Check opens one bracket when its kind reads the tree and none otherwise,
     { place: 'green/test recovery 0', kind: 'command', brackets: 1 },
     { place: 'reviewer/review-pass recovery 0', kind: 'response', brackets: 0 },
     { place: 'reviewer/repeat recovery 0', kind: 'repeat', brackets: 0 },
+    { place: 'reviewer/kept recovery 0', kind: 'items-kept', brackets: 0 },
     { place: 'publish/test recovery 0', kind: 'command', brackets: 1 },
   ]);
   assert.deepEqual(recovered, [

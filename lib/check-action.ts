@@ -150,6 +150,8 @@ const CHECK_KINDS: Record<procedures.CheckKind, CheckKind> = {
       return { passed: !repeat, ran: false, outputs: { findingsHash: hash } };
     },
   },
+  // Stub (#722): Green compares the response with the Vertex's earlier ones through itemsKept.misses.
+  'items-kept': { tree: false, run: () => Promise.resolve({ passed: true, ran: false }) },
 };
 
 // Runs the Check on the tree it reads. A Check must leave the tree it checked as it found it (T1b).
