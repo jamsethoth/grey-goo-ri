@@ -375,6 +375,9 @@ const entered = (value: unknown): string[] => {
   return ['to', 'exhausted'].flatMap((key) => entered((value as Record<string, unknown>)[key]));
 };
 
+// An item a response gives as settled takes no answer, so a reply is not read beside it (#722).
+const asksOwner = (path: string) => !path.endsWith('.response.settled');
+
 // Each Vertex that reads an owner's decision also reads what that Approval Request showed the owner, so a reply such
 // as "apply the second" reaches its Agent beside the items it answers (#613). gg pairs the two only on a Vertex entered
 // before what the gate showed runs again (D4 A): one every route into which comes from the gate or such a Vertex, or
@@ -383,7 +386,7 @@ const entered = (value: unknown): string[] => {
 test('an owner decision is read only where it pairs with what its Approval Request showed, beside that', () => {
   const vertices = repositoryFlow.source().flows.default!.ticket.vertices;
   const sources = (vertex: repositoryFlow.RepositoryVertex | undefined) =>
-    Object.values(vertex?.inputs ?? {}).flatMap(({ from }) => [from].flat());
+    Object.values(vertex?.inputs ?? {}).flatMap(({ from }) => [from].flat().filter(asksOwner));
   const routesFrom = (name: string) =>
     [...Object.values((vertices[name]?.route ?? {}) as object), vertices[name]?.exhausted].flatMap(entered);
   const routesInto = (target: string) => Object.keys(vertices).filter((name) => routesFrom(name).includes(target));
