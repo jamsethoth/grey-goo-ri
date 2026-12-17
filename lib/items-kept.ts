@@ -59,14 +59,22 @@ function listedIn({ lists }: ItemsKept, response: unknown): Listed[] {
   return [...listed.values()];
 }
 
-// Every item the earlier responses listed, by id, in the first words it had: a later one that changed them, which the
-// Check failed, changes nothing.
+// The item of `known` that `item` lists again under a second id. Two that one response lists in the same words are two
+// places, so `known` holds earlier responses alone.
+const originalOf = (item: Listed, known: Map<string, Listed>) =>
+  known.has(item.id) ? undefined : [...known.values()].find(({ words }) => isDeepStrictEqual(words, item.words));
+
+// Every item the earlier responses listed, by id, in the first words it had: a later one that changed them or gave the
+// item a second id, which the Check failed, changes nothing.
 function firstListed(held: ItemsKept, earlier: unknown[]) {
   const first = new Map<string, Listed>();
-  for (const item of earlier.flatMap((response) => listedIn(held, response))) {
-    const seen = first.get(item.id);
-    if (seen) seen.owed ||= item.owed;
-    else first.set(item.id, item);
+  for (const response of earlier) {
+    const items = listedIn(held, response);
+    for (const item of items.filter((listed) => !originalOf(listed, first))) {
+      const seen = first.get(item.id);
+      if (seen) seen.owed ||= item.owed;
+      else first.set(item.id, item);
+    }
   }
   return first;
 }
@@ -80,12 +88,18 @@ export function misses(held: ItemsKept, response: unknown, earlier: unknown[]): 
   const open = listedIn(held, response);
   const settled = itemsAt(response, held.settled);
   const ids = [...open, ...settled].map(({ id }) => id);
-  const used = new Set([
-    ...known.keys(),
-    ...earlier.flatMap((each) => itemsAt(each, held.settled).map(({ id }) => id)),
-  ]);
+  // With a second id the Check refused, so that a later response may settle it.
+  const used = new Set(
+    earlier.flatMap((each) => [...listedIn(held, each), ...itemsAt(each, held.settled)]).map(({ id }) => id),
+  );
   const last = Math.max(0, ...[...used].map(numberOf));
 
+  const copied = open.flatMap((item) => {
+    const original = originalOf(item, known)?.id;
+    if (!original) return [];
+    if (!ids.includes(original)) return [`${original} came back as ${item.id}. Return it as ${original}.`];
+    return [`${item.id} repeats ${original}. Leave ${item.id} out or, if it is another item, say how in its words.`];
+  });
   const changed = [...known.values()].flatMap(({ id, words, shown, owed }) => {
     const now = open.find((item) => item.id === id);
     if (now && isDeepStrictEqual(now.words, words)) return [];
@@ -96,8 +110,7 @@ export function misses(held: ItemsKept, response: unknown, earlier: unknown[]): 
           `or give the new one an id that ends in a number after ${last}.`,
       ];
     if (!owed || ids.includes(id)) return [];
-    const moved = open.find((item) => !used.has(item.id) && isDeepStrictEqual(item.words, words));
-    if (moved) return [`${id} came back as ${moved.id}. Return it as ${id}.`];
+    if (open.some((item) => originalOf(item, known)?.id === id)) return [];
     return [`${id} is missing. Return it as it was, or in ${held.settled} with why: ${shown}`];
   });
   const misnumbered = [...new Set(ids)].flatMap((id) => {
@@ -108,5 +121,5 @@ export function misses(held: ItemsKept, response: unknown, earlier: unknown[]): 
     ];
   });
   const unexplained = settled.filter(({ why }) => !String(why).trim()).map(({ id }) => `${id} is settled with no why.`);
-  return [...changed, ...misnumbered, ...unexplained];
+  return [...copied, ...changed, ...misnumbered, ...unexplained];
 }

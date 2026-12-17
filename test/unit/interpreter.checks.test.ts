@@ -598,3 +598,23 @@ test('an Agent that leaves out an item only an earlier Visit than its last one s
   assert.ok(again.includes('R1 is missing.'), again);
   assert.equal(result?.outcome, 'pending', JSON.stringify(result));
 });
+
+test('a Ticket resumed after an item took a second id asks about it under its first alone', async (t) => {
+  const copy = { ...VAGUE, id: 'R5' };
+  const fixture = ticketRun(t, {
+    ...ownerBatchFlow.reviewed(1, { items: [VAGUE] }),
+    ...ownerBatchFlow.reviewed(2, { items: [copy] }),
+    ...ownerBatchFlow.reviewed(2, { items: [copy] }, 1),
+    ...ownerBatchFlow.reviewed(3, { items: [VAGUE, copy] }),
+    ...ownerBatchFlow.reviewed(3, { items: [VAGUE] }, 1),
+  });
+  await ran(fixture);
+  const stopped = await answered(fixture, 'again');
+  assert.equal(stopped.result?.outcome, 'needs-human', JSON.stringify(stopped.result));
+  const { result } = await ran(fixture, { vertex: 'review' });
+  const [, again = '(not asked again)'] = briefs(fixture, 3);
+  assert.ok(again.includes('R5 repeats R1.'), again);
+  assert.equal(result?.outcome, 'pending', JSON.stringify(result));
+  const [, batch = '(no second batch)'] = batches(fixture);
+  assert.ok(batch.includes('- R1: ') && !batch.includes('R5'), batch);
+});

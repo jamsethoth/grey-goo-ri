@@ -174,3 +174,42 @@ test('a question that comes back as a finding with its id, words and options is 
   const next = response({ findings: [finding('R1', 'Delete the empty test?', { severity: 'major' })] });
   assert.deepEqual(itemsKept.misses(HELD, next, [earlier]), []);
 });
+
+test('an item a rejected response gave a second id is asked for under its first id alone', () => {
+  const first = response({ forOwner: [asked('R1', 'Which bound?')] });
+  const rejected = response({ forOwner: [asked('R5', 'Which bound?')] });
+  const misses = (...ids: string[]) =>
+    itemsKept.misses(HELD, response({ forOwner: ids.map((id) => asked(id, 'Which bound?')) }), [first, rejected]);
+  assert.deepEqual(
+    [misses('R1', 'R5'), misses('R5'), misses('R1')],
+    [
+      ['R5 repeats R1. Leave R5 out or, if it is another item, say how in its words.'],
+      ['R1 came back as R5. Return it as R1.'],
+      [],
+    ],
+  );
+});
+
+test('a new item in the words of an earlier one is a miss, though the earlier one is open or settled', () => {
+  const earlier = response({ findings: [finding('R1', 'no test')] });
+  const open = response({ findings: [finding('R1', 'no test'), finding('R2', 'no test')] });
+  const closed = response({ findings: [finding('R2', 'no test')], settled: [settled('R1')] });
+  const repeats = ['R2 repeats R1. Leave R2 out or, if it is another item, say how in its words.'];
+  assert.deepEqual(
+    [open, closed].map((next) => itemsKept.misses(HELD, next, [earlier])),
+    [repeats, repeats],
+  );
+});
+
+test('two items one response first lists in the same words are two items', () => {
+  const twice = response({ findings: [finding('R1', 'no test'), finding('R2', 'no test', { file: 'lib/sum.mjs' })] });
+  assert.deepEqual(itemsKept.misses(HELD, twice, [twice]), []);
+});
+
+// The second id may be lower than the last number used, which a new item's may not.
+test('a second id only a rejected response gave may be settled', () => {
+  const first = response({ forOwner: [asked('R7', 'Which bound?')] });
+  const rejected = response({ forOwner: [asked('R5', 'Which bound?')] });
+  const next = response({ forOwner: [asked('R7', 'Which bound?')], settled: [settled('R5', 'It is R7.')] });
+  assert.deepEqual(itemsKept.misses(HELD, next, [first, rejected]), []);
+});

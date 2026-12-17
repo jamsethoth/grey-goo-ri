@@ -162,18 +162,18 @@ node bin/gg.ts run <ticket>
 When it prints no `gg work approve` line, the Ticket no longer waits for an answer: go back to step 1.
 
 **At `owner-review`, carry the owner's earlier answers.** An item keeps its id and its words in every batch of the
-Ticket. When the owner answered an earlier batch in this session and gg dropped that request without taking the answer,
-as after step 2's merge or when step 6 found it retired, an item the new batch shows under the same id, in the same
-words and with the same options keeps the latest answer they gave it. An `accept` of the whole batch answers each of its
-items. An item under a "Settled" heading takes no answer. Then:
+Ticket. When the owner answered an earlier batch in this session, an item the new batch shows under the same id, in the
+same words and with the same options keeps the latest answer they gave it. That holds when gg dropped that request
+without taking the answer, as after step 2's merge or when step 6 found it retired, and when gg took the answer. An
+`accept` of the whole batch answers each of its items. An item under a "Settled" heading takes no answer. Then:
 
 - **Some items have no answer yet:** show the request whole, say which items keep which answer, and ask only about the
   others.
 - **Each item has one:** do not ask. Go on to step 4 and post at once, then tell the owner which request their earlier
   answer went to, and that it held nothing new.
 
-With none of their words for the earlier batch in this session, ask about every item. An answer that gg took is not
-carried: when its item is open again, ask.
+With none of their words for the earlier batch in this session, ask about every item. An item that gg says a reply left
+out has no answer yet.
 
 Then wait, unless each item has its answer. Answer the owner's questions about the request here, reading the code or the
 PR as needed. None of that conversation is posted.
