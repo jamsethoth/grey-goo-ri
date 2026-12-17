@@ -29,7 +29,7 @@ The questions you asked:
 {{#inputs.earlier.questions}}
 - {{id}}: {{text}}
 {{#options}}
-  - {{id}}: {{text}}
+  - {{id}}: {{text}} (cost: {{cost}}; probe: {{probe}})
 {{/options}}
 {{/inputs.earlier.questions}}
 {{/inputs.earlier}}

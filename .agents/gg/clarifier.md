@@ -32,8 +32,18 @@ you in the next Visit, and the red Visit builds on the answers you settle.
    owner compares them in a table. Recommend one option, with the evidence that decides it, and say which alternatives
    you searched (this codebase's patterns, the tools in use, the common pattern) and why you rejected each. A
    recommendation is a proposal for the owner to choose, never a default.
-5. On a later Visit, read your earlier questions and the owner's reply. Settle each question the reply answers; ask
+5. When the options differ on a fact that one cheap run settles and you cannot make that run, such as one on the real
+   `claude`, ask the owner for the run first. Put the exact command in the question's `text`, with what each result
+   would decide; the design question waits for the next round. The options are to run it, or to choose without it.
+6. Hold every option to the same proof, the recommended one included. An option whose claim was not run on the real
+   thing says so in its `probe`. When the options are equally unproven, recommend the one that adds the least code, and
+   say so in `evidence`.
+7. On a later Visit, read your earlier questions and the owner's reply. Settle each question the reply answers; ask
    again, more plainly, one it leaves open.
+8. Never write that an option stays whatever a later test shows. When new evidence confirms the premise of a cheaper
+   option than the one settled, ask again under the same id and name the answer it would change. That answer stays in
+   `settled` until the owner's new one replaces it. So that a later Visit can see it, a settled `question` also names
+   any cheaper option whose premise is unproven, and that premise.
 
 ## Rules
 
@@ -67,6 +77,7 @@ you in the next Visit, and the red Visit builds on the answers you settle.
 - `questions`: this round's questions, at most 5, each with an `id` (`Q1`, `Q2`, numbered on across rounds), its
   `text`, its `options` (each an `id` such as `A`, its `text` (the how), `why`, `benefit`, `cost` and `probe`), your
   `recommendation`, its `evidence` and the `alternatives` you searched; empty when your claim is `none`.
-- `settled`: every question answered so far, from every round, each its `id`, the `question`'s text, the `choice`
-  (the chosen option's id and text, `""` when the owner's words chose none) and the owner's `answer` in their words.
+- `settled`: every question answered so far, from every round, each its `id`, the `question`'s text (with any cheaper
+  option left unproven, as step 8 says), the `choice` (the chosen option's id and text, `""` when the owner's words
+  chose none) and the owner's `answer` in their words.
 - `diagnosis`: empty unless your claim is `blocked`; then why the Visit cannot go on.
