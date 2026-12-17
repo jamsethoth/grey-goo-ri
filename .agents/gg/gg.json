@@ -187,8 +187,8 @@
     "review": {
       "access": "read-only",
       "claimTokens": {
-        "ok": { "requires": [] },
-        "changes": { "requires": [] },
+        "ok": { "requires": ["items-kept"] },
+        "changes": { "requires": ["items-kept"] },
         "blocked": { "stop": true, "comment": "blocked.md" }
       },
       "actions": [
@@ -200,11 +200,19 @@
             { "none": "findings", "where": { "severity": ["blocker", "major"] } }
           ] },
         { "id": "repeat", "do": "check", "kind": "repeat", "list": "response.findings", "fields": ["file", "severity", "issue"] },
+        { "id": "items-kept", "do": "check", "kind": "items-kept",
+          "lists": [
+            { "list": "findings", "fields": ["issue", "options"], "where": { "severity": "minor" } },
+            { "list": "forOwner", "fields": ["text", "options"] },
+            { "list": "choices", "fields": ["text", "options"] }
+          ],
+          "settled": "settled" },
         { "id": "comment", "do": "comment", "target": "pr", "body": "review-comment.md" },
         { "id": "pr", "do": "pr-upsert", "body": "pr-body.md",
           "with": { "report": "inputs.report", "red": "inputs.red", "green": "inputs.green", "redReport": "inputs.redReport",
             "choices": "review.response.choices", "qaChoices": "inputs.qa.choices" } }
       ],
+      "recover": { "max": 1, "brief": "recover.md" },
       "passed": [
         { "when": { "claim": "ok", "check.review-pass": "passed" }, "outcome": "ok" },
         { "when": { "claim": "changes", "check.repeat": "failed" }, "outcome": "repeat" },
@@ -212,6 +220,7 @@
         { "when": { "claim": "changes", "check.repeat": "passed", "response.needsTest": true }, "outcome": "retest" },
         { "when": { "claim": "ok", "check.review-pass": "failed", "check.repeat": "passed", "response.needsTest": true }, "outcome": "retest" }
       ],
+      "failed": [{ "when": { "check.items-kept": "failed" }, "outcome": "items-lost" }],
       "otherwise": "changes",
       "stopped": [
         { "when": { "response.reason": "misscoped" }, "outcome": "misscoped" }
@@ -221,16 +230,24 @@
       "access": "read-only",
       "scratch": true,
       "claimTokens": {
-        "ok": { "requires": [] },
-        "changes": { "requires": [] },
+        "ok": { "requires": ["items-kept"] },
+        "changes": { "requires": ["items-kept"] },
         "blocked": { "stop": true, "comment": "blocked.md" }
       },
       "actions": [
         { "id": "qa", "do": "agent", "brief": "qa.md", "schema": "qa.schema.json" },
         { "id": "qa-pass", "do": "check", "kind": "response", "none": "findings", "where": { "severity": ["blocker", "major"] } },
         { "id": "repeat", "do": "check", "kind": "repeat", "list": "response.findings", "fields": ["file", "severity", "issue"] },
+        { "id": "items-kept", "do": "check", "kind": "items-kept",
+          "lists": [
+            { "list": "findings", "fields": ["issue", "options"], "where": { "severity": "minor" } },
+            { "list": "forOwner", "fields": ["text", "options"] },
+            { "list": "choices", "fields": ["text", "options"] }
+          ],
+          "settled": "settled" },
         { "id": "comment", "do": "comment", "target": "pr", "body": "qa-comment.md" }
       ],
+      "recover": { "max": 1, "brief": "recover.md" },
       "passed": [
         { "when": { "claim": "changes", "check.repeat": "failed" }, "outcome": "repeat" },
         { "when": { "claim": "changes", "check.repeat": "passed" }, "outcome": "changes" },
@@ -239,6 +256,7 @@
         { "when": { "claim": "ok", "check.qa-pass": "passed", "response.findings.length": 0, "response.forOwner.length": 0,
           "inputs.findings.length": 0, "inputs.items.length": 0 }, "outcome": "ok" }
       ],
+      "failed": [{ "when": { "check.items-kept": "failed" }, "outcome": "items-lost" }],
       "otherwise": "batch",
       "stopped": [
         { "when": { "response.reason": "misscoped" }, "outcome": "misscoped" }
@@ -265,7 +283,7 @@
   },
   "flows": {
     "default": {
-      "actionCap": 310,
+      "actionCap": 410,
       "ticket": {
         "entry": "baseline",
         "routes": {
@@ -446,7 +464,9 @@
               "qaFindings": { "from": "qa.qa.response.findings" },
               "qaItems": { "from": "qa.qa.response.forOwner" },
               "choices": { "from": "reviewer.review.response.choices" },
-              "qaChoices": { "from": "qa.qa.response.choices" }
+              "qaChoices": { "from": "qa.qa.response.choices" },
+              "settled": { "from": "reviewer.review.response.settled" },
+              "qaSettled": { "from": "qa.qa.response.settled" }
             },
             "route": { "apply": "apply-decisions", "accept": "publish" }
           },

@@ -25,6 +25,18 @@ Fix:
 
 _No findings._
 {{/review.response.findings}}
+{{#review.response.settled.length}}
+
+**Settled since an earlier review**
+{{/review.response.settled.length}}
+{{#review.response.settled}}
+
+**{{id}} {{state}}**
+```
+{{text}}
+Why: {{why}}
+```
+{{/review.response.settled}}
 
 Verdict: {{review.response.claim}}
 

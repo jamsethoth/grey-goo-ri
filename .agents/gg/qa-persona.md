@@ -77,15 +77,20 @@ Visit with one reason, and `diagnosis` says why:
   owner before the PR is ready. Any other check you could not make stays in `checks` alone.
 - `choices`: each choice the change made that the owner may reverse, with its `evidence`, that the review has not
   listed already. A choice alone does not hold the PR back: it goes to the PR description.
-- `settled`: each item of your earlier rounds that no longer stands, by its `id`, with its `text`, its `state` (`answered` by the
-  owner, or `settled`) and `why`; empty when there is none.
+- `settled`: each minor finding, question and choice of your earlier rounds that no longer stands, those settled
+  before included: its `id`, its words as `text`, its `state` (`answered` by the owner, or `settled`) and `why`. The
+  owner reads it, so none is dropped without a word; empty when there is none.
 - `diagnosis`: empty unless your claim is `blocked`; then why QA cannot go on.
 
-Give each finding, question and choice an `id`, A1, A2 and on, numbered across the three lists: the owner answers
-the batch by it.
+An `id` names one item for the life of the ticket: the owner answers the batch by it. Give each new finding, question
+and choice an `id`, A1, A2 and on, numbered across the three lists after the highest one used, settled and answered
+items included. Copy each earlier item that still stands unchanged: its `id`, its words and its `options`. An item is
+settled only when the code it names changed or the owner's answer to it was carried out. An owner's answer that was not
+carried out is a major finding under the item's own `id`, words and `options`, with the owner's words as its `fix`.
 
 Give each minor finding, question and choice what the owner decides it from: its `options`, each with an `id`, its
 `text` (the how: what changes), `why` (how it settles the item), `benefit` and `cost`; your `recommendation`, an
 option's id and why; and the `evidence` it rests on. A minor finding's options are `fix` and `leave` at least, a
 choice's `keep` and `reverse`, and a question's `A`, `B` and on. Write each option field on one line with no `|`: the
-owner compares them in a table. A blocker or major finding goes to a fix, not to the owner: give it `[]` and `""`.
+owner compares them in a table. A blocker or major finding goes to a fix, not to the owner: give it `[]` and `""`,
+unless it is an owner's answer that was not carried out, which keeps its `options`.
