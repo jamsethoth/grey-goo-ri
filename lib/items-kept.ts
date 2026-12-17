@@ -113,11 +113,15 @@ export function misses(held: ItemsKept, response: unknown, earlier: unknown[]): 
     if (open.some((item) => originalOf(item, known)?.id === id)) return [];
     return [`${id} is missing. Return it as it was, or in ${held.settled} with why: ${shown}`];
   });
+  // An open item under an id that no item had is new, though an earlier response used the id: as a second id the Check
+  // refused, or in the settled list alone.
+  const isNew = (id: string) =>
+    !used.has(id) || open.some((item) => item.id === id && !known.has(id) && !originalOf(item, known));
   const misnumbered = [...new Set(ids)].flatMap((id) => {
     const times = ids.filter((other) => other === id).length;
     return [
       ...(times > 1 ? [`${id} is listed ${times} times. List it once.`] : []),
-      ...(!used.has(id) && numberOf(id) <= last ? [`${id} is new, so its id must end in a number after ${last}.`] : []),
+      ...(isNew(id) && numberOf(id) <= last ? [`${id} is new, so its id must end in a number after ${last}.`] : []),
     ];
   });
   const unexplained = settled.filter(({ why }) => !String(why).trim()).map(({ id }) => `${id} is settled with no why.`);
