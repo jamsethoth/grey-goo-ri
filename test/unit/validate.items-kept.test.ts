@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as procedures from '../../lib/procedures.ts';
 import * as exampleSource from '../support/example-source.ts';
-import * as procedureActions from '../support/procedure-actions.ts';
 
 // An items-kept Check's declaration (#722 Q1 A), typed against the response schema as a response Check's is: the lists
 // it holds, the fields that are an item's words, and the list of what is settled.
@@ -30,7 +29,7 @@ function firedBy(keys: Record<string, unknown>, files = schemasWith()) {
   const source = exampleSource.config();
   const kept = { id: 'repeat', do: 'check', kind: 'items-kept', lists: [HELD], settled: 'settled', ...keys };
   const declared = Object.fromEntries(Object.entries(kept).filter(([, value]) => value !== undefined));
-  procedureActions.replaceAction<{ id: string }>(source.procedures.review, 'repeat', declared as { id: string });
+  exampleSource.putAt(source.procedures.review.actions, ['2'], declared);
   return exampleSource.firedRules(exampleSource.check(source, files).errors);
 }
 const KEPT_AT = 'procedures.review.actions[2]';
