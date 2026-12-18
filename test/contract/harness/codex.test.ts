@@ -10,6 +10,7 @@ import * as briefs from '../../../lib/briefs.ts';
 import * as codex from '../../../lib/harnesses/codex.ts';
 import * as codexDoctor from '../../../lib/harnesses/codex-doctor.ts';
 import * as contract from '../../../lib/harnesses/contract.ts';
+import * as caseTimeout from '../../support/case-timeout.ts';
 import * as codexHookHandlers from '../../support/codex-hook-handlers.ts';
 import * as codexOverFakeCli from '../../support/codex-over-fake-cli.ts';
 import * as codexPluginHome from '../../support/codex-plugin-home.ts';
@@ -667,20 +668,22 @@ test('interactiveArgs and metrics throw not implemented until their slices', (t)
 const SMALL_BUDGET = 1000;
 
 // A call of an Agent with a contextBudget over the fake replaying hooks-on, the recorded call whose hooks fired under
-// exec: what it reported, and the PostToolUse hooks its launch installs.
-async function budgetedCall(t: TestContext) {
+// exec, its Run directory named as given: what it reported, and the PostToolUse hooks its launch installs.
+async function budgetedCall(t: TestContext, runDirectoryName = 'run') {
   const fake = fakeCli(t, { scenario: 'hooks-on' });
+  const runDirectory = join(fake.runDirectory, '..', runDirectoryName);
+  mkdirSync(runDirectory, { recursive: true });
   const sent = codexCall(fake);
   const agent = { ...(sent.agent as Record<string, unknown>), contextBudget: SMALL_BUDGET };
   const { result } = await fake.harness.run(
-    codexCall(fake, { agent, tools: fake.harness.resolveTools(agent) }),
+    codexCall(fake, { agent, runDirectory, tools: fake.harness.resolveTools(agent) }),
     hooksOf(),
   );
   const [launched] = fake.calls();
   const postToolUse = codexHookHandlers
     .hookHandlers(launched?.argv ?? [])
     .filter(({ event }) => event === 'PostToolUse');
-  return { fake, result, argv: launched?.argv ?? [], postToolUse };
+  return { fake, runDirectory, result, argv: launched?.argv ?? [], postToolUse };
 }
 
 // The hook input a PostToolUse sends, with the keys hooks-on's hook log shows, for the thread and rollout the call
@@ -700,21 +703,29 @@ const postToolUseInput = (result: { sessionId: unknown; transcriptPath: unknown 
     tool_use_id: 'call-1',
   });
 
-// A hook's command run as Codex starts one, through a shell, since the command is a shell command line: sh -c on POSIX,
-// and on win32 ComSpec's /c, the shell Codex's binary names. unverified: which shell Codex 0.171 starts commandWindows
-// in on win32; the owner's gg doctor --probe run before merge checks the hook under the real CLI (Q2 A).
-function runHook(command: string, input: string, cwd: string) {
-  const win32 = process.platform === 'win32';
-  return spawnSync(
-    win32 ? (process.env.ComSpec ?? 'cmd.exe') : '/bin/sh',
-    win32 ? ['/d', '/s', '/c', `"${command}"`] : ['-c', command],
-    { cwd, input, encoding: 'utf8', timeout: 30_000, windowsVerbatimArguments: win32 },
-  );
+// The shells a hook's line may start in here, the likeliest first: on win32 Codex takes PowerShell 7, else Windows
+// PowerShell (its 0.171 source, and one real call that started pwsh, #730 Q1); elsewhere the user's shell.
+const WIN32 = process.platform === 'win32';
+const WINDOWS_POWERSHELL = join(
+  process.env.SystemRoot ?? 'C:/Windows',
+  'System32/WindowsPowerShell/v1.0/powershell.exe',
+);
+const HOOK_SHELLS = WIN32 ? ['pwsh', WINDOWS_POWERSHELL] : ['/bin/sh'];
+
+// The line of the hook's two that Codex starts on this platform, in `shell`, with the arguments Codex gives it.
+function runHook(shell: string, keys: Record<string, string> | undefined, input: string, cwd: string) {
+  const line = keys?.[WIN32 ? 'commandWindows' : 'command'] ?? '';
+  return spawnSync(shell, WIN32 ? ['-NoProfile', '-Command', line] : ['-c', line], {
+    cwd,
+    input,
+    encoding: 'utf8',
+    timeout: caseTimeout.CASE_TIMEOUT_MS,
+  });
 }
 
 // What the hook printed for Codex to add to the agent's context.
 function addedContext(ran: ReturnType<typeof spawnSync>) {
-  assert.equal(ran.status, 0, `the hook exits 0: ${String(ran.stderr)}`);
+  assert.equal(ran.status, 0, `the hook exits 0: ${ran.error?.message ?? String(ran.stderr)}`);
   const said = JSON.parse(String(ran.stdout)) as {
     hookSpecificOutput?: { hookEventName?: string; additionalContext?: string };
   };
@@ -729,20 +740,23 @@ test("past its context budget a Codex Agent's hook asks for a hand-off", async (
   assert.ok(codexHookHandlers.overrides(argv).includes('features.hooks=true'), JSON.stringify(argv));
   assert.ok(argv.includes('--dangerously-bypass-hook-trust'), JSON.stringify(argv));
   assert.equal(postToolUse.length, 1, JSON.stringify(argv));
-  const command = postToolUse[0]!.keys[process.platform === 'win32' ? 'commandWindows' : 'command'] ?? '';
-  const text = addedContext(runHook(command, postToolUseInput(result, fake.cwd), fake.cwd));
+  const input = postToolUseInput(result, fake.cwd);
+  const text = addedContext(runHook(HOOK_SHELLS[0]!, postToolUse[0]!.keys, input, fake.cwd));
   assert.ok(text.includes('"handed-off"'), `it names the Claim token: ${text}`);
   assert.ok(text.includes(`"${briefs.HANDOFF_NOTE}"`), `it names the note field: ${text}`);
   assert.ok(text.includes('13k'), `it gives the latest request's context: ${text}`);
 });
 
-// Request 3.2: commandWindows is required for any hook on win32, and it runs there from a worktree whose path holds a
-// space, as every path the fake gives does.
-test("the hook's win32 command runs", { skip: process.platform !== 'win32' && 'win32 only' }, async (t) => {
-  const { fake, result, postToolUse } = await budgetedCall(t);
-  const commandWindows = postToolUse[0]?.keys.commandWindows;
-  assert.ok(commandWindows, `the hook has a commandWindows: ${JSON.stringify(postToolUse)}`);
-  assert.ok(fake.cwd.includes(' '));
-  const text = addedContext(runHook(commandWindows, postToolUseInput(result, fake.cwd), fake.cwd));
-  assert.ok(text.includes('"handed-off"'), text);
-});
+// Everything the issue names that a shell reads in a path, with one of the curly apostrophes PowerShell takes for a
+// quote. The hook keeps its state under the Run directory, so its step file shows how the path arrived (#730).
+const READ_BY_A_SHELL = "a b's\u2019 $missing $(mkdir PWNED) `mkdir PWNED`";
+
+for (const shell of HOOK_SHELLS)
+  test(`the hook runs in ${basename(shell)} with its state directory as named, running nothing in it`, async (t) => {
+    const { fake, runDirectory, result, postToolUse } = await budgetedCall(t, READ_BY_A_SHELL);
+    const text = addedContext(runHook(shell, postToolUse[0]?.keys, postToolUseInput(result, fake.cwd), fake.cwd));
+    assert.ok(text.includes('"handed-off"'), text);
+    const kept = join(runDirectory, 'handoff-hook');
+    assert.deepEqual(existsSync(kept) && readdirSync(kept), [`${String(result.sessionId)}.step`], kept);
+    assert.equal(existsSync(join(fake.cwd, 'PWNED')), false, 'the path ran as a command');
+  });

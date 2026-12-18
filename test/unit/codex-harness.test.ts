@@ -64,8 +64,9 @@ const recordedProfile = (name: string) =>
 
 // --- The declaration
 
-test('the launch profile is codex-exec at version 3', () => {
-  assert.deepEqual(codex.launchProfile, { name: 'codex-exec', version: 3 });
+// The hand-off hook's lines are quoted for the shell each starts in, which changes a budgeted call's argv (#730).
+test('the launch profile is codex-exec at version 4', () => {
+  assert.deepEqual(codex.launchProfile, { name: 'codex-exec', version: 4 });
 });
 
 // A field not shown exact is unsupported, and hint only where something real reaches the call (Q15 A): skills reach

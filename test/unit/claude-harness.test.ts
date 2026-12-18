@@ -186,15 +186,17 @@ test('contextBudget sets --autocompact above it', () => {
   assert.ok(Number(autocompact) > 100000, `--autocompact ${autocompact}`);
 });
 
-// The commands of the PostToolUse hooks gg's settings file installs for a launch.
+// The PostToolUse hooks gg's settings file installs for a launch, each its command and arguments on one line.
 function postToolUseHooks(launch: claude.Launch): string[] {
   settingsOf(launch);
   const path = flagValue(launch.argv, '--settings')!;
   const { hooks } = JSON.parse(launch.files[path]!) as {
-    hooks?: { PostToolUse?: { hooks?: { type?: string; command?: string }[] }[] };
+    hooks?: { PostToolUse?: { hooks?: { type?: string; command?: string; args?: string[] }[] }[] };
   };
   return (hooks?.PostToolUse ?? []).flatMap((matcher) =>
-    (matcher.hooks ?? []).map((hook) => (hook.type === 'command' ? (hook.command ?? '') : `${hook.type} hook`)),
+    (matcher.hooks ?? []).map(({ type, command, args = [] }) =>
+      type === 'command' ? [command, ...args].join(' ') : `${type} hook`,
+    ),
   );
 }
 
@@ -657,9 +659,9 @@ test('a read-only call with a scratch directory may edit and write only there, u
 });
 
 // A scratch call adds to the argv and the settings file, so the profile the Config Hash pins moves (ADR 0039 point 6).
-// The rename rule changes the settings file, which moves it again (#724).
-test('the launch profile is claude-headless at version 5', () => {
-  assert.deepEqual(claude.launchProfile, { name: 'claude-headless', version: 5 });
+// The rename rule changes the settings file, which moves it again (#724), as the hand-off hook's arguments do (#730).
+test('the launch profile is claude-headless at version 6', () => {
+  assert.deepEqual(claude.launchProfile, { name: 'claude-headless', version: 6 });
 });
 
 // --- Renames (#724)

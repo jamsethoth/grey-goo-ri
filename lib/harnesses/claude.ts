@@ -21,7 +21,7 @@ export const name = 'claude';
 
 // The launch profile the Config Hash pins: its name and version (request 3.2, decision 8 of #424). A change to the
 // argv, environment or settings file launchArgs builds bumps the version.
-export const launchProfile = { name: 'claude-headless', version: 5 };
+export const launchProfile = { name: 'claude-headless', version: 6 };
 
 // Decision 1 of #424, with the reporting the recordings showed (#425). No profile turns Claude's sandbox on, so every
 // platform runs in Trusted-Command Mode (ADR 0025).

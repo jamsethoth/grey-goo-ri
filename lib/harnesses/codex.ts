@@ -26,7 +26,7 @@ export const name = 'codex';
 
 // The launch profile the Config Hash pins: its name and version (ADR 0031). A change to the argv or environment of a
 // call this version admits bumps the version; argv added for an Agent it refused at preflight does not (ADR 0033).
-export const launchProfile: runContext.LaunchProfile = { name: 'codex-exec', version: 3 };
+export const launchProfile: runContext.LaunchProfile = { name: 'codex-exec', version: 4 };
 
 // The Capabilities #479's recordings show, a field not shown exact unsupported (Q15 A, ADR 0031 point 5). The call runs
 // in Codex's own sandbox, which is its confinement.
