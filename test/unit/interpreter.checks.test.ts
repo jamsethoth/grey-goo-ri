@@ -21,6 +21,7 @@ import {
   tddTrace,
 } from '../support/golden-run.ts';
 import * as keys from '../support/keys.ts';
+import * as ownerBatchFlow from '../support/owner-batch-flow.ts';
 import { actionById } from '../support/procedure-actions.ts';
 import { MAJOR, fixed, review, reviewFixture, reviewed, runReviewFlow } from '../support/review-flow.ts';
 import { answerAll, answerCommand, editRuns, type SuiteRun } from '../support/suite-runs.ts';
@@ -540,4 +541,80 @@ test('a pass with unconfirmed cleanup is not saved for reuse', async (t) => {
   assert.equal(outcome, 'pending');
   const { tree } = fixture.executionRecord.visitState!.checks.get('test')!;
   assert.equal(stateDatabase.reusablePass(fixture.commonDir, tree!, 'npm test'), null);
+});
+
+// #722 Q1 A: an items-kept Check holds an Agent's items across its Vertex's Visits, as any Check a Claim requires: a
+// miss takes the Procedure's one recovery pass, and a second one ends the Visit.
+const { answered, batches, briefs, ran, ticketRun } = ownerBatchFlow;
+const VAGUE = { id: 'R1', text: 'The name add is vague.' };
+const NAN = { id: 'R2', text: 'Should add reject NaN?' };
+const RENAMED = { id: 'R1', why: 'It was renamed.' };
+// The first item is gone and the second moved up, as on #694.
+const RENUMBERED = { items: [{ ...NAN, id: 'R1' }] };
+
+test('an Agent that renumbers the items of its last Visit is asked again with each miss, and goes on', async (t) => {
+  const fixture = ticketRun(t, {
+    ...ownerBatchFlow.reviewed(1, { items: [VAGUE, NAN] }),
+    ...ownerBatchFlow.reviewed(2, RENUMBERED),
+    ...ownerBatchFlow.reviewed(2, { items: [NAN], settled: [RENAMED] }, 1),
+  });
+  await ran(fixture);
+  const { result } = await answered(fixture, 'again');
+  const [, again = '(not asked again)', ...more] = briefs(fixture, 2);
+  assert.ok(again.includes('R1 is not as it was.'), again);
+  assert.ok(again.includes('R2 is missing.'), again);
+  assert.equal(more.length, 0, 'it is asked again once');
+  assert.equal(result?.outcome, 'pending', JSON.stringify(result));
+  const [, batch = '(no second batch)'] = batches(fixture);
+  assert.ok(batch.includes('- R2: Should add reject NaN?'), batch);
+});
+
+test('an Agent that renumbers its items again when asked stops the Ticket, with each miss on it', async (t) => {
+  const fixture = ticketRun(t, {
+    ...ownerBatchFlow.reviewed(1, { items: [VAGUE, NAN] }),
+    ...ownerBatchFlow.reviewed(2, RENUMBERED),
+    ...ownerBatchFlow.reviewed(2, RENUMBERED, 1),
+  });
+  await ran(fixture);
+  const { result } = await answered(fixture, 'again');
+  assert.equal(briefs(fixture, 2).length, 2, 'it is asked again once');
+  assert.equal(result?.outcome, 'needs-human', JSON.stringify(result));
+  assert.equal(batches(fixture).length, 1, 'the renumbered batch is not posted');
+  const stop = fixture.comments().at(-1) ?? '(no comment)';
+  assert.ok(stop.includes('R1 is not as it was.') && stop.includes('R2 is missing.'), stop);
+});
+
+test('an Agent that leaves out an item only an earlier Visit than its last one settled is asked again', async (t) => {
+  const fixture = ticketRun(t, {
+    ...ownerBatchFlow.reviewed(1, { items: [VAGUE] }),
+    ...ownerBatchFlow.reviewed(2, { items: [NAN], settled: [RENAMED] }),
+    ...ownerBatchFlow.reviewed(3, { items: [NAN] }),
+    ...ownerBatchFlow.reviewed(3, { items: [NAN], settled: [RENAMED] }, 1),
+  });
+  await ran(fixture);
+  await answered(fixture, 'again');
+  const { result } = await answered(fixture, 'again');
+  const [, again = '(not asked again)'] = briefs(fixture, 3);
+  assert.ok(again.includes('R1 is missing.'), again);
+  assert.equal(result?.outcome, 'pending', JSON.stringify(result));
+});
+
+test('a Ticket resumed after an item took a second id asks about it under its first alone', async (t) => {
+  const copy = { ...VAGUE, id: 'R5' };
+  const fixture = ticketRun(t, {
+    ...ownerBatchFlow.reviewed(1, { items: [VAGUE] }),
+    ...ownerBatchFlow.reviewed(2, { items: [copy] }),
+    ...ownerBatchFlow.reviewed(2, { items: [copy] }, 1),
+    ...ownerBatchFlow.reviewed(3, { items: [VAGUE, copy] }),
+    ...ownerBatchFlow.reviewed(3, { items: [VAGUE] }, 1),
+  });
+  await ran(fixture);
+  const stopped = await answered(fixture, 'again');
+  assert.equal(stopped.result?.outcome, 'needs-human', JSON.stringify(stopped.result));
+  const { result } = await ran(fixture, { vertex: 'review' });
+  const [, again = '(not asked again)'] = briefs(fixture, 3);
+  assert.ok(again.includes('R5 repeats R1.'), again);
+  assert.equal(result?.outcome, 'pending', JSON.stringify(result));
+  const [, batch = '(no second batch)'] = batches(fixture);
+  assert.ok(batch.includes('- R1: ') && !batch.includes('R5'), batch);
 });

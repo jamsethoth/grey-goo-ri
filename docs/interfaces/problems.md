@@ -198,7 +198,7 @@ The rule each code names, and its severity: an error unless the row says "(warni
 | `malformed-claim-token` | a Claim token is not of its declared shape |
 | `malformed-recover` | `recover` is not `{ max, brief }` |
 | `malformed-reply-check` | an await-approval's `reply` is not `{ ids, outcomes }`: non-empty lists, each entry once, of paths into `inputs` and of its Decisions, each path reading a list of objects with a string `id` |
-| `needs-agent-action` | what reads or serves the agent Action (a `commit` carrying its summary, `recover`, a `response` Check, `scratch`) is in a Procedure that has none |
+| `needs-agent-action` | what reads or serves the agent Action (a `commit` carrying its summary, `recover`, a `response` or `items-kept` Check, `scratch`) is in a Procedure that has none |
 | `pr-ready-without-checks` | `pr-ready` publishes under a Claim token that requires no Check |
 | `repeated-action-id` | an Action id is repeated in a Procedure |
 | `repeated-decision` | a Decision is repeated |
@@ -216,7 +216,7 @@ The rule each code names, and its severity: an error unless the row says "(warni
 | `reference-into-list` | a reference path reads into a list's items |
 | `source-types-differ` | an input's sources have different types |
 | `undefined-reference` | a reference path reads a field nothing defines |
-| `unknown-item-field` | a `where` names a field a list's items do not have |
+| `unknown-item-field` | a `where`, a Check's `fields`, or an `id` or `why` a Check reads, names a field a list's items do not have |
 | `condition-value-mismatch` | a condition's value does not fit its field's type |
 | `invalid-condition-field` | a condition names a field of a type it cannot test |
 | `malformed-all-of` | `allOf` is not a non-empty list of conditions, alone |

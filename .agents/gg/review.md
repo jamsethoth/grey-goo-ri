@@ -49,7 +49,8 @@ hold the change to them.
 {{#inputs.report.forOwner.length}}
 
 ## Items the implementer flagged for the owner
-Copy each one the diff still leaves open, a question into your `forOwner` and a choice into your `choices`:
+Copy each one the diff still leaves open, a question into your `forOwner` and a choice into your `choices`, unless an
+item of yours or of QA's, open or settled, already covers it:
 {{/inputs.report.forOwner.length}}
 {{#inputs.report.forOwner}}
 - {{kind}}: {{text}}
@@ -57,21 +58,40 @@ Copy each one the diff still leaves open, a question into your `forOwner` and a 
 {{/inputs.report.forOwner}}
 {{#inputs.earlier}}
 
-## Items left for the owner by your earlier review
-Restate in your `forOwner` or `choices` each item below that neither the owner's reply nor the diff has settled.
+## Your earlier review
+Each item it gave, whole. Copy or settle each one as the rules on an `id` below say:
 {{/inputs.earlier}}
+{{#inputs.earlier.findings}}
+- {{id}} {{severity}} in {{file}}: {{issue}}
+  Fix: {{fix}}
+  Evidence: {{evidence}}
+  Options: {{options}}
+  Recommended: {{recommendation}}
+{{/inputs.earlier.findings}}
 {{#inputs.earlier.forOwner}}
 - {{id}} {{kind}}: {{text}}
   Evidence: {{evidence}}
+  Options: {{options}}
+  Recommended: {{recommendation}}
 {{/inputs.earlier.forOwner}}
 {{#inputs.earlier.choices}}
 - {{id}} choice: {{text}}
   Evidence: {{evidence}}
+  Options: {{options}}
+  Recommended: {{recommendation}}
 {{/inputs.earlier.choices}}
+{{#inputs.earlier.settled.length}}
+
+Already settled, to repeat in your `settled`:
+{{/inputs.earlier.settled.length}}
+{{#inputs.earlier.settled}}
+- {{id}} {{state}}: {{text}} Why: {{why}}
+{{/inputs.earlier.settled}}
 {{#inputs.qa}}
 
 ## The last QA round
 Claim {{inputs.qa.claim}}: {{inputs.qa.summary}}
+QA's items stay QA's: QA gives them again under their own ids, so list none of them as yours.
 {{/inputs.qa}}
 {{#inputs.qa.checks}}
 - {{result}}: {{item}}
@@ -99,17 +119,9 @@ it is. Do not report again a minor they declined or left, or ask again about an 
 - {{item}} (owner: "{{answer}}")
 {{/inputs.settled}}
 {{#inputs.reply}}
-{{#inputs.earlier.findings.length}}
 
-Findings of your earlier review:
-{{/inputs.earlier.findings.length}}
-{{#inputs.earlier.findings}}
-- {{id}} {{severity}} in {{file}}: {{issue}}
-  Fix: {{fix}}
-{{/inputs.earlier.findings}}
-
-The owner's reply to the last batch, which showed the review's and QA's minor findings and items. Where those above are
-newer than the reply, what the owner settled says which item each line of it answers:
+The owner's reply to the last batch, which showed the review's and QA's minor findings and items. Where your earlier
+review or QA's round above is newer than the reply, what the owner settled says which item each line of it answers:
 
 ```
 {{inputs.reply.reply}}
@@ -160,13 +172,25 @@ deterministic: report as a finding any new or changed test that depends on
 sleep, wall-clock time, randomness, network, test order or shared state.
 Return claim ok only if there are no blocker or major findings, changes otherwise. In `forOwner`, list each open
 question, and in `choices` each choice the change made that the owner may reverse, the implementer's and your earlier
-review's still open among them; a choice alone does not hold the PR back. Give each finding, question and choice an
-`id`, numbered R1, R2 and on across the three lists.
+review's still open among them; a choice alone does not hold the PR back.
+An `id` names one item for the life of the ticket: the owner answers by it. Copy each earlier item that still stands
+unchanged: its `id`, its words and its `options`. Give each new finding, question and choice an `id`, R1, R2 and on
+across the three lists, after the highest one used, settled and answered items included.
+Never drop an earlier minor finding, question or choice without a word. One that no longer stands goes in `settled`: its
+`id`, its words as `text`, its `state` (`answered` by the owner, or `settled`) and `why`: for an answered one, the
+owner's own words, or that their reply left it. Write `text` and `why` each on one line. Repeat there each entry your
+earlier review settled. An item is settled only when the code it names changed or the owner's answer to it was carried
+out: one that asks for no change, such as `leave` or `keep`, is carried out as it is. An accept answers only the items a
+Resume Note names.
+An owner's answer that was not carried out is a major finding under the item's own `id`, words and `options`, with the
+owner's words as its `fix`. An item that came back under a second id keeps its first: give the second in `settled`, and
+name the first in its `why`. Leave out an earlier blocker or major finding that is fixed.
 Give each minor finding, question and choice what the owner decides it from: its `options`, each with an `id`, its
 `text` (the how: what changes), `why` (how it settles the item), `benefit` and `cost`; your `recommendation`, an
 option's id and why; and the `evidence` it rests on. A minor finding's options are `fix` and `leave` at least, a
 choice's `keep` and `reverse`, and a question's `A`, `B` and on. Write each option field on one line with no `|`: the
-owner compares them in a table. A blocker or major finding goes to a fix, not to the owner: give it `[]` and `""`.
+owner compares them in a table. A blocker or major finding goes to a fix, not to the owner: give it `[]` and `""`,
+unless it is an owner's answer that was not carried out, which keeps its `options`.
 A choice is never a change to the ticket's scope or a Definition of done line: one built without the owner's answer is a
 major finding. Set `needsTest: true` when the change needed a test that red did not write. Give each finding a
 `testFile`: the one test file its fix may add to or change, or `""` when the fix needs no test change; the fix may
