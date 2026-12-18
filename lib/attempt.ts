@@ -90,11 +90,13 @@ export const endInterrupted = (context: Pick<Context, 'record' | 'database'>, ac
 // Every count of a cut-off call is unknown, never zero: gg reads no transcript back (#504 Q2 A).
 const UNKNOWN_USAGE: events.Usage = { ...contract.usageOf(() => null), costBasis: null };
 const CUT_OFF = { outcome: 'interrupted', direction: 'stop', rule: { table: 'fixed', row: 'interrupted' } } as const;
+// A call whose Harness threw is counted as one cut off, under a row of its own, so `interrupted` keeps meaning gg's own
+// exit (#739 Q2 C).
+export const FAULTED = { outcome: 'fault', direction: 'stop', rule: { table: 'fixed', row: 'faulted' } } as const;
 
-// The Attempt an Action Marker names, in the Visit of the Configuration Snapshot, whose Procedure its Events name.
-function identityOf(snapshot: visit.ConfigurationSnapshot, actionMarker: string): marker.ActionIdentity {
+// The Attempt an Action Marker names, under the Procedure its Events name.
+function identityOf(actionMarker: string, procedure: string | null): marker.ActionIdentity {
   const { vertex, visit: visitNumber, action, recovery, attempt } = marker.partsOf(actionMarker);
-  const procedure = snapshot.procedure.name;
   return {
     vertex,
     visit: Number(visitNumber),
@@ -109,13 +111,14 @@ function identityOf(snapshot: visit.ConfigurationSnapshot, actionMarker: string)
 // every way the Run leaves it counts it (#504 D1 A): its evidence and its agent Action Event in one write, which a
 // later Run finds and does not repeat (Q1 A). gg saw nothing of the call, so its Session, transcript and tools are null
 // and its durationMs 0; its evidence keeps the Agent and Persona it ran as (D2 A). The Configuration Snapshot is still
-// the cut-off call's Visit's, since the Run has entered none.
-export function endCutOff(context: CutOffContext) {
+// the cut-off call's Visit's, since the Run has entered none. A Run that faults counts its open call the same way,
+// under `faulted`, before it reports the fault (#739 Q1 A).
+export function endCutOff(context: CutOffContext, ending: typeof CUT_OFF | typeof FAULTED = CUT_OFF) {
   const { record: executionRecord } = context;
   const intent = writeAhead.openIntents(executionRecord).find((entry) => entry.effect === 'call');
   const actionMarker = intent?.actionMarker;
   if (!actionMarker || writeAhead.findEntry(executionRecord, actionMarker, 'evidence')) return;
-  const actionIdentity = identityOf(executionRecord.configurationSnapshot!, actionMarker);
+  const actionIdentity = identityOf(actionMarker, executionRecord.configurationSnapshot!.procedure.name);
   // The Agent the cut-off Attempt ran as and the entry that picked it, as its intent saved them (#611 Q2 A). A version
   // 6 gg's intent names none, since every call then ran as the Visit's own Agent.
   const intended = writeAhead.payloadOf(intent!, writeAhead.readCallPayload);
@@ -124,8 +127,8 @@ export function endCutOff(context: CutOffContext) {
     : fallback.calledAs(fallback.own(context));
   const { agent } = calledAs;
   const evidence: writeAhead.CallEvidence = {
-    ...CUT_OFF,
-    row: 'interrupted',
+    ...ending,
+    row: ending.rule.row,
     check: null,
     retryAfterMs: null,
     retryKind: null,
@@ -139,7 +142,7 @@ export function endCutOff(context: CutOffContext) {
   };
   const event = () =>
     context.emit(actionIdentity, context.clock.now(), {
-      ...CUT_OFF,
+      ...ending,
       signals: {},
       durationMs: 0,
       agent: true,
@@ -336,30 +339,19 @@ export function failed(
   { actionMarker, startedAt, err }: FailedLaunch,
   { failureClass, consequence }: { failureClass: outcome.FailureClass; consequence: 'run-stop' | 'fault' },
 ) {
-  const { vertex, visit: visitNumber, action, recovery, attempt: attemptNumber } = marker.partsOf(actionMarker);
+  const { vertex, visit: visitNumber } = marker.partsOf(actionMarker);
   const snapshot = context.record.configurationSnapshot;
   // A Terminal's report runs outside any Procedure.
   const inVisit = snapshot?.vertex === vertex && snapshot.visit === Number(visitNumber);
   const event = () =>
-    context.emit(
-      {
-        vertex,
-        visit: Number(visitNumber),
-        procedure: inVisit ? snapshot.procedure.name : null,
-        action,
-        recovery: Number(recovery),
-        attempt: Number(attemptNumber),
-      },
-      startedAt,
-      {
-        outcome: consequence,
-        direction: 'stop',
-        rule: { table: 'fixed', row: consequence },
-        signals: {},
-        failureClass,
-        error: effectErrors.errorText(err),
-      },
-    );
+    context.emit(identityOf(actionMarker, inVisit ? snapshot.procedure.name : null), startedAt, {
+      outcome: consequence,
+      direction: 'stop',
+      rule: { table: 'fixed', row: consequence },
+      signals: {},
+      failureClass,
+      error: effectErrors.errorText(err),
+    });
   context.database.save(context.record, event);
   context.progress.saved();
 }
