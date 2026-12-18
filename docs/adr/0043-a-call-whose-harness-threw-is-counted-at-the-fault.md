@@ -21,7 +21,10 @@ Clarify's Q1 A and Q2 C on 2026-12-18.
    exit cut off, and `unknown-failure` a Harness Result of status `failed`.
 3. **`RECORD_SCHEMA_VERSION` goes to 8** under ADR 0024's rule: the fixed row `faulted` is saved, and a version 7 row,
    which holds none, still reads. A version 6 row no longer reads; this repository held none. The Epic Record shares the
-   version. `EVENT_SCHEMA_VERSION` stays at 5: an agent Action Event's `outcome` and `rule.row` are strings.
+   version. `EVENT_SCHEMA_VERSION` stays at 5: an agent Action Event's `outcome` and `rule.row` are strings, so its
+   fields do not change. The new rule line in `docs/interfaces/events.md` would take a version bump by the freeze rule's
+   letter; the owner approved keeping 5 on 2026-12-18 (review D1 A), since a bump would refuse every saved version 4
+   Event.
 
 ## Considered options
 
