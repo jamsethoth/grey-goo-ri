@@ -79,7 +79,7 @@ test(
 
 // Each gg work verb has saved what it did, so a lost line of its text leaves its exit code as it was (#720 D5 A).
 test('gg work abandon whose standard output has no reader exits 0 with its record gone', async (t) => {
-  const repo = tempDirectory.tempDirectory(t, 'gg-closed-output-');
+  const repo = tempDirectory.tempDirectory(t, 'gg-closed-output-', (directory) => join(directory, '.git'));
   execFileSync('git', ['init', '-q', '-b', 'main', repo]);
   const env = { ...process.env, GG_HOME: join(repo, 'gg-home') };
   execFileSync(process.execPath, [ggOverFakeGh, 'init', '--repo', repo], { env, timeout: 120_000 });
@@ -94,5 +94,4 @@ test('gg work abandon whose standard output has no reader exits 0 with its recor
 
   assert.equal(code, 0, err);
   assert.deepEqual(stateDatabase.loadAll(commonDir, 'ticket'), []);
-  stateDatabase.close(commonDir);
 });
