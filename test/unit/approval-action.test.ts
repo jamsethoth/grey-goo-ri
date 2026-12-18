@@ -13,6 +13,7 @@ import { firstVisitWith } from '../support/first-visit.ts';
 import * as fakeGh from '../support/fake-gh.ts';
 import * as golden from '../support/golden.ts';
 import * as keys from '../support/keys.ts';
+import * as ownerBatchFlow from '../support/owner-batch-flow.ts';
 import { editRuns } from '../support/suite-runs.ts';
 
 const {
@@ -609,6 +610,38 @@ test('the Approval Request comment names gg work approve beside its Decide Label
   assert.ok(comment.includes(APPROVED_LABEL), comment);
   assert.ok(comment.includes(REJECTED_LABEL), comment);
   assert.match(comment, /\bgg work approve\b/, comment);
+});
+
+// #722: a Ticket stopped while a batch waits, as when main moves, has no Decision between it and the next one. Each was
+// printed, the dropped one first.
+const FIRST_ITEM = { id: 'R1', text: 'Should add reject NaN?' };
+const SECOND_ITEM = { id: 'R2', text: 'Should add reject strings?' };
+const twoBatches = () => ({
+  ...ownerBatchFlow.reviewed(1, { items: [FIRST_ITEM] }),
+  ...ownerBatchFlow.reviewed(2, { items: [FIRST_ITEM, SECOND_ITEM] }),
+});
+const batchesIn = (printed: string) => printed.split('### The batch').length - 1;
+
+test("a Flow's comment that a newer one replaced, with no Decision between, is not printed", async (t) => {
+  const fixture = ownerBatchFlow.ticketRun(t, twoBatches());
+  await ownerBatchFlow.ran(fixture);
+  const { result, printed } = await ownerBatchFlow.stoppedAndResumed(fixture);
+  assert.equal(result?.outcome, 'pending', JSON.stringify(result));
+  assert.ok(printed.includes(SECOND_ITEM.text), `the newest batch is printed in:\n${printed}`);
+  assert.equal(batchesIn(printed), 1, `one batch is printed in:\n${printed}`);
+});
+
+// #709 Q1 B, which #722 narrows: only a newer comment of the same Action replaces one.
+test('why a reply did not fit prints before the newest batch, without the batch that one replaced', async (t) => {
+  const fixture = ownerBatchFlow.ticketRun(t, twoBatches());
+  await ownerBatchFlow.ran(fixture);
+  await ownerBatchFlow.answered(fixture, 'unclear');
+  const { result, printed } = await ownerBatchFlow.stoppedAndResumed(fixture);
+  assert.equal(result?.outcome, 'pending', JSON.stringify(result));
+  const reasonAt = printed.indexOf(ownerBatchFlow.WHY_UNCLEAR);
+  assert.ok(reasonAt >= 0, `the reason is printed in:\n${printed}`);
+  assert.ok(printed.indexOf(SECOND_ITEM.text) > reasonAt, `the newest batch follows the reason in:\n${printed}`);
+  assert.equal(batchesIn(printed), 1, `one batch is printed in:\n${printed}`);
 });
 
 // A run stop met in Reconciliation's wait for a saved retry deadline ends no Pending request either.

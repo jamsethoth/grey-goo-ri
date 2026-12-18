@@ -109,6 +109,20 @@ The review and QA passed. These items are yours to decide before the PR is marke
 
   Evidence: {{evidence}}
 {{/inputs.qaChoices}}
+{{#inputs.settled.length}}
+
+**Settled since an earlier batch, with no answer needed**
+{{/inputs.settled.length}}
+{{#inputs.settled}}
+- {{id}} {{state}}: {{text}} Why: {{why}}
+{{/inputs.settled}}
+{{#inputs.qaSettled.length}}
+
+**Settled since an earlier batch by QA's check, with no answer needed**
+{{/inputs.qaSettled.length}}
+{{#inputs.qaSettled}}
+- {{id}} {{state}}: {{text}} Why: {{why}}
+{{/inputs.qaSettled}}
 
 Reply in a comment below with one answer for each id, on this line: a finding takes fix or leave, a question your
 answer, a choice keep or reverse.

@@ -294,7 +294,7 @@ definition holds or forwards a token; retries on an agent whose harness options 
 ### 3.4 Procedures, outcomes and resolution
 
 Procedures are data (ADR 0014), declared in either source (ADR 0022) and built only from gg's Actions (agent, check, commit,
-push, pr-upsert, pr-ready, comment, await-approval) and Check kinds (`command`, `tests-fail`, `response`, `repeat`; `changes`
+push, pr-upsert, pr-ready, comment, await-approval) and Check kinds (`command`, `tests-fail`, `response`, `repeat`, `items-kept`; `changes`
 is named but built after option 1). A
 Procedure has at most one agent Action. It declares its Claim tokens, each `{ requires: [<check ids>] }` or
 `{ stop: true }`; its Checks; `tests: frozen | named | write`; optionally `access: read-only`; `recover: { max, brief }`;
@@ -368,11 +368,12 @@ branch equal to its base is pushed and no PR is created for one (ADR 0034). Its 
 | `tests-fail` | `command`, `testNames` | a Declared Command's name; the reference path to the test names the agent wrote | `evidence`, `cleanup` |
 | `response` | `field`, `is`, `none`, `any`, `all`, `count`, `where`, `<`, `<=`, `>`, `>=`, `=`, `allOf` | one condition: `{ field, is }`, `{ none \| any \| all: <list>, where }` or `{ count: <list>, where, <op>: <integer> }`, with `<op>` one of the comparison keys; or `allOf: [<condition>, ...]`, passing when every one holds | none |
 | `repeat` | `list`, `fields` | the reference path to a list of objects; the item fields its Findings Hash covers | `findingsHash` |
+| `items-kept` | `lists`, `settled` | the lists of the response whose items are held, each an object naming the list, the fields that are an item's words and, optionally, a where for the items a later response must account for; the list of the response that settles an earlier item, each by its id with why (#722) | none |
 
 A failed Check that the claimed token requires starts a recovery pass, while the Procedure's `recover` has one left,
 when its kind can recover from the failure and it does not set `recoverable: false`: a `command` Check from a non-zero
 exit other than 127 (the command could not start), a `tests-fail` Check from the failures named above, a `response`
-Check from any failure, and a `repeat` Check from none. A Check whose command changed the worktree fails and starts none,
+or an `items-kept` Check from any failure, and a `repeat` Check from none. A Check whose command changed the worktree fails and starts none,
 whatever its exit. A Check with no `recoverBrief` gets gg's own section, which gives its reason and its output, each when
 it has one.
 

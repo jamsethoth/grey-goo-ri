@@ -186,18 +186,22 @@ function checkOtherwise(problems: report.Report, location: string, otherwise: un
 }
 
 function checkResponseConditions(problems: report.Report, declared: actionChecks.DeclaredSoFar) {
-  for (const [check, location] of declared.responseConditions) {
+  for (const [check, location] of declared.responseChecks) {
     if (!declared.agent) {
       report.error(
         problems,
         location,
         'needs-agent-action',
-        "a response Check reads the agent Action's response, which this Procedure lacks",
+        `${check.kind === 'response' ? 'a response' : 'an items-kept'} Check reads the agent Action's response, ` +
+          'which this Procedure lacks',
       );
       continue;
     }
     const list = check.allOf;
-    if (list === undefined) {
+    if (check.kind === 'items-kept') {
+      for (const finding of conditions.itemsKeptProblems(check, declared.schema))
+        report.errorOf(problems, location, finding);
+    } else if (list === undefined) {
       for (const finding of conditions.conditionProblems(check, declared.schema))
         report.errorOf(problems, location, finding);
     } else if (

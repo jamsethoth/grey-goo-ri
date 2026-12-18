@@ -18,7 +18,8 @@ The owner's answer in this session is the approval: do not ask for a second one.
 - **Follow-up issues:** each one the answer approves, and no other.
 - **A merge of main:** pushed to the Ticket's branch, where step 2 or 7 says so. The owner approved this for every
   Ticket.
-- **A Resume Note:** the owner's words for a stopped Ticket's Agents, given to gg in step 7; you post it nowhere.
+- **A Resume Note:** the owner's words for a stopped Ticket's Agents, or the items their `accept` answered, given to gg
+  in step 7; you post it nowhere.
 
 Write nothing else to GitHub: no edit of the Ticket's title or body (a changed body makes the request stale), no other
 label, no change to a PR, no merge of one. What gg writes when you run it is gg's own.
@@ -100,7 +101,8 @@ git -C <worktree> rev-list --count HEAD..origin/main
 - **Otherwise:** show the owner the request first (step 3), and say that main has moved, so this request is dropped and
   a new review runs. Whether gg then asks again, publishes or holds the Ticket for a person, the Bounds on
   `owner-review` and on QA's route into it in `.agents/gg/gg.json` decide; do not predict it from the Pending Instance's
-  visit number, which counts each re-ask after an unclear reply too.
+  visit number, which counts each re-ask after an unclear reply too. Keep what they answer to the dropped request, now
+  or while gg runs: step 3 carries it to the new one.
 
 See first that the request still waits and that nobody has taken the Ticket or answered on GitHub, since
 `gg work approve` is not reached here:
@@ -140,7 +142,8 @@ hand; otherwise stop and tell the owner. Then hand it back to review:
 node bin/gg.ts work resume <ticket> --at reviewer
 ```
 
-This runs the Ticket on, so step 6 comes next. The owner answers the request the new review gives, if it gives one.
+This runs the Ticket on, so step 6 comes next. The owner answers what is new in the request the new review gives, if it
+gives one (step 3).
 
 ## 3. Show the request
 
@@ -158,8 +161,22 @@ node bin/gg.ts run <ticket>
 
 When it prints no `gg work approve` line, the Ticket no longer waits for an answer: go back to step 1.
 
-Then wait. Answer the owner's questions about it here, reading the code or the PR as needed. None of that conversation
-is posted.
+**At `owner-review`, carry the owner's earlier answers.** An item keeps its id and its words in every batch of the
+Ticket. When the owner answered an earlier batch in this session, an item the new batch shows under the same id, in the
+same words and with the same options keeps the latest answer they gave it. That holds when gg dropped that request
+without taking the answer, as after step 2's merge or when step 6 found it retired, and when gg took the answer. An
+`accept` of the whole batch answers each of its items. An item under a "Settled" heading takes no answer. Then:
+
+- **Some items have no answer yet:** show the request whole, say which items keep which answer, and ask only about the
+  others.
+- **Each item has one:** do not ask. Go on to step 4 and post at once, then tell the owner which request their earlier
+  answer went to, and that it held nothing new.
+
+With none of their words for the earlier batch in this session, ask about every item. An item that gg says a reply left
+out has no answer yet.
+
+Then wait, unless each item has its answer. Answer the owner's questions about the request here, reading the code or the
+PR as needed. None of that conversation is posted.
 
 ## 4. Read the answer
 
@@ -169,6 +186,9 @@ is posted.
 | `owner-questions` | says the Ticket itself must be rewritten; gg ends it at needs-replan | `gg:decide:owner-questions:replan` |
 | `owner-review` | asks for a change to the branch; the implementer applies it, and a new review runs | `gg:decide:owner-review:apply` |
 | `owner-review` | asks for no change to the branch; gg publishes it as it is | `gg:decide:owner-review:accept` |
+
+An answer carried from an earlier batch (step 3) and the answers to what is new are one answer: when any of them asks
+for a change to the branch, the label is `apply`.
 
 A follow-up issue is not a change to the branch: "accept, and file the second one" is `accept` with one issue.
 
@@ -188,8 +208,10 @@ Do not check main again here: a merge now would lose the answer.
 
 Write the owner's answer to a file in the system's temporary directory, since a file in a worktree would make gg hold a
 Ticket. Use your file-writing tool, not a shell, which may change quotes and backslashes. The file holds the owner's
-words as they typed them, from each message that is part of the answer, oldest first. Leave out their questions about
-the request, your own words and any summary.
+words as they typed them, from each message that is part of the answer, oldest first, those of an answer step 3 carries
+among them. Leave out their questions about the request, your own words and any summary. One addition is yours: before
+carried words that name no id, write the ids of the items they answer, such as `R1, R2, A1: accept`, since gg's Agents
+read an answer by its ids.
 
 Give it to gg with the outcome the answer's Decide Label ends in (step 4's table: `answered`, `replan`, `apply` or
 `accept`). gg posts the file's text as a comment and then adds the label, under your login, only while the Ticket waits
@@ -228,8 +250,9 @@ Delete the files you wrote, and give the owner the links to the comment and to e
 gg runs Agents, tests and CI, which can take hours. Run it in the background if your harness can, with no time limit
 that would kill it. Do not start a second run of the same Ticket, and change nothing in its worktree while one runs.
 
-When it ends, tell the owner how, and go back to step 1 for the same Ticket. A new request needs a new answer. If gg
-printed that a request was retired and asked again, gg did not take the answer you posted: say so.
+When it ends, tell the owner how, and go back to step 1 for the same Ticket. A new request needs a new answer, but
+for the items step 3 carries one to. If gg printed that a request was retired and asked again, gg did not take the
+answer you posted: say so.
 
 ## 7. Hand a stopped Ticket back
 
@@ -258,7 +281,7 @@ Ask the owner how the Ticket goes on, unless they have said, and take the row th
 
 | The owner's answer | Needs | Do |
 | --- | --- | --- |
-| Merge main and review again, for a reason a merge settles, such as a PR that conflicts with main | main has moved, a PR, a clean worktree | Merge and push, then resume at `reviewer` without a Resume Note. |
+| Merge main and review again, for a reason a merge settles, such as a PR that conflicts with main | main has moved, a PR, a clean worktree | Merge and push, then resume at `reviewer`, with the accept note below when there is one and without a Resume Note otherwise. |
 | Words for the Agents, such as answers to a blocked Agent's questions | a clean worktree; a PR when the Vertex is `reviewer` | Resume at the Vertex the owner names, with their words as its Resume Note. |
 | Both | main has moved, a clean worktree; a PR when the Vertex is `reviewer` | Merge and push, then resume with the Resume Note. |
 | Anything else, or not yet | | End. |
@@ -269,9 +292,23 @@ no PR, since there is nothing to review.
 To merge and push, run step 2's merge and push commands under its rule for a conflict, and nothing else of step 2: its
 `gg run` and its `held` check are for a Ticket that waits.
 
+**The accept note.** A new review cannot tell which items an `accept` answered, and would ask them again. Before you
+resume, at any Vertex, print the owner's last Decision on a batch and the ids of the items that batch held. This only
+reads:
+
+```
+node --input-type=module -e "import { load } from './lib/record.ts'; const outputs = load('.git', 'ticket', <ticket>)?.outputs ?? []; const at = outputs.findLastIndex((o) => o.vertex === 'owner-review' && o.value.decision); const last = (vertex) => outputs.slice(0, Math.max(at, 0)).findLast((o) => o.vertex === vertex && o.value.response)?.value.response; const items = ['reviewer', 'qa'].map(last).flatMap((r) => [r?.findings, r?.forOwner, r?.choices].flat()); console.log(outputs[at]?.value.decision, items.map((item) => item?.id).filter(Boolean).join(', '))"
+```
+
+When the outcome is `accept` and it prints ids, write a Resume Note that says: "The owner accepted these items, which
+answers them: <the ids>. Their words: <the Decision's reply>". Name no item that came after that Decision. When the
+owner also gives words for the Agents, here or in a comment on the Ticket that they mean as the note, put those first in
+the same file: gg reads no comment for a resume that has a file. With any other outcome, or no Decision, there is no
+accept note.
+
 A Resume Note is the owner's words for the Agents: gg gives them, with why the Ticket stopped, to every later Agent
 Visit. Never write them into the Ticket's body. Write them to a file as step 5 says, ask the owner which Vertex the
-Ticket resumes at unless they named one, and run:
+Ticket resumes at unless they or the row named one, and run:
 
 ```
 node bin/gg.ts work resume <ticket> --at <vertex> --reply-file <answer-file>

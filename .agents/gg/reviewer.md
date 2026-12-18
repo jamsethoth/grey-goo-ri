@@ -62,13 +62,20 @@ major findings, the definition of done is met and the TDD evidence holds; otherw
   Definition of done line, with its `evidence`; the implementer's flagged choices and your earlier review's still open
   among them, and your own. A choice alone does not hold the PR back: it goes to the PR description, and to the
   owner's batch when a finding or question stops for one.
+- `settled`: each minor finding, question and choice of your earlier reviews that no longer stands, those settled
+  before included: its `id`, its words as `text`, its `state` (`answered` by the owner, or `settled`) and `why`. The
+  owner reads it, so none is dropped without a word; empty when there is none.
 - `diagnosis`: empty unless your claim is `blocked`; then why the review cannot go on.
 
-Give each finding, question and choice an `id`, R1, R2 and on, numbered across the three lists: the owner answers
-the batch by it.
+An `id` names one item for the life of the ticket: the owner answers the batch by it. Give each new finding, question
+and choice an `id`, R1, R2 and on, numbered across the three lists after the highest one used, settled and answered
+items included. Copy each earlier item that still stands unchanged: its `id`, its words and its `options`. An item is
+settled only when the code it names changed or the owner's answer to it was carried out. An owner's answer that was not
+carried out is a major finding under the item's own `id`, words and `options`, with the owner's words as its `fix`.
 
 Give each minor finding, question and choice what the owner decides it from: its `options`, each with an `id`, its
 `text` (the how: what changes), `why` (how it settles the item), `benefit` and `cost`; your `recommendation`, an
 option's id and why; and the `evidence` it rests on. A minor finding's options are `fix` and `leave` at least, a
 choice's `keep` and `reverse`, and a question's `A`, `B` and on. Write each option field on one line with no `|`: the
-owner compares them in a table. A blocker or major finding goes to a fix, not to the owner: give it `[]` and `""`.
+owner compares them in a table. A blocker or major finding goes to a fix, not to the owner: give it `[]` and `""`,
+unless it is an owner's answer that was not carried out, which keeps its `options`.
