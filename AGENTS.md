@@ -59,6 +59,8 @@ leverage and a change lands in one place (locality).
   loads a `.ts` config only through the optional `jiti` package or an unstable flag. Erasable syntax only (no enums,
   namespaces or parameter properties). The strict ESLint rules apply to every file.
 - Must work on native Windows: spawn real executables without a shell, forward-slash-safe paths.
+- Red flag: code that reads another program's command language (a shell command, say) to decide what is safe. Ask the
+  owner before writing it; the options include what that program already checks itself, shown by a run (#735).
 - Tests must not call the real `claude`, `codex` or `gh`, or touch GitHub. Which tests run on a fake and which on real
   git is `docs/testing.md`'s (Test doubles, and the `test/e2e/` row of Layout and stages).
 - Codex output schemas are strict: every property required, `additionalProperties: false`.
