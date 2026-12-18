@@ -81,11 +81,20 @@ async function runTickets(
   process.exitCode = run.runExitCode(results);
 }
 
+// Text gg keeps nowhere else. A file can take part of a write and report no error, so the last byte goes alone: after
+// a cut the file is full, that write fails, and gg.main's listener reports it (#740). Splitting bytes rather than
+// UTF-16 code units keeps a final character that takes two units whole.
+function printWhole(text: string) {
+  const bytes = Buffer.from(text);
+  process.stdout.write(bytes.subarray(0, -1));
+  process.stdout.write(bytes.subarray(-1));
+}
+
 async function initCommand(parsed: options.ParsedOptions) {
   const { mainRoot, gitCommonDir } = await git.repoInfo(repositoryPath(parsed));
   const baseBranch = await git.defaultBranch(mainRoot);
   const harness = parsed.harness as string | undefined;
-  process.stdout.write(doctor.init(mainRoot, { baseBranch, commonDir: gitCommonDir, harness }));
+  printWhole(doctor.init(mainRoot, { baseBranch, commonDir: gitCommonDir, harness }));
 }
 
 async function doctorCommand(parsed: options.ParsedOptions, gh: github.Gh, joined: Harnesses) {
@@ -100,7 +109,8 @@ async function doctorCommand(parsed: options.ParsedOptions, gh: github.Gh, joine
     commonDir: gitCommonDir,
     probe: parsed.probe === true,
   });
-  process.stdout.write(text);
+  printWhole(text);
+  // A lost write's error event comes after this line, so the listener's exit 1 stands (#740).
   process.exitCode = exitCode;
 }
 
@@ -184,7 +194,7 @@ async function askSessionCommand(parsed: options.ParsedOptions) {
   const { gitCommonDir } = await git.repoInfo(repositoryPath(parsed));
   const { askSession } = await import('../lib/harnesses/ask-session.ts');
   const runner = exec.createExec({ kernel32: containment.openKernel32() });
-  process.stdout.write(`${await askSession({ runner, commonDir: gitCommonDir, sessionId, question })}\n`);
+  printWhole(`${await askSession({ runner, commonDir: gitCommonDir, sessionId, question })}\n`);
 }
 
 const COMMANDS: Record<string, Command> = {
@@ -253,7 +263,7 @@ export async function main(argv: string[], gh: github.Gh, harnesses: Harnesses =
   });
   const name = argv[0];
   if (name === undefined || name === '--help') {
-    process.stdout.write(usage);
+    printWhole(usage);
   } else if (Object.hasOwn(COMMANDS, name)) {
     const command = COMMANDS[name];
     try {
