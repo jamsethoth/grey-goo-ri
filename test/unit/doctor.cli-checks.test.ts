@@ -490,9 +490,12 @@ test("gg doctor --probe checks the hand-off hook, at a 1,000-token budget, on th
   const profile = launches.filter(isProfileCall);
   assert.equal(profile.length, 1, JSON.stringify(launches.map(({ args }) => args)));
   assert.ok(profile[0]!.args.includes('--include-hook-events'), JSON.stringify(profile[0]!.args));
-  const hooks = settings[launches.indexOf(profile[0]!)]?.hooks as { PostToolUse: { hooks: { command: string }[] }[] };
-  const command = hooks.PostToolUse[0]?.hooks[0]?.command;
-  assert.ok(command?.includes('claude-handoff-hook'), `the hand-off hook: ${command}`);
+  const hooks = settings[launches.indexOf(profile[0]!)]?.hooks as {
+    PostToolUse: { hooks: { command: string; args?: string[] }[] }[];
+  };
+  const hook = hooks.PostToolUse[0]?.hooks[0];
+  const command = [hook?.command, ...(hook?.args ?? [])].join(' ');
+  assert.ok(command.includes('claude-handoff-hook'), `the hand-off hook: ${command}`);
   assert.ok(command.includes(' 1000 '), `at the 1,000-token budget #485 Q2 A names: ${command}`);
   assert.equal(handoff?.ok, true, handoff?.message ?? 'no handoff-probe check');
 });

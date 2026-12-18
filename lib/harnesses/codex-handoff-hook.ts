@@ -3,7 +3,7 @@
 // of what remains, once in each 40,000 tokens further. Codex runs it with the hook input on stdin. Only
 // lib/harnesses/codex.ts imports it.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as briefs from '../briefs.ts';
 import * as outcome from '../outcome.ts';
@@ -12,14 +12,20 @@ import * as referencePaths from '../reference-paths.ts';
 // How far past the budget the context grows before the hook asks again.
 const STEP = 40_000;
 
-// The hook's command line for an Agent with `budget`, which Codex starts through a shell on every platform, so its
-// paths take forward slashes, which node reads on every platform and no shell escapes. The same line serves as its
-// commandWindows (request 3.2).
-// unverified: the shell Codex 0.171 starts commandWindows in; the owner's gg doctor --probe run checks it (Q2 A).
-export function command(budget: number, stateDirectory: string): string {
-  const slashed = (path: string) => `"${path.replaceAll('\\', '/')}"`;
-  const hook = slashed(fileURLToPath(import.meta.url));
-  return [slashed(process.execPath), hook, budget, slashed(stateDirectory)].join(' ');
+// The hook's command line for each platform's shell, for an Agent with `budget`. Codex starts a hook only through a
+// shell: the user's own for `command`, and for `commandWindows` PowerShell 7, else 5.1 (its 0.171 source, and a real
+// call that started pwsh, #730 Q1 A). In single quotes each shell takes a path as named but for an apostrophe, and
+// PowerShell reads the curly U+2018 to U+201B as one too. cmd.exe, which Codex takes only on a Windows with no
+// PowerShell, cannot start the line; gg's shell check fails Codex there first (ADR 0030 point 5).
+export function commands(budget: number, stateDirectory: string) {
+  const line = (escaped: (path: string) => string) => {
+    const quoted = (path: string) => `'${escaped(path.replaceAll(sep, '/'))}'`;
+    return `${quoted(process.execPath)} ${quoted(fileURLToPath(import.meta.url))} ${budget} ${quoted(stateDirectory)}`;
+  };
+  return {
+    command: line((path) => path.replaceAll("'", "'\\''")),
+    commandWindows: `& ${line((path) => path.replace(/['\u2018-\u201b]/g, '$&$&'))}`,
+  };
 }
 
 // With hooks on, Codex also runs the hooks of gg's Codex home, which would reach the call beside gg's own (Q8 A), so a

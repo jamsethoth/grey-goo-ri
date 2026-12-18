@@ -14,7 +14,7 @@ and Q3 A on 2026-11-27, and Q4 A the same day.
 
 1. **Past its budget a Codex agent is asked to hand off by a PostToolUse hook, as a Claude agent is (ADR 0029 point
    1).** The launch of an Agent with a `contextBudget` passes `features.hooks=true`, the hand-off hook as an inline
-   `-c hooks={PostToolUse=...}` table whose `commandWindows` is its `command` (request 3.2: "`commandWindows` required
+   `-c hooks={PostToolUse=...}` table with a `command` and a `commandWindows` (request 3.2: "`commandWindows` required
    for any hook on win32"), and `--dangerously-bypass-hook-trust`, without which no hook fires, silently
    (`hooks-untrusted`). Every other launch keeps `features.hooks=false` and no bypass. Every launch keeps the project
    `untrusted`, so no project hook loads under the bypass (Q18 A, `repository-untrusted`). The hook reads the
@@ -23,6 +23,10 @@ and Q3 A on 2026-11-27, and Q4 A the same day.
    its note, again each further 40,000 tokens (`lib/harnesses/codex-handoff-hook.ts`). Codex's `contextBudget`
    Capability is `exact`. As Claude's `--autocompact` does, `model_auto_compact_token_limit` at 125% of the budget
    stays the backstop (request 3.1; `compaction` shows the key compacts).
+   Amended 2026-12-17 (grey-goo-ri issue #730, owner Q2 A): `commandWindows` was the same line as `command`, which
+   PowerShell, the shell Codex starts a hook in on Windows, could not parse, so the hook never ran there. Each is now
+   its own line, its paths in single quotes as its shell reads them: a POSIX shell for `command`, PowerShell for
+   `commandWindows`. The launch profile goes to version 4.
 2. **A hook file in gg's Codex home fails a budgeted Agent (Q3 A).** With hooks on, Codex also runs the hooks of
    `CODEX_HOME/hooks.json` (`hooks-on`'s `home` lines), against Q8 A's "no hook but gg's reaches a call". So while gg's
    Codex home holds `hooks.json`, or a `config.toml` that declares `hooks` (a `[hooks]` table, a `hooks.` dotted key

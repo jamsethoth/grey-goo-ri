@@ -1,7 +1,8 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import * as claudeHandoffHook from '../../lib/harnesses/claude-handoff-hook.ts';
 import * as tempDirectory from '../support/temp-directory.ts';
 
@@ -119,3 +120,22 @@ test('a thread with no session id is asked whatever another one was', (t) => {
   assert.ok(addedContext(claudeHandoffHook.respond(firstInput, options)).includes('151k'));
   assert.ok(addedContext(claudeHandoffHook.respond(secondInput, options)).includes('152k'));
 });
+
+// What a shell reads in a path the issue names: in double quotes, in single quotes, or by splitting it (#730).
+const READ_BY_A_SHELL = ['$missing', '$(mkdir PWNED)', '`mkdir PWNED`', 'a space', "an'apostrophe"];
+
+// With `args` Claude starts the program itself with no shell, so each path arrives as named, on Windows with no Git
+// Bash too. The paths are node's, the hook script's and the state directory's; the script's is its checkout's, so each
+// case loads a copy of lib/ from a checkout so named.
+for (const named of READ_BY_A_SHELL)
+  test(`Claude starts the hand-off hook with no shell, its paths as named, each holding ${named}`, async (t) => {
+    const root = join(realpathSync(tempDirectory.tempDirectory(t, 'gg-handoff-hook-')), named);
+    cpSync(join(import.meta.dirname, '..', '..', 'lib'), join(root, 'lib'), { recursive: true });
+    const script = join(root, 'lib', 'harnesses', 'claude-handoff-hook.ts');
+    const copied = (await import(pathToFileURL(script).href)) as typeof claudeHandoffHook;
+    const node = join(root, 'bin', 'node');
+    t.mock.property(process, 'execPath', node);
+    const stateDirectory = join(root, 'run', 'handoff-hook');
+    const hook = { type: 'command', command: node, args: [script, '150000', stateDirectory] };
+    assert.deepEqual(copied.settings(BUDGET, stateDirectory), { PostToolUse: [{ matcher: '*', hooks: [hook] }] });
+  });
