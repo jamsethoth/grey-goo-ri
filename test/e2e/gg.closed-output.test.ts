@@ -58,16 +58,16 @@ test('gg says its output was lost and exits 1 when nothing else keeps it', async
 });
 
 // A file that takes part of a write reports no error, so gg sees the cut only at its next write (#740). `ulimit -f 1`
-// caps the file at 512 bytes, which cuts the usage text short.
+// caps the file at 512 bytes, which cuts the usage text short. The paths reach the shell through its environment, never
+// its arguments, so no path is ever shell text.
 test(
   'gg says its output was lost and exits 1 when a file keeps only part of it',
   { skip: process.platform === 'win32' && 'a file size limit needs ulimit, which Windows lacks' },
   async (t) => {
     const file = join(tempDirectory.tempDirectory(t, 'gg-closed-output-'), 'usage.txt');
-    const script = 'ulimit -f 1; exec "$@" > "$0"';
-    const child = spawn('sh', ['-c', script, file, process.execPath, ggOverFakeGh, '--help'], {
-      stdio: ['ignore', 'ignore', 'pipe'],
-    });
+    const env = { ...process.env, GG_TEST_NODE: process.execPath, GG_TEST_GG: ggOverFakeGh, GG_TEST_FILE: file };
+    const script = 'ulimit -f 1; exec "$GG_TEST_NODE" "$GG_TEST_GG" --help > "$GG_TEST_FILE"';
+    const child = spawn('sh', ['-c', script], { stdio: ['ignore', 'ignore', 'pipe'], env });
 
     const { code, err } = await childExit.exitOf(child);
 
