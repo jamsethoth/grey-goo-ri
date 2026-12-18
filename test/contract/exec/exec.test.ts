@@ -221,12 +221,16 @@ test('a process whose pid file is not among its arguments reads as running until
   assert.equal(processProbe.alive(processProbe.pidIn(pidFile)), false, 'it ended');
 });
 
+// The cases of this file share the probe's records, and Windows gives a freed pid out again (#332), so the new process
+// can take a pid an earlier case recorded: it is recorded here first, and the checks go to a copy that recorded none.
 test('checking or ending a pid whose process was never recorded fails the case', (t) => {
   const other = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], { stdio: 'ignore' });
   t.after(() => other.kill());
   const pid = other.pid as number;
-  assert.throws(() => processProbe.alive(pid), new RegExp(`no process recorded for pid ${pid}`));
-  assert.throws(() => processProbe.endProcess(pid), new RegExp(`no process recorded for pid ${pid}`));
+  processProbe.remember(pid);
+  const unrecorded: typeof processProbe = processProbe; // stub: the shared probe, which has recorded pid
+  assert.throws(() => unrecorded.alive(pid), new RegExp(`no process recorded for pid ${pid}`));
+  assert.throws(() => unrecorded.endProcess(pid), new RegExp(`no process recorded for pid ${pid}`));
 });
 
 test("a case's environment variables are restored after the case even when it fails", async (t) => {
