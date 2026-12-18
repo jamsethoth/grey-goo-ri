@@ -252,7 +252,12 @@ test('each id an item can have, in the words of an earlier item, in new words or
   const repeats = (id: string, original: string) =>
     `${id} repeats ${original}. Leave ${id} out or, if it is another item, say how in its words.`;
   const misnumbered = (id: string) => `${id} is new, so its id must end in a number after 9.`;
-  const noItems = (id: string) => [[repeats(id, 'R1')], [repeats(id, 'R2')], [misnumbered(id)], []];
+  const noItems = (id: string) => [
+    [repeats(id, 'R1'), misnumbered(id)],
+    [repeats(id, 'R2'), misnumbered(id)],
+    [misnumbered(id)],
+    [],
+  ];
   const owed = {
     'R1, open': [[], changed('R1', bound), changed('R1', bound), []],
     'R2, settled': [changed('R2', unit), [], changed('R2', unit), []],

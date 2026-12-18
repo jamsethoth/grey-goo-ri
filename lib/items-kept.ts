@@ -1,6 +1,6 @@
 // The `items-kept` Check's comparison (#722), for lib/check-action.ts alone: an item an Agent's response lists keeps
 // its id and its words in the responses of the Vertex's later Visits, until one settles it with why. A response the
-// Check refused lists no item: nothing it gave was passed on.
+// Check refused lists no item: it posted no batch, though the next Visit's Brief still shows it.
 import { isDeepStrictEqual } from 'node:util';
 import * as checks from './checks.ts';
 import * as referencePaths from './reference-paths.ts';
@@ -81,8 +81,8 @@ function firstListed(held: ItemsKept, accepted: unknown[]) {
 const numberOf = (id: string) => Number(/\d+$/.exec(id)?.[0] ?? 0);
 
 // Each way `response` breaks the rule against the `earlier` responses of the same Vertex, oldest first, as a sentence
-// the Agent can act on; none when it keeps every item. The record keeps no Check's result of an earlier Visit, so each
-// earlier response is judged again here, and one that was refused is left out.
+// the Agent can act on; none when it keeps every item. gg reads back no Check's result of an earlier Visit, so each
+// earlier response is judged again here, by today's rule and lists, and one that fails is left out.
 export function misses(held: ItemsKept, response: unknown, earlier: unknown[]): string[] {
   const accepted: unknown[] = [];
   for (const each of earlier) if (!missesAfter(held, each, accepted).length) accepted.push(each);
@@ -116,9 +116,14 @@ function missesAfter(held: ItemsKept, response: unknown, accepted: unknown[]): s
     if (open.some((item) => originalOf(item, known)?.id === id)) return [];
     return [`${id} is missing. Return it as it was, or in ${held.settled} with why: ${shown}`];
   });
-  // An open item under an id that no item had is new, though a response settled the id. A settled id may have any
-  // number: it may be a second id that the Check refused.
-  const isNew = (id: string) => open.some((item) => item.id === id && !known.has(id) && !originalOf(item, known));
+  // An open item under an id that no item had is new, though a response settled the id; so is a copy whose earlier item
+  // the response also lists, since it may be another item. A settled id may have any number: it may be a second id that
+  // the Check refused.
+  const isNew = (id: string) =>
+    open.some((item) => {
+      const original = originalOf(item, known)?.id;
+      return item.id === id && !known.has(id) && (!original || ids.includes(original));
+    });
   const misnumbered = [...new Set(ids)].flatMap((id) => {
     const times = ids.filter((other) => other === id).length;
     return [
