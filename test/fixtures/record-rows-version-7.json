@@ -1,6 +1,6 @@
 {
   "execution": {
-    "schemaVersion": 6,
+    "schemaVersion": 7,
     "repository": "o/r",
     "execution": "8.a1b2c3",
     "ticket": 8,
@@ -61,6 +61,7 @@
     "visits": { "red": 1, "green": 2 },
     "traversals": { "red->green:passed": 1 },
     "retries": {
+      "green/2/agent/1/backup": { "transient": 1, "timeout": 0 },
       "green/2/agent/1": {
         "parse": 1,
         "timeout": 0,
@@ -166,6 +167,7 @@
       "vertex": "green",
       "visit": 2,
       "configHash": "hash-1",
+      "use": "implementer",
       "agent": {
         "harness": "claude",
         "model": "opus",
@@ -186,6 +188,19 @@
       "commands": { "test": { "run": "npm test" } },
       "testPaths": ["test/"],
       "persona": { "name": "implementer", "bytes": "You implement.", "hash": "persona-hash" },
+      "fallbacks": {
+        "backup": {
+          "agent": {
+            "harness": "codex",
+            "model": "gpt",
+            "effort": "high",
+            "persona": "backup",
+            "network": false,
+            "fallback": [{ "use": "senior", "when": { "run.quota": true } }]
+          },
+          "persona": { "name": "backup", "bytes": "You back up.", "hash": "backup-hash" }
+        }
+      },
       "files": { "briefs/green.md": { "bytes": "Make the tests pass.", "hash": "brief-hash" } }
     },
     "visitState": {
@@ -432,6 +447,15 @@
         "effect": "call",
         "payload": {
           "containment": { "kind": "job" },
+          "agent": {
+            "name": "backup",
+            "harness": "fake",
+            "model": "model-x",
+            "effort": "high",
+            "persona": "implementer.md",
+            "personaHash": "1edc85a7040d"
+          },
+          "fallback": { "from": "implementer", "entry": 0, "matched": { "failure.class": "quota" } },
           "baseline": {
             "head": "head-1",
             "own": { "head": "head-1", "index": "index-1", "tree": "tree-1" },
@@ -524,6 +548,158 @@
       { "ref": "refs/gg/rescue/1", "commit": "rc1" },
       { "head": "h" },
       {
+        "outcome": "passed",
+        "direction": "advance",
+        "rule": {
+          "table": "fixed",
+          "row": "effect-completed"
+        },
+        "row": "effect-completed",
+        "usageDelta": {
+          "inputTokens": 4,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "costUsd": null,
+          "peakContextTokens": 0,
+          "turns": 0,
+          "toolCalls": 0,
+          "compactions": 0,
+          "costBasis": "reported"
+        },
+        "agent": {
+          "name": "backup",
+          "harness": "fake",
+          "model": "model-x",
+          "effort": "high",
+          "persona": "implementer.md",
+          "personaHash": "1edc85a7040d"
+        },
+        "fallback": {
+          "from": "implementer",
+          "entry": 0,
+          "matched": {
+            "failure.class": "quota"
+          }
+        }
+      },
+      {
+        "outcome": "stopped",
+        "direction": "stop",
+        "rule": {
+          "table": "stopped",
+          "row": "run-stopped"
+        },
+        "row": "run-stopped",
+        "failureClass": "quota",
+        "runStopTicket": 9,
+        "source": "push",
+        "usageDelta": {
+          "inputTokens": 4,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "costUsd": null,
+          "peakContextTokens": 0,
+          "turns": 0,
+          "toolCalls": 0,
+          "compactions": 0,
+          "costBasis": "reported"
+        },
+        "agent": {
+          "name": "backup",
+          "harness": "fake",
+          "model": "model-x",
+          "effort": "high",
+          "persona": "implementer.md",
+          "personaHash": "1edc85a7040d"
+        },
+        "fallback": {
+          "from": "implementer",
+          "entry": 0,
+          "matched": {
+            "failure.class": "quota"
+          }
+        }
+      },
+      {
+        "outcome": "approved",
+        "direction": "stop",
+        "rule": {
+          "table": "fixed",
+          "row": "decision"
+        },
+        "row": "decision",
+        "usageDelta": {
+          "inputTokens": 4,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "costUsd": null,
+          "peakContextTokens": 0,
+          "turns": 0,
+          "toolCalls": 0,
+          "compactions": 0,
+          "costBasis": "reported"
+        },
+        "agent": {
+          "name": "backup",
+          "harness": "fake",
+          "model": "model-x",
+          "effort": "high",
+          "persona": "implementer.md",
+          "personaHash": "1edc85a7040d"
+        },
+        "fallback": {
+          "from": "implementer",
+          "entry": 0,
+          "matched": {
+            "failure.class": "quota"
+          }
+        }
+      },
+      {
+        "outcome": "action-cap",
+        "direction": "stop",
+        "rule": {
+          "table": "fixed",
+          "row": "action-cap"
+        },
+        "row": "action-cap",
+        "actionCap": 50,
+        "usageDelta": {
+          "inputTokens": 4,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "costUsd": null,
+          "peakContextTokens": 0,
+          "turns": 0,
+          "toolCalls": 0,
+          "compactions": 0,
+          "costBasis": "reported"
+        },
+        "agent": {
+          "name": "backup",
+          "harness": "fake",
+          "model": "model-x",
+          "effort": "high",
+          "persona": "implementer.md",
+          "personaHash": "1edc85a7040d"
+        },
+        "fallback": {
+          "from": "implementer",
+          "entry": 0,
+          "matched": {
+            "failure.class": "quota"
+          }
+        }
+      },
+      {
         "outcome": "failed",
         "direction": "retry",
         "rule": { "table": "fixed", "row": "transient-retry" },
@@ -594,12 +770,14 @@
           "costBasis": "reported"
         },
         "agent": {
+          "name": "implementer",
           "harness": "fake",
           "model": "model-x",
           "effort": "high",
           "persona": "implementer.md",
           "personaHash": "1edc85a7040d"
-        }
+        },
+        "fallback": null
       },
       {
         "outcome": "approved",
@@ -620,12 +798,14 @@
           "costBasis": "reported"
         },
         "agent": {
+          "name": "implementer",
           "harness": "fake",
           "model": "model-x",
           "effort": "high",
           "persona": "implementer.md",
           "personaHash": "1edc85a7040d"
-        }
+        },
+        "fallback": null
       },
       {
         "outcome": "action-cap",
@@ -647,12 +827,14 @@
           "costBasis": "reported"
         },
         "agent": {
+          "name": null,
           "harness": "fake",
           "model": "model-x",
           "effort": "high",
           "persona": "implementer.md",
           "personaHash": "1edc85a7040d"
-        }
+        },
+        "fallback": null
       },
       {
         "outcome": "interrupted",
@@ -681,12 +863,14 @@
           "costBasis": null
         },
         "agent": {
+          "name": "backup",
           "harness": "fake",
           "model": "model-x",
           "effort": "high",
           "persona": "implementer.md",
           "personaHash": "1edc85a7040d"
-        }
+        },
+        "fallback": { "from": "implementer", "entry": 1, "matched": { "failure.class": "quota", "visit": { ">=": 3 } } }
       },
       {
         "outcome": "stopped",
@@ -710,17 +894,19 @@
           "costBasis": "reported"
         },
         "agent": {
+          "name": "implementer",
           "harness": "fake",
           "model": "model-x",
           "effort": "high",
           "persona": "implementer.md",
           "personaHash": "1edc85a7040d"
-        }
+        },
+        "fallback": null
       }
     ]
   },
   "epic": {
-    "schemaVersion": 6,
+    "schemaVersion": 7,
     "epic": 1,
     "planDecision": { "approved": [1, 2] },
     "approvalRequest": {
