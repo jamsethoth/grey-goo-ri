@@ -214,8 +214,19 @@ test('a second id only a rejected response gave may be settled', () => {
   assert.deepEqual(itemsKept.misses(HELD, next, [first, rejected]), []);
 });
 
+// A review lists a major, which a later one need not account for, then calls it minor, which holds it.
+test('a finding that comes back as a minor is held from then on', () => {
+  const major = response({ findings: [finding('R1', 'no test', { severity: 'major' })] });
+  const minor = response({ findings: [finding('R1', 'no test')] });
+  const shown = JSON.stringify({ id: 'R1', issue: 'no test', options: FIX });
+  assert.deepEqual(itemsKept.misses(HELD, response({}), [major, minor]), [
+    `R1 is missing. Return it as it was, or in settled with why: ${shown}`,
+  ]);
+});
+
 // Every id an answer's item can have against every content: R1 is open and R2 settled, and no item had the others. The
-// last number used is 9. A refused or only settled id may be settled again, and is no new item's id.
+// last number an accepted response used is 9. A new item that a refused one gave, under a wrong id or a right one, is
+// still new. Any id may be settled.
 test('each id an item can have, in the words of an earlier item, in new words or settled, has its own result', () => {
   const [bound, unit, added] = ['Which bound?', 'Which unit?', 'Which file?'];
   const refused = response({ forOwner: [asked('R4', bound), asked('R5', bound), asked('R2', unit)] });
@@ -224,6 +235,7 @@ test('each id an item can have, in the words of an earlier item, in new words or
     response({ forOwner: [asked('R1', bound), asked('R2', unit)] }),
     refused,
     response({ forOwner: [asked('R1', bound)], settled: closing }),
+    response({ forOwner: [asked('R1', bound), asked('R5', added), asked('R10', 'Which limit?')] }),
   ];
   const answer = (id: string, text?: string) =>
     response({
@@ -248,13 +260,8 @@ test('each id an item can have, in the words of an earlier item, in new words or
     'R5, refused': noItems('R5'),
     'R6, only ever settled': noItems('R6'),
     'R9, only ever settled, the last number': noItems('R9'),
-    'R3, never used, before the last number': [
-      [repeats('R3', 'R1'), misnumbered('R3')],
-      [repeats('R3', 'R2'), misnumbered('R3')],
-      [misnumbered('R3')],
-      [misnumbered('R3')],
-    ],
-    'R10, never used, after the last number': [[repeats('R10', 'R1')], [repeats('R10', 'R2')], [], []],
+    'R3, never used, before the last number': noItems('R3'),
+    'R10, refused, after the last number': [[repeats('R10', 'R1')], [repeats('R10', 'R2')], [], []],
   };
   assert.deepEqual(
     Object.fromEntries(Object.keys(owed).map((row) => [row, results(row.slice(0, row.indexOf(',')))])),

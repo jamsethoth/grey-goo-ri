@@ -1,5 +1,6 @@
 // The `items-kept` Check's comparison (#722), for lib/check-action.ts alone: an item an Agent's response lists keeps
-// its id and its words in the responses of the Vertex's later Visits, until one settles it with why.
+// its id and its words in the responses of the Vertex's later Visits, until one settles it with why. A response the
+// Check refused lists no item: nothing it gave was passed on.
 import { isDeepStrictEqual } from 'node:util';
 import * as checks from './checks.ts';
 import * as referencePaths from './reference-paths.ts';
@@ -64,13 +65,11 @@ function listedIn({ lists }: ItemsKept, response: unknown): Listed[] {
 const originalOf = (item: Listed, known: Map<string, Listed>) =>
   known.has(item.id) ? undefined : [...known.values()].find(({ words }) => isDeepStrictEqual(words, item.words));
 
-// Every item the earlier responses listed, by id, in the first words it had: a later one that changed them or gave the
-// item a second id, which the Check failed, changes nothing.
-function firstListed(held: ItemsKept, earlier: unknown[]) {
+// Every item the accepted responses listed, by id.
+function firstListed(held: ItemsKept, accepted: unknown[]) {
   const first = new Map<string, Listed>();
-  for (const response of earlier) {
-    const items = listedIn(held, response);
-    for (const item of items.filter((listed) => !originalOf(listed, first))) {
+  for (const response of accepted) {
+    for (const item of listedIn(held, response)) {
       const seen = first.get(item.id);
       if (seen) seen.owed ||= item.owed;
       else first.set(item.id, item);
@@ -82,17 +81,21 @@ function firstListed(held: ItemsKept, earlier: unknown[]) {
 const numberOf = (id: string) => Number(/\d+$/.exec(id)?.[0] ?? 0);
 
 // Each way `response` breaks the rule against the `earlier` responses of the same Vertex, oldest first, as a sentence
-// the Agent can act on; none when it keeps every item.
+// the Agent can act on; none when it keeps every item. The record keeps no Check's result of an earlier Visit, so each
+// earlier response is judged again here, and one that was refused is left out.
 export function misses(held: ItemsKept, response: unknown, earlier: unknown[]): string[] {
-  const known = firstListed(held, earlier);
+  const accepted: unknown[] = [];
+  for (const each of earlier) if (!missesAfter(held, each, accepted).length) accepted.push(each);
+  return missesAfter(held, response, accepted);
+}
+
+function missesAfter(held: ItemsKept, response: unknown, accepted: unknown[]): string[] {
+  const known = firstListed(held, accepted);
   const open = listedIn(held, response);
   const settled = itemsAt(response, held.settled);
   const ids = [...open, ...settled].map(({ id }) => id);
-  // With a second id the Check refused, so that a later response may settle it.
-  const used = new Set(
-    earlier.flatMap((each) => [...listedIn(held, each), ...itemsAt(each, held.settled)]).map(({ id }) => id),
-  );
-  const last = Math.max(0, ...[...used].map(numberOf));
+  const used = accepted.flatMap((each) => [...listedIn(held, each), ...itemsAt(each, held.settled)]);
+  const last = Math.max(0, ...used.map(({ id }) => numberOf(id)));
 
   const copied = open.flatMap((item) => {
     const original = originalOf(item, known)?.id;
@@ -113,10 +116,9 @@ export function misses(held: ItemsKept, response: unknown, earlier: unknown[]): 
     if (open.some((item) => originalOf(item, known)?.id === id)) return [];
     return [`${id} is missing. Return it as it was, or in ${held.settled} with why: ${shown}`];
   });
-  // An open item under an id that no item had is new, though an earlier response used the id: as a second id the Check
-  // refused, or in the settled list alone.
-  const isNew = (id: string) =>
-    !used.has(id) || open.some((item) => item.id === id && !known.has(id) && !originalOf(item, known));
+  // An open item under an id that no item had is new, though a response settled the id. A settled id may have any
+  // number: it may be a second id that the Check refused.
+  const isNew = (id: string) => open.some((item) => item.id === id && !known.has(id) && !originalOf(item, known));
   const misnumbered = [...new Set(ids)].flatMap((id) => {
     const times = ids.filter((other) => other === id).length;
     return [

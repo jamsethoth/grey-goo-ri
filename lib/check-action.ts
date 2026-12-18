@@ -151,8 +151,8 @@ const CHECK_KINDS: Record<procedures.CheckKind, CheckKind> = {
       return { passed: !repeat, ran: false, outputs: { findingsHash: hash } };
     },
   },
-  // Each item an earlier Visit of this Vertex listed in this Execution is in the response as it was, or settled there
-  // with why (#722). The agent can answer again, so every failure is recoverable.
+  // Each item an accepted response of an earlier Visit of this Vertex listed in this Execution is in the response as it
+  // was, or settled there with why (#722). The agent can answer again, so every failure is recoverable.
   'items-kept': {
     tree: false,
     run(runContext, { actionIdentity, action, state }) {
