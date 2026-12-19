@@ -12,6 +12,8 @@ import type * as visit from './visit.ts';
 export const RECORD_SCHEMA_VERSION = 8;
 // A row of the version before reads too: each field its version added is optional (ADR 0024).
 const PREVIOUS_RECORD_SCHEMA_VERSION = 7;
+// Stub (#729 Red): the lowest version a row is read at; every version from it to RECORD_SCHEMA_VERSION reads.
+export const LOWEST_RECORD_SCHEMA_VERSION: number = 8;
 
 // A row the reader refuses: its record's number, why, and the field it refused when it names one, which gg doctor
 // reports as values of their own (#439).

@@ -19,6 +19,8 @@ export const EVENT_SCHEMA_VERSION = 5;
 // A reader accepts the version before its own, without the fields its own added: a ReadEvent (ADR 0024, decision 8).
 export const PREVIOUS_EVENT_SCHEMA_VERSION = 4;
 export const ADDED_IN_VERSION = ['resumeNote'] as const;
+export const LOWEST_EVENT_SCHEMA_VERSION: number = 5; /* eslint-disable max-lines -- #729 Red stubs */
+export const ADDED_FIELDS: Readonly<Record<number, readonly string[]>> = {};
 type Added = (typeof ADDED_IN_VERSION)[number];
 // Its added fields read as absent, so a reader tests them without narrowing on the version first.
 type Previous<Current> = Current extends unknown

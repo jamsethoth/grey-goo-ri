@@ -1,6 +1,6 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { posix } from 'node:path';
 import * as eventRead from '../../lib/event-read.ts';
 import * as events from '../../lib/events.ts';
@@ -298,58 +298,92 @@ test('a row of another schemaVersion is refused by name', (t) => {
   assertRefused(commonDir, id, type, /unknown schemaVersion 1/);
 });
 
-// One Event of each shape as version 4 wrote it, every optional field given where it could be (SHAPES at version 4), so
-// none holds ticket_resumed's `resumeNote`, which version 5 added (#675 Q4 A).
-const VERSION_4 = JSON.parse(
-  readFileSync(new URL('../fixtures/events-version-4.json', import.meta.url), 'utf8'),
-) as Record<string, unknown>[];
+// A reader accepts every version from the lowest to its own; an Event of an earlier version holds none of the fields
+// the versions after it added (#729, amending ADR 0024 decision 8).
+const SUPPORTED = Array.from(
+  { length: events.EVENT_SCHEMA_VERSION - events.LOWEST_EVENT_SCHEMA_VERSION + 1 },
+  (_, offset) => events.LOWEST_EVENT_SCHEMA_VERSION + offset,
+);
+const addedAfter = (version: number) =>
+  Object.entries(events.ADDED_FIELDS)
+    .filter(([added]) => Number(added) > version)
+    .flatMap(([, fields]) => fields);
 
-// A reader accepts the version before its own, and a field new in its version is optional when absent (#422, decision
-// 8).
-test('an event of the previous schema version still reads', (t) => {
-  assert.equal(events.EVENT_SCHEMA_VERSION, 5, 'version 4 is the one before');
-  const commonDir = tempDirectory.stateDatabaseDirectory(t, 'gg-event-read-');
-  const insert = stateDatabase
-    .open(commonDir)
-    .prepare('INSERT INTO events (ts, type, run, execution, ticket, json) VALUES (?, ?, ?, ?, ?, ?)');
-  for (const event of VERSION_4) {
-    const column = (name: string) => (event[name] ?? null) as string | number | null;
-    insert.run(
-      event.time as string,
-      column('type'),
-      column('run'),
-      column('execution'),
-      column('ticket'),
-      JSON.stringify(event),
-    );
-  }
-  assert.deepEqual(
-    eventRead.readEvents(commonDir).map((event) => `${event.type} ${event.schemaVersion}`),
-    [
-      'action 4',
-      'action 4',
-      'run_start 4',
-      'run_end 4',
-      'ticket_start 4',
-      'ticket_end 4',
-      'label_failed 4',
-      'visit_end 4',
-      'config_change 4',
-      'ticket_resolved 4',
-      'ticket_resumed 4',
-    ],
+test('each version above the lowest names the fields it added, each a field an Event declares', () => {
+  assert.deepEqual(Object.keys(events.ADDED_FIELDS).map(Number), SUPPORTED.slice(1));
+  const declared = new Set(
+    [events.ACTION, events.AGENT, ...Object.values(events.LIFECYCLE)].flatMap((shape) => Object.keys(shape)),
   );
-  const resumed = eventRead.readEvents(commonDir).find((event) => event.type === 'ticket_resumed');
-  assert.equal(resumed && Object.hasOwn(resumed, 'resumeNote'), false, 'without the field version 5 added');
+  for (const field of Object.values(events.ADDED_FIELDS).flat()) assert.ok(declared.has(field), field);
 });
 
-// A reader accepts only the version before its own (ADR 0024 decision 8), so version 5 refuses a version 3 row.
-test('an event saved two schema versions back is refused by its version', (t) => {
-  assert.equal(events.EVENT_SCHEMA_VERSION, 5, 'version 3 is two back');
-  const { commonDir, id, type } = plantEdited(t, 'run_start', (json) => {
-    json.schemaVersion = 3;
-  });
-  assertRefused(commonDir, id, type, /unknown schemaVersion 3/);
+test('an Event of every shape reads at every version from the lowest to the current one', (t) => {
+  for (const version of SUPPORTED)
+    for (const shape of Object.keys(SHAPES)) {
+      const { commonDir } = plantEdited(t, shape, (json) => {
+        json.schemaVersion = version;
+        for (const field of addedAfter(version)) delete json[field];
+      });
+      let read: events.ReadEvent[] = [];
+      assert.doesNotThrow(() => (read = eventRead.readEvents(commonDir)), `${shape} at version ${version} reads`);
+      assert.equal(read[0]?.schemaVersion, version, `${shape} at version ${version}`);
+    }
+});
+
+test('an Event holding a field a later version added is refused by the field', (t) => {
+  for (const version of SUPPORTED)
+    for (const shape of Object.keys(SHAPES))
+      for (const field of addedAfter(version)) {
+        const { commonDir, id, type } = plantEdited(t, shape, (json) => {
+          json.schemaVersion = version;
+          for (const later of addedAfter(version)) if (later !== field) delete json[later];
+        });
+        const held = Object.hasOwn(JSON.parse(rowsOf(commonDir)[0].json) as object, field);
+        if (held) assertRefused(commonDir, id, type, new RegExp(`undeclared field ${field}`));
+      }
+});
+
+// Each version below the current one keeps one Event of each shape as that version wrote it, every optional field given
+// where it could be (SHAPES at that version), under events-version-<n>.json.
+test('every Event of each older version fixture reads at its version', (t) => {
+  for (const version of SUPPORTED.slice(0, -1)) {
+    const file = new URL(`../fixtures/events-version-${version}.json`, import.meta.url);
+    assert.ok(existsSync(file), `version ${version} keeps its fixture`);
+    const fixture = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>[];
+    const commonDir = tempDirectory.stateDatabaseDirectory(t, 'gg-event-read-');
+    const insert = stateDatabase
+      .open(commonDir)
+      .prepare('INSERT INTO events (ts, type, run, execution, ticket, json) VALUES (?, ?, ?, ?, ?, ?)');
+    for (const event of fixture) {
+      const column = (name: string) => (event[name] ?? null) as string | number | null;
+      insert.run(
+        event.time as string,
+        column('type'),
+        column('run'),
+        column('execution'),
+        column('ticket'),
+        JSON.stringify(event),
+      );
+    }
+    const read = eventRead.readEvents(commonDir);
+    assert.deepEqual(
+      read.map((event) => `${event.type} ${event.schemaVersion}`),
+      fixture.map((event) => `${String(event.type)} ${version}`),
+    );
+    for (const event of read)
+      for (const field of addedAfter(version))
+        assert.equal(Object.hasOwn(event, field), false, `${event.type} ${field}`);
+  }
+});
+
+test('an Event older than the lowest version or newer than the current one is refused by its version', (t) => {
+  for (const version of [events.LOWEST_EVENT_SCHEMA_VERSION - 1, events.EVENT_SCHEMA_VERSION + 1])
+    for (const shape of Object.keys(SHAPES)) {
+      const { commonDir, id, type } = plantEdited(t, shape, (json) => {
+        json.schemaVersion = version;
+      });
+      assertRefused(commonDir, id, type, new RegExp(`unknown schemaVersion ${version}`));
+    }
 });
 
 // #675 Q4 A: every version 5 ticket_resumed holds `resumeNote`, the Resume Note the person gave, or null.

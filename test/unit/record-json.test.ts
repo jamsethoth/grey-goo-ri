@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import * as effects from '../../lib/effects/index.ts';
 import * as recordJson from '../../lib/record-json.ts';
 import * as stateDatabase from '../../lib/state-database/index.ts';
@@ -196,24 +196,36 @@ test('every row of the full fixture loads, and saves back as the row it was read
     }
 });
 
-// The full fixture as version 7 wrote it, every row and variant: a reader accepts the version before its own, and a
-// field new in its version is optional when absent (#422, decision 8). Version 8 added the fixed row faulted, a call
-// whose Harness threw (#739 Q2 C).
-const VERSION_7 = JSON.parse(
-  readFileSync(new URL('../fixtures/record-rows-version-7.json', import.meta.url), 'utf8'),
-) as Fixture;
+// A reader accepts every version from the lowest to its own, and a field new in a later version is optional when absent
+// (#729, amending ADR 0024 decision 8). Each older version keeps its full fixture as that version wrote it, every row
+// and variant, under record-rows-version-<n>.json.
+const SUPPORTED = Array.from(
+  { length: recordJson.RECORD_SCHEMA_VERSION - recordJson.LOWEST_RECORD_SCHEMA_VERSION + 1 },
+  (_, offset) => recordJson.LOWEST_RECORD_SCHEMA_VERSION + offset,
+);
+function fixtureAt(version: number): Fixture {
+  if (version === recordJson.RECORD_SCHEMA_VERSION) return FIXTURE;
+  const file = new URL(`../fixtures/record-rows-version-${version}.json`, import.meta.url);
+  assert.ok(existsSync(file), `version ${version} keeps its full fixture`);
+  return JSON.parse(readFileSync(file, 'utf8')) as Fixture;
+}
 
-test('a record saved at the previous schema version still reads', () => {
-  assert.equal(recordJson.RECORD_SCHEMA_VERSION, 8, 'version 7 is the one before');
-  for (const { row, under } of executionRows(VERSION_7))
-    loads('ticket', row, `the version 7 row with ${under || 'no variant'}`);
-  loads('epic', VERSION_7.epic, 'the version 7 Epic Record');
+test('a record saved at every version from the lowest to the current one reads', () => {
+  for (const version of SUPPORTED) {
+    const fixture = fixtureAt(version);
+    assert.equal(fixture.execution.schemaVersion, version, `the version ${version} fixture is of its version`);
+    for (const { row, under } of executionRows(fixture))
+      loads('ticket', row, `the version ${version} row with ${under || 'no variant'}`);
+    loads('epic', fixture.epic, `the version ${version} Epic Record`);
+  }
 });
 
-// A reader accepts only the version before its own (ADR 0024 decision 8), so version 8 refuses a version 6 row.
-test('a record saved two schema versions back is refused by its version', () => {
-  refused('ticket', { ...VERSION_7.execution, schemaVersion: 6 }, /unknown schemaVersion 6/, 'a version 6 row');
-  refused('epic', { ...VERSION_7.epic, schemaVersion: 6 }, /unknown schemaVersion 6/, 'a version 6 Epic Record');
+test('a record older than the lowest version or newer than the current one is refused by its version', () => {
+  for (const version of [recordJson.LOWEST_RECORD_SCHEMA_VERSION - 1, recordJson.RECORD_SCHEMA_VERSION + 1]) {
+    const problem = new RegExp(`: unknown schemaVersion ${version}$`);
+    refused('ticket', { ...FIXTURE.execution, schemaVersion: version }, problem, `a version ${version} row`);
+    refused('epic', { ...FIXTURE.epic, schemaVersion: version }, problem, `a version ${version} Epic Record`);
+  }
 });
 
 test('the full fixture holds an intent of every Effect and of an agent call', () => {
