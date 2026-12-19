@@ -79,3 +79,21 @@ test('a Decision made after its Vertex last read one reaches an input marked onc
   });
   assert.deepEqual(visitInputs.resolveInputs(entering(reviewedAgain, 'reviewer', 4), 'reviewer', REPLY).reply, ABSENT);
 });
+
+test('a Vertex that reads its own response once keeps it after a later Action of the Visit that made it', () => {
+  const ownResponse: Record<string, inputs.ResolvedInput> = {
+    previous: { from: ['v.agent.response'], optional: true, once: true },
+  };
+  const visitOne = [
+    output('v', 1, 'agent', { response: { summary: 'first' } }),
+    output('v', 1, 'check', { evidence: { command: 'test', output: '' } }),
+  ];
+
+  assert.deepEqual(visitInputs.resolveInputs(entering(visitOne, 'v', 2), 'v', ownResponse).previous, {
+    value: { summary: 'first' },
+    vertex: 'v',
+    visit: 1,
+    action: 'agent',
+    absent: false,
+  });
+});
