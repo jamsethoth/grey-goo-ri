@@ -4,13 +4,14 @@
 import * as exampleRun from './example-run.ts';
 import type * as fakeHarness from './fake-harness.ts';
 
-// An option as the review and QA schemas hold it: its how (`text`), why, benefit and cost.
+// An option as the review and QA schemas hold it: its how (`text`), why, benefit, cost and probe (#725).
 export const option = (id: string, topic: string) => ({
   id,
   text: `${topic} option ${id}`,
   why: `${topic} why ${id}`,
   benefit: `${topic} benefit ${id}`,
   cost: `${topic} cost ${id}`,
+  probe: `${topic} probe ${id}`,
 });
 
 // The options each list of a review's or QA's response offers the owner, in the words of the batch's reply line (#717).
