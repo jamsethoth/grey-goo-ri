@@ -12,6 +12,7 @@ import type * as runContext from '../run-context.ts';
 import type * as claude from './claude.ts';
 import * as claudeStream from './claude-stream.ts';
 import * as cliDoctor from './cli-doctor.ts';
+import * as realClis from './real-clis.ts';
 
 // The version #425's recordings came from (decision 2).
 export const MINIMUM_VERSION = '2.1.328';
@@ -101,9 +102,16 @@ export type ProfileLaunch = (call: claude.ClaudeCall) => claude.Launch;
 type Runner = Pick<exec.Exec, 'launch' | 'childInJob'>;
 type Check = runContext.DoctorCheck;
 
-// A model call is named by -p, a cheap command by its whole argv.
+// A model call is named by -p, a cheap command by its whole argv. Claude starts from gg's own PATH, as a Run's does,
+// since a probe's environment carries its Agent's guarded one; never the one a guarded command hands down, so doctor
+// run by such a command finds no real CLI (#743).
 const said = (runner: Runner, args: string[], more: Partial<exec.LaunchOptions> = {}) =>
-  cliDoctor.said(runner, { ...more, command: 'claude', args, ...(args.includes('-p') ? { name: 'claude -p' } : {}) });
+  cliDoctor.said(runner, {
+    ...more,
+    command: realClis.located('claude', { cwd: more.cwd ?? process.cwd() }),
+    args,
+    name: args.includes('-p') ? 'claude -p' : ['claude', ...args].join(' '),
+  });
 
 // claude auth status --json prints a JSON object whose loggedIn is true when it is logged in.
 function loginCheck(ran: cliDoctor.Said): Check {
@@ -247,6 +255,7 @@ const profileProbe = (runner: Runner, profile: ProfileLaunch, agents: runContext
     const launch = (call: claude.ClaudeCall, input: string) => {
       const launched = profile(call);
       for (const [path, text] of Object.entries(launched.files)) writeFileSync(path, text);
+      realClis.placeStandIns(call);
       return said(runner, launched.argv, { cwd, env: launched.env, input, wallMs: cliDoctor.PROBE_WALL_MS });
     };
     const ran = await launch(probeCall(directory), PROFILE_BRIEF);

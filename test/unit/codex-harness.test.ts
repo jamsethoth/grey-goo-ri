@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import * as codex from '../../lib/harnesses/codex.ts';
 import * as contract from '../../lib/harnesses/contract.ts';
+import * as realClis from '../../lib/harnesses/real-clis.ts';
 import type * as model from '../../lib/model.ts';
 import * as codexPluginHome from '../support/codex-plugin-home.ts';
 import * as codexServerListing from '../support/codex-server-listing.ts';
@@ -64,9 +65,10 @@ const recordedProfile = (name: string) =>
 
 // --- The declaration
 
-// The hand-off hook's lines are quoted for the shell each starts in, which changes a budgeted call's argv (#730).
-test('the launch profile is codex-exec at version 4', () => {
-  assert.deepEqual(codex.launchProfile, { name: 'codex-exec', version: 4 });
+// The hand-off hook's lines are quoted for the shell each starts in, which changes a budgeted call's argv (#730), as
+// the launch guard's key does a guarded call's (#743).
+test('the launch profile is codex-exec at version 5', () => {
+  assert.deepEqual(codex.launchProfile, { name: 'codex-exec', version: 5 });
 });
 
 // A field not shown exact is unsupported, and hint only where something real reaches the call (Q15 A): skills reach
@@ -208,6 +210,10 @@ test("a fresh read-only call launches with exactly the profile's argv", async (t
     ...['-c', 'features.hooks=false', '-c', 'features.apps=false', '-c', 'features.tool_suggest=false'],
     ...['-c', 'check_for_update_on_startup=false', '-c', 'project_doc_max_bytes=0'],
     ...['-c', 'skills.include_instructions=false', '-c', 'allow_login_shell=false'],
+    // A read-only call's commands are kept from the real CLIs by name (#743, ADR 0044).
+    ...Object.entries(realClis.commandEnv({ agent: READER, access: 'read-only', runDirectory: RUN_DIRECTORY })).flatMap(
+      ([name, value]) => ['-c', `shell_environment_policy.set.${name}=${JSON.stringify(value)}`],
+    ),
     ...['--disable', 'plugins'],
     ...['--json', '--output-schema', schemaPath, '-o', launch.lastMessage, '-'],
   ]);

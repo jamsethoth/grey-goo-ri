@@ -13,6 +13,7 @@ import type * as runContext from '../run-context.ts';
 import * as cliDoctor from './cli-doctor.ts';
 import * as codexStream from './codex-stream.ts';
 import type * as codex from './codex.ts';
+import * as realClis from './real-clis.ts';
 
 // The version #479's recordings came from.
 export const MINIMUM_VERSION = '0.171.0';
@@ -210,6 +211,7 @@ const probes = (runner: Runner, home: string, profile: ProfileLaunch, agents: ru
     const launch = async (call: codex.CodexCall, input: string) => {
       const launched = await profile(call);
       for (const [path, text] of Object.entries(launched.files)) writeFileSync(path, text);
+      realClis.placeStandIns(call);
       return said(runner, home, launched.argv, { cwd, env: launched.env, input, wallMs: cliDoctor.PROBE_WALL_MS });
     };
     const call = { agent: PROBE_AGENT, schema: PROBE_SCHEMA, cwd, runDirectory: directory, access: 'read-only' };

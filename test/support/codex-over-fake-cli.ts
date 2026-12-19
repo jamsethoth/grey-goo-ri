@@ -56,6 +56,8 @@ export interface FakeCodex {
   // Whether each launch checks that the paths it carries hold a space; a case whose calls run in a repository of its
   // own, whose path holds none, turns it off.
   spaced?: boolean;
+  // Whether each model call tries to start the real CLIs by name as its Agent's commands would (#743).
+  starts?: boolean;
 }
 
 interface Recorded {
@@ -151,7 +153,8 @@ export function codexOverFakeCli(t: TestContext, cli: FakeCodex) {
     commands: listings ? LISTINGS : [],
     resultType: 'turn.completed',
     transcript: rolloutOf(rollout),
-    env: (home) => ({ CODEX_HOME: home }),
+    // Codex sets its commands' environment from shell_environment_policy.set (its configuration reference).
+    env: (home) => ({ CODEX_HOME: home, FAKE_CLI_COMMAND_ENV: 'shell_environment_policy.set' }),
   });
   const codexHome = fake.home;
   const skillsHome = join(fake.directory, 'skills');
@@ -163,10 +166,20 @@ export function codexOverFakeCli(t: TestContext, cli: FakeCodex) {
   );
   const homes = { codexHome, skillsHome };
   const harness = { ...codex.createCodex(homes), ...codex.createCli({ launch, childInJob: noProbe }, homes) };
-  const { cwd, runDirectory, received, calls, launches, cliPidFile, helperPidFile, helperExitFile, orphanPidFile } =
-    fake;
+  const {
+    cwd,
+    runDirectory,
+    received,
+    calls,
+    starts,
+    launches,
+    cliPidFile,
+    helperPidFile,
+    helperExitFile,
+    orphanPidFile,
+  } = fake;
   const pidFiles = { cliPidFile, helperPidFile, helperExitFile, orphanPidFile };
-  return { harness, codexHome, skillsHome, cwd, runDirectory, received, calls, launches, ...pidFiles };
+  return { harness, codexHome, skillsHome, cwd, runDirectory, received, calls, starts, launches, ...pidFiles };
 }
 
 export type CodexOverFakeCli = ReturnType<typeof codexOverFakeCli>;
