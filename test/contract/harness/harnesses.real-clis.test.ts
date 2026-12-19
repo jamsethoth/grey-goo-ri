@@ -172,9 +172,9 @@ test("gg ask-session, run by a read-only Claude call's command, starts claude fr
 const pathIn = (env: Record<string, string> | undefined) =>
   Object.entries(env ?? {}).find(([name]) => name.toUpperCase() === 'PATH')?.[1];
 
-// The PATH a Codex launch gives its Agent's commands, in its shell_environment_policy key.
+// The PATH a Codex launch gives its Agent's commands, in its shell_environment_policy key, whatever its name's case.
 const codexCommandsPath = (args: readonly string[]) => {
-  const key = args.find((arg) => arg.startsWith('shell_environment_policy.set.PATH='));
+  const key = args.find((arg) => /^shell_environment_policy\.set\.path=/i.test(arg));
   return key === undefined ? undefined : (JSON.parse(key.slice(key.indexOf('=') + 1)) as string);
 };
 
