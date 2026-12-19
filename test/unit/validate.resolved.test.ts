@@ -89,6 +89,23 @@ const FORMS: Record<string, Edit> = {
       ['failed'],
       [{ when: { 'response.reason': 'misscoped' }, outcome: 'bad-test' }],
     ),
+  'an items-kept Check': (source, files) => {
+    const { properties, required } = files['review.schema.json']!;
+    const words = { id: procedures.STRING, issue: procedures.STRING };
+    exampleSource.putAt(properties, ['items'], { type: 'array', items: procedures.object(words) });
+    exampleSource.putAt(properties, ['settled'], {
+      type: 'array',
+      items: procedures.object({ id: procedures.STRING, why: procedures.STRING }),
+    });
+    required!.push('items', 'settled');
+    exampleSource.putAt(source.procedures.review.actions, ['2'], {
+      id: 'repeat',
+      do: 'check',
+      kind: 'items-kept',
+      lists: [{ list: 'items', fields: ['issue'] }],
+      settled: 'settled',
+    });
+  },
   'an integer rule condition': scoreRow(3),
   ...Object.fromEntries(
     procedures.OPERATORS.map((operator) => [`a ${operator} rule condition`, scoreRow({ [operator]: 2 })]),

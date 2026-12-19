@@ -1,5 +1,5 @@
-// A response Check's conditions, read against the agent's response schema (R4a, P5d), and the item fields a condition
-// or a repeat Check names.
+// A response Check's conditions and an items-kept Check's lists (#722), read against the agent's response schema (R4a,
+// P5d), and the item fields a condition, a repeat Check or an items-kept Check names.
 
 import * as procedures from '../procedures.ts';
 import * as referencePaths from '../reference-paths.ts';
@@ -9,6 +9,10 @@ type Value = Record<string, unknown>;
 
 export const isObjectList = (type: referencePaths.FieldType | null | undefined) =>
   type?.kind === 'list' && (type as { of: referencePaths.FieldType | null }).of?.kind === 'object';
+
+// briefs.assertStrict already holds every enum to strings.
+export const isStringType = (type: referencePaths.FieldType | null | undefined) =>
+  type?.kind === 'string' || type?.kind === 'enum';
 
 // A field of each item of a list, as checks reads it (item[field] in a where or a repeat Check's fields): one key, not
 // a path.
@@ -63,15 +67,23 @@ function fieldProblems(condition: Value, schema: referencePaths.SchemaNode): rep
   return problem ? [{ ...problem, message: `${field}: ${problem.message}` }] : [];
 }
 
-function listProblems(condition: Value, form: string, schema: referencePaths.SchemaNode): report.Finding[] {
-  const list = condition[form];
-  const resolved = typedPath(schema, list);
-  if (resolved.error) return [resolved.finding];
+// The list of objects the response has at `path`, which `key` names, or why it has none there.
+function objectListAt(
+  schema: referencePaths.SchemaNode,
+  key: string,
+  path: unknown,
+): { node: referencePaths.SchemaNode; finding?: undefined } | { finding: report.Finding } {
+  const resolved = typedPath(schema, path);
+  if (resolved.error !== undefined) return { finding: resolved.finding };
   const { type, node } = resolved;
-  if (type && !isObjectList(type)) {
-    const message = `${form} must read a list of objects; ${JSON.stringify(list)} is ${JSON.stringify(type)}`;
-    return [{ code: 'not-a-list-of-objects', message, params: { path: list, type } }];
-  }
+  if (!type || isObjectList(type)) return { node };
+  const message = `${key} must read a list of objects; ${JSON.stringify(path)} is ${JSON.stringify(type)}`;
+  return { finding: { code: 'not-a-list-of-objects', message, params: { path, type } } };
+}
+
+function listProblems(condition: Value, form: string, schema: referencePaths.SchemaNode): report.Finding[] {
+  const list = objectListAt(schema, form, condition[form]);
+  if (list.finding) return [list.finding];
   const problems: report.Finding[] = [];
   if (form === 'count') {
     const ops = procedures.OPERATORS.filter((op) => Object.hasOwn(condition, op));
@@ -86,14 +98,18 @@ function listProblems(condition: Value, form: string, schema: referencePaths.Sch
       ...problems,
       report.absentOr(condition.where, 'where', 'not-an-object', 'where must be an object of item fields'),
     ];
-  return [...problems, ...whereProblems(condition.where, node)];
+  return [...problems, ...whereProblems(condition.where, list.node)];
 }
 
+// A field of a list's items, untyped when the schema could not be read.
+const fieldOfItems = (list: referencePaths.SchemaNode, field: string) =>
+  list === referencePaths.ANY ? { type: null } : itemField(list.items, field);
+
 // Each `where` field is a field of the list's items, and each value one it can hold.
-function whereProblems(where: Value, list: referencePaths.SchemaNode | undefined) {
+function whereProblems(where: Value, list: referencePaths.SchemaNode) {
   const problems: report.Finding[] = [];
   for (const [field, wanted] of Object.entries(where)) {
-    const item = list && list !== referencePaths.ANY ? itemField(list.items, field) : { type: null };
+    const item = fieldOfItems(list, field);
     if (item.error) {
       problems.push({ code: 'unknown-item-field', message: `where: ${item.error}`, params: { field } });
       continue;
@@ -104,6 +120,87 @@ function whereProblems(where: Value, list: referencePaths.SchemaNode | undefined
     }
   }
   return problems;
+}
+
+// Each rule a Check's fields can break has its own sentence, and each item that is not a name is named by its index,
+// since one shared sentence left the reader to find the bad item (#301).
+export function fieldsProblems(fields: unknown, what: string): report.Finding[] {
+  if (fields === undefined) {
+    const message = `${what} must name its fields, a non-empty list of field names`;
+    return [{ code: 'required-key-missing', message, params: { key: 'fields' } }];
+  }
+  if (!Array.isArray(fields)) {
+    const message = `fields must be a list of field names, not ${JSON.stringify(fields)}`;
+    return [{ code: 'not-a-list', message, params: { value: fields } }];
+  }
+  if (!fields.length) return [{ code: 'empty-list', message: 'fields must name at least one field' }];
+  return fields.flatMap((name, index): report.Finding[] => {
+    if (report.isName(name)) return [];
+    const message = `fields[${index}] must be a field name, not ${JSON.stringify(name)}`;
+    return [{ code: 'invalid-name', message, params: { name, index } }];
+  });
+}
+
+// A list an items-kept Check compares by item, so each item has every one of the `texts` fields, a string: its id and,
+// in the settled list, its why.
+function itemListAt(schema: referencePaths.SchemaNode, key: string, path: unknown, texts: string[]) {
+  if (path === undefined) {
+    const message = `${key} must name a list of the response`;
+    return { finding: { code: 'required-key-missing', message, params: { key } } satisfies report.Finding };
+  }
+  const list = objectListAt(schema, key, path);
+  if (list.finding) return list;
+  for (const field of texts) {
+    const item = fieldOfItems(list.node, field);
+    const message = `${key} must read a list of objects with a string ${field}; ${JSON.stringify(path)} has `;
+    if (item.error)
+      return {
+        finding: { code: 'unknown-item-field', message: `${message}none`, params: { field } } satisfies report.Finding,
+      };
+    if (item.type && !isStringType(item.type))
+      return {
+        finding: { code: 'not-a-string', message: message + JSON.stringify(item.type) } satisfies report.Finding,
+      };
+  }
+  return list;
+}
+
+const HELD_KEYS = ['list', 'fields', 'where'];
+function heldListProblems(held: unknown, schema: referencePaths.SchemaNode): report.Finding[] {
+  if (!referencePaths.isRecord(held))
+    return [{ code: 'not-an-object', message: `a held list must be an object of ${HELD_KEYS.join(', ')}` }];
+  const { fields, where } = held;
+  const list = itemListAt(schema, 'list', held.list, ['id']);
+  const problems: report.Finding[] = [
+    ...Object.keys(held)
+      .filter((key) => !HELD_KEYS.includes(key))
+      .map((key) => ({ code: 'unknown-key' as const, message: `unknown key ${JSON.stringify(key)}`, params: { key } })),
+    ...fieldsProblems(fields, 'a held list'),
+  ];
+  if (where !== undefined && !referencePaths.isRecord(where))
+    problems.push({ code: 'not-an-object', message: 'where must be an object of item fields' });
+  if (list.finding) return [...problems, list.finding];
+  for (const field of Array.isArray(fields) ? fields.filter(report.isName) : []) {
+    const { error } = fieldOfItems(list.node, field);
+    if (error) problems.push({ code: 'unknown-item-field', message: `fields: ${error}`, params: { field } });
+  }
+  return [...problems, ...(referencePaths.isRecord(where) ? whereProblems(where, list.node) : [])];
+}
+
+// An items-kept Check's problems: each held list's, and the settled list's (#722).
+export function itemsKeptProblems({ lists, settled }: Value, schema: referencePaths.SchemaNode): report.Finding[] {
+  const problems: report.Finding[] = [];
+  if (!Array.isArray(lists)) {
+    const message = 'lists must be a list of held lists';
+    problems.push(report.absentOr(lists, 'lists', 'not-a-list', message));
+  } else if (!lists.length) problems.push({ code: 'empty-list', message: 'lists must hold at least one list' });
+  else
+    lists.forEach((held, index) => {
+      for (const finding of heldListProblems(held, schema))
+        problems.push({ ...finding, message: `lists[${index}]: ${finding.message}` });
+    });
+  const { finding } = itemListAt(schema, 'settled', settled, ['id', 'why']);
+  return finding ? [...problems, finding] : problems;
 }
 
 // One response condition's problems.

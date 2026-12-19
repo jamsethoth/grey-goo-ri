@@ -48,6 +48,18 @@ _No findings._
 Evidence: {{evidence}}
 ```
 {{/qa.response.forOwner}}
+{{#qa.response.settled.length}}
+
+**Settled since an earlier round**
+{{/qa.response.settled.length}}
+{{#qa.response.settled}}
+
+**{{id}} {{state}}**
+```
+{{text}}
+Why: {{why}}
+```
+{{/qa.response.settled}}
 
 Verdict: {{qa.response.claim}}
 

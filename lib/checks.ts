@@ -192,7 +192,8 @@ export async function testImmutability(
   return { ok: changed.length === 0, changed };
 }
 
-const normalise = (text: unknown) =>
+// Text with whitespace and line numbers stripped, so a moved line leaves it the same.
+export const normalise = (text: unknown) =>
   String(text ?? '')
     .replace(/:\d+|\bline\s+\d+|\bL\d+\b/gi, '')
     .replace(/\s+/g, ' ')
@@ -220,6 +221,9 @@ export interface ResponseCondition extends Partial<Record<procedures.Operator, n
   count?: string;
   where?: Record<string, unknown>;
 }
+// Whether an item has each `where` field's value, or one of them where it names several.
+export const matches = (item: Record<string, unknown>, where: Record<string, unknown>) =>
+  Object.entries(where).every(([field, value]) => [value].flat().includes(item[field]));
 const QUANTIFIERS = { none: (count: number) => count === 0, any: (count: number) => count > 0 };
 
 // A quantified condition's reasons: how many items matched `where`, against what was expected.
@@ -227,7 +231,7 @@ function quantifierFailures(response: unknown, condition: ResponseCondition) {
   const [form] = (['none', 'any', 'all', 'count'] as const).filter((key) => Object.hasOwn(condition, key));
   const items = (referencePaths.read(response, condition[form]) ?? []) as Record<string, unknown>[];
   const where = Object.entries(condition.where ?? {});
-  const matching = items.filter((item) => where.every(([field, value]) => [value].flat().includes(item[field]))).length;
+  const matching = items.filter((item) => matches(item, condition.where ?? {})).length;
   const operator = procedures.OPERATORS.find((key) => Object.hasOwn(condition, key));
   // The validator rejects a count with no comparison; one that slips through fails rather than throws.
   if (form === 'count' && !operator) return [`the count of ${condition.count} names no comparison`];

@@ -83,21 +83,26 @@ const actionsAt = (flow: model.ResolvedFlow, vertex: string) =>
 
 // The bodies of the comments the Flow's own comment Actions posted on the Ticket since the last Decision, or since the
 // start, oldest first, without their Action Markers (#709 Q1 B): an unclear reply's reason comes before the batch it
-// sends back, and a batch already answered does not print again.
+// sends back, and a batch already answered does not print again. A newer comment of the same Action replaces the older
+// one, so a Ticket stopped before a Decision prints its newest batch alone (#722).
 function flowComments(executionRecord: record.ExecutionRecord, flow: model.ResolvedFlow): string[] {
   const posting = new Map<string, string>();
-  let bodies: string[] = [];
+  const bodies = new Map<string, string>();
   for (const entry of executionRecord.writeAheadLog) {
     const { vertex, action } = marker.partsOf(entry.actionMarker);
-    if (entry.step === 'intent' && action.includes('.consume.')) bodies = [];
+    if (entry.step === 'intent' && action.includes('.consume.')) bodies.clear();
     else if (entry.step === 'intent' && entry.effect === comment.effect.name) {
       const { target, body } = writeAhead.payloadOf(entry, comment.readPayload);
       const declared = actionsAt(flow, vertex).some(({ id, do: kind }) => id === action && kind === 'comment');
       if (declared && target.kind === 'issue') posting.set(entry.actionMarker, body);
-    } else if (entry.step === 'complete' && posting.has(entry.actionMarker))
-      bodies.push(posting.get(entry.actionMarker)!.replace(/\s*<!-- gg-action [^\n]* -->\s*$/, ''));
+    } else if (entry.step === 'complete' && posting.has(entry.actionMarker)) {
+      const commenting = `${vertex}.${action}`;
+      // Deleted first, so the newer one takes its own place in the order.
+      bodies.delete(commenting);
+      bodies.set(commenting, posting.get(entry.actionMarker)!.replace(/\s*<!-- gg-action [^\n]* -->\s*$/, ''));
+    }
   }
-  return bodies;
+  return [...bodies.values()];
 }
 
 // What gg run prints when it leaves a Ticket Pending on a request whose comment has landed, so the owner decides from

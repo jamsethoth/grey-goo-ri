@@ -30,6 +30,7 @@ test('the Check kinds and the keys each may declare', () => {
     'tests-fail': ['command', 'testNames'],
     response: ['field', 'is', 'none', 'any', 'all', 'count', 'where', '<', '<=', '>', '>=', '=', 'allOf'],
     repeat: ['list', 'fields'],
+    'items-kept': ['lists', 'settled'],
   });
 });
 
@@ -71,6 +72,7 @@ test('a Check kind declares only the outputs it produces', () => {
   assert.deepEqual(kinds('tests-fail'), ['evidence', 'cleanup']);
   assert.deepEqual(kinds('response'), []);
   assert.deepEqual(kinds('repeat'), ['findingsHash']);
+  assert.deepEqual(kinds('items-kept'), []);
 });
 
 test("the request's tables list exactly each Action kind's and Check kind's outputs", () => {

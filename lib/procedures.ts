@@ -111,6 +111,7 @@ export const CHECK_KEYS = {
   'tests-fail': ['command', 'testNames'],
   response: [...CONDITION_KEYS, 'allOf'],
   repeat: ['list', 'fields'],
+  'items-kept': ['lists', 'settled'],
 };
 export type CheckKind = keyof typeof CHECK_KEYS;
 
@@ -156,6 +157,7 @@ const CHECK_OUTPUTS: Record<CheckKind, Record<string, referencePaths.SchemaNode>
   'tests-fail': { evidence: RED_EVIDENCE, cleanup: CLEANUP },
   response: {},
   repeat: { findingsHash: STRING },
+  'items-kept': {},
 };
 
 // What each Action kind produces; an agent's response is typed by its schema.
