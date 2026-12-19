@@ -7,13 +7,15 @@ import * as referencePaths from '../reference-paths.ts';
 import type * as checked from './procedures.ts';
 import * as report from './report.ts';
 
-export const INPUT_KEYS = ['from', 'optional', 'pick'];
+export const INPUT_KEYS = ['from', 'optional', 'once', 'pick'];
 
 type Value = Record<string, unknown>;
 // An input as the Resolved Flow carries it.
 export interface ResolvedInput {
   from: jsonValue.JsonValue[];
   optional: boolean;
+  // Absent once its Vertex, or a Vertex the value's Vertex reads, has had a Visit since the value was made (#747).
+  once: boolean;
   pick?: jsonValue.JsonValue;
 }
 // A Vertex's inputs, and the node each reads as, for the scope of `inputs`.
@@ -121,18 +123,19 @@ export function checkInputs(
       problems,
       `${location}.inputs`,
       'not-an-object',
-      'inputs must be an object from name to { from, optional?, pick? }',
+      'inputs must be an object from name to { from, optional?, once?, pick? }',
     );
   for (const [input, declaration] of report.entries(declared)) {
     const inputLocation = `${location}.inputs.${input}`;
     report.checkName(problems, inputLocation, input, { what: 'input', carried: true });
     if (!referencePaths.isRecord(declaration)) {
-      report.error(problems, inputLocation, 'not-an-object', 'an input is { from, optional?, pick? }');
+      report.error(problems, inputLocation, 'not-an-object', 'an input is { from, optional?, once?, pick? }');
       continue;
     }
     report.unknownKeys(problems, declaration, INPUT_KEYS, inputLocation);
-    if (declaration.optional !== undefined && typeof declaration.optional !== 'boolean')
-      report.error(problems, inputLocation, 'not-a-boolean', 'optional must be true or false');
+    for (const key of ['optional', 'once'])
+      if (declaration[key] !== undefined && typeof declaration[key] !== 'boolean')
+        report.error(problems, inputLocation, 'not-a-boolean', `${key} must be true or false`);
     const given = declaration.from;
     const sources = Array.isArray(given) ? given : [given];
     const from = given === undefined ? [] : sources;
@@ -147,7 +150,13 @@ export function checkInputs(
     const picked = pick as jsonValue.JsonValue | undefined;
     inputs.push([
       input,
-      { from, optional: declaration.optional === true, ...(picked !== undefined && { pick: picked }) },
+      {
+        from,
+        // An input read once is absent at a later Visit, so it is optional on every path.
+        optional: declaration.optional === true || declaration.once === true,
+        once: declaration.once === true,
+        ...(picked !== undefined && { pick: picked }),
+      },
     ]);
     const first = firstSource(problems, inputLocation, from, scope);
     nodes.push([input, pickedNode(problems, inputLocation, pick, first)]);

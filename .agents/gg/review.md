@@ -121,8 +121,8 @@ below allow:
 {{/inputs.settled}}
 {{#inputs.reply}}
 
-The owner's reply to the last batch, which showed the review's and QA's minor findings and items. Where your earlier
-review or QA's round above is newer than the reply, what the owner settled says which item each line of it answers:
+The owner's reply to the last batch, which showed your earlier review's and QA's round above. It lapses once a later
+review or QA round is made, so it covers no item you raise now:
 
 ```
 {{inputs.reply.reply}}

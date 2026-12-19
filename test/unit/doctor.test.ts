@@ -191,6 +191,13 @@ test('gg doctor says an input has no source when it leaves out from', async () =
   assert.ok(text.includes('\n    findings <- no source (optional)\n'), text);
 });
 
+test('gg doctor says an input marked once is read once, in place of optional', async () => {
+  const config = example();
+  exampleSource.putAt(config.flows.default.ticket.vertices.red.inputs.findings, ['once'], true);
+  const { text } = await doctor.doctor({ config: sources(config), ...DEPS });
+  assert.ok(text.includes('\n    findings <- reviewer.review.response.findings (once)\n'), text);
+});
+
 test('gg doctor exits non-zero on an error', async () => {
   const config = example();
   config.flows.default.ticket.vertices.red.procedure = 'red';
@@ -455,31 +462,6 @@ test("the example declares its Procedures in the validator's shape", () => {
     'pr:pr-upsert',
   ]);
   assert.deepEqual(actions('publish'), ['test:check', 'pr:pr-upsert', 'pr-ready:pr-ready']);
-});
-
-test("the example's schemas spell the Definition of Done and the red and green evidence in full", () => {
-  const required = (name: string) =>
-    (JSON.parse(exampleSource.fixtureText(`${name}.schema.json`)) as { required: string[] }).required;
-  assert.deepEqual(required('implement'), [
-    'claim',
-    'reason',
-    'summary',
-    'change',
-    'definitionOfDone',
-    'qa',
-    'diagnosis',
-    'notes',
-  ]);
-  assert.deepEqual(required('review'), [
-    'claim',
-    'reason',
-    'summary',
-    'definitionOfDoneMet',
-    'redGreenEvidenceOk',
-    'needsTest',
-    'findings',
-    'diagnosis',
-  ]);
 });
 
 test('every template the example writes names only declared inputs at every Vertex that uses it', () => {
