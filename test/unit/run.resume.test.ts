@@ -608,3 +608,44 @@ test('every agent call a Ticket started is one agent Action Event and one call i
     assert.deepEqual(counts, callCounts.eachOnce(Object.keys(counts.events)), kind);
   }
 });
+
+// A fault in a step after the Harness answered, with the call open, is counted at the fault as a Harness throw is
+// (#739 D2 A), so a count that reached only a Harness throw fails here (D5 A).
+const AFTER_ANSWER: { step: string; broken: (fixture: runFixture.RunFixture) => void }[] = [
+  {
+    step: "the copy of the Harness's answer",
+    broken: (fixture) => {
+      const answer = fixture.harness.run;
+      // An answer that is not data, from a Harness outside its contract: structuredClone refuses a function.
+      fixture.harness.run = async (call, hooks) => {
+        const answered = await answer(call, hooks);
+        if (call.vertex !== 'red') return answered;
+        return { ...answered, response: { uncopyable: () => 1 } as unknown as typeof answered.response };
+      };
+    },
+  },
+  {
+    step: 'the check of the worktree',
+    broken: (fixture) => {
+      fixture.options.deps.integrity = {
+        ...fixture.options.deps.integrity!,
+        findViolations: () => Promise.reject(new Error('worktree check failed')),
+      };
+    },
+  },
+];
+
+for (const { step, broken } of AFTER_ANSWER) {
+  test(`a fault in ${step} is one agent Action Event, row faulted`, async (t) => {
+    const fixture = runFixture.fixture(t);
+    broken(fixture);
+    const [result] = await run.runTarget(fixture.options);
+    assert.equal(result?.fault, true, String(result?.error));
+    const ends = fixture
+      .readEvents()
+      .flatMap((event) => (event.type === 'action' && event.agent ? [`${event.vertex} ${event.rule.row}`] : []));
+    assert.deepEqual(ends, ['red faulted']);
+    const counts = callCounts.callCounts(fixture);
+    assert.deepEqual(counts, callCounts.eachOnce(Object.keys(counts.events)));
+  });
+}
