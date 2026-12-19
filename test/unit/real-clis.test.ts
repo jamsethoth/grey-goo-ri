@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 
 import { delimiter, join, sep } from 'node:path';
 import * as realClis from '../../lib/harnesses/real-clis.ts';
 import * as caseEnv from '../support/case-env.ts';
+import * as realCliStandIns from '../support/real-cli-stand-ins.ts';
 import * as tempDirectory from '../support/temp-directory.ts';
 
 // Whether a call's commands may start the real claude, codex and gh: the Agent's realClis wins, and unset it follows
@@ -118,4 +119,14 @@ test("a guarded call's PATH under Windows' rule keeps each qualified folder and 
   const env = realClis.commandEnv({ agent: AGENT, access: 'read-only', runDirectory: root }, { platform: 'win32' });
   const guarded = Object.entries(env).find(([name]) => name.toUpperCase() === 'PATH')?.[1];
   assert.equal(guarded, tools);
+});
+
+// A guarded Windows PATH hands the stand-ins' folder down as Windows' final path for it, so the matcher the contract
+// cases judge by must know the folder in that spelling, on an 8.3 TEMP as on CI's Windows runner (#743 review r3 M2).
+test('the stand-in matcher finds a stand-in on a PATH that spells its folder as Windows does', (t) => {
+  const { directory } = realCliStandIns.standIns(t);
+  assert.equal(
+    realCliStandIns.startedStandIn(directory, { command: 'claude', env: { PATH: realpathSync.native(directory) } }),
+    'claude',
+  );
 });

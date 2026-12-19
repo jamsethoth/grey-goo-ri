@@ -2,7 +2,7 @@
 // node named for one, so `--version` prints node's version, in a directory put first on PATH until the case ends,
 // beside node's own directory and nothing else, so no case can reach a real one. And the stand-in a launch would start.
 import type { TestContext } from 'node:test';
-import { copyFileSync, existsSync, linkSync, symlinkSync } from 'node:fs';
+import { copyFileSync, existsSync, linkSync, realpathSync, symlinkSync } from 'node:fs';
 import { basename, delimiter, dirname, extname, join, resolve } from 'node:path';
 import * as caseEnv from './case-env.ts';
 import * as tempDirectory from './temp-directory.ts';
@@ -13,9 +13,10 @@ const ON_WINDOWS = process.platform === 'win32';
 // The extensions a bare name is tried with on PATH: Windows' executable ones, as exec's argvOf tries them.
 const EXTENSIONS = ON_WINDOWS ? ['.com', '.exe', '.bat', '.cmd'] : [''];
 
-// The stand-ins' directory, first on PATH for the rest of the case with node's beside it, and that PATH.
+// The stand-ins' directory, first on PATH for the rest of the case with node's beside it, and that PATH. The directory
+// is Windows' final path for it, the spelling a guarded PATH hands down, so startedStandIn knows it on an 8.3 TEMP.
 export function standIns(t: TestContext) {
-  const directory = tempDirectory.tempDirectory(t, 'gg real clis-');
+  const directory = realpathSync.native(tempDirectory.tempDirectory(t, 'gg real clis-'));
   const [first, ...rest] = REAL_CLIS.map((name) => join(directory, ON_WINDOWS ? `${name}.exe` : name));
   // A copy on Windows, whose loader runs no link to an executable elsewhere; the others link to it, at no cost.
   if (ON_WINDOWS) copyFileSync(process.execPath, first!);
