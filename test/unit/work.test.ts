@@ -509,7 +509,8 @@ test('gg work done finishes a close that landed before its evidence', async (t) 
 });
 
 // The overridden intents are completed in the save that writes ticket_resumed, so a resume that fails before it keeps
-// them open, and the next resume names them.
+// them open, and the next resume completes them. The call that threw was counted at its fault (#739 Q1 A), so the
+// resume finds its evidence and names it superseded no more.
 test('a resume that fails to take its labels down keeps the open intents for the next resume', async (t) => {
   const fixture = await stoppedTicket.faulted(t, {
     responses: { [keys.responseKey({ vertex: 'green', visit: 2, action: 'green' })]: green2 },
@@ -523,7 +524,8 @@ test('a resume that fails to take its labels down keeps the open intents for the
   assert.equal(fixture.readEvents().filter((event) => event.type === 'ticket_resumed').length, 0);
   await run.runTarget({ ...fixture.options, resume: { vertex: 'green' } });
   const resumed = fixture.readEvents().flatMap((event) => (event.type === 'ticket_resumed' ? [event.superseded] : []));
-  assert.deepEqual(resumed, [open]);
+  assert.deepEqual(resumed, [[]], 'the call that threw is found counted, not superseded');
+  assert.ok(writeAhead.findEntry(loaded(fixture), open[0]!, 'complete'), 'the next resume completes the kept intent');
 });
 
 test('gg work resume refuses a target with sub-issues', async (t) => {

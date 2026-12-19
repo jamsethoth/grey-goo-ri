@@ -9,11 +9,17 @@ import * as record from '../../lib/record.ts';
 import * as run from '../../lib/run.ts';
 import * as stateDatabase from '../../lib/state-database/index.ts';
 import * as work from '../../lib/work.ts';
+import * as callCounts from '../support/call-counts.ts';
+import * as caseDatabase from '../support/case-database.ts';
 import * as executionReads from '../support/execution-reads.ts';
 import * as golden from '../support/golden.ts';
 import * as fakeHarness from '../support/fake-harness.ts';
+import * as goldenRun from '../support/golden-run.ts';
+import * as interruptedCall from '../support/interrupted-call.ts';
+import * as keys from '../support/keys.ts';
 import * as executionContext from '../support/execution-context.ts';
 import * as runFixture from '../support/run-fixture.ts';
+import * as stoppedTicket from '../support/stopped-ticket.ts';
 import * as unvisitedExecution from '../support/unvisited-execution.ts';
 
 const { BRANCH, TICKET } = runFixture;
@@ -488,3 +494,158 @@ test('a hold finished by a later Run under a changed configuration keeps its Con
   assert.deepEqual(configChanges(fixture), []);
   assert.equal(executionReads.loadTicket(fixture).configHash, decided.configHash);
 });
+
+const GREEN_AT_VISIT_2 = keys.responseKey({ vertex: 'green', visit: 2, action: 'green' });
+const RIGHT_GREEN = goldenRun.greenWrites({ 'lib/add.mjs': goldenRun.RIGHT_ADD });
+// Every count of a call gg saw no result of is unknown, never zero (#504 Q2 A).
+const UNKNOWN_USAGE = {
+  inputTokens: null,
+  cacheReadTokens: null,
+  cacheWriteTokens: null,
+  outputTokens: null,
+  reasoningTokens: null,
+  costUsd: null,
+  peakContextTokens: null,
+  turns: null,
+  toolCalls: null,
+  compactions: null,
+  costBasis: null,
+};
+const lastCall = (fixture: runFixture.RunFixture) =>
+  executionReads.intents(executionReads.loadTicket(fixture), 'call').at(-1)!.actionMarker;
+
+// A call whose Harness threw is counted in the Run it ran in, so a Ticket no one resumes is counted too, and the resume
+// finds it counted (#739 Q1 A); its row names the throw, apart from a call gg's own exit cut off (Q2 C).
+test('a call whose Harness threw is one agent Action Event, null Usage, at the fault and after resume', async (t) => {
+  const fixture = await stoppedTicket.faulted(t, { responses: { [GREEN_AT_VISIT_2]: RIGHT_GREEN } });
+  const thrown = lastCall(fixture);
+  const ending = (event: callCounts.AgentEvent) => ({ outcome: event.outcome, rule: event.rule, usage: event.usage });
+  const counted = [
+    {
+      outcome: 'fault',
+      rule: { table: 'fixed', row: 'faulted' },
+      usage: { cumulative: UNKNOWN_USAGE, delta: UNKNOWN_USAGE },
+    },
+  ];
+  assert.deepEqual(callCounts.eventsOfCall(fixture, thrown).map(ending), counted, 'counted at the fault');
+  assert.equal(callCounts.callCounts(fixture).provenance, 3, "Provenance counts red's, green's and the one that threw");
+
+  const [result] = await run.runTarget({ ...fixture.options, resume: { vertex: 'green' } });
+  assert.equal(result?.outcome, 'ready-for-qa', String(result?.error));
+  assert.deepEqual(callCounts.eventsOfCall(fixture, thrown).map(ending), counted, 'the resume does not count it again');
+  assert.equal(callCounts.callCounts(fixture).provenance, 4, 'and the resumed green call');
+});
+
+// Each way an agent call ends, with the row its Event names: every call a Ticket started is one agent Action Event
+// and one call in Provenance, whichever way it ended (#739, #504).
+const ENDINGS: { kind: string; row: string; ran: (t: TestContext) => Promise<runFixture.RunFixture> }[] = [
+  {
+    kind: 'a call that returned',
+    row: 'claimed',
+    ran: async (t) => {
+      const fixture = runFixture.fixture(t);
+      await run.runTarget(fixture.options);
+      return fixture;
+    },
+  },
+  {
+    kind: "a call gg's own exit cut off, which the next Run counts",
+    row: 'interrupted',
+    ran: async (t) => {
+      const fixture = runFixture.fixture(t, {
+        responses: interruptedCall.interruptedResponses({ 1: 'job' }, { files: {} }),
+      });
+      interruptedCall.interrupting(fixture.harness, { 1: 'job' });
+      await run.runTarget(fixture.options);
+      await run.runTarget(fixture.options);
+      return fixture;
+    },
+  },
+  {
+    kind: "a call whose save failed, which the next Run counts as gg's exit",
+    row: 'interrupted',
+    ran: async (t) => {
+      // red's first call is saved by none, and its retry returns.
+      const fixture = runFixture.fixture(t, {
+        responses: interruptedCall.interruptedResponses({ 1: 'job' }, { files: {} }),
+      });
+      const disk = { failed: false };
+      caseDatabase.failAppends(t, (event) => {
+        if (disk.failed || event.type !== 'action' || !event.agent) return false;
+        disk.failed = true;
+        return true;
+      });
+      const [failed] = await run.runTarget(fixture.options);
+      assert.match(String(failed?.error), /disk I\/O error/, 'the save failed');
+      await run.runTarget(fixture.options);
+      return fixture;
+    },
+  },
+  {
+    kind: 'a call whose Harness threw, never resumed',
+    row: 'faulted',
+    ran: (t) => stoppedTicket.faulted(t),
+  },
+  {
+    kind: 'a call whose Harness threw, then gg work resume',
+    row: 'faulted',
+    ran: async (t) => {
+      const fixture = await stoppedTicket.faulted(t, { responses: { [GREEN_AT_VISIT_2]: RIGHT_GREEN } });
+      await run.runTarget({ ...fixture.options, resume: { vertex: 'green' } });
+      return fixture;
+    },
+  },
+];
+
+test('every agent call a Ticket started is one agent Action Event and one call in Provenance', async (t) => {
+  for (const { kind, row, ran } of ENDINGS) {
+    const fixture = await ran(t);
+    const counts = callCounts.callCounts(fixture);
+    const rows = fixture
+      .readEvents()
+      .flatMap((event) => (event.type === 'action' && event.agent ? [event.rule.row] : []));
+    assert.ok(rows.includes(row), `${kind}: a call ended ${row} (${rows.join(', ')})`);
+    assert.deepEqual(counts, callCounts.eachOnce(Object.keys(counts.events)), kind);
+  }
+});
+
+// A fault in a step after the Harness answered, with the call open, is counted at the fault as a Harness throw is
+// (#739 D2 A), so a count that reached only a Harness throw fails here (D5 A).
+const AFTER_ANSWER: { step: string; broken: (fixture: runFixture.RunFixture) => void }[] = [
+  {
+    step: "the copy of the Harness's answer",
+    broken: (fixture) => {
+      const answer = fixture.harness.run;
+      // An answer that is not data, from a Harness outside its contract: structuredClone refuses a function.
+      fixture.harness.run = async (call, hooks) => {
+        const answered = await answer(call, hooks);
+        if (call.vertex !== 'red') return answered;
+        return { ...answered, response: { uncopyable: () => 1 } as unknown as typeof answered.response };
+      };
+    },
+  },
+  {
+    step: 'the check of the worktree',
+    broken: (fixture) => {
+      fixture.options.deps.integrity = {
+        ...fixture.options.deps.integrity!,
+        findViolations: () => Promise.reject(new Error('worktree check failed')),
+      };
+    },
+  },
+];
+
+for (const { step, broken } of AFTER_ANSWER) {
+  test(`a fault in ${step} is one agent Action Event, row faulted`, async (t) => {
+    const fixture = runFixture.fixture(t);
+    broken(fixture);
+    const [result] = await run.runTarget(fixture.options);
+    assert.equal(result?.fault, true, String(result?.error));
+    const ends = fixture
+      .readEvents()
+      .flatMap((event) => (event.type === 'action' && event.agent ? [`${event.vertex} ${event.rule.row}`] : []));
+    assert.deepEqual(ends, ['red faulted']);
+    const counts = callCounts.callCounts(fixture);
+    assert.deepEqual(counts, callCounts.eachOnce(Object.keys(counts.events)));
+  });
+}

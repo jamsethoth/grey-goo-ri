@@ -1,6 +1,6 @@
 {
   "execution": {
-    "schemaVersion": 7,
+    "schemaVersion": 8,
     "repository": "o/r",
     "execution": "8.a1b2c3",
     "ticket": 8,
@@ -873,6 +873,42 @@
         "fallback": { "from": "implementer", "entry": 1, "matched": { "failure.class": "quota", "visit": { ">=": 3 } } }
       },
       {
+        "outcome": "fault",
+        "direction": "stop",
+        "rule": { "table": "fixed", "row": "faulted" },
+        "row": "faulted",
+        "check": null,
+        "retryAfterMs": null,
+        "retryKind": null,
+        "failureClass": null,
+        "sessionId": null,
+        "reason": null,
+        "surfaces": null,
+        "attempt": 1,
+        "usageDelta": {
+          "inputTokens": null,
+          "cacheReadTokens": null,
+          "cacheWriteTokens": null,
+          "outputTokens": null,
+          "reasoningTokens": null,
+          "costUsd": null,
+          "peakContextTokens": null,
+          "turns": null,
+          "toolCalls": null,
+          "compactions": null,
+          "costBasis": null
+        },
+        "agent": {
+          "name": "implementer",
+          "harness": "fake",
+          "model": "model-x",
+          "effort": "high",
+          "persona": "implementer.md",
+          "personaHash": "1edc85a7040d"
+        },
+        "fallback": null
+      },
+      {
         "outcome": "stopped",
         "direction": "stop",
         "rule": { "table": "stopped", "row": "run-stopped" },
@@ -906,7 +942,7 @@
     ]
   },
   "epic": {
-    "schemaVersion": 7,
+    "schemaVersion": 8,
     "epic": 1,
     "planDecision": { "approved": [1, 2] },
     "approvalRequest": {
