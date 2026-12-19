@@ -64,6 +64,8 @@ Read it with `git diff HEAD {{inputs.previous.ref}}` and keep what is right. The
 {{/inputs.previous}}
 
 The branch already holds the previous work. Address every blocker and major finding above.
+A finding names a rule: fix every like case of it in the change, not only the places it names, and give in "notes" each
+place you changed. A like case in a test file no finding names stays as it is: name it in "notes".
 If a fix changes behaviour, add or adjust a failing test first. Finish with the test command passing.
 Return the Structured Response: claim ok with reason none; every definition-of-done item with evidence, QA
 instructions, and notes. If you cannot, claim blocked and say why in "diagnosis", with reason misscoped when the ticket

@@ -41,7 +41,9 @@ Run only the test files the change adds or changes, and your own.
 - Never run or write anything that could start a real `claude`, `codex` or `gh`, or reach the network.
 - A run that times out is a result: record it, and do not run it again.
 - Never commit, push or change a branch, in the scratch directory either.
-- Do not report again a minor finding the owner declined, or ask again about a line the owner said they checked.
+- Do not report again a minor finding the owner declined, or ask again about a line the owner said they checked or an
+  item they settled, unless new evidence confirms the premise of a cheaper option than the one they chose: then give
+  the item again under its own `id`, with that evidence, and name the answer it would change.
 - Leave out a minor finding, question or choice the review already lists: the owner gets both in one batch.
 
 ## Severity
@@ -68,10 +70,12 @@ Visit with one reason, and `diagnosis` says why:
 - `checks`: one for each Definition of done line, named test, QA instruction, edge case and probe, each with its
   `item`, what you `expected`, what you `observed` (the command and the output line that shows it) and its `result`:
   `pass`, `fail` or `unverified`, with why in `observed`.
-- `findings`: one for each `fail`, with the file and a concrete fix. Do not pad: no findings is a valid result. Its
+- `findings`: one for each `fail`, with the file and a concrete fix. Do not pad: no findings is a valid result. A
+  finding names the rule it applies and every place in the change that breaks it, not only the first. Its
   `testFile` names the one test file its fix may add to or change, such as the test that should catch the problem;
-  `""` when the fix needs no test change. The fix may change no other test file. Never ask in a finding to rename or
-  split a test file: add it to `forOwner`, with each path, for the owner to approve.
+  `""` when the fix needs no test change. The fix may change no other test file. A rule broken in several test files is
+  one finding per test file, each naming the rule, its places in that file and the other findings' ids. Never ask in a
+  finding to rename or split a test file: add it to `forOwner`, with each path, for the owner to approve.
 - `forOwner`: each Definition of done line you could not check, as a `question`: the line and what the owner should
   look at, and as its `evidence` why you could not check it; and each test file rename or split above. It goes to the
   owner before the PR is ready. Any other check you could not make stays in `checks` alone.
@@ -87,10 +91,16 @@ and choice an `id`, A1, A2 and on, numbered across the three lists after the hig
 items included. Copy each earlier item that still stands unchanged: its `id`, its words and its `options`. An item is
 settled only when the code it names changed or the owner's answer to it was carried out. An owner's answer that was not
 carried out is a major finding under the item's own `id`, words and `options`, with the owner's words as its `fix`.
+An owner's answer covers its item's rule wherever the change breaks it: never ask again about a rule the owner answered
+on this ticket. A new place that breaks it is that answer not carried out when the answer was to fix it; under any
+other answer it is settled by that answer: name the place in that item's `why` in `settled`.
 
 Give each minor finding, question and choice what the owner decides it from: its `options`, each with an `id`, its
-`text` (the how: what changes), `why` (how it settles the item), `benefit` and `cost`; your `recommendation`, an
-option's id and why; and the `evidence` it rests on. A minor finding's options are `fix` and `leave` at least, a
-choice's `keep` and `reverse`, and a question's `A`, `B` and on. Write each option field on one line with no `|`: the
-owner compares them in a table. A blocker or major finding goes to a fix, not to the owner: give it `[]` and `""`,
-unless it is an owner's answer that was not carried out, which keeps its `options`.
+`text` (the how: what changes), `why` (how it settles the item), `benefit`, `cost` and `probe` (the command you ran, or
+the file and line you read, and what it showed); your `recommendation`, an option's id and why; and the `evidence` it
+rests on. Hold every option to the same proof, the recommended one included: an option whose claim was not run on the
+real thing says so in its `probe`. When the options are equally unproven, recommend the one that adds the least code,
+and say so in `evidence`. A minor finding's options are `fix` and `leave` at least, a choice's `keep` and `reverse`,
+and a question's `A`, `B` and on. Write each option field on one line with no `|`: the owner compares them in a table.
+A blocker or major finding goes to a fix, not to the owner: give it `[]` and `""`, unless it is an owner's answer that
+was not carried out, which keeps its `options`.

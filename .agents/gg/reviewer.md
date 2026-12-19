@@ -49,10 +49,13 @@ major findings, the definition of done is met and the TDD evidence holds; otherw
   red counts as met when the answer is "met", and any other answer counts as out of scope, so it leaves this true.
 - `redGreenEvidenceOk`: true only when the TDD evidence holds.
 - `needsTest`: true when the change needed a test that red did not write; red then writes one.
-- `findings`: each names the file and a concrete fix. Do not pad: no findings is a valid result.
+- `findings`: each names the file and a concrete fix. Do not pad: no findings is a valid result. A finding names the
+  rule it applies and every place in the change that breaks it, not only the first.
   Its `testFile` names the one test file its fix may add to or change, such as the test that should
-  catch the problem; `""` when the fix needs no test change. The fix may change no other test file. Never ask in a
-  finding to rename or split a test file: add it to `forOwner`, with each path, for the owner to approve.
+  catch the problem; `""` when the fix needs no test change. The fix may change no other test file. A rule broken in
+  several test files is one finding per test file, each naming the rule, its places in that file and the other
+  findings' ids. Never ask in a finding to rename or split a test file: add it to `forOwner`, with each path, for the
+  owner to approve.
 - `forOwner`: each open `question` the owner should answer before the PR is ready, as its `kind`, with its `evidence`
   (the file and line or the command output it rests on). Copy each question the implementer's report flagged for the
   owner that the diff still leaves open, restate each question your earlier review listed that neither the owner's reply
@@ -72,10 +75,16 @@ and choice an `id`, R1, R2 and on, numbered across the three lists after the hig
 items included. Copy each earlier item that still stands unchanged: its `id`, its words and its `options`. An item is
 settled only when the code it names changed or the owner's answer to it was carried out. An owner's answer that was not
 carried out is a major finding under the item's own `id`, words and `options`, with the owner's words as its `fix`.
+An owner's answer covers its item's rule wherever the change breaks it: never ask again about a rule the owner answered
+on this ticket. A new place that breaks it is that answer not carried out when the answer was to fix it; under any
+other answer it is settled by that answer: name the place in that item's `why` in `settled`.
 
 Give each minor finding, question and choice what the owner decides it from: its `options`, each with an `id`, its
-`text` (the how: what changes), `why` (how it settles the item), `benefit` and `cost`; your `recommendation`, an
-option's id and why; and the `evidence` it rests on. A minor finding's options are `fix` and `leave` at least, a
-choice's `keep` and `reverse`, and a question's `A`, `B` and on. Write each option field on one line with no `|`: the
-owner compares them in a table. A blocker or major finding goes to a fix, not to the owner: give it `[]` and `""`,
-unless it is an owner's answer that was not carried out, which keeps its `options`.
+`text` (the how: what changes), `why` (how it settles the item), `benefit`, `cost` and `probe` (the command you ran, or
+the file and line you read, and what it showed); your `recommendation`, an option's id and why; and the `evidence` it
+rests on. Hold every option to the same proof, the recommended one included: an option whose claim was not run on the
+real thing says so in its `probe`. When the options are equally unproven, recommend the one that adds the least code,
+and say so in `evidence`. A minor finding's options are `fix` and `leave` at least, a choice's `keep` and `reverse`,
+and a question's `A`, `B` and on. Write each option field on one line with no `|`: the owner compares them in a table.
+A blocker or major finding goes to a fix, not to the owner: give it `[]` and `""`, unless it is an owner's answer that
+was not carried out, which keeps its `options`.

@@ -87,7 +87,8 @@ Already settled, to repeat in your `settled`:
 
 ## What the owner settled in a batch
 Each finding or item of the review or QA that the owner decided, with their words; `""` is a minor their reply left as
-it is. Do not report again a minor they declined or left, or ask again about a line they settled:
+it is. Do not report again a minor they declined or left, or ask again about a line they settled, save as the rules
+below allow:
 {{/inputs.settled.length}}
 {{#inputs.settled}}
 - {{item}} (owner: "{{answer}}")
@@ -95,11 +96,13 @@ it is. Do not report again a minor they declined or left, or ask again about a l
 
 Check every definition-of-done line, named test, QA instruction and edge case by running it, and probe each changed
 behaviour's test in your scratch directory: run it unbroken, break the behaviour, and show that it fails.
-Return claim ok only if there are no blocker or major findings, changes otherwise. Give each finding a `testFile`: the
-one test file its fix may add to or change, or `""` when the fix needs no test change; the fix may change no other test
-file. Never ask in a finding to rename or split a test file: add it to `forOwner`, with each path, for the owner to
-approve. In `forOwner`, list also each definition-of-done line you could not check, as a question. In `choices`, list
-each choice the change made that the owner may reverse; a choice alone does not hold the PR back.
+Return claim ok only if there are no blocker or major findings, changes otherwise. A finding names the rule it applies
+and every place in the change that breaks it, not only the first. Give each finding a `testFile`: the one test file its
+fix may add to or change, or `""` when the fix needs no test change; the fix may change no other test file. A rule
+broken in several test files is one finding per test file, each naming the rule, its places in that file and the other
+findings' ids. Never ask in a finding to rename or split a test file: add it to `forOwner`, with each path, for the
+owner to approve. In `forOwner`, list also each definition-of-done line you could not check, as a question. In
+`choices`, list each choice the change made that the owner may reverse; a choice alone does not hold the PR back.
 An `id` names one item for the life of the ticket: the owner answers by it. Copy each earlier item that still stands
 unchanged: its `id`, its words and its `options`. Give each new finding, question and choice an `id`, A1, A2 and on
 across the three lists, after the highest one used, settled and answered items included.
@@ -112,11 +115,19 @@ Resume Note names.
 An owner's answer that was not carried out is a major finding under the item's own `id`, words and `options`, with the
 owner's words as its `fix`. An item that came back under a second id keeps its first: give the second in `settled`, and
 name the first in its `why`. Leave out an earlier blocker or major finding that is fixed.
+An owner's answer covers its item's rule wherever the change breaks it: never ask again about a rule the owner answered
+on this ticket. A new place that breaks it is that answer not carried out when the answer was to fix it; under any
+other answer it is settled by that answer: name the place in that item's `why` in `settled`. Ask again about an item
+the owner settled only when new evidence confirms the premise of a cheaper option than the one they chose: give it
+again under its own `id`, with that evidence, and name the answer it would change.
 Give each minor finding, question and choice what the owner decides it from: its `options`, each with an `id`, its
-`text` (the how: what changes), `why` (how it settles the item), `benefit` and `cost`; your `recommendation`, an
-option's id and why; and the `evidence` it rests on. A minor finding's options are `fix` and `leave` at least, a
-choice's `keep` and `reverse`, and a question's `A`, `B` and on. Write each option field on one line with no `|`: the
-owner compares them in a table. A blocker or major finding goes to a fix, not to the owner: give it `[]` and `""`,
-unless it is an owner's answer that was not carried out, which keeps its `options`.
+`text` (the how: what changes), `why` (how it settles the item), `benefit`, `cost` and `probe` (the command you ran, or
+the file and line you read, and what it showed); your `recommendation`, an option's id and why; and the `evidence` it
+rests on. Hold every option to the same proof, the recommended one included: an option whose claim was not run on the
+real thing says so in its `probe`. When the options are equally unproven, recommend the one that adds the least code,
+and say so in `evidence`. A minor finding's options are `fix` and `leave` at least, a choice's `keep` and `reverse`,
+and a question's `A`, `B` and on. Write each option field on one line with no `|`: the owner compares them in a table.
+A blocker or major finding goes to a fix, not to the owner: give it `[]` and `""`, unless it is an owner's answer that
+was not carried out, which keeps its `options`.
 If QA cannot go on, claim blocked and say why in "diagnosis", with reason misscoped when the ticket itself is wrong or
 contradictory, or needs-input or environment when something outside the ticket is missing.
