@@ -13,6 +13,7 @@ import * as cliCall from './cli-call.ts';
 import type * as codex from './codex.ts';
 import * as codexStream from './codex-stream.ts';
 import * as contract from './contract.ts';
+import * as realClis from './real-clis.ts';
 
 // What run reads of the call beyond launchArgs's (docs/interfaces/harness.md, SentCall).
 export interface RunCall extends codex.CodexCall {
@@ -112,6 +113,7 @@ function finalMessage(path: string): jsonValue.JsonValue {
 async function prepared(runs: Runs, call: RunCall, signal: AbortSignal) {
   const launched = await runs.launch(call, signal);
   for (const [path, text] of Object.entries(launched.files)) writeFileSync(path, text);
+  realClis.placeStandIns(call);
   rmSync(launched.lastMessage, { force: true });
   return launched;
 }

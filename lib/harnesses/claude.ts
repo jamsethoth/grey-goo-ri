@@ -13,6 +13,7 @@ import * as claudePlugins from './claude-plugins.ts';
 import * as claudeStream from './claude-stream.ts';
 import * as cliCall from './cli-call.ts';
 import * as contract from './contract.ts';
+import * as realClis from './real-clis.ts';
 
 // The paths that configure Claude Code, which gg protects from every agent (request 3.2).
 export const protectedPaths: string[] = ['.claude/', '.mcp.json', 'CLAUDE.md'];
@@ -21,7 +22,7 @@ export const name = 'claude';
 
 // The launch profile the Config Hash pins: its name and version (request 3.2, decision 8 of #424). A change to the
 // argv, environment or settings file launchArgs builds bumps the version.
-export const launchProfile = { name: 'claude-headless', version: 6 };
+export const launchProfile = { name: 'claude-headless', version: 7 };
 
 // Decision 1 of #424, with the reporting the recordings showed (#425). No profile turns Claude's sandbox on, so every
 // platform runs in Trusted-Command Mode (ADR 0025).
@@ -216,6 +217,8 @@ export function launchArgs(call: ClaudeCall, tools: ClaudeTools): Launch {
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
     CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1',
     ...(tools.tools.includes('PowerShell') && { CLAUDE_CODE_USE_POWERSHELL_TOOL: '1' }),
+    // Claude sets no environment for its commands alone, so the CLI's own carries the launch guard (ADR 0044).
+    ...realClis.commandEnv(call),
   };
   return { argv, env, files: { [settingsPath]: settings, [personaPath]: call.persona.bytes } };
 }
@@ -339,6 +342,7 @@ async function runIn(
 ): Promise<RunResult> {
   const launched = launchArgs(call, call.tools);
   for (const [path, text] of Object.entries(launched.files)) writeFileSync(path, text);
+  realClis.placeStandIns(call);
   const repositoryDigest = repositoryDigestOf(call.cwd);
   const transcriptPath = (stream: claudeStream.ClaudeStream) =>
     transcriptPathOf(configDirectory, call.cwd, stream.sessionId);
@@ -348,7 +352,7 @@ async function runIn(
   };
   const ended = await cliCall.run(runner, hooks, {
     launch: {
-      command: 'claude',
+      command: realClis.located('claude', { cwd: call.cwd, handedDown: call.fork === true }),
       args: launched.argv,
       cwd: call.cwd,
       env: { ...launched.env, ...call.env },

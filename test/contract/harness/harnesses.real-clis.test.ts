@@ -6,9 +6,11 @@
 // CLI (#720's route); gg ask-session run by one still starts Claude from the full PATH.
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import * as askSession from '../../../lib/harnesses/ask-session.ts';
 import * as claude from '../../../lib/harnesses/claude.ts';
 import * as codex from '../../../lib/harnesses/codex.ts';
+import * as realClis from '../../../lib/harnesses/real-clis.ts';
 import * as shipped from '../../../lib/harnesses/shipped.ts';
 import * as caseEnv from '../../support/case-env.ts';
 import * as claudeOverFakeCli from '../../support/claude-over-fake-cli.ts';
@@ -18,6 +20,7 @@ import * as handedOffSession from '../../support/handed-off-session.ts';
 import * as realCliStandIns from '../../support/real-cli-stand-ins.ts';
 import * as recordedCli from '../../support/recorded-cli.ts';
 import * as recordedCodexCli from '../../support/recorded-codex-cli.ts';
+import * as tempDirectory from '../../support/temp-directory.ts';
 
 // A call: its access, which a Vertex may cap below its Agent's (`declared`), and the Agent's realClis if it sets one.
 interface Row {
@@ -160,4 +163,39 @@ test("gg ask-session, run by a read-only Claude call's command, starts claude fr
     },
     { commandsStart: 'not started', askSessionStarts: ['claude'] },
   );
+});
+
+// How a start by name ended: by itself and failing, by itself having started, or waiting until the timeout ended it, as
+// a dialog would keep it.
+const endOf = (ran: ReturnType<typeof spawnSync>) => {
+  if ((ran.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT') return 'waited';
+  return ran.status === 0 ? 'started' : 'failed';
+};
+
+// The empty .exe stand-ins of an earlier build failed a spawn quietly but made cmd and PowerShell show a dialog and
+// wait on it (#743), so each route an Agent's command takes is tried here: the platform's shell, PowerShell, and a
+// spawn with no shell, as a test file's.
+test("a guarded call's start of each real CLI by name fails at once in the shell, PowerShell or no shell", (t) => {
+  const pwsh = realClis.located('pwsh', { cwd: process.cwd(), handedDown: false });
+  realCliStandIns.standIns(t);
+  const runDirectory = tempDirectory.tempDirectory(t, 'gg guarded run-');
+  const call = { agent: agentOf('claude', { access: 'read-only', inReach: false }), access: 'read-only', runDirectory };
+  realClis.placeStandIns(call);
+  const options = { env: { ...process.env, ...realClis.commandEnv(call) }, encoding: 'utf8' as const, timeout: 30_000 };
+  const routes: Record<string, (name: string) => ReturnType<typeof spawnSync>> = {
+    shell: (name) => spawnSync(`${name} --version`, { ...options, shell: true }),
+    'no shell': (name) => spawnSync(name, ['--version'], options),
+  };
+  if (pwsh === 'pwsh') t.diagnostic('no pwsh on PATH: its route is not tried');
+  else
+    routes.PowerShell = (name) =>
+      spawnSync(pwsh, ['-NoProfile', '-NonInteractive', '-Command', `${name} --version`], options);
+  const found = Object.fromEntries(
+    Object.entries(routes).map(([route, start]) => [
+      route,
+      realCliStandIns.REAL_CLIS.map((name) => endOf(start(name))),
+    ]),
+  );
+  const failed = realCliStandIns.REAL_CLIS.map(() => 'failed');
+  assert.deepEqual(found, Object.fromEntries(Object.keys(routes).map((route) => [route, failed])));
 });
