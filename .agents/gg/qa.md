@@ -116,10 +116,11 @@ An owner's answer that was not carried out is a major finding under the item's o
 owner's words as its `fix`. An item that came back under a second id keeps its first: give the second in `settled`, and
 name the first in its `why`. Leave out an earlier blocker or major finding that is fixed.
 An owner's answer covers its item's rule wherever the change breaks it: never ask again about a rule the owner answered
-on this ticket. A new place that breaks it is that answer not carried out when the answer was to fix it; under any
-other answer it is settled by that answer: name the place in that item's `why` in `settled`. Ask again about an item
-the owner settled only when new evidence confirms the premise of a cheaper option than the one they chose: give it
-again under its own `id`, with that evidence, and name the answer it would change.
+on this ticket. A new place that breaks it, one the implementer's notes leave for a later fix included, is that answer
+not carried out when the answer was to fix it, with that place's test file as its `testFile`; under any other answer it
+is settled by that answer: name the place in that item's `why` in `settled`. Ask again about an item the owner settled
+only when new evidence confirms the premise of a cheaper option than the one they chose: give it again under its own
+`id`, with that evidence, and name the answer it would change.
 Give each minor finding, question and choice what the owner decides it from: its `options`, each with an `id`, its
 `text` (the how: what changes), `why` (how it settles the item), `benefit`, `cost` and `probe` (the command you ran, or
 the file and line you read, and what it showed); your `recommendation`, an option's id and why; and the `evidence` it

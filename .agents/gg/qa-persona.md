@@ -92,8 +92,9 @@ items included. Copy each earlier item that still stands unchanged: its `id`, it
 settled only when the code it names changed or the owner's answer to it was carried out. An owner's answer that was not
 carried out is a major finding under the item's own `id`, words and `options`, with the owner's words as its `fix`.
 An owner's answer covers its item's rule wherever the change breaks it: never ask again about a rule the owner answered
-on this ticket. A new place that breaks it is that answer not carried out when the answer was to fix it; under any
-other answer it is settled by that answer: name the place in that item's `why` in `settled`.
+on this ticket. A new place that breaks it, one the implementer's notes leave for a later fix included, is that answer
+not carried out when the answer was to fix it, with that place's test file as its `testFile`; under any other answer it
+is settled by that answer: name the place in that item's `why` in `settled`.
 
 Give each minor finding, question and choice what the owner decides it from: its `options`, each with an `id`, its
 `text` (the how: what changes), `why` (how it settles the item), `benefit`, `cost` and `probe` (the command you ran, or
