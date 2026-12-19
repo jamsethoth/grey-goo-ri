@@ -196,25 +196,24 @@ test('every row of the full fixture loads, and saves back as the row it was read
     }
 });
 
-// The full fixture as version 6 wrote it, every row and variant: a reader accepts the version before its own, and a
-// field new in its version is optional when absent (#422, decision 8). Version 7 added the Agent that ran each call and
-// the fallback entry that picked it, the Agents a Visit pins for its Agent's fallback list, and each fallback Agent's
-// own retries in an Action (#611 Q2 A, Q3 A).
-const VERSION_6 = JSON.parse(
-  readFileSync(new URL('../fixtures/record-rows-version-6.json', import.meta.url), 'utf8'),
+// The full fixture as version 7 wrote it, every row and variant: a reader accepts the version before its own, and a
+// field new in its version is optional when absent (#422, decision 8). Version 8 added the fixed row faulted, a call
+// whose Harness threw (#739 Q2 C).
+const VERSION_7 = JSON.parse(
+  readFileSync(new URL('../fixtures/record-rows-version-7.json', import.meta.url), 'utf8'),
 ) as Fixture;
 
 test('a record saved at the previous schema version still reads', () => {
-  assert.equal(recordJson.RECORD_SCHEMA_VERSION, 7, 'version 6 is the one before');
-  for (const { row, under } of executionRows(VERSION_6))
-    loads('ticket', row, `the version 6 row with ${under || 'no variant'}`);
-  loads('epic', VERSION_6.epic, 'the version 6 Epic Record');
+  assert.equal(recordJson.RECORD_SCHEMA_VERSION, 8, 'version 7 is the one before');
+  for (const { row, under } of executionRows(VERSION_7))
+    loads('ticket', row, `the version 7 row with ${under || 'no variant'}`);
+  loads('epic', VERSION_7.epic, 'the version 7 Epic Record');
 });
 
-// A reader accepts only the version before its own (ADR 0024 decision 8), so version 7 refuses a version 5 row.
+// A reader accepts only the version before its own (ADR 0024 decision 8), so version 8 refuses a version 6 row.
 test('a record saved two schema versions back is refused by its version', () => {
-  refused('ticket', { ...VERSION_6.execution, schemaVersion: 5 }, /unknown schemaVersion 5/, 'a version 5 row');
-  refused('epic', { ...VERSION_6.epic, schemaVersion: 5 }, /unknown schemaVersion 5/, 'a version 5 Epic Record');
+  refused('ticket', { ...VERSION_7.execution, schemaVersion: 6 }, /unknown schemaVersion 6/, 'a version 6 row');
+  refused('epic', { ...VERSION_7.epic, schemaVersion: 6 }, /unknown schemaVersion 6/, 'a version 6 Epic Record');
 });
 
 test('the full fixture holds an intent of every Effect and of an agent call', () => {
@@ -350,6 +349,7 @@ const CLOSED_SETS = [
     'handoff-exhausted',
     'nothing-to-publish',
     'interrupted',
+    'faulted',
     'claimed',
     'recover',
   ],

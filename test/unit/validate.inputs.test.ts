@@ -49,6 +49,22 @@ test('an optional input no route produces is a warning', () => {
   });
 });
 
+// An input read once is absent at a later Visit, so it is optional on every path (#747, Q1 A).
+test('an input marked once is optional, so one missing on a path is no error', () => {
+  const config = exampleSource.config();
+  exampleSource.putAt(config.flows.default.ticket.vertices.green.inputs.testFiles, ['optional']);
+  exampleSource.putAt(config.flows.default.ticket.vertices.green.inputs.testFiles, ['once'], true);
+  assert.deepEqual(exampleSource.check(config).errors, []);
+});
+
+test('once must be true or false', () => {
+  const config = exampleSource.config();
+  exampleSource.putAt(config.flows.default.ticket.vertices.green.inputs.testFiles, ['once'], 'yes');
+  assert.deepEqual(exampleSource.firedRules(exampleSource.check(config).errors), [
+    { at: `${VERTICES}.green.inputs.testFiles`, code: 'not-a-boolean' },
+  ]);
+});
+
 test('a required list input is met when each passing token produces a different source', () => {
   const config = exampleSource.config();
   exampleSource.putAt(

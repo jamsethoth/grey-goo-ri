@@ -35,6 +35,7 @@ export type FixedRow =
   | 'handoff-exhausted'
   | 'nothing-to-publish'
   | 'interrupted'
+  | 'faulted'
   | 'claimed'
   | 'recover';
 
