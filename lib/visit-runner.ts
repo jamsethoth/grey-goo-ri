@@ -90,7 +90,7 @@ async function enterVisit(runContext: RunContext, vertexId: string, visitNumber:
     outcomes,
     route: route ?? null,
     routes: flow.ticket.routes ?? null,
-    inputs: visitInputs.resolveInputs(executionRecord, vertexId, declared),
+    inputs: visitInputs.resolveInputs(executionRecord, vertexId, declared, flow.ticket.vertices),
     commands: configuration.commands,
     testPaths: configuration.testPaths,
     persona: agent && personaOf(agent),

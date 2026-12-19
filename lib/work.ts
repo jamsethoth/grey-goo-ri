@@ -193,7 +193,7 @@ function unenterable(executionRecord: record.ExecutionRecord, { vertex, flows }:
     return `Flow ${flow.name} has no Vertex ${vertex}; its Vertices are ${[...flow.ticket.vertices.keys()].join(', ')}`;
   const missing = Object.entries(target.inputs).filter(([name, input]) => {
     try {
-      visitInputs.resolveInputs(executionRecord, vertex, { [name]: input });
+      visitInputs.resolveInputs(executionRecord, vertex, { [name]: input }, flow.ticket.vertices);
       return false;
     } catch {
       return true;

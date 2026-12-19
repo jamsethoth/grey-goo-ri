@@ -97,3 +97,50 @@ test('a Vertex that reads its own response once keeps it after a later Action of
     absent: false,
   });
 });
+
+// A test Flow whose owner-review Vertex reads the reviewer's and QA's rounds, so its Decision answers both.
+const READS_ROUNDS = new Map([
+  [
+    'owner-review',
+    {
+      inputs: {
+        items: { from: ['reviewer.review.response'], optional: false, once: false },
+        qaItems: { from: ['qa.qa.response'], optional: false, once: false },
+      },
+    },
+  ],
+]);
+
+test('an input marked once is absent once a Vertex its Decision read has made a newer round', () => {
+  // The owner accepted R1 to R3; a resume at QA then raised R5, and a fix routed to the reviewer.
+  const qaAgain = [
+    output('reviewer', 1, 'review', review(['R1', 'R2'])),
+    output('qa', 1, 'qa', review(['R3'])),
+    output('owner-review', 1, 'ask', decision('accept')),
+    output('qa', 2, 'qa', review(['R5'])),
+    output('implementer-fix', 1, 'fix', { response: {} }),
+  ];
+
+  const resolved = visitInputs.resolveInputs(entering(qaAgain, 'reviewer', 2), 'reviewer', REPLY, READS_ROUNDS);
+
+  assert.deepEqual(resolved.reply, ABSENT);
+});
+
+test('an input marked once reaches the review after a Decision whose reply another Vertex applied', () => {
+  const applied = [
+    output('reviewer', 1, 'review', review(['R1'])),
+    output('qa', 1, 'qa', review(['R2'])),
+    output('owner-review', 1, 'ask', decision('apply')),
+    output('apply-decisions', 1, 'fix', { response: {} }),
+  ];
+
+  const resolved = visitInputs.resolveInputs(entering(applied, 'reviewer', 2), 'reviewer', REPLY, READS_ROUNDS);
+
+  assert.deepEqual(resolved.reply, {
+    value: { outcome: 'apply', actor: 'owner', reply: 'apply' },
+    vertex: 'owner-review',
+    visit: 1,
+    action: 'ask',
+    absent: false,
+  });
+});

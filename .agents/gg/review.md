@@ -120,8 +120,8 @@ it is. Do not report again a minor they declined or left, or ask again about an 
 {{/inputs.settled}}
 {{#inputs.reply}}
 
-The owner's reply to the last batch, which showed your earlier review's and QA's round above. It reaches only the first
-review after it, so it covers no item you raise now:
+The owner's reply to the last batch, which showed your earlier review's and QA's round above. It lapses once a later
+review or QA round is made, so it covers no item you raise now:
 
 ```
 {{inputs.reply.reply}}

@@ -14,7 +14,7 @@ type Value = Record<string, unknown>;
 export interface ResolvedInput {
   from: jsonValue.JsonValue[];
   optional: boolean;
-  // Absent once its Vertex has had a Visit since the value was made, so a later Visit never reads it again (#747).
+  // Absent once its Vertex, or a Vertex the value's Vertex reads, has had a Visit since the value was made (#747).
   once: boolean;
   pick?: jsonValue.JsonValue;
 }
