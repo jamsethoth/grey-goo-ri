@@ -235,38 +235,60 @@ test("gg ask-session, run by a read-only Codex call's command, starts codex from
   );
 });
 
-// gg doctor --probe on each shipped Harness, over its CLI answering in-process as recorded: what each launch the
-// probe Agent's profile built noted (a Claude one by the PATH in its environment, a Codex one by its key).
-const PROBES: Record<string, (t: TestContext, directory: string) => Promise<ReturnType<typeof noting>['noted']>> = {
-  claude: async (_t, directory) => {
+// A probe launch's kind, by its argv; a cheap check's is undefined.
+const probeKind = (args: readonly string[] = []) => {
+  if (args.includes('resume')) return 'resume';
+  if (args.includes('fork') || args.includes('--fork-session')) return 'fork';
+  return args.includes('-p') || args[0] === 'exec' ? 'profile' : undefined;
+};
+
+// Each probe launch `noting` noted, tagged by its kind, the cheap checks' left out.
+function probeLaunches(runner: ReturnType<typeof noting>['runner']) {
+  const kinds: (string | undefined)[] = [];
+  const launch = (launched: exec.LaunchOptions) => {
+    kinds.push(probeKind(launched.args));
+    return runner.launch(launched);
+  };
+  const tagged = (noted: ReturnType<typeof noting>['noted']) =>
+    noted.flatMap((launched, index) => (kinds[index] === undefined ? [] : [{ kind: kinds[index], ...launched }]));
+  return { runner: { launch, childInJob: runner.childInJob }, tagged };
+}
+
+// gg doctor --probe on each shipped Harness, over its CLI answering in-process as recorded: what each probe launch
+// noted (a Claude one by the PATH in its environment, a Codex one by its key).
+const PROBES: Record<string, (t: TestContext, directory: string) => Promise<unknown[]>> = {
+  claude: async (t, directory) => {
+    // No token, so the --bare probe, which runs no Agent, is skipped.
+    caseEnv.caseEnv(t, { CLAUDE_CODE_OAUTH_TOKEN: '' });
     const { runner, noted } = noting(directory, recordedCli.recordedCli(), ({ env }) => pathIn(env));
-    await claude.createCli(runner).doctor({ probe: true, agents: {} });
-    return noted.filter(({ commandsStart }) => commandsStart !== null);
+    const { runner: probing, tagged } = probeLaunches(runner);
+    await claude.createCli(probing).doctor({ probe: true, agents: {} });
+    return tagged(noted);
   },
   codex: async (t, directory) => {
     ggHome(t);
     const { runner, noted } = noting(directory, recordedCodexCli.recordedCodexCli(), ({ args }) =>
       codexCommandsPath(args),
     );
-    await codex.createCli(runner).doctor({ probe: true, agents: {} });
-    return noted.filter(({ commandsStart }) => commandsStart !== null);
+    const { runner: probing, tagged } = probeLaunches(runner);
+    await codex.createCli(probing).doctor({ probe: true, agents: {} });
+    return tagged(noted);
   },
 };
 
-// #743 review F2 and F3: each probe launch starts the Harness's CLI from gg's own PATH, and the probe Agent's commands,
-// guarded as a read-only call's, find no real CLI by name, on every platform.
+// Each Harness's model probes, in launch order.
+const PROBE_KINDS: Record<string, string[]> = { claude: ['profile', 'fork'], codex: ['profile', 'resume', 'fork'] };
+
+// #743 review F2, F3 and r2 F5: each probe launch starts the Harness's CLI from gg's own PATH, and the probe Agent's
+// commands, guarded as a read-only call's, find no real CLI by name, on every platform. Each probe is expected by its
+// kind, so one that loses its guard fails the case rather than dropping out of it.
 test("gg doctor --probe on each Harness starts its CLI and guards its probe Agent's commands", async (t) => {
   const { directory } = realCliStandIns.standIns(t);
   const found: Record<string, unknown> = {};
   const expected: Record<string, unknown> = {};
   for (const [harness, probe] of Object.entries(PROBES)) {
-    const noted = await probe(t, directory);
-    found[harness] = noted;
-    // At least one probe launch.
-    expected[harness] = Array.from({ length: Math.max(1, noted.length) }, () => ({
-      started: harness,
-      commandsStart: [],
-    }));
+    found[harness] = await probe(t, directory);
+    expected[harness] = PROBE_KINDS[harness]!.map((kind) => ({ kind, started: harness, commandsStart: [] }));
   }
   assert.deepEqual(found, expected);
 });
