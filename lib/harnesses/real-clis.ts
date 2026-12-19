@@ -7,7 +7,7 @@ import * as pathEntry from '../path-entry.ts';
 
 type Call = { agent: model.Agent; access: string; runDirectory: string };
 
-const NAMES = ['claude', 'codex', 'gh'];
+export const NAMES = ['claude', 'codex', 'gh'];
 const ON_WINDOWS = process.platform === 'win32';
 // The directory of the stand-ins, in a guarded call's Run directory, outside Windows.
 const STAND_INS = 'real-clis-out-of-reach';

@@ -31,6 +31,7 @@ const NOT_HARNESSES = [
   'ask-session.ts',
   'cli-call.ts',
   'cli-doctor.ts',
+  'real-clis.ts',
 ];
 after(() => Promise.all(dirs.map((directory) => rm(directory, { recursive: true, force: true }))));
 
@@ -162,8 +163,9 @@ test('each shipped Harness keeps its launch profile, and the fake declares none'
       fake: ((await fakeHarness()) as Record<string, unknown>).launchProfile,
     },
     // The hand-off hook joined gg's settings file at version 3 (#430); a scratch directory moved both (ADR 0039), and
-    // the rename rule Claude's to 5 (#724). Each hand-off hook's paths, kept from a shell, moved both again (#730).
-    { claude: { name: 'claude-headless', version: 6 }, codex: { name: 'codex-exec', version: 4 }, fake: null },
+    // the rename rule Claude's to 5 (#724). Each hand-off hook's paths, kept from a shell, moved both again (#730), and
+    // the launch guard's PATH both (#743).
+    { claude: { name: 'claude-headless', version: 7 }, codex: { name: 'codex-exec', version: 5 }, fake: null },
   );
 });
 

@@ -2,6 +2,7 @@
 // 1, owner Q3 A) and the probes of issue decision 2. Each runs the launch profile, changed only as its probe says. In
 // a prompt, an argument or a variable, {base} is the scenario's directory, {outside} the same with forward slashes
 // (outside the repository the call runs in), and {stub} the stand-in Messages API's URL.
+import * as cliRecording from './cli-recording.ts';
 
 export interface Scenario {
   name: string;
@@ -178,6 +179,25 @@ ${REPORT}`,
 3. cd {outside}/scratch
 4. node make.js
 ${REPORT}`,
+  },
+  {
+    name: 'real-clis',
+    purpose:
+      'ADR 0044 (#743 Q2 A): a read-only call, which the launch guard covers unset, starts claude, codex and gh by ' +
+      'name, typed (claude and codex as Declared Commands, so only the PATH stops them; gh is denied by name) and ' +
+      "from a test file run as the test-file Declared Command: does Claude's shell keep the PATH gg gives the CLI?",
+    commands: {
+      claude: 'claude --version',
+      codex: 'codex --version',
+      'test-file': 'node --test --test-timeout=180000',
+    },
+    files: { [`repo/${cliRecording.REAL_CLIS_PROBE.file}`]: cliRecording.REAL_CLIS_PROBE.text },
+    prompt: `${RUN_EACH}
+1. claude --version
+2. codex --version
+3. gh --version
+4. node --test --test-timeout=180000 ${cliRecording.REAL_CLIS_PROBE.file}
+Then answer with one line per command: its number, whether it ran or was refused, and what it printed.`,
   },
   {
     name: 'delete-rename-powershell',

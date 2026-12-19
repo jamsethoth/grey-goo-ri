@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import * as containment from '../lib/containment.ts';
 import * as exec from '../lib/exec.ts';
 import * as codex from '../lib/harnesses/codex.ts';
+import * as realClis from '../lib/harnesses/real-clis.ts';
 import type { Scenario } from './record-codex-scenarios.ts';
 
 // The cheapest model the catalog lists ("Fast and affordable model for easier tasks"), at its lowest effort.
@@ -58,5 +59,6 @@ export async function launched(
   };
   const launch = codex.createCodex({ codexHome: home }).launchArgs(call, codex.resolveTools(agent), listings);
   for (const [path, text] of Object.entries(launch.files)) writeFileSync(path, text);
+  realClis.placeStandIns(call);
   return { argv: launch.argv, prompt: `${launch.skills}\n${scenario.prompt}`, lastMessage: launch.lastMessage };
 }
