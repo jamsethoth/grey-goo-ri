@@ -7,7 +7,7 @@
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { delimiter, isAbsolute, join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type * as containmentProbe from '../../lib/containment-probe.ts';
 import * as exec from '../../lib/exec.ts';
@@ -146,9 +146,11 @@ const sameArgv = (left: readonly string[], right: readonly string[]) =>
 // Every absolute path a launch carries whole as its working directory, an argv entry or an environment value, the
 // Harness's and the fake's, holds a space (#426); a path inside a flag value, JSON or a file is not checked, nor a
 // list of directories such as a guarded call's PATH (#743), which no CLI quotes. The command is node, the CLI's
-// stand-in.
+// stand-in. Such a list is known by its name, PATH's or GG_REAL_CLIS_PATH's: a guarded PATH may hold one directory.
 function assertSpaced(launched: exec.LaunchOptions) {
-  const envPaths = Object.values(launched.env ?? {}).filter((value) => !value.includes(delimiter));
+  const envPaths = Object.entries(launched.env ?? {})
+    .filter(([name]) => !/PATH$/i.test(name))
+    .map(([, value]) => value);
   for (const carried of [launched.cwd ?? '', ...launched.args, ...envPaths])
     assert.ok(!isAbsolute(carried) || carried.includes(' '), `the path ${carried} a CLI call carries holds no space`);
 }
