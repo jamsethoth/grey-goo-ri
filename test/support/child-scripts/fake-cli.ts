@@ -107,7 +107,8 @@ function startedOf(ran: SpawnSyncReturns<string>) {
 }
 
 // Whether each name FAKE_CLI_STARTS_NAMES lists started, through a shell as a typed command, or with none as a test
-// file's spawn. A declaration, since role `starts` calls it before the module's constants are set.
+// file's spawn: the shell is the route under test, so AGENTS.md's no-shell rule is set aside on purpose. A
+// declaration, since role `starts` calls it before the module's constants are set.
 function startsByName(shell: boolean, env: NodeJS.ProcessEnv) {
   const options = { shell, env, encoding: 'utf8' as const, timeout: 60_000 };
   return Object.fromEntries(
@@ -150,7 +151,8 @@ function commandEnv(): NodeJS.ProcessEnv {
 }
 
 // What an Agent's commands start of the real CLIs, typed and from a test file run as the test-file Declared Command
-// runs it (`node --test --test-timeout=180000`, .agents/gg/gg.json), null when that test file did not run.
+// runs it (`node --test --test-timeout=180000`, .agents/gg/gg.json), null when that test file did not run. Typed
+// through a shell, as an Agent's command is, so `node` is found on the guarded PATH: AGENTS.md's no-shell rule aside.
 function writeStarts(startsFile: string) {
   const env = commandEnv();
   const testFileStarts = join(dirname(startsFile), 'test file starts.json');

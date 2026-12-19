@@ -33,7 +33,7 @@ test("an Agent's realClis wins over the call's access, either way", () => {
 });
 
 // A relative PATH entry has no fixed meaning to check: the commands search it from their own directory, which a cd
-// changes, so on Windows a guarded PATH keeps only absolute entries (#743 review F1).
+// changes, so on Windows a guarded PATH keeps only fully qualified entries, each as its final path (#743 review F1).
 test(
   "a guarded call's PATH on Windows keeps no relative entry",
   { skip: process.platform !== 'win32' && 'outside Windows the guard puts its stand-ins first and keeps PATH' },

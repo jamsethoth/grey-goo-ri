@@ -302,7 +302,8 @@ const endOf = (ran: ReturnType<typeof spawnSync>) => {
 
 // The empty .exe stand-ins of an earlier build failed a spawn quietly but made cmd and PowerShell show a dialog and
 // wait on it (#743), so each route an Agent's command takes is tried here: the platform's shell, PowerShell, and a
-// spawn with no shell, as a test file's.
+// spawn with no shell, as a test file's. The shell route is what is under test, so it is the one spawn here with
+// `shell: true`, AGENTS.md's no-shell rule aside.
 test("a guarded call's start of each real CLI by name fails at once in the shell, PowerShell or no shell", (t) => {
   const pwsh = realClis.located('pwsh', { cwd: process.cwd() });
   realCliStandIns.standIns(t);
