@@ -20,7 +20,7 @@ const HANDED_DOWN = 'GG_REAL_CLIS_PATH';
 const EXTENSIONS = ON_WINDOWS ? ['.com', '.exe', '.bat', '.cmd'] : [''];
 // What a start by name may run on Windows: a spawn's .com and .exe, cmd's .bat and .cmd, PowerShell's .ps1 and Git
 // Bash's bare name.
-const RUNNABLE = ['', ...EXTENSIONS, '.ps1'];
+const RUNNABLE = ['', '.com', '.exe', '.bat', '.cmd', '.ps1'];
 
 // Whether a call's commands may start the real claude, codex and gh. The Agent's realClis, as its Vertex resolved it,
 // wins; unset, it follows the call's access: hidden from a read-only call, available to a workspace-write one (#743,
@@ -59,17 +59,18 @@ const finalPath = (entry: string): string[] => {
 // fails; a start by full path still reaches it (ADR 0044). On Windows PATH keeps each entry as the folder gg checked
 // (finalPath) and loses each holding a CLI, since anything put first that is not a program makes cmd and PowerShell
 // show a dialog; elsewhere it gains the stand-ins' directory first, since a directory such as /usr/bin holds a real
-// CLI beside git and the shell.
-export function commandEnv(call: Call): Record<string, string> {
+// CLI beside git and the shell. platform, Node's name for it, lets a unit test reach Windows' rule on any platform.
+export function commandEnv(call: Call, { platform = process.platform } = {}): Record<string, string> {
   if (available(call)) return {};
   const path = process.env.PATH ?? '';
-  const guarded = ON_WINDOWS
-    ? path
-        .split(delimiter)
-        .flatMap(finalPath)
-        .filter((directory) => !holdsRealCli(directory))
-        .join(delimiter)
-    : [join(call.runDirectory, STAND_INS), path].filter(Boolean).join(delimiter);
+  const guarded =
+    platform === 'win32'
+      ? path
+          .split(delimiter)
+          .flatMap(finalPath)
+          .filter((directory) => !holdsRealCli(directory))
+          .join(delimiter)
+      : [join(call.runDirectory, STAND_INS), path].filter(Boolean).join(delimiter);
   return { [pathName()]: guarded, [HANDED_DOWN]: process.env[HANDED_DOWN] ?? path };
 }
 

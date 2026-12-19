@@ -103,3 +103,19 @@ test(
     );
   },
 );
+
+// Windows' rule decides over fully qualified folders alone, so it runs on any platform: elsewhere a POSIX path behind a
+// second slash reads as the UNC form, and Windows' final path for it is the folder itself.
+test("a guarded call's PATH under Windows' rule keeps each qualified folder and drops one holding a CLI", (t) => {
+  const root = realpathSync.native(tempDirectory.tempDirectory(t, 'gg guarded rule-'));
+  const [tools, cli, script] = [join(root, 'tools'), join(root, 'cli'), join(root, 'script')];
+  for (const directory of [tools, cli, script]) mkdirSync(directory);
+  writeFileSync(join(cli, 'claude.exe'), '');
+  writeFileSync(join(script, 'gh'), '');
+  const qualified = (directory: string) => (process.platform === 'win32' ? directory : `/${directory}`);
+  const entries = ['tools', qualified(join(root, 'missing')), qualified(cli), qualified(script), qualified(tools)];
+  caseEnv.caseEnv(t, { PATH: entries.join(delimiter) });
+  const env = realClis.commandEnv({ agent: AGENT, access: 'read-only', runDirectory: root }, { platform: 'win32' });
+  const guarded = Object.entries(env).find(([name]) => name.toUpperCase() === 'PATH')?.[1];
+  assert.equal(guarded, tools);
+});
