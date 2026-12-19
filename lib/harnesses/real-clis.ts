@@ -1,7 +1,7 @@
 // The launch guard (#743, ADR 0044): whether a call's commands may start the real claude, codex and gh, and, when they
 // may not, the PATH that keeps them out of reach by name.
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { delimiter, isAbsolute, join, resolve } from 'node:path';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { delimiter, join, resolve } from 'node:path';
 import type * as model from '../model.ts';
 import * as pathEntry from '../path-entry.ts';
 
@@ -40,20 +40,34 @@ const found = (file: string) => {
 };
 
 const holdsRealCli = (directory: string) =>
-  NAMES.some((name) => RUNNABLE.some((extension) => found(resolve(directory.replace(/"/g, ''), name + extension))));
+  NAMES.some((name) => RUNNABLE.some((extension) => found(resolve(directory, name + extension))));
+
+// A Windows PATH entry as the folder its commands will search: Windows' final path for a fully qualified entry (a
+// drive and a separator, or UNC), quotes stripped. Any other form, or one Windows cannot open, has none: gg reads its
+// text from its own directory and drive, and the commands from theirs, trimming trailing dots and spaces.
+const finalPath = (entry: string): string[] => {
+  const directory = entry.replace(/"/g, '');
+  if (!/^([a-zA-Z]:[\\/]|[\\/]{2})/.test(directory)) return [];
+  try {
+    return [realpathSync.native(directory)];
+  } catch {
+    return [];
+  }
+};
 
 // What a guarded call's commands' environment changes, so a start of a real CLI by name, typed or from a test file,
-// fails; a start by full path still reaches it (ADR 0044). On Windows PATH loses each directory holding one, since
-// anything put first that is not a program makes cmd and PowerShell show a dialog, and each relative entry, which the
-// commands search from their own directory, one a cd changes, so no check from gg's can judge it; elsewhere it gains
-// the stand-ins' directory first, since a directory such as /usr/bin holds a real CLI beside git and the shell.
+// fails; a start by full path still reaches it (ADR 0044). On Windows PATH keeps each entry as the folder gg checked
+// (finalPath) and loses each holding a CLI, since anything put first that is not a program makes cmd and PowerShell
+// show a dialog; elsewhere it gains the stand-ins' directory first, since a directory such as /usr/bin holds a real
+// CLI beside git and the shell.
 export function commandEnv(call: Call): Record<string, string> {
   if (available(call)) return {};
   const path = process.env.PATH ?? '';
   const guarded = ON_WINDOWS
     ? path
         .split(delimiter)
-        .filter((directory) => isAbsolute(directory.replace(/"/g, '')) && !holdsRealCli(directory))
+        .flatMap(finalPath)
+        .filter((directory) => !holdsRealCli(directory))
         .join(delimiter)
     : [join(call.runDirectory, STAND_INS), path].filter(Boolean).join(delimiter);
   return { [pathName()]: guarded, [HANDED_DOWN]: process.env[HANDED_DOWN] ?? path };
