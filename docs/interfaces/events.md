@@ -343,6 +343,7 @@ commandsRun: JsonValue (events.AgentActionEvent)
   among them (#504, ADR 0036).
 - A Run that faults with a call open, whether its Harness threw or a step after the answer did, records that call's
   agent Action Event the same way before it reports the fault, once: outcome `fault`, fixed row `faulted` (#739, ADR 0043).
+  A save that fails is gg's own exit, not such a fault: the next Run counts that call `interrupted`, as above.
 - There is no `requireTestPass` (#115), `repeat` (#114) or `exhausted` (#117).
 
 A Terminal's reporting Actions carry the Action ids `<report>-<effect>` (#111), their report one of `end`, `hold`,

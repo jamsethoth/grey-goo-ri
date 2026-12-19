@@ -112,7 +112,7 @@ function identityOf(actionMarker: string, procedure: string | null): marker.Acti
 // later Run finds and does not repeat (Q1 A). gg saw nothing of the call, so its Session, transcript and tools are null
 // and its durationMs 0; its evidence keeps the Agent and Persona it ran as (D2 A). The Configuration Snapshot is still
 // the cut-off call's Visit's, since the Run has entered none. A Run that faults counts its open call the same way,
-// under `faulted`, before it reports the fault (#739 Q1 A).
+// under `faulted`, before it reports the fault (#739 Q1 A); a failed save is gg's own exit, left to the next Run.
 export function endCutOff(context: CutOffContext, ending: typeof CUT_OFF | typeof FAULTED = CUT_OFF) {
   const { record: executionRecord } = context;
   const intent = writeAhead.openIntents(executionRecord).find((entry) => entry.effect === 'call');

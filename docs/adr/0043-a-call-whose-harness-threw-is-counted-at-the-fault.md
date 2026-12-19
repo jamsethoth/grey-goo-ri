@@ -14,7 +14,8 @@ Clarify's Q1 A and Q2 C on 2026-12-18.
 1. **Counted at the fault (Q1 A).** The Run that faults counts its open call before it reports the fault, as ADR 0036's
    count does at a Run's start (`attempt.endCutOff`): the call's evidence and its agent Action Event in one write, with
    null Usage. Any fault the Run reaches with the intent open counts it so: a Harness throw, or a step after the
-   answer, such as the check of the worktree. So the call is counted whether a person resumes the Ticket, ends it with
+   answer, such as the check of the worktree. A save that fails is not: it stops the Run as gg's own exit, and the next
+   Run counts the call `interrupted` (point 2). So the call is counted whether a person resumes the Ticket, ends it with
    `gg work done`, or leaves it. The
    intent stays open, so a resume still finds it and warns of the files the call may have changed, but no longer lists
    it in `ticket_resumed`'s `superseded`, since its evidence is saved.
