@@ -7,9 +7,11 @@ here outside the Reserved section needs a new ADR under `docs/adr/` and a versio
 - Code source: `ExecutionRecord` and `EpicRecord` (`lib/record.ts`), saved as `ExecutionRecordJson` and `EpicRecordJson`
   (`lib/record-json.ts`), and read back field by field by `lib/record-read.ts`, which refuses any other shape. The
   types are the one declaration: tsc holds each reader to its type both ways (#402).
-- Version: `RECORD_SCHEMA_VERSION = 8`, saved as each row's `schemaVersion`. A row of version 7, the one before, still
-  reads: each field a version added is optional, so a row without it reads (ADR 0024). Every save writes the current
-  version, whichever version the row was read at. A row of any other version is a corrupt row, never read as this one.
+- Version: `RECORD_SCHEMA_VERSION = 8`, saved as each row's `schemaVersion`. A row of every version from
+  `LOWEST_RECORD_SCHEMA_VERSION = 7` to the current one reads: each field a later version added is optional, so a row
+  without it reads (ADR 0024, ADR 0044). Every save writes the current version, whichever version the row was read at.
+  A row of any other version is a corrupt row, never read as this one. The lowest rises only when a version changes
+  what a saved field means (ADR 0044).
 - Version 8 added the fixed row `faulted`, the evidence a Run that faults saves for its open call, whatever threw but a failed
   save (gg's own exit, `interrupted`), with null Usage (#739, ADR 0043).
 - Version 7 added, for an Agent's fallback (#611, ADR 0038), the Agent that ran each call, `agent` on every call's

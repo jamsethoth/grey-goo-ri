@@ -33,9 +33,10 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 // The fields an Event of this type declares after its header. A saved Event holds every one, an optional field null;
-// one of the previous version holds none its version added.
-function declaredFields(type: unknown, agent: unknown, previous: boolean): string[] {
-  const added = (field: string) => previous && (events.ADDED_IN_VERSION as readonly string[]).includes(field);
+// one of an earlier version holds none a later version added.
+function declaredFields(type: unknown, agent: unknown, schemaVersion: number): string[] {
+  const later = Object.entries(events.ADDED_FIELDS).filter(([version]) => Number(version) > schemaVersion);
+  const added = (field: string) => later.some(([, fields]) => (fields as readonly string[]).includes(field));
   if (type === 'action') {
     if (typeof agent !== 'boolean') throw new Error('its agent is not true or false');
     const agentFields = agent ? Object.keys(events.AGENT) : [];
@@ -62,12 +63,16 @@ function checkFields(fields: Record<string, unknown>, declared: Set<string>): vo
 function assertEvent(value: unknown, row: EventRow): asserts value is events.ReadEvent {
   if (!isObject(value)) throw new Error('its JSON is not an object');
   const { schemaVersion, time, ...fields } = value;
-  const previous = schemaVersion === events.PREVIOUS_EVENT_SCHEMA_VERSION;
-  if (schemaVersion !== events.EVENT_SCHEMA_VERSION && !previous)
+  if (
+    typeof schemaVersion !== 'number' ||
+    !Number.isInteger(schemaVersion) ||
+    schemaVersion < events.LOWEST_EVENT_SCHEMA_VERSION ||
+    schemaVersion > events.EVENT_SCHEMA_VERSION
+  )
     throw new Error(`unknown schemaVersion ${String(schemaVersion)}`);
   if (typeof time !== 'string') throw new Error('its time is not a string');
   const { type, ...body } = fields;
-  checkFields(body, new Set(declaredFields(type, fields.agent, previous)));
+  checkFields(body, new Set(declaredFields(type, fields.agent, schemaVersion)));
   for (const column of COLUMNS) {
     const saved = fields[column] ?? null;
     if (row[column] !== saved)

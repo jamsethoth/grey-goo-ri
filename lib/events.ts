@@ -16,16 +16,15 @@ type Declared<Fields, Shape> = eventDeclaration.Declared<Fields, Shape>;
 
 // The frozen Event schema version (docs/interfaces/events.md); a change to it needs a new ADR (#23).
 export const EVENT_SCHEMA_VERSION = 5;
-// A reader accepts the version before its own, without the fields its own added: a ReadEvent (ADR 0024, decision 8).
-export const PREVIOUS_EVENT_SCHEMA_VERSION = 4;
-export const ADDED_IN_VERSION = ['resumeNote'] as const;
-export const LOWEST_EVENT_SCHEMA_VERSION: number = 5; /* eslint-disable max-lines -- #729 Red stubs */
-export const ADDED_FIELDS: Readonly<Record<number, readonly string[]>> = {};
-type Added = (typeof ADDED_IN_VERSION)[number];
-// Its added fields read as absent, so a reader tests them without narrowing on the version first.
+// A reader accepts every version from the lowest to its own, each without the fields later versions added: a ReadEvent.
+// The lowest rises only when a version changes what a saved field means (ADR 0044, amending ADR 0024 decision 8).
+export const LOWEST_EVENT_SCHEMA_VERSION = 4;
+export const ADDED_FIELDS = { 5: ['resumeNote'] } as const;
+type Added = (typeof ADDED_FIELDS)[keyof typeof ADDED_FIELDS][number];
+// Added fields read as absent, so no reader narrows on the version. shortcut: types one older version; at two, each.
 type Previous<Current> = Current extends unknown
   ? Omit<Current, 'schemaVersion' | Added> &
-      Partial<Record<Added & keyof Current, never>> & { schemaVersion: typeof PREVIOUS_EVENT_SCHEMA_VERSION }
+      Partial<Record<Added & keyof Current, never>> & { schemaVersion: typeof LOWEST_EVENT_SCHEMA_VERSION }
   : never;
 export type ReadEvent = Event | Previous<Event>;
 // Every Event's own header, ahead of its declared fields.

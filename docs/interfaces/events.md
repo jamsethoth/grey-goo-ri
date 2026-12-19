@@ -8,8 +8,10 @@ here outside the Reserved section needs a new ADR under `docs/adr/` and a versio
   (`RunStartEvent`, `RunEndEvent`, `TicketStartEvent`, `TicketEndEvent`, `LabelFailedEvent`, `VisitEndEvent`,
   `ConfigChangeEvent`), all in `lib/events.ts`, each derived from its declaration there (`ACTION`, `AGENT`,
   `LIFECYCLE`).
-- Version: `EVENT_SCHEMA_VERSION = 5`, saved as each Event's `schemaVersion`. A row of version 4, the one before, still
-  reads, without the field version 5 added (ADR 0024). A row of any other version is refused.
+- Version: `EVENT_SCHEMA_VERSION = 5`, saved as each Event's `schemaVersion`. A row of every version from
+  `LOWEST_EVENT_SCHEMA_VERSION = 4` to the current one reads, without the fields later versions added (`ADDED_FIELDS`;
+  ADR 0024, ADR 0044). A row of any other version is refused. The lowest rises only when a version changes what a saved
+  field means (ADR 0044).
 - Version 5 added `ticket_resumed`'s `resumeNote`, the Resume Note the person gave gg work resume, or null (#675, ADR
   0042).
 - Version 4 added the agent field `fallback`, the entry that picked the Agent that ran, `{ from, entry, matched }`, or
