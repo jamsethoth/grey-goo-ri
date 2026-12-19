@@ -168,6 +168,7 @@ const FIXED_ROW: Record<visit.FixedRow, true> = {
   'handoff-exhausted': true,
   'nothing-to-publish': true,
   interrupted: true,
+  faulted: true,
   claimed: true,
   recover: true,
 };

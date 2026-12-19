@@ -7,9 +7,11 @@ here outside the Reserved section needs a new ADR under `docs/adr/` and a versio
 - Code source: `ExecutionRecord` and `EpicRecord` (`lib/record.ts`), saved as `ExecutionRecordJson` and `EpicRecordJson`
   (`lib/record-json.ts`), and read back field by field by `lib/record-read.ts`, which refuses any other shape. The
   types are the one declaration: tsc holds each reader to its type both ways (#402).
-- Version: `RECORD_SCHEMA_VERSION = 7`, saved as each row's `schemaVersion`. A row of version 6, the one before, still
+- Version: `RECORD_SCHEMA_VERSION = 8`, saved as each row's `schemaVersion`. A row of version 7, the one before, still
   reads: each field a version added is optional, so a row without it reads (ADR 0024). Every save writes the current
   version, whichever version the row was read at. A row of any other version is a corrupt row, never read as this one.
+- Version 8 added the fixed row `faulted`, the evidence a Run that faults saves for its open call, whatever threw but a failed
+  save (gg's own exit, `interrupted`), with null Usage (#739, ADR 0043).
 - Version 7 added, for an Agent's fallback (#611, ADR 0038), the Agent that ran each call, `agent` on every call's
   evidence with its `name`, and the fallback entry that picked it, `fallback`, each saved first on the call's intent
   payload; the Vertex's Agent's name, `configurationSnapshot.use`, and the Agents a Visit pins for its Agent's
@@ -931,6 +933,9 @@ keys, and an agent call's completion: its Resolution, one form per Resolution, w
   or rescue: the fixed row `interrupted`, direction `stop`, `sessionId` null, every `usageDelta` count null and the
   `agent` the call ran as (its harness, model, effort, Persona name and hash), saved with the call's agent Action
   Event, once (#504, ADR 0036). The intent stays open until the recovery retries the Action.
+- A Run that faults with a call intent open saves the same evidence before it reports the fault, under the fixed row
+  `faulted` (#739, ADR 0043); a failed save is gg's own exit, counted `interrupted` by the next Run. The intent stays
+  open until `gg work resume` completes it.
 - An open intent whose `effect` names no Effect gg can find or safely repeat holds the Ticket at Reconciliation; it is
   never read as absent (S6, #118).
 - `rescue` (#118, ADR 0011) saves the Rescue Ref of an Interrupted Attempt or a failure routed elsewhere: its payload
