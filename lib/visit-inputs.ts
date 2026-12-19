@@ -28,9 +28,10 @@ function latestValue(outputs: visit.ActionOutput[], sources: Source[]) {
   return undefined;
 }
 
-// Whether a round the value answered was made again since it: an output after it from the reading Vertex, or from a
-// Vertex the value's own Vertex reads (a Decision answers the reviewer's and QA's round). The later Actions of the
-// Visit that made the value are not one.
+// Whether what the value answered was made again since it: an output after it from the reading Vertex, or from a
+// Vertex the value's own Vertex reads (a Decision answers the reviewer's and QA's outputs). The later Actions of the
+// Visit that made the value are not one, nor an output holding only its cleanup report, which a Visit whose Harness
+// failed saves without reporting (#747, D2 A).
 function remade(found: NonNullable<ReturnType<typeof latestValue>>, vertexId: string, vertices: Vertices) {
   const { output } = found;
   const reads = Object.values(vertices.get(output.vertex)?.inputs ?? {}).flatMap(({ from }) =>
@@ -38,7 +39,10 @@ function remade(found: NonNullable<ReturnType<typeof latestValue>>, vertexId: st
   );
   const watched = new Set([vertexId, ...reads]);
   return found.later.some(
-    (later) => watched.has(later.vertex) && !(later.vertex === output.vertex && later.visit === output.visit),
+    (later) =>
+      watched.has(later.vertex) &&
+      Object.keys(later.value).some((field) => field !== 'cleanup') &&
+      !(later.vertex === output.vertex && later.visit === output.visit),
   );
 }
 

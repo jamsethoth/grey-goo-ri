@@ -98,8 +98,8 @@ test('a Vertex that reads its own response once keeps it after a later Action of
   });
 });
 
-// A test Flow whose owner-review Vertex reads the reviewer's and QA's rounds, so its Decision answers both.
-const READS_ROUNDS = new Map([
+// A test Flow whose owner-review Vertex reads the reviewer's and QA's outputs, so its Decision answers both.
+const READS_REVIEWER_AND_QA = new Map([
   [
     'owner-review',
     {
@@ -111,7 +111,7 @@ const READS_ROUNDS = new Map([
   ],
 ]);
 
-test('an input marked once is absent once a Vertex its Decision read has made a newer round', () => {
+test('an input marked once is absent once a Vertex its Decision read has a newer Visit', () => {
   // The owner accepted R1 to R3; a resume at QA then raised R5, and a fix routed to the reviewer.
   const qaAgain = [
     output('reviewer', 1, 'review', review(['R1', 'R2'])),
@@ -121,7 +121,12 @@ test('an input marked once is absent once a Vertex its Decision read has made a 
     output('implementer-fix', 1, 'fix', { response: {} }),
   ];
 
-  const resolved = visitInputs.resolveInputs(entering(qaAgain, 'reviewer', 2), 'reviewer', REPLY, READS_ROUNDS);
+  const resolved = visitInputs.resolveInputs(
+    entering(qaAgain, 'reviewer', 2),
+    'reviewer',
+    REPLY,
+    READS_REVIEWER_AND_QA,
+  );
 
   assert.deepEqual(resolved.reply, ABSENT);
 });
@@ -134,10 +139,34 @@ test('an input marked once reaches the review after a Decision whose reply anoth
     output('apply-decisions', 1, 'fix', { response: {} }),
   ];
 
-  const resolved = visitInputs.resolveInputs(entering(applied, 'reviewer', 2), 'reviewer', REPLY, READS_ROUNDS);
+  const resolved = visitInputs.resolveInputs(
+    entering(applied, 'reviewer', 2),
+    'reviewer',
+    REPLY,
+    READS_REVIEWER_AND_QA,
+  );
 
   assert.deepEqual(resolved.reply, {
     value: { outcome: 'apply', actor: 'owner', reply: 'apply' },
+    vertex: 'owner-review',
+    visit: 1,
+    action: 'ask',
+    absent: false,
+  });
+});
+
+test('an input marked once still reaches the review after a review Visit that saved only its cleanup report', () => {
+  // A review Visit whose Harness timed out, failed to log in or gave no readable answer reported nothing (D2 A).
+  const failedReview = [
+    output('reviewer', 1, 'review', review(['R1'])),
+    output('owner-review', 1, 'ask', decision('accept')),
+    output('reviewer', 2, 'review', { cleanup: { confirmed: true, survivors: [] } }),
+  ];
+
+  const resolved = visitInputs.resolveInputs(entering(failedReview, 'reviewer', 3), 'reviewer', REPLY);
+
+  assert.deepEqual(resolved.reply, {
+    value: { outcome: 'accept', actor: 'owner', reply: 'accept' },
     vertex: 'owner-review',
     visit: 1,
     action: 'ask',
