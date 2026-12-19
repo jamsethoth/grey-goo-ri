@@ -2,8 +2,9 @@
 // under the Vertex's own Agent keys. Each check gives the value it typed, or Reported where it reported (#391).
 
 import type * as model from '../model.ts';
-import * as outcome from '../outcome.ts';
+import type * as outcome from '../outcome.ts';
 import * as referencePaths from '../reference-paths.ts';
+import * as agentNumbers from './agent-numbers.ts';
 import * as capabilityChecks from './capabilities.ts';
 import type * as checked from './procedures.ts';
 import * as declaredFlows from './declared.ts';
@@ -26,6 +27,7 @@ export const AGENT_KEYS = [
   'resolutionPolicy',
   'contextBudget',
   'timeouts',
+  'realClis',
 ];
 // What an Agent asks for (Permission Intents). Integrity treats any access but read-only as a write, so a typo such as
 // read-write would run as workspace-write.
@@ -55,9 +57,10 @@ export interface AgentKeys {
   model: string | null | undefined | Reported;
   effort: string | null | undefined | Reported;
   network: boolean | null | undefined | Reported;
+  realClis: boolean | null | undefined | Reported;
   // Checked but not typed into model.Agent, whose paths record.md and harness.md freeze: the Agent carries it as
   // declared (#429).
-  timeouts: Timeouts | null | undefined | Reported;
+  timeouts: agentNumbers.Timeouts | null | undefined | Reported;
   resolutionPolicy: Partial<outcome.ResolutionPolicy> | null | undefined | Reported;
 }
 // A declared Agent as written, null when it is not an object, and its harness, other keys and fallback list (which a
@@ -86,50 +89,11 @@ function checkAccess(problems: report.Report, location: string, access: unknown)
   );
 }
 
-// An object of whole numbers by name, each optional and its default held elsewhere: an Agent's clocks, each a
-// positive integer of ms whose defaults the Harness holds (#395), and its retry budgets, each 0 or more, whose
-// defaults are the shipped Resolution Policy's (#435, Q1 A and Q2 A).
-function checkNumbers<Key extends string>(
-  problems: report.Report,
-  agentLocation: string,
-  agent: Value,
-  shape: { name: string; keys: readonly Key[]; least: 0 | 1; must: string },
-) {
-  const location = `${agentLocation}.${shape.name}`;
-  const numbers = agent[shape.name];
-  if (numbers == null) return numbers;
-  if (!referencePaths.isRecord(numbers))
-    return report.error(
-      problems,
-      location,
-      'not-an-object',
-      `${shape.name} must be an object of ${shape.keys.join(', ')}`,
-    );
-  const before = problems.errors.length;
-  report.unknownKeys(problems, numbers, shape.keys, location);
-  const typed: Partial<Record<Key, number>> = {};
-  const code = shape.least ? 'not-a-positive-integer' : 'not-a-non-negative-integer';
-  for (const key of shape.keys) {
-    const value = numbers[key];
-    if (Number.isInteger(value) && (value as number) >= shape.least) typed[key] = value as number;
-    else if (value != null) report.error(problems, `${location}.${key}`, code, `${key} must be ${shape.must}`);
-  }
-  return report.reportedSince(problems, before) ?? typed;
-}
-const TIMEOUTS = { name: 'timeouts', keys: ['stallMs', 'wallMs'], least: 1, must: 'a positive integer of ms' } as const;
-type Timeouts = { stallMs?: number; wallMs?: number };
-const RESOLUTION_POLICY = {
-  name: 'resolutionPolicy',
-  keys: Object.keys(outcome.DEFAULT_RESOLUTION_POLICY) as outcome.RetryKind[],
-  least: 0,
-  must: 'a whole number 0 or more',
-} as const;
-
 // The Agent keys the interpreter reads, each held to its type wherever an Agent key is written (#386). A missing key
 // is the required checks', and a null only a null-value.
 export function checkAgentKeys(problems: report.Report, location: string, agent: Value): AgentKeys {
   const access = checkAccess(problems, `${location}.access`, agent.access);
-  const { persona, network } = agent;
+  const { persona } = agent;
   const typedPersona =
     persona == null || report.isName(persona)
       ? persona
@@ -139,13 +103,14 @@ export function checkAgentKeys(problems: report.Report, location: string, agent:
     if (value == null || typeof value === 'string') return value;
     return report.error(problems, `${location}.${key}`, 'not-a-string', `${key} must be a string`);
   });
-  const typedNetwork =
-    network == null || typeof network === 'boolean'
-      ? network
-      : report.error(problems, `${location}.network`, 'not-a-boolean', 'network must be true or false');
-  const timeouts = checkNumbers(problems, location, agent, TIMEOUTS);
-  const resolutionPolicy = checkNumbers(problems, location, agent, RESOLUTION_POLICY);
-  return { access, persona: typedPersona, model, effort, network: typedNetwork, timeouts, resolutionPolicy };
+  const [network, realClis] = (['network', 'realClis'] as const).map((key) => {
+    const value = agent[key];
+    if (value == null || typeof value === 'boolean') return value;
+    return report.error(problems, `${location}.${key}`, 'not-a-boolean', `${key} must be true or false`);
+  });
+  const timeouts = agentNumbers.timeouts(problems, location, agent);
+  const resolutionPolicy = agentNumbers.resolutionPolicy(problems, location, agent);
+  return { access, persona: typedPersona, model, effort, network, realClis, timeouts, resolutionPolicy };
 }
 
 // What the Agent asks of its Harness, held to the Harness's Capabilities; one whose harness reported has none to read.
@@ -277,15 +242,16 @@ interface OwnAgentKeys {
 
 // The Agent keys as typed, or the first a check reported.
 function typedKeysOf(keys: AgentKeys) {
-  const { access, persona, model, effort, network, timeouts, resolutionPolicy } = keys;
+  const { access, persona, model, effort, network, realClis, timeouts, resolutionPolicy } = keys;
   if (report.isReported(access)) return access;
   if (report.isReported(persona)) return persona;
   if (report.isReported(model)) return model;
   if (report.isReported(effort)) return effort;
   if (report.isReported(network)) return network;
+  if (report.isReported(realClis)) return realClis;
   if (report.isReported(timeouts)) return timeouts;
   if (report.isReported(resolutionPolicy)) return resolutionPolicy;
-  return { access, persona, model, effort, network, timeouts, resolutionPolicy };
+  return { access, persona, model, effort, network, realClis, timeouts, resolutionPolicy };
 }
 
 // The Agent as declared and as typed, from its merged keys and what their checks gave. Its other keys are as declared.
@@ -299,9 +265,9 @@ function agentWith(merged: Value, harness: string | Reported, keys: AgentKeys): 
   if (report.isReported(harness)) return { declared, typed: harness, access: undefined };
   const typedKeys = typedKeysOf(keys);
   if (report.isReported(typedKeys)) return { declared, typed: typedKeys, access: typedKeys };
-  const { access, persona, network, timeouts, resolutionPolicy } = typedKeys;
-  if (typeof persona !== 'string' || network === null || timeouts === null || resolutionPolicy === null)
-    return { declared, typed: undefined, access };
+  const { access, persona, network, realClis, timeouts, resolutionPolicy } = typedKeys;
+  const anyNull = network === null || realClis === null || timeouts === null || resolutionPolicy === null;
+  if (typeof persona !== 'string' || anyNull) return { declared, typed: undefined, access };
   const asJson = Object.entries(declared).flatMap(([key, value]) => {
     const json = declaredFlows.declaredValue(value);
     return json === undefined ? [] : [[key, json] as const];
@@ -361,6 +327,7 @@ function usedAgent(checking: AgentContext, place: VertexPlace, use: string, own:
     model: keyOf('model'),
     effort: keyOf('effort'),
     network: keyOf('network'),
+    realClis: keyOf('realClis'),
     timeouts: keyOf('timeouts'),
     resolutionPolicy: keyOf('resolutionPolicy'),
   };
