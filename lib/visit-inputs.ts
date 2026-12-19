@@ -6,19 +6,22 @@ import type * as visit from './visit.ts';
 
 // Each input at Visit entry: the value from the latest Visit that produced any of its sources, with that Vertex, Visit
 // and Action. An optional input none produced is absent (T10); a required one stops the Execution, which admission
-// prevents by checking inputs on every route (Q7, H1-H4), so this is a backstop.
+// prevents by checking inputs on every route (Q7, H1-H4), so this is a backstop. A `once` input is absent once the
+// Vertex has had a Visit since the value, so a later Visit never reads an answer as covering what it raised (#747).
 export function resolveInputs(
   executionRecord: record.ExecutionRecord,
   vertexId: string,
   declared: Record<string, inputs.ResolvedInput> = {},
 ): Record<string, visit.VertexInput> {
   return Object.fromEntries(
-    Object.entries(declared).map(([name, { from, optional, pick }]) => {
+    Object.entries(declared).map(([name, { from, optional, once, pick }]) => {
       const sources = [from].flat().map((ref) => {
         const [vertex, action, ...path] = referencePaths.parse(ref).steps ?? [];
         return { vertex, action, path: path.join('.') };
       });
+      let visitedSince = false;
       for (const output of executionRecord.outputs.toReversed()) {
+        if (once && visitedSince) break;
         for (const source of sources) {
           const matches = output.vertex === source.vertex && output.action === source.action;
           if (!matches) continue;
@@ -32,6 +35,7 @@ export function resolveInputs(
             { value: picked, vertex: output.vertex, visit: output.visit, action: output.action, absent: false },
           ];
         }
+        visitedSince ||= output.vertex === vertexId;
       }
       if (!optional)
         throw new Error(`${vertexId}'s input ${name} has no value: no Visit produced ${[from].flat().join(' or ')}`);

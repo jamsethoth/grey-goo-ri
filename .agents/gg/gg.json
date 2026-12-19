@@ -304,7 +304,7 @@
             "procedure": "clarify",
             "inputs": {
               "earlier": { "from": "clarify.clarify.response", "optional": true },
-              "reply": { "from": "owner-questions.ask.decision", "optional": true }
+              "reply": { "from": "owner-questions.ask.decision", "once": true }
             },
             "route": { "none": "red", "questions": "owner-questions" }
           },
@@ -378,7 +378,7 @@
               "earlier": { "from": "reviewer.review.response", "optional": true },
               "qa": { "from": "qa.qa.response", "optional": true },
               "settled": { "from": ["apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
-              "reply": { "from": "owner-review.ask.decision", "optional": true }
+              "reply": { "from": "owner-review.ask.decision", "once": true }
             },
             "route": {
               "ok": "ci-check",

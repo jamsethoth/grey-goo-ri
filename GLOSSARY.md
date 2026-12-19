@@ -62,7 +62,8 @@ _Avoid_: round, iteration
 A named value a Vertex reads from an Action output of an earlier Visit, declared `from` one reference
 `<vertex>.<action id>.<output>` or a list of them, where the latest Visit that produced any wins. It is resolved and
 snapshotted at Visit entry with the Vertex, Visit and Action that produced it; an `optional` input none produced is
-absent, and `pick` projects a list of objects to one field. Everything one Vertex hands another passes this way.
+absent, a `once` input is absent once its Vertex has had a Visit since the value, and `pick` projects a list of
+objects to one field. Everything one Vertex hands another passes this way.
 _Avoid_: parameter, dependency, upstream output
 
 **Edge**:
