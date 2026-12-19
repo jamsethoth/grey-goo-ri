@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import type * as containmentProbe from '../../lib/containment-probe.ts';
 import * as exec from '../../lib/exec.ts';
 import * as processProbe from './process-probe.ts';
+import * as realCliStandIns from './real-cli-stand-ins.ts';
 import * as tempDirectory from './temp-directory.ts';
 
 // What the CLI printed for a command, on stdout and on stderr, and its exit code, as a recording keeps it.
@@ -117,6 +118,17 @@ export interface FakeCliOptions {
   command?: string;
   // Whether each launch checks that every absolute path it carries holds a space (#426).
   spaced?: boolean;
+  // Whether each model call tries to start the real CLIs by name as its Agent's commands would, which `starts` reads
+  // (#743).
+  starts?: boolean;
+}
+
+// What a model call's Agent's commands started of the real CLIs by name: typed, and from a test file the test-file
+// Declared Command runs (null when it did not run); and the environment those commands got.
+export interface Starts {
+  typed: Record<string, string>;
+  testFile: Record<string, string> | null;
+  env: Record<string, string>;
 }
 
 // A received model call: its argv after the executable, and its stdin.
@@ -163,9 +175,9 @@ function replaysIn(directory: string, recordings: string, scenarios: string[]) {
   return { recordingAt: (call: number) => copies[replayedAt(call)]!, receivedFile, receivedAt, calls };
 }
 
-// What the fake's directory holds: the CLI's home, the repository a call runs in, the Run directory, and the pid file
-// each process of the fake writes, the CLI's, the helper's and the descendant's, and the file the helper writes if it
-// ends by itself.
+// What the fake's directory holds: the CLI's home, the repository a call runs in, the Run directory, the pid file each
+// process of the fake writes, the CLI's, the helper's and the descendant's, the file the helper writes if it ends by
+// itself, and the file a model call writes what its Agent's commands started to.
 const pathsIn = (directory: string) => ({
   home: join(directory, 'home'),
   cwd: join(directory, 'repo'),
@@ -174,7 +186,18 @@ const pathsIn = (directory: string) => ({
   helperPidFile: join(directory, 'helper.pid'),
   helperExitFile: join(directory, 'helper exited'),
   orphanPidFile: join(directory, 'orphan.pid'),
+  startsFile: join(directory, 'the starts.json'),
 });
+
+// What a model call that tries the real CLIs reads: the file it writes what started to, and their names.
+const startsEnv = ({ startsFile }: ReturnType<typeof pathsIn>) => ({
+  FAKE_CLI_STARTS: startsFile,
+  FAKE_CLI_STARTS_NAMES: JSON.stringify(realCliStandIns.REAL_CLIS),
+});
+
+// What the last model call's Agent's commands started, null when none tried.
+const startsIn = (startsFile: string) =>
+  existsSync(startsFile) ? (JSON.parse(readFileSync(startsFile, 'utf8')) as Starts) : null;
 
 // What the fake's helper reads: its argv, and the files it writes its pid to and, ending by itself, its exit to.
 const helperEnv = (helper: string[], { helperPidFile, helperExitFile }: ReturnType<typeof pathsIn>) => ({
@@ -233,6 +256,7 @@ export function fakeCli(t: TestContext, options: FakeCliOptions) {
         ...(orphan && { FAKE_CLI_ORPHAN: orphanPidFile }),
         ...(options.helper && helperEnv(options.helper, paths)),
         ...(stderr !== undefined && { FAKE_CLI_STDERR: stderr }),
+        ...(options.starts && startsEnv(paths)),
       },
     };
     if (spaced) assertSpaced(launched);
@@ -241,7 +265,8 @@ export function fakeCli(t: TestContext, options: FakeCliOptions) {
   // What the fake read at the last model call, and at each.
   const received = () => replays.receivedAt(Math.max(modelCalls() - 1, 0));
   const calls = () => replays.calls(modelCalls());
-  return { launch, launches, directory, received, calls, commandsFile, ...paths };
+  const starts = () => startsIn(paths.startsFile);
+  return { launch, launches, directory, received, calls, starts, commandsFile, ...paths };
 }
 
 export type FakeCli = ReturnType<typeof fakeCli>;

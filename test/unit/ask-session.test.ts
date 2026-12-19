@@ -11,47 +11,15 @@ import * as record from '../../lib/record.ts';
 import * as stateDatabase from '../../lib/state-database/index.ts';
 import * as writeAhead from '../../lib/write-ahead.ts';
 import * as caseEnv from '../support/case-env.ts';
+import * as handedOffSession from '../support/handed-off-session.ts';
 import * as recordedCli from '../support/recorded-cli.ts';
 import * as recordedCodexCli from '../support/recorded-codex-cli.ts';
 import * as tempDirectory from '../support/temp-directory.ts';
 
 // gg ask-session (#430, Q1 A): a question to a Session an agent handed off, asked through a read-only copy of it.
 
-const HANDED_OFF = 'session-handed-off';
-const CURRENT = 'session-current';
+const { HANDED_OFF, CURRENT, handedOffRecord } = handedOffSession;
 const ANSWER = 'lib/add.mjs is half written: the sum is there, the tests are not run.';
-
-// A State Database holding Ticket 8's Execution Record, whose green Action handed HANDED_OFF off to CURRENT.
-function handedOffRecord(t: TestContext) {
-  const commonDir = tempDirectory.stateDatabaseDirectory(t, 'gg-ask-session-');
-  const executionRecord = record.createExecutionRecord({
-    commonDir,
-    repository: 'o/r',
-    ticket: 8,
-    epic: 1,
-    flow: { name: 'default', entry: 'implement' },
-    configHash: 'abc123',
-    run: 'run-1',
-    worktree: join(commonDir, 'wt'),
-    branch: 'ticket/8',
-    base: 'main',
-  });
-  const cumulativeUsage = contract.emptyUsage(claude.capabilities);
-  executionRecord.sessions['green/1/green'] = {
-    sessionId: CURRENT,
-    harness: 'claude',
-    personaHash: 'a'.repeat(64),
-    transcriptPath: null,
-    cumulativeUsage,
-    vertex: 'green',
-    model: 'opus',
-    effort: 'high',
-    personaName: 'implementer.md',
-    handedOff: [{ sessionId: HANDED_OFF, transcriptPath: null, cumulativeUsage, attempt: 1 }],
-  };
-  stateDatabase.save(executionRecord);
-  return { commonDir, worktree: executionRecord.worktree };
-}
 
 // The recorded CLI, its copy of a Session answering with the structured answer a question gets.
 const answering = () =>

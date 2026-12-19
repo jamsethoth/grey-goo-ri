@@ -1,13 +1,15 @@
 // The fake CLI child any Harness's medium tests launch (#480, Q3 A), over gg's real launch and a stand-in recording
 // that is neither Claude's nor Codex's (test/fixtures/stand-in-cli/): its replay, the modes that leave the result out
-// or hang, the transcript it writes where it is told, and a command that is no model call.
+// or hang, the transcript it writes where it is told, a command that is no model call, and what a model call's
+// commands start of the real CLIs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as cliReplay from '../../support/cli-replay.ts';
 import * as processProbe from '../../support/process-probe.ts';
+import * as realCliStandIns from '../../support/real-cli-stand-ins.ts';
 
 const RECORDINGS = fileURLToPath(new URL('../../fixtures/stand-in-cli', import.meta.url));
 const STAND_IN = { recordings: RECORDINGS, resultType: 'done' };
@@ -107,6 +109,25 @@ test('a command that is no model call prints its recorded answer and replays not
     { lines, code: ended.code, calls: fake.calls().length },
     { lines: ['stand-in 1.0.0'], code: 0, calls: 0 },
   );
+});
+
+// #743: what a model call's commands start of the real CLIs by name, typed and from a test file, under the CLI's own
+// PATH and under the one a -c key of the CLI's setting for its commands' environment gives them, dotted or as a table.
+test("starts says which real CLIs a model call's commands start, under the PATH the CLI gives them", async (t) => {
+  realCliStandIns.standIns(t);
+  const nodeOnly = JSON.stringify(dirname(process.execPath));
+  const key = 'stand_in.command_env';
+  const env = () => ({ FAKE_CLI_COMMAND_ENV: key });
+  const found = [];
+  for (const setting of [[], ['-c', `${key}.PATH=${nodeOnly}`], ['-c', `${key}={PATH=${nodeOnly}}`]]) {
+    const fake = cliReplay.fakeCli(t, { ...STAND_IN, scenario: 'said', starts: true, env });
+    await launchOver(fake, { args: ['run', ...setting] });
+    const starts = fake.starts();
+    found.push(starts && { typed: starts.typed, testFile: starts.testFile });
+  }
+  const each = (outcome: string) => ({ claude: outcome, codex: outcome, gh: outcome });
+  const unreached = { typed: each('not started'), testFile: each('not started') };
+  assert.deepEqual(found, [{ typed: each('started'), testFile: each('started') }, unreached, unreached]);
 });
 
 test('garbage sends a line that is not JSON after the first line', async (t) => {
