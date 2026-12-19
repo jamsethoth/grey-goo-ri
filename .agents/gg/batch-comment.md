@@ -14,6 +14,7 @@ The review and QA passed. These items are yours to decide before the PR is marke
   | How | {{#options}}{{text}} | {{/options}}
   | Benefit | {{#options}}{{benefit}} | {{/options}}
   | Cost | {{#options}}{{cost}} | {{/options}}
+  | Probe | {{#options}}{{probe}} | {{/options}}
 
   Recommended: {{recommendation}}
 
@@ -32,6 +33,7 @@ The review and QA passed. These items are yours to decide before the PR is marke
   | How | {{#options}}{{text}} | {{/options}}
   | Benefit | {{#options}}{{benefit}} | {{/options}}
   | Cost | {{#options}}{{cost}} | {{/options}}
+  | Probe | {{#options}}{{probe}} | {{/options}}
 
   Recommended: {{recommendation}}
 
@@ -50,6 +52,7 @@ The review and QA passed. These items are yours to decide before the PR is marke
   | How | {{#options}}{{text}} | {{/options}}
   | Benefit | {{#options}}{{benefit}} | {{/options}}
   | Cost | {{#options}}{{cost}} | {{/options}}
+  | Probe | {{#options}}{{probe}} | {{/options}}
 
   Recommended: {{recommendation}}
 
@@ -68,6 +71,7 @@ The review and QA passed. These items are yours to decide before the PR is marke
   | How | {{#options}}{{text}} | {{/options}}
   | Benefit | {{#options}}{{benefit}} | {{/options}}
   | Cost | {{#options}}{{cost}} | {{/options}}
+  | Probe | {{#options}}{{probe}} | {{/options}}
 
   Recommended: {{recommendation}}
 
@@ -86,6 +90,7 @@ The review and QA passed. These items are yours to decide before the PR is marke
   | How | {{#options}}{{text}} | {{/options}}
   | Benefit | {{#options}}{{benefit}} | {{/options}}
   | Cost | {{#options}}{{cost}} | {{/options}}
+  | Probe | {{#options}}{{probe}} | {{/options}}
 
   Recommended: {{recommendation}}
 
@@ -104,6 +109,7 @@ The review and QA passed. These items are yours to decide before the PR is marke
   | How | {{#options}}{{text}} | {{/options}}
   | Benefit | {{#options}}{{benefit}} | {{/options}}
   | Cost | {{#options}}{{cost}} | {{/options}}
+  | Probe | {{#options}}{{probe}} | {{/options}}
 
   Recommended: {{recommendation}}
 

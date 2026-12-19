@@ -38,9 +38,10 @@
                 "text": { "type": "string" },
                 "why": { "type": "string" },
                 "benefit": { "type": "string" },
-                "cost": { "type": "string" }
+                "cost": { "type": "string" },
+                "probe": { "type": "string" }
               },
-              "required": ["id", "text", "why", "benefit", "cost"],
+              "required": ["id", "text", "why", "benefit", "cost", "probe"],
               "additionalProperties": false
             }
           },
@@ -68,9 +69,10 @@
                 "text": { "type": "string" },
                 "why": { "type": "string" },
                 "benefit": { "type": "string" },
-                "cost": { "type": "string" }
+                "cost": { "type": "string" },
+                "probe": { "type": "string" }
               },
-              "required": ["id", "text", "why", "benefit", "cost"],
+              "required": ["id", "text", "why", "benefit", "cost", "probe"],
               "additionalProperties": false
             }
           },
@@ -97,9 +99,10 @@
                 "text": { "type": "string" },
                 "why": { "type": "string" },
                 "benefit": { "type": "string" },
-                "cost": { "type": "string" }
+                "cost": { "type": "string" },
+                "probe": { "type": "string" }
               },
-              "required": ["id", "text", "why", "benefit", "cost"],
+              "required": ["id", "text", "why", "benefit", "cost", "probe"],
               "additionalProperties": false
             }
           },

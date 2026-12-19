@@ -107,6 +107,9 @@ with reason `unclear-reply`, saying in "diagnosis" which ids it leaves out: the 
 diagnosis. An id the reply names that the batch lacks is no matter.
 
 Apply what the reply decides. Leave a minor finding the reply does not ask to fix as it is.
+An answer covers its item's rule, not only the places the item names: apply it to every like case in the change, and
+give in "notes" each place you changed for it. A like case in a test file the reply does not ask for or approve stays
+as it is: name it in "notes" as not yet carried out; the next review gives it to a fix under the same answer.
 Give in `settled` each finding and item above that the reply decides: as its `item`, its line above without the dash,
 then, when the reply picks one of its options, that option's id and text; and as its `answer`, the owner's words for
 it. List a minor the reply leaves as it is too, with the words that decline it, or `""` when the reply does not mention
