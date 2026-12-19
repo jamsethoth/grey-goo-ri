@@ -176,6 +176,40 @@ test('a call is saved as its redacted lines and its redacted meta', (t) => {
   );
 });
 
+test("a saved call's launch guard PATH values, in its environment and its Codex keys, are a placeholder", (t) => {
+  const output = tempDirectory.tempDirectory(t, 'gg cli-recording-');
+  cliRecording.save(output, 'guarded', {
+    redact: (text) => text,
+    lines: [],
+    meta: {
+      command: {
+        argv: [
+          '-c',
+          'shell_environment_policy.set.Path="C:/a;C:/b"',
+          '-c',
+          'shell_environment_policy.set.GG_REAL_CLIS_PATH="C:/a"',
+          '-c',
+          'model="m"',
+        ],
+        env: { Path: 'C:/a;C:/b', GG_REAL_CLIS_PATH: 'C:/a', HOME: 'C:/h' },
+      },
+    },
+  });
+  assert.deepEqual(JSON.parse(readFileSync(join(output, 'guarded.json'), 'utf8')), {
+    command: {
+      argv: [
+        '-c',
+        'shell_environment_policy.set.PATH="<path>"',
+        '-c',
+        'shell_environment_policy.set.GG_REAL_CLIS_PATH="<path>"',
+        '-c',
+        'model="m"',
+      ],
+      env: { Path: '<path>', GG_REAL_CLIS_PATH: '<path>', HOME: 'C:/h' },
+    },
+  });
+});
+
 test("an email address holding the user's name is redacted whole", () => {
   assert.deepEqual(
     ['mail standin@example.com', 'mail a@standin.example.com', 'mail StandIn.b@example.com'].map(redact),

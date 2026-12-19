@@ -188,7 +188,29 @@ export function save(
   recorded: { redact: (text: string) => string; lines: string[]; meta: unknown },
 ): void {
   writeLines(join(output, `${name}.jsonl`), recorded.redact, recorded.lines);
-  writeFileSync(join(output, `${name}.json`), `${recorded.redact(JSON.stringify(recorded.meta, null, 2))}\n`);
+  writeFileSync(
+    join(output, `${name}.json`),
+    `${recorded.redact(JSON.stringify(guardPathsMasked(recorded.meta), null, 2))}\n`,
+  );
+}
+
+// The launch guard's PATH values (#743 D2 A), as a call's environment or its shell_environment_policy keys carry them:
+// they hold the recording machine's PATH, so a recording saves, and a replay compares, a placeholder; a key's name is
+// spelled PATH, since Windows' environment calls it Path.
+const GUARD_NAME = /^(?:path|gg_real_clis_path)$/i;
+const GUARD_KEY = /^shell_environment_policy\.set\.(path|gg_real_clis_path)=.*$/is;
+export const guardPathMasked = (argument: string): string =>
+  argument.replace(GUARD_KEY, (_whole, name: string) => `shell_environment_policy.set.${name.toUpperCase()}="<path>"`);
+export function guardPathsMasked(value: unknown): unknown {
+  if (typeof value === 'string') return guardPathMasked(value);
+  if (Array.isArray(value)) return value.map(guardPathsMasked);
+  if (typeof value !== 'object' || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, child]) => [
+      key,
+      GUARD_NAME.test(key) && typeof child === 'string' ? '<path>' : guardPathsMasked(child),
+    ]),
+  );
 }
 
 // Each file in a worktree by its path with forward slashes, git's own files left out.
