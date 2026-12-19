@@ -461,3 +461,28 @@ test('no file under test/ names the configuration word ADR 0022 retired', () => 
     'say Source: example-source.ts, exampleSource, source, sourceFile',
   );
 });
+
+test("the example's schemas spell the Definition of Done and the red and green evidence in full", () => {
+  const required = (name: string) =>
+    (JSON.parse(exampleSource.fixtureText(`${name}.schema.json`)) as { required: string[] }).required;
+  assert.deepEqual(required('implement'), [
+    'claim',
+    'reason',
+    'summary',
+    'change',
+    'definitionOfDone',
+    'qa',
+    'diagnosis',
+    'notes',
+  ]);
+  assert.deepEqual(required('review'), [
+    'claim',
+    'reason',
+    'summary',
+    'definitionOfDoneMet',
+    'redGreenEvidenceOk',
+    'needsTest',
+    'findings',
+    'diagnosis',
+  ]);
+});
