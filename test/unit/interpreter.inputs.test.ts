@@ -13,7 +13,16 @@ import * as golden from '../support/golden.ts';
 import { runFirstVisit } from '../support/golden-run.ts';
 import * as keys from '../support/keys.ts';
 import { replaceAction } from '../support/procedure-actions.ts';
-import { MAJOR, finding, fixed, review, reviewFixture, reviewed, runReviewFlow } from '../support/review-flow.ts';
+import {
+  MAJOR,
+  REVIEW_INPUTS,
+  finding,
+  fixed,
+  review,
+  reviewFixture,
+  reviewed,
+  runReviewFlow,
+} from '../support/review-flow.ts';
 import { editRuns } from '../support/suite-runs.ts';
 
 type GoldenFixture = golden.GoldenFixture;
@@ -83,6 +92,29 @@ test('a list input takes the latest Visit across its sources', async (t) => {
     fixture.gh.pr()!.body!.includes('Address the findings.'),
     "publish renders the PR body from the fix's report",
   );
+});
+
+test('a once input lapses at a Visit once a Vertex its value read has had a newer Visit', async (t) => {
+  const pinned = pinnedInputs(t);
+  const fixture = await runReviewFlow(
+    t,
+    {
+      [FIRST_REVIEW]: reviewed(review('changes', [MAJOR])),
+      [FIRST_FIX]: fixed({ 'lib/add.mjs': 'export const add = (a, b) => Number(a) + Number(b);\n' }),
+      [SECOND_REVIEW]: reviewed(review('ok')),
+    },
+    {
+      configure: (configured) => {
+        const { vertices } = configured.flows.golden!.ticket;
+        const fix = { from: 'implementer-fix.fix.response', once: true };
+        vertices.reviewer!.inputs = { ...REVIEW_INPUTS, fix };
+        vertices.publish!.inputs = { ...REVIEW_INPUTS, fix };
+      },
+    },
+  );
+  assert.equal(fixture.result.outcome, 'ready-for-qa');
+  assert.equal(pinned['reviewer/2']!.fix!.absent, false, 'the first reviewer Visit after the fix reads it');
+  assert.equal(pinned['publish/1']!.fix!.absent, true, 'the reviewer the fix read has reported since');
 });
 
 test('an absent optional input renders empty in the Brief', async (t) => {
