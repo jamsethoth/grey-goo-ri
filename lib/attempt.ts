@@ -90,7 +90,7 @@ export const endInterrupted = (context: Pick<Context, 'record' | 'database'>, ac
 // Every count of a cut-off call is unknown, never zero: gg reads no transcript back (#504 Q2 A).
 const UNKNOWN_USAGE: events.Usage = { ...contract.usageOf(() => null), costBasis: null };
 const CUT_OFF = { outcome: 'interrupted', direction: 'stop', rule: { table: 'fixed', row: 'interrupted' } } as const;
-// A call whose Harness threw is counted as one cut off, under a row of its own, so `interrupted` keeps meaning gg's own
+// A call open at a fault is counted as one cut off, under a row of its own, so `interrupted` keeps meaning gg's own
 // exit (#739 Q2 C).
 export const FAULTED = { outcome: 'fault', direction: 'stop', rule: { table: 'fixed', row: 'faulted' } } as const;
 

@@ -341,8 +341,8 @@ commandsRun: JsonValue (events.AgentActionEvent)
   `confinement` as its Config Hash pinned them (D4 A), else this Run's when the pin holds no launch entry gg saves
   (D5 A), `durationMs` 0, every Usage count `null`, and every field only the call could have reported `null`, `tools`
   among them (#504, ADR 0036).
-- A Run that faults with a call open, its Harness having thrown, records that call's agent Action Event the same way
-  before it reports the fault, once: outcome `fault`, fixed row `faulted` (#739, ADR 0043).
+- A Run that faults with a call open, whether its Harness threw or a step after the answer did, records that call's
+  agent Action Event the same way before it reports the fault, once: outcome `fault`, fixed row `faulted` (#739, ADR 0043).
 - There is no `requireTestPass` (#115), `repeat` (#114) or `exhausted` (#117).
 
 A Terminal's reporting Actions carry the Action ids `<report>-<effect>` (#111), their report one of `end`, `hold`,

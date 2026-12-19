@@ -264,7 +264,7 @@ async function endCaught(runContext: RunContext, caught: unknown): Promise<Termi
     if (runStop) result.runStop = runStop;
     return result;
   }
-  // A call whose Harness threw is counted before the Ticket stops, so it is counted whether or not anyone resumes it
+  // A call open at a fault is counted before the Ticket stops, so it is counted whether or not anyone resumes it
   // (#739 Q1 A).
   attempt.endCutOff(runContext, attempt.FAULTED);
   return await terminal.fault(runContext, err);

@@ -10,7 +10,7 @@ here outside the Reserved section needs a new ADR under `docs/adr/` and a versio
 - Version: `RECORD_SCHEMA_VERSION = 8`, saved as each row's `schemaVersion`. A row of version 7, the one before, still
   reads: each field a version added is optional, so a row without it reads (ADR 0024). Every save writes the current
   version, whichever version the row was read at. A row of any other version is a corrupt row, never read as this one.
-- Version 8 added the fixed row `faulted`, the evidence a Run that faults saves for its open call, whose Harness threw,
+- Version 8 added the fixed row `faulted`, the evidence a Run that faults saves for its open call, whatever threw,
   with null Usage (#739, ADR 0043).
 - Version 7 added, for an Agent's fallback (#611, ADR 0038), the Agent that ran each call, `agent` on every call's
   evidence with its `name`, and the fallback entry that picked it, `fallback`, each saved first on the call's intent
