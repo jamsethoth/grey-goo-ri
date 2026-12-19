@@ -142,7 +142,7 @@ function launchOf(scenario: Scenario, directories: Directories, values: Record<s
 function spawnCall(launch: claude.Launch, cwd: string, prompt: string, untilInit: boolean): Promise<Output> {
   const env = cliRecording.environmentOf(INHERITED, launch.env);
   // From the recorder's own PATH, as the Harness finds it, since a guarded call's carries none (ADR 0044).
-  const located = realClis.located('claude', { cwd, handedDown: false });
+  const located = realClis.located('claude', { cwd });
   const { command, args } = commandShim.argvOf(located, launch.argv);
   const child = spawn(command, args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
   const started = Date.now();

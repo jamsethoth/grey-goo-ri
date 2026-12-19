@@ -352,7 +352,7 @@ async function runIn(
   };
   const ended = await cliCall.run(runner, hooks, {
     launch: {
-      command: realClis.located('claude', { cwd: call.cwd, handedDown: call.fork === true }),
+      command: realClis.located('claude', { cwd: call.cwd }),
       args: launched.argv,
       cwd: call.cwd,
       env: { ...launched.env, ...call.env },

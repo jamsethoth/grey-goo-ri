@@ -9,6 +9,7 @@ import type * as exec from '../exec.ts';
 import * as referencePaths from '../reference-paths.ts';
 import * as stateDatabase from '../state-database/index.ts';
 import type * as writeAhead from '../write-ahead.ts';
+import * as realClis from './real-clis.ts';
 import * as shipped from './shipped.ts';
 
 export interface AskSessionOptions {
@@ -51,6 +52,8 @@ function handedOff(commonDir: string, sessionId: string) {
 
 // The handed-off Session's answer to the question.
 export async function askSession(options: AskSessionOptions): Promise<string> {
+  // Started by a guarded call's command, it still starts the Harness's CLI from the full PATH (#743).
+  realClis.restoreFullPath();
   const { worktree, session } = handedOff(options.commonDir, options.sessionId);
   const { model, effort } = session;
   // The copy runs on the Harness the Session ran on (#485).

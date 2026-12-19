@@ -1,7 +1,7 @@
 // The launch guard (#743, ADR 0044): whether a call's commands may start the real claude, codex and gh, and, when they
 // may not, the PATH that keeps them out of reach by name.
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { delimiter, join, resolve } from 'node:path';
+import { delimiter, isAbsolute, join, resolve } from 'node:path';
 import type * as model from '../model.ts';
 import * as pathEntry from '../path-entry.ts';
 
@@ -44,15 +44,16 @@ const holdsRealCli = (directory: string) =>
 
 // What a guarded call's commands' environment changes, so a start of a real CLI by name, typed or from a test file,
 // fails; a start by full path still reaches it (ADR 0044). On Windows PATH loses each directory holding one, since
-// anything put first that is not a program makes cmd and PowerShell show a dialog; elsewhere it gains the stand-ins'
-// directory first, since a directory such as /usr/bin holds a real CLI beside git and the shell.
+// anything put first that is not a program makes cmd and PowerShell show a dialog, and each relative entry, which the
+// commands search from their own directory, one a cd changes, so no check from gg's can judge it; elsewhere it gains
+// the stand-ins' directory first, since a directory such as /usr/bin holds a real CLI beside git and the shell.
 export function commandEnv(call: Call): Record<string, string> {
   if (available(call)) return {};
   const path = process.env.PATH ?? '';
   const guarded = ON_WINDOWS
     ? path
         .split(delimiter)
-        .filter((directory) => directory && !holdsRealCli(directory))
+        .filter((directory) => isAbsolute(directory.replace(/"/g, '')) && !holdsRealCli(directory))
         .join(delimiter)
     : [join(call.runDirectory, STAND_INS), path].filter(Boolean).join(delimiter);
   return { [pathName()]: guarded, [HANDED_DOWN]: process.env[HANDED_DOWN] ?? path };
@@ -66,11 +67,17 @@ export function placeStandIns(call: Call): void {
   for (const name of NAMES) writeFileSync(join(directory, name), STAND_IN, { mode: 0o755 });
 }
 
+// gg ask-session takes back the full PATH a guarded command handed down to it, the one start of a real CLI such a
+// command may make (ADR 0029 point 6), so every launch it makes, on any Harness, finds the CLI as an unguarded gg does.
+export function restoreFullPath(): void {
+  const handedDown = process.env[HANDED_DOWN];
+  if (handedDown !== undefined) process.env[pathName()] = handedDown;
+}
+
 // The file gg starts for its own CLI `name`: the first on gg's PATH, read from cwd as a spawn reads it, else the name,
-// so the guard on the CLI's own PATH does not stop the CLI. gg ask-session's copy, the one start of a real CLI a
-// guarded command may make (ADR 0029 point 6), looks on the full PATH handed down to it.
-export function located(name: string, { cwd, handedDown }: { cwd: string; handedDown: boolean }): string {
-  const path = (handedDown ? process.env[HANDED_DOWN] : undefined) ?? process.env.PATH ?? '';
+// so the guard on the CLI's own PATH does not stop the CLI.
+export function located(name: string, { cwd }: { cwd: string }): string {
+  const path = process.env.PATH ?? '';
   for (const entry of path.split(delimiter).filter(Boolean))
     for (const extension of EXTENSIONS) {
       const file = resolve(cwd, entry.replace(/"/g, ''), name + extension);

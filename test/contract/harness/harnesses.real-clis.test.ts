@@ -3,15 +3,18 @@
 // command the Agent runs, typed or from a test file the test-file Declared Command runs; any other call leaves them in
 // reach. On each shipped Harness over the fake CLI, with stand-ins of the real CLIs first on PATH
 // (test/support/real-cli-stand-ins.ts), so no case can start a real one. gg doctor run by a guarded command finds no
-// CLI (#720's route); gg ask-session run by one still starts Claude from the full PATH.
+// CLI (#720's route); gg ask-session run by one still starts its Harness's CLI from the full PATH, and gg doctor
+// --probe starts it while guarding its probe Agent's commands.
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import type * as exec from '../../../lib/exec.ts';
 import * as askSession from '../../../lib/harnesses/ask-session.ts';
 import * as claude from '../../../lib/harnesses/claude.ts';
 import * as codex from '../../../lib/harnesses/codex.ts';
 import * as realClis from '../../../lib/harnesses/real-clis.ts';
 import * as shipped from '../../../lib/harnesses/shipped.ts';
+import * as stateDatabase from '../../../lib/state-database/index.ts';
 import * as caseEnv from '../../support/case-env.ts';
 import * as claudeOverFakeCli from '../../support/claude-over-fake-cli.ts';
 import type * as cliReplay from '../../support/cli-replay.ts';
@@ -165,6 +168,109 @@ test("gg ask-session, run by a read-only Claude call's command, starts claude fr
   );
 });
 
+// The PATH a launch's environment gives, whatever its name's case.
+const pathIn = (env: Record<string, string> | undefined) =>
+  Object.entries(env ?? {}).find(([name]) => name.toUpperCase() === 'PATH')?.[1];
+
+// The PATH a Codex launch gives its Agent's commands, in its shell_environment_policy key.
+const codexCommandsPath = (args: readonly string[]) => {
+  const key = args.find((arg) => arg.startsWith('shell_environment_policy.set.PATH='));
+  return key === undefined ? undefined : (JSON.parse(key.slice(key.indexOf('=') + 1)) as string);
+};
+
+// Each launch over `cli`, noted as it starts, while its call's run directory still holds the guard's stand-ins: the
+// stand-in it starts, and the real CLIs its Agent's commands start by name on `commandsPath`, null for no Agent's.
+function noting(
+  directory: string,
+  cli: { launch: (options: exec.LaunchOptions) => Promise<exec.LaunchResult>; childInJob: exec.Exec['childInJob'] },
+  commandsPath: (launched: exec.LaunchOptions) => string | undefined,
+) {
+  const noted: { started: string | null; commandsStart: string[] | null }[] = [];
+  const launch = (launched: exec.LaunchOptions) => {
+    const path = commandsPath(launched);
+    const commandsStart =
+      path === undefined
+        ? null
+        : realCliStandIns.REAL_CLIS.flatMap(
+            (name) =>
+              realCliStandIns.startedStandIn(directory, { command: name, env: { PATH: path }, cwd: launched.cwd }) ??
+              [],
+          );
+    noted.push({ started: realCliStandIns.startedStandIn(directory, launched), commandsStart });
+    return cli.launch(launched);
+  };
+  return { runner: { launch, childInJob: cli.childInJob }, noted };
+}
+
+// Codex keeps its home under GG_HOME, a directory of the case's own.
+const ggHome = (t: TestContext) => caseEnv.caseEnv(t, { GG_HOME: tempDirectory.tempDirectory(t, 'gg home-') });
+
+// Clarify round 2 and ADR 0029 point 6 (#743 review F2): a gg ask-session a guarded command starts takes back the full
+// PATH, so on Codex too its listing and its fork start codex, and the fork's commands are guarded again.
+test("gg ask-session, run by a read-only Codex call's command, starts codex from the full PATH", async (t) => {
+  const { directory } = realCliStandIns.standIns(t);
+  ggHome(t);
+  const starts = await STARTS.codex!(t, { access: 'read-only', inReach: false });
+  const { commonDir } = handedOffSession.handedOffRecord(t);
+  const [executionRecord] = stateDatabase.loadAll(commonDir, 'ticket');
+  executionRecord!.sessions['green/1/green']!.harness = 'codex';
+  stateDatabase.save(executionRecord!);
+  const { runner, noted } = noting(directory, recordedCodexCli.recordedCodexCli(), ({ args }) =>
+    codexCommandsPath(args),
+  );
+  caseEnv.caseEnv(t, starts?.env ?? {});
+  const question = 'What remains?';
+  await askSession
+    .askSession({ runner, commonDir, sessionId: handedOffSession.HANDED_OFF, question })
+    .catch(() => null);
+  assert.deepEqual(
+    { commandsStart: starts?.typed.codex, askSession: noted },
+    {
+      commandsStart: 'not started',
+      askSession: [
+        { started: 'codex', commandsStart: null },
+        { started: 'codex', commandsStart: [] },
+      ],
+    },
+  );
+});
+
+// gg doctor --probe on each shipped Harness, over its CLI answering in-process as recorded: what each launch the
+// probe Agent's profile built noted (a Claude one by the PATH in its environment, a Codex one by its key).
+const PROBES: Record<string, (t: TestContext, directory: string) => Promise<ReturnType<typeof noting>['noted']>> = {
+  claude: async (_t, directory) => {
+    const { runner, noted } = noting(directory, recordedCli.recordedCli(), ({ env }) => pathIn(env));
+    await claude.createCli(runner).doctor({ probe: true, agents: {} });
+    return noted.filter(({ commandsStart }) => commandsStart !== null);
+  },
+  codex: async (t, directory) => {
+    ggHome(t);
+    const { runner, noted } = noting(directory, recordedCodexCli.recordedCodexCli(), ({ args }) =>
+      codexCommandsPath(args),
+    );
+    await codex.createCli(runner).doctor({ probe: true, agents: {} });
+    return noted.filter(({ commandsStart }) => commandsStart !== null);
+  },
+};
+
+// #743 review F2 and F3: each probe launch starts the Harness's CLI from gg's own PATH, and the probe Agent's commands,
+// guarded as a read-only call's, find no real CLI by name, on every platform.
+test("gg doctor --probe on each Harness starts its CLI and guards its probe Agent's commands", async (t) => {
+  const { directory } = realCliStandIns.standIns(t);
+  const found: Record<string, unknown> = {};
+  const expected: Record<string, unknown> = {};
+  for (const [harness, probe] of Object.entries(PROBES)) {
+    const noted = await probe(t, directory);
+    found[harness] = noted;
+    // At least one probe launch.
+    expected[harness] = Array.from({ length: Math.max(1, noted.length) }, () => ({
+      started: harness,
+      commandsStart: [],
+    }));
+  }
+  assert.deepEqual(found, expected);
+});
+
 // How a start by name ended: by itself and failing, by itself having started, or waiting until the timeout ended it, as
 // a dialog would keep it.
 const endOf = (ran: ReturnType<typeof spawnSync>) => {
@@ -176,7 +282,7 @@ const endOf = (ran: ReturnType<typeof spawnSync>) => {
 // wait on it (#743), so each route an Agent's command takes is tried here: the platform's shell, PowerShell, and a
 // spawn with no shell, as a test file's.
 test("a guarded call's start of each real CLI by name fails at once in the shell, PowerShell or no shell", (t) => {
-  const pwsh = realClis.located('pwsh', { cwd: process.cwd(), handedDown: false });
+  const pwsh = realClis.located('pwsh', { cwd: process.cwd() });
   realCliStandIns.standIns(t);
   const runDirectory = tempDirectory.tempDirectory(t, 'gg guarded run-');
   const call = { agent: agentOf('claude', { access: 'read-only', inReach: false }), access: 'read-only', runDirectory };

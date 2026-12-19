@@ -17,11 +17,13 @@ on Codex, whose read-only sandbox runs a shell command without approval. On #720
    fails, typed or from a test file. Claude sets no environment for its commands alone, so the CLI's own environment
    carries it; Codex gets it through `shell_environment_policy.set`, which leaves Codex and its helpers their own.
 3. **The mechanism, by platform.** On Windows each PATH directory holding one of the three (as `.com`, `.exe`, `.bat`,
-   `.cmd`, `.ps1` or a bare name) is left out. Elsewhere a directory of stand-in scripts in the call's Run directory goes
+   `.cmd`, `.ps1` or a bare name) is left out, and so is each relative directory, which the commands search from their
+   own working directory, so gg cannot check it. Elsewhere a directory of stand-in scripts in the call's Run directory goes
    first; each says why and exits 127.
 4. **gg's own starts.** gg finds its CLI on its own PATH before the launch, so the guard on the CLI's environment does
-   not stop it. A guarded call's commands also get `GG_REAL_CLIS_PATH`, gg's full PATH, which only gg ask-session's
-   copy reads (ADR 0029 point 6). `gg doctor` run by a guarded command finds no CLI, with no change of its own.
+   not stop it; `gg doctor --probe` finds it the same way. A guarded call's commands also get `GG_REAL_CLIS_PATH`, gg's
+   full PATH, which only gg ask-session reads, taking it back as its PATH before it starts any CLI, on any Harness
+   (ADR 0029 point 6). `gg doctor` never reads it, so run by a guarded command it finds no CLI.
 5. **What it does not stop.** A start by full path, or through `GG_REAL_CLIS_PATH`. The Persona sentences stay for
    that. A real recording per Harness (Q2 A) shows whether each CLI's shell keeps the PATH gg sets.
 
