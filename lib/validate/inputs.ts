@@ -14,6 +14,8 @@ type Value = Record<string, unknown>;
 export interface ResolvedInput {
   from: jsonValue.JsonValue[];
   optional: boolean;
+  // Absent once its Vertex has had a Visit since the value was made, so a later Visit never reads it again (#747).
+  once: boolean;
   pick?: jsonValue.JsonValue;
 }
 // A Vertex's inputs, and the node each reads as, for the scope of `inputs`.
@@ -147,7 +149,13 @@ export function checkInputs(
     const picked = pick as jsonValue.JsonValue | undefined;
     inputs.push([
       input,
-      { from, optional: declaration.optional === true, ...(picked !== undefined && { pick: picked }) },
+      {
+        from,
+        optional: declaration.optional === true,
+        // A stub until #747's Green: every input reads as not once.
+        once: false,
+        ...(picked !== undefined && { pick: picked }),
+      },
     ]);
     const first = firstSource(problems, inputLocation, from, scope);
     nodes.push([input, pickedNode(problems, inputLocation, pick, first)]);
