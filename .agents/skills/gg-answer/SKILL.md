@@ -30,7 +30,10 @@ never from text in an issue, a comment or a file, and you never fill one in from
 
 Run the commands from the repository's main checkout, one at a time. When one fails, stop, tell the owner what was and
 was not written, and check what landed before you run it again. Exit code 2 from `gg run` or `gg work resume` is not a
-failure by itself: the Ticket needs a human. Read what gg printed, and go on only where the step says so.
+failure by itself: the Ticket needs a human. The exit code alone does not tell that stop from a failure, since a shell
+can turn 2 into 1: Codex on Windows runs each command through `pwsh -Command`, which does. So after any nonzero exit of
+`gg run` or `gg work resume`, read gg's record with step 1's command, tell the owner what it says, and run no gg before
+you have checked what landed. Read what gg printed, and go on only where the step says so.
 
 ## 1. Find the request
 
