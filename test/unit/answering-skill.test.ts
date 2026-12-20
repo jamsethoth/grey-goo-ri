@@ -185,6 +185,41 @@ test('the steps name the exit code of a gg run that leaves a Ticket needing a hu
   assert.match(read(STEPS), new RegExp(`exit code ${code}\\b`, 'i'));
 });
 
+// #646: Codex on Windows runs each command through `pwsh -Command`, which gives 1 for any nonzero exit, so a session
+// can see 1 where gg gave the exit code of a Ticket needing a human. At each place the steps run gg run or gg work
+// resume, the rule that governs it, the last paragraph before it that speaks of an exit, takes any nonzero exit to gg's
+// record and the owner, and runs no gg before checking what landed.
+test("after a nonzero exit of each gg run and gg work resume, the steps read gg's record before gg runs again", () => {
+  const text = read(STEPS);
+  const needsHuman = run.runExitCode([{ ticket: 15, outcome: 'abandoned', state: labels.NEEDS_HUMAN }]);
+  const shellExitCode = 1;
+  const sites = [...text.matchAll(/^node bin\/gg\.ts (run|work resume)\b.*$/gm)];
+  assert.deepEqual(unique(sites.map(([, command]) => command!)), ['run', 'work resume'], 'both commands are found');
+  const problems = sites.flatMap(({ 0: site, 1: command, index }) => {
+    const rule =
+      text
+        .slice(0, index)
+        .split(/\r?\n\r?\n/)
+        .findLast((paragraph) => !paragraph.trimStart().startsWith('```') && /\bexit\b/i.test(paragraph)) ?? '';
+    const checks: [string, RegExp][] = [
+      ['names the command', new RegExp(`\\bgg ${command}\\b`)],
+      ['takes any nonzero exit', /\bnon-?zero exit\b/i],
+      [
+        `says a shell can turn ${needsHuman} into ${shellExitCode}`,
+        new RegExp(`\\b${needsHuman}\\b[^.]*\\b${shellExitCode}\\b`),
+      ],
+      ["reads gg's record with step 1's command", /\bstep 1's command\b/],
+      ['tells the owner', /\btell the owner\b/i],
+      ['checks what landed before gg runs again', /\bwhat landed\b/],
+    ];
+    const line = text.slice(0, index).split('\n').length;
+    return checks
+      .filter(([, check]) => !check.test(oneLine(rule)))
+      .map(([what]) => `${site} (line ${line}): its rule ${what}, in "${oneLine(rule).slice(0, 60)}..."`);
+  });
+  assert.deepEqual(problems, []);
+});
+
 // A stop has its own step, so no check of another step's job ends the skill before the owner's choice, and that step
 // looks at the worktree, main and the PR before any resume (PR #691's review).
 test('a stopped Ticket goes to step 7, which checks the worktree, main and the PR before it resumes', () => {
