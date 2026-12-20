@@ -196,26 +196,30 @@ test("after a nonzero exit of each gg run and gg work resume, the steps read gg'
   const sites = [...text.matchAll(/^node bin\/gg\.ts (run|work resume)\b.*$/gm)];
   assert.deepEqual(unique(sites.map(([, command]) => command!)), ['run', 'work resume'], 'both commands are found');
   const problems = sites.flatMap(({ 0: site, 1: command, index }) => {
-    const rule =
-      text
-        .slice(0, index)
-        .split(/\r?\n\r?\n/)
-        .findLast((paragraph) => !paragraph.trimStart().startsWith('```') && /\bexit\b/i.test(paragraph)) ?? '';
-    const checks: [string, RegExp][] = [
-      ['names the command', new RegExp(`\\bgg ${command}\\b`)],
-      ['takes any nonzero exit', /\bnon-?zero exit\b/i],
+    // A fenced block's text, a closed one or the site's own, governs nothing.
+    const prose = text.slice(0, index).replace(/^[ \t]*```\w*\r?\n(?:[\s\S]*?^[ \t]*```|[\s\S]*(?![\s\S]))/gm, '');
+    const rule = oneLine(prose.split(/\r?\n\r?\n/).findLast((paragraph) => /\bexit\b/i.test(paragraph)) ?? '');
+    // The nonzero-exit sentence alone, so another sentence's words cannot stand in for its steps or their order.
+    const nonzero = rule.split(/(?<=\.) /).find((sentence) => /\bnon-?zero exit\b/i.test(sentence)) ?? '';
+    const checks: [string, string, RegExp][] = [
+      ['takes any nonzero exit of the command', nonzero, new RegExp(`\\bgg ${command}\\b`)],
       [
         `says a shell can turn ${needsHuman} into ${shellExitCode}`,
+        rule,
         new RegExp(`\\b${needsHuman}\\b[^.]*\\b${shellExitCode}\\b`),
       ],
-      ["reads gg's record with step 1's command", /\bstep 1's command\b/],
-      ['tells the owner', /\btell the owner\b/i],
-      ['checks what landed before gg runs again', /\bwhat landed\b/],
+      [
+        "first reads gg's record with step 1's command",
+        nonzero,
+        /\bexit\b[^,]*, read gg's record with step 1's command\b/,
+      ],
+      ['then tells the owner', nonzero, /\bstep 1's command\b[^.]*\btell the owner\b/i],
+      ['runs no gg before checking what landed', nonzero, /\bno gg before\b[^.]*\bwhat landed\b/],
     ];
     const line = text.slice(0, index).split('\n').length;
     return checks
-      .filter(([, check]) => !check.test(oneLine(rule)))
-      .map(([what]) => `${site} (line ${line}): its rule ${what}, in "${oneLine(rule).slice(0, 60)}..."`);
+      .filter(([, scope, check]) => !check.test(scope))
+      .map(([what]) => `${site} (line ${line}): its rule ${what}, in "${rule.slice(0, 60)}..."`);
   });
   assert.deepEqual(problems, []);
 });
