@@ -62,6 +62,7 @@ An Agent is a named, declarative unit of work for one Agent CLI. Fields, all wit
 | `resolutionPolicy` | per-class retry budgets and the hand-off budget (3.4, ADR 0029); shipped default, overridable per budget. Outcome order is the Procedure's (ADR 0014) |
 | `contextBudget` | optional; past it the agent hands off: it ends its Attempt with a note of what remains, and the next Attempt starts a fresh Session with the note, the handed-off Session kept on the record for a question (ADR 0029); the harness compaction threshold stays set above it as a backstop; compaction count logged |
 | `timeouts` | optional stall and wall-clock overrides (3.5) |
+| `realClis` | optional boolean: whether the Agent's commands may start the real `claude`, `codex` and `gh`; unset, `false` for a `read-only` call and `true` for a `workspace-write` one; a Vertex may override it (#743) |
 | `fallback` | optional ordered list of `{ use, when }`: the Agent that takes the next Attempt, and the condition it is taken on (Fallback, below; ADR 0037). A Vertex takes none of its own |
 
 Agents live in a shared `agents` library in each source's `gg.json`, and a Flow uses only its own source's. A vertex in a flow either inlines a definition or

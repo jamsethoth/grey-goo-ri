@@ -445,6 +445,7 @@ const AGENT_KEY_ROWS: Record<string, Row> = {
   resolutionPolicy: [null, THROUGH_GREEN],
   contextBudget: [null, THROUGH_GREEN],
   timeouts: [7, THROUGH_GREEN],
+  realClis: [7, THROUGH_GREEN],
 };
 const GREEN = ['flows', 'default', 'ticket', 'vertices', 'green'];
 // Each key of green's input, refused, holds the checks through green.
@@ -582,9 +583,8 @@ const ROUTE_KEY_ROWS = Object.entries({ ...ROUTE_KEY_SITES, ...NESTED_KEY_SITES 
 type KeyRow = (typeof ROUTE_KEY_ROWS)[number];
 // The route checks: the map's, and routes.ts's check of each route key, which waits with its Vertex.
 const ROUTE_CHECK_CODES = [...ROUTE_MAP_CODES, 'unknown-outcome'];
-// Whether the row's key, set to `value`, was refused by its own check (a problem at or under its site, from no route
-// check), which canaries the refusal holds, and whether a warning fired that waits while any Vertex is out of the map
-// (#449, Q2 A).
+// Whether the row's key, set to `value`, was refused by its own check (at or under its site, from no route check),
+// the canaries it holds, and whether a warning fired that waits while any Vertex is out of the map (#449, Q2 A).
 function refusalAt(row: KeyRow, value: unknown) {
   const config = withCanaries(exampleSource.config());
   row.prepare?.(config);

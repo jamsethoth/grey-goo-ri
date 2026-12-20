@@ -168,6 +168,46 @@ test('timeouts of { stallMs, wallMs }, either left out, resolve into the Agent',
   assert.deepEqual(vertices.green!.agent!.timeouts, { wallMs: 7200000 });
 });
 
+// An Agent's realClis says whether its commands may start the real claude, codex and gh; true or false, checked
+// wherever an Agent key is written and overridable per Vertex (#743, Q3 A).
+const REAL_CLIS_FORMS: { form: string; realClis: unknown }[] = [
+  { form: 'a string', realClis: 'true' },
+  { form: 'a number', realClis: 0 },
+  { form: 'a list', realClis: ['claude'] },
+];
+for (const { form, realClis } of REAL_CLIS_FORMS)
+  for (const [where, place] of Object.entries(AGENT_SITES))
+    test(`realClis of ${form} is not-a-boolean at ${where}, and the Flow does not resolve`, () => {
+      const config = exampleSource.config();
+      const { site, at } = place(config);
+      exampleSource.putAt(site, ['realClis'], realClis);
+      const { errors, flows } = exampleSource.check(config);
+      assert.deepEqual(exampleSource.firedRules(errors), [{ at: `${at}.realClis`, code: 'not-a-boolean' }]);
+      assert.equal(flows.default, undefined);
+    });
+
+for (const realClis of [true, false])
+  for (const [where, place] of Object.entries(AGENT_SITES))
+    test(`realClis of ${realClis} at ${where} is accepted and resolves into the Vertex's Agent`, () => {
+      const config = exampleSource.config();
+      const { site } = place(config);
+      exampleSource.putAt(site, ['realClis'], realClis);
+      const { errors, flows } = exampleSource.check(config);
+      assert.deepEqual(errors, []);
+      assert.equal(flows.default!.ticket.vertices.red!.agent!.realClis, realClis);
+    });
+
+test("a Vertex's realClis wins over its Agent's, and a Vertex that sets none keeps its Agent's", () => {
+  const config = exampleSource.config();
+  exampleSource.putAt(config.agents.implementer, ['realClis'], false);
+  exampleSource.putAt(config.flows.default.ticket.vertices.green, ['realClis'], true);
+  const { errors, flows } = exampleSource.check(config);
+  assert.deepEqual(errors, []);
+  const { vertices } = flows.default!.ticket;
+  assert.equal(vertices.red!.agent!.realClis, false);
+  assert.equal(vertices.green!.agent!.realClis, true);
+});
+
 // An Agent's resolutionPolicy is its retry budgets, each optional and a whole number 0 or more; a budget left out
 // keeps its shipped value (#435, Q1 A and Q2 A).
 const POLICY_FORMS: { form: string; policy: unknown; under: string; code: string }[] = [

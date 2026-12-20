@@ -5,6 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import * as claude from '../../lib/harnesses/claude.ts';
+import * as realClis from '../../lib/harnesses/real-clis.ts';
 import type * as model from '../../lib/model.ts';
 import * as recordedCli from '../support/recorded-cli.ts';
 import * as tempDirectory from '../support/temp-directory.ts';
@@ -413,10 +414,13 @@ test("a read-only call launches with exactly the profile's flags and environment
   assert.equal(flagValue(launch.argv, '--model'), 'opus');
   assert.equal(flagValue(launch.argv, '--effort'), 'high');
   assert.equal(flagValue(launch.argv, '--plugin-dir'), installPath);
+  // A read-only call's commands are kept from the real CLIs by name (#743, ADR 0044).
+  const guard = realClis.commandEnv({ agent: READER, access: 'read-only', runDirectory: RUN_DIRECTORY });
   assert.deepEqual(launch.env, {
     CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1',
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
     CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1',
+    ...guard,
   });
 });
 
@@ -659,9 +663,10 @@ test('a read-only call with a scratch directory may edit and write only there, u
 });
 
 // A scratch call adds to the argv and the settings file, so the profile the Config Hash pins moves (ADR 0039 point 6).
-// The rename rule changes the settings file, which moves it again (#724), as the hand-off hook's arguments do (#730).
-test('the launch profile is claude-headless at version 6', () => {
-  assert.deepEqual(claude.launchProfile, { name: 'claude-headless', version: 6 });
+// The rename rule changes the settings file, which moves it again (#724), as the hand-off hook's arguments do (#730),
+// and the launch guard's PATH in a guarded call's environment (#743).
+test('the launch profile is claude-headless at version 7', () => {
+  assert.deepEqual(claude.launchProfile, { name: 'claude-headless', version: 7 });
 });
 
 // --- Renames (#724)

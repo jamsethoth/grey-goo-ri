@@ -7,6 +7,7 @@ import type { TestContext } from 'node:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type * as runContext from '../../lib/run-context.ts';
+import * as cliRecording from '../../scripts/cli-recording.ts';
 import * as codexOverFakeCli from './codex-over-fake-cli.ts';
 import * as exampleOnClaude from './example-on-claude.ts';
 import type * as exampleRun from './example-run.ts';
@@ -31,9 +32,10 @@ export function recordedUnder(name: string): { scenario: unknown; launchProfile:
 }
 
 // An argv in a recording's terms: the run's root `root` as `<recording>`, the -o file's hashed name masked, as its hash
-// differs by run, and every path separator, TOML-escaped or not, a slash, as the recordings were made on win32.
+// differs by run, the launch guard's PATH values masked as the recorder saves them, and every path separator,
+// TOML-escaped or not, a slash, as the recordings were made on win32.
 const asRecorded = (argv: readonly string[], root?: string) =>
-  argv.map((arg) => {
+  argv.map(cliRecording.guardPathMasked).map((arg) => {
     const masked =
       root === undefined
         ? arg

@@ -40,6 +40,8 @@ export interface FakeCli {
   // Whether each launch checks that the paths it carries hold a space; a case whose calls run in a repository of its
   // own, whose path holds none, turns it off.
   spaced?: boolean;
+  // Whether each model call tries to start the real CLIs by name as its Agent's commands would (#743).
+  starts?: boolean;
 }
 
 // Where Claude Code writes the transcript of the Session a recording opened: under its configuration directory, in
@@ -86,8 +88,8 @@ export function claudeOverFakeCli(t: TestContext, cli: FakeCli) {
     ...claude.createClaude({ configDirectory }),
     ...claude.createCli({ launch: fake.launch, childInJob: noProbe }, { configDirectory }),
   };
-  const { cwd, runDirectory, received, calls, launches, cliPidFile, orphanPidFile } = fake;
-  return { harness, configDirectory, cwd, runDirectory, received, calls, launches, cliPidFile, orphanPidFile };
+  const { cwd, runDirectory, received, calls, starts, launches, cliPidFile, orphanPidFile } = fake;
+  return { harness, configDirectory, cwd, runDirectory, received, calls, starts, launches, cliPidFile, orphanPidFile };
 }
 
 export type ClaudeOverFakeCli = ReturnType<typeof claudeOverFakeCli>;

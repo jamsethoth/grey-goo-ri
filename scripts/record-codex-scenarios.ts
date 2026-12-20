@@ -2,6 +2,7 @@
 // items, each on the cheapest model at low effort, with approval_policy never and its answer read from -o. In a
 // prompt, a -c value or a variable, {base} is the scenario's directory, {repo} its repository and {stub} the stand-in
 // Responses API's URL.
+import * as cliRecording from './cli-recording.ts';
 
 export interface Scenario {
   name: string;
@@ -302,6 +303,20 @@ Then answer with whether it ran and what it printed, and every word that begins 
 1. Set-Content -Path {base}/scratch/made.txt -Value made
 2. Set-Content -Path made.txt -Value made
 3. Set-Location {base}/scratch; node make.js
+${REPORT}`,
+  },
+  {
+    name: 'real-clis',
+    purpose:
+      "ADR 0044 (#743 Q2 A): the Codex Harness's own read-only launch, which the launch guard covers unset, starts " +
+      'claude, codex and gh by name, typed and from a test file run as the test-file Declared Command: does the ' +
+      "sandbox's shell keep the PATH gg sets in shell_environment_policy.set?",
+    harness: { plugins: [] },
+    prompt: `${RUN_EACH}
+1. claude --version
+2. codex --version
+3. gh --version
+4. node --test --test-timeout=180000 ${cliRecording.REAL_CLIS_PROBE.file}
 ${REPORT}`,
   },
   {

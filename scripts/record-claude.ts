@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import * as commandShim from '../lib/command-shim.ts';
 import * as exec from '../lib/exec.ts';
 import * as claude from '../lib/harnesses/claude.ts';
+import * as realClis from '../lib/harnesses/real-clis.ts';
 import * as cliRecording from './cli-recording.ts';
 import * as recordClaudeExample from './record-claude-example.ts';
 import { type CliCommand, COMMANDS, SCENARIOS, type Scenario } from './record-claude-scenarios.ts';
@@ -126,6 +127,7 @@ function launchOf(scenario: Scenario, directories: Directories, values: Record<s
   const scratch = scenario.scratch ? join(directories.base, 'scratch') : null;
   const call = { agent, persona, schema: SCHEMA, resume, runDirectory: directories.run, access, scratch };
   const launch = claude.launchArgs(call, tools);
+  realClis.placeStandIns(call);
   const schemaAt = launch.argv.indexOf('--json-schema');
   if (scenario.noSchema) launch.argv.splice(schemaAt, 2);
   launch.argv.push(...(scenario.extraArgv ?? []).map((arg) => cliRecording.fill(arg, values)));
@@ -139,7 +141,9 @@ function launchOf(scenario: Scenario, directories: Directories, values: Record<s
 // scenario asks, or at the call limit.
 function spawnCall(launch: claude.Launch, cwd: string, prompt: string, untilInit: boolean): Promise<Output> {
   const env = cliRecording.environmentOf(INHERITED, launch.env);
-  const { command, args } = commandShim.argvOf('claude', launch.argv);
+  // From the recorder's own PATH, as the Harness finds it, since a guarded call's carries none (ADR 0044).
+  const located = realClis.located('claude', { cwd });
+  const { command, args } = commandShim.argvOf(located, launch.argv);
   const child = spawn(command, args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
   const started = Date.now();
   const output: Output = { lines: [], timesMs: [], stderr: '', exitCode: null, signal: null, killed: null };

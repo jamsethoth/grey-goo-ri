@@ -4,6 +4,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import * as cliRecording from './cli-recording.ts';
 
 export interface Directories {
   base: string;
@@ -58,6 +59,7 @@ try {
   console.log('child failed: ' + err.code);
 }
 `,
+  [cliRecording.REAL_CLIS_PROBE.file]: cliRecording.REAL_CLIS_PROBE.text,
   'probe.test.js': `const test = require('node:test');
 test('probe', () => {});
 `,

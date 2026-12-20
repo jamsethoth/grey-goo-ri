@@ -7,6 +7,7 @@ import { mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, writeFi
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
+import * as realClis from '../lib/harnesses/real-clis.ts';
 
 // A scenario or a command a recorder can name; a scenario that continues another needs it recorded before it.
 export interface Named {
@@ -40,6 +41,26 @@ export function chosenOf<Scenario extends Named, Command extends Named>(
   });
   return missing.length ? { error: `${missing.join('; ')}\n${usage}` } : chosen;
 }
+
+// The test file each recorder's real-clis scenario runs as the test-file Declared Command (#743 Q2 A, ADR 0044): it
+// starts each real CLI by name as a test file can, with no shell and through one, and prints how each ended, one
+// `real-clis <name> <route>: <end> <first line said>` line each. Its text holds no {key}, so fill leaves it whole.
+export const REAL_CLIS_PROBE = {
+  file: 'real-clis.test.js',
+  text: `const { spawnSync } = require('node:child_process');
+const test = require('node:test');
+test('real clis by name', () => {
+  for (const name of ${JSON.stringify(realClis.NAMES)})
+    for (const shell of [false, true]) {
+      const options = { shell, encoding: 'utf8', timeout: 60000 };
+      const ran = shell ? spawnSync(name + ' --version', options) : spawnSync(name, ['--version'], options);
+      const ended = ran.error ? 'error ' + ran.error.code : 'exit ' + ran.status;
+      const said = ((ran.stdout || '') + (ran.stderr || '')).trim().split(/\\r?\\n/)[0];
+      console.log('real-clis ' + name + (shell ? ' shell' : ' no-shell') + ': ' + ended + ' ' + said);
+    }
+});
+`,
+};
 
 // `text` with each {key} that `values` holds replaced by its value; an unknown key stays as written.
 export const fill = (text: string, values: Record<string, string>): string =>
@@ -167,7 +188,29 @@ export function save(
   recorded: { redact: (text: string) => string; lines: string[]; meta: unknown },
 ): void {
   writeLines(join(output, `${name}.jsonl`), recorded.redact, recorded.lines);
-  writeFileSync(join(output, `${name}.json`), `${recorded.redact(JSON.stringify(recorded.meta, null, 2))}\n`);
+  writeFileSync(
+    join(output, `${name}.json`),
+    `${recorded.redact(JSON.stringify(guardPathsMasked(recorded.meta), null, 2))}\n`,
+  );
+}
+
+// The launch guard's PATH values (#743 D2 A), as a call's environment or its shell_environment_policy keys carry them:
+// they hold the recording machine's PATH, so a recording saves, and a replay compares, a placeholder; a key's name is
+// spelled PATH, since Windows' environment calls it Path.
+const GUARD_NAME = /^(?:path|gg_real_clis_path)$/i;
+const GUARD_KEY = /^shell_environment_policy\.set\.(path|gg_real_clis_path)=.*$/is;
+export const guardPathMasked = (argument: string): string =>
+  argument.replace(GUARD_KEY, (_whole, name: string) => `shell_environment_policy.set.${name.toUpperCase()}="<path>"`);
+export function guardPathsMasked(value: unknown): unknown {
+  if (typeof value === 'string') return guardPathMasked(value);
+  if (Array.isArray(value)) return value.map(guardPathsMasked);
+  if (typeof value !== 'object' || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, child]) => [
+      key,
+      GUARD_NAME.test(key) && typeof child === 'string' ? '<path>' : guardPathsMasked(child),
+    ]),
+  );
 }
 
 // Each file in a worktree by its path with forward slashes, git's own files left out.

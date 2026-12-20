@@ -1,13 +1,13 @@
 {
-  "cliVersion": "2.1.352 (Claude Code)",
+  "cliVersion": "2.1.353 (Claude Code)",
   "scenario": "example-red",
   "purpose": "call 1 of the example's first-visit pass, recorded through gg (#486)",
   "launchProfile": {
     "name": "claude-headless",
-    "version": 6
+    "version": 7
   },
   "command": {
-    "executable": "claude",
+    "executable": "<home>\\.local\\bin\\claude.exe",
     "argv": [
       "-p",
       "--setting-sources",
@@ -47,28 +47,26 @@
   "signal": null,
   "killed": null,
   "lineTimesMs": [
-    919,
-    2009,
-    2177,
-    2237,
-    2284,
-    2303,
-    2321,
-    3238,
-    3269,
-    4284,
-    5286,
-    5287,
-    6324,
-    6475,
-    6517,
-    9581,
-    11774,
-    11780,
-    11789
+    1736,
+    3019,
+    3032,
+    5151,
+    6030,
+    6934,
+    6936,
+    7843,
+    7979,
+    8033,
+    10237,
+    12925,
+    13033,
+    13035,
+    14711,
+    14735,
+    14741
   ],
   "stderr": "",
   "changes": {
-    "add.test.js": "const { test } = require('node:test');\nconst assert = require('node:assert');\n\ntest('add.js exports an add function', () => {\n  const mod = require('./add.js');\n  assert.strictEqual(typeof mod.add, 'function');\n});\n\ntest('add(a, b) returns the sum of two numbers', () => {\n  const { add } = require('./add.js');\n  assert.strictEqual(add(2, 3), 5);\n});\n\ntest('add(a, b) handles negative numbers and zero', () => {\n  const { add } = require('./add.js');\n  assert.strictEqual(add(-4, 0), -4);\n  assert.strictEqual(add(-2, -3), -5);\n});\n"
+    "add.test.js": "const { test } = require('node:test');\nconst assert = require('node:assert');\n\ntest('add.js exports an add function via module.exports', () => {\n  const mod = require('./add.js');\n  assert.strictEqual(typeof mod.add, 'function');\n});\n\ntest('add(2, 3) returns 5', () => {\n  const { add } = require('./add.js');\n  assert.strictEqual(add(2, 3), 5);\n});\n\ntest('add(-4, 10) returns 6', () => {\n  const { add } = require('./add.js');\n  assert.strictEqual(add(-4, 10), 6);\n});\n"
   }
 }
