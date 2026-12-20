@@ -195,33 +195,20 @@ test("after a nonzero exit of each gg run and gg work resume, the steps read gg'
   const shellExitCode = 1;
   const sites = [...text.matchAll(/^node bin\/gg\.ts (run|work resume)\b.*$/gm)];
   assert.deepEqual(unique(sites.map(([, command]) => command!)), ['run', 'work resume'], 'both commands are found');
-  const problems = sites.flatMap(({ 0: site, 1: command, index }) => {
+  // The whole rule, word for word: a check of some of its words lets the words between them change its meaning.
+  const nonzeroRule =
+    `The exit code alone does not tell that stop from a failure, since a shell can turn ${needsHuman} into ` +
+    `${shellExitCode}: Codex on Windows runs each command through \`pwsh -Command\`, which does. So after any ` +
+    "nonzero exit of `gg run` or `gg work resume`, read gg's record with step 1's command, tell the owner what it " +
+    'says, and run no gg before you have checked what landed.';
+  const problems = sites.flatMap(({ 0: site, index }) => {
     // A fenced block's text, a closed one or the site's own, governs nothing.
     const prose = text.slice(0, index).replace(/^[ \t]*```\w*\r?\n(?:[\s\S]*?^[ \t]*```|[\s\S]*(?![\s\S]))/gm, '');
     const rule = oneLine(prose.split(/\r?\n\r?\n/).findLast((paragraph) => /\bexit\b/i.test(paragraph)) ?? '');
-    // The nonzero-exit sentence alone, so another sentence's words cannot stand in for its steps or their order.
-    const nonzero = rule.split(/(?<=\.) /).find((sentence) => /\bnon-?zero exit\b/i.test(sentence)) ?? '';
-    const checks: [string, string, RegExp][] = [
-      ['takes any nonzero exit of the command', nonzero, new RegExp(`\\bgg ${command}\\b`)],
-      [
-        `says a shell can turn ${needsHuman} into ${shellExitCode}`,
-        rule,
-        new RegExp(`\\b${needsHuman}\\b[^.]*\\b${shellExitCode}\\b`),
-      ],
-      [
-        "first reads gg's record with step 1's command",
-        nonzero,
-        /\bexit\b[^,]*, read gg's record with step 1's command\b/,
-      ],
-      ['then tells the owner', nonzero, /\bstep 1's command\b[^.]*\btell the owner\b/i],
-      ['runs no gg before checking what landed', nonzero, /\bno gg before\b[^.]*\bwhat landed\b/],
-    ];
     const line = text.slice(0, index).split('\n').length;
-    return checks
-      .filter(([, scope, check]) => !check.test(scope))
-      .map(([what]) => `${site} (line ${line}): its rule ${what}, in "${rule.slice(0, 60)}..."`);
+    return rule.includes(nonzeroRule) ? [] : [`${site} (line ${line}): its rule is "${rule}"`];
   });
-  assert.deepEqual(problems, []);
+  assert.deepEqual(problems, [], `each site's rule holds: ${nonzeroRule}`);
 });
 
 // A stop has its own step, so no check of another step's job ends the skill before the owner's choice, and that step
