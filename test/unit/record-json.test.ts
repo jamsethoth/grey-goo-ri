@@ -210,18 +210,27 @@ function fixtureAt(version: number): Fixture {
   return JSON.parse(readFileSync(file, 'utf8')) as Fixture;
 }
 
+// Written down apart from each older fixture, so a fixture that loses a row or a variant fails (#729 D2 A).
+const OLDER_ROWS: Record<number, number> = { 7: 43 };
+
 test('a record saved at every version from the lowest to the current one reads', () => {
   for (const version of SUPPORTED) {
     const fixture = fixtureAt(version);
     assert.equal(fixture.execution.schemaVersion, version, `the version ${version} fixture is of its version`);
-    for (const { row, under } of executionRows(fixture))
-      loads('ticket', row, `the version ${version} row with ${under || 'no variant'}`);
+    const rows = executionRows(fixture);
+    if (version !== recordJson.RECORD_SCHEMA_VERSION)
+      assert.equal(rows.length, OLDER_ROWS[version], `the version ${version} fixture's rows`);
+    for (const { row, under } of rows) loads('ticket', row, `the version ${version} row with ${under || 'no variant'}`);
     loads('epic', fixture.epic, `the version ${version} Epic Record`);
   }
 });
 
-test('a record older than the lowest version or newer than the current one is refused by its version', () => {
-  for (const version of [recordJson.LOWEST_RECORD_SCHEMA_VERSION - 1, recordJson.RECORD_SCHEMA_VERSION + 1]) {
+test('a record older than the lowest version, newer than the current or not whole is refused by its version', () => {
+  for (const version of [
+    recordJson.LOWEST_RECORD_SCHEMA_VERSION - 1,
+    recordJson.LOWEST_RECORD_SCHEMA_VERSION + 0.5,
+    recordJson.RECORD_SCHEMA_VERSION + 1,
+  ]) {
     const problem = new RegExp(`: unknown schemaVersion ${version}$`);
     refused('ticket', { ...FIXTURE.execution, schemaVersion: version }, problem, `a version ${version} row`);
     refused('epic', { ...FIXTURE.epic, schemaVersion: version }, problem, `a version ${version} Epic Record`);

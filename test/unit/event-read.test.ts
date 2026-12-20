@@ -344,7 +344,23 @@ test('an Event holding a field a later version added is refused by the field', (
 });
 
 // Each version below the current one keeps one Event of each shape as that version wrote it, every optional field given
-// where it could be (SHAPES at that version), under events-version-<n>.json.
+// where it could be (SHAPES at that version), under events-version-<n>.json. OLDER_SHAPES writes down what each holds,
+// apart from the fixture, so a fixture that loses a shape fails (#729 D2 A).
+const OLDER_SHAPES: Record<number, string[]> = {
+  4: [
+    'action 4',
+    'action 4',
+    'run_start 4',
+    'run_end 4',
+    'ticket_start 4',
+    'ticket_end 4',
+    'label_failed 4',
+    'visit_end 4',
+    'config_change 4',
+    'ticket_resolved 4',
+    'ticket_resumed 4',
+  ],
+};
 test('every Event of each older version fixture reads at its version', (t) => {
   for (const version of SUPPORTED.slice(0, -1)) {
     const file = new URL(`../fixtures/events-version-${version}.json`, import.meta.url);
@@ -368,7 +384,7 @@ test('every Event of each older version fixture reads at its version', (t) => {
     const read = eventRead.readEvents(commonDir);
     assert.deepEqual(
       read.map((event) => `${event.type} ${event.schemaVersion}`),
-      fixture.map((event) => `${String(event.type)} ${version}`),
+      OLDER_SHAPES[version],
     );
     for (const event of read)
       for (const field of addedAfter(version))
@@ -376,8 +392,12 @@ test('every Event of each older version fixture reads at its version', (t) => {
   }
 });
 
-test('an Event older than the lowest version or newer than the current one is refused by its version', (t) => {
-  for (const version of [events.LOWEST_EVENT_SCHEMA_VERSION - 1, events.EVENT_SCHEMA_VERSION + 1])
+test('an Event older than the lowest version, newer than the current or not whole is refused by its version', (t) => {
+  for (const version of [
+    events.LOWEST_EVENT_SCHEMA_VERSION - 1,
+    events.LOWEST_EVENT_SCHEMA_VERSION + 0.5,
+    events.EVENT_SCHEMA_VERSION + 1,
+  ])
     for (const shape of Object.keys(SHAPES)) {
       const { commonDir, id, type } = plantEdited(t, shape, (json) => {
         json.schemaVersion = version;
