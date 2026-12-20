@@ -8,6 +8,7 @@ import * as contract from '../../lib/harnesses/contract.ts';
 import * as interpreter from '../../lib/interpreter.ts';
 import * as outcome from '../../lib/outcome.ts';
 import * as record from '../../lib/record.ts';
+import * as recordJson from '../../lib/record-json.ts';
 import * as stateDatabase from '../../lib/state-database/index.ts';
 import * as terminalReport from '../../lib/terminal-report.ts';
 import * as report from '../../lib/validate/report.ts';
@@ -261,6 +262,19 @@ test('report.error and report.warn take only the codes of their severity', () =>
   const quoted = (codes: readonly string[]) => sorted(codes.map((code) => `"${code}"`));
   assert.deepEqual(codesTaken('warn'), quoted([...report.WARNING_CODES, ...report.EITHER_CODES]));
   assert.deepEqual(codesTaken('error'), quoted(report.PROBLEM_CODES.filter((code) => !warningCodes.has(code))));
+});
+
+// The lowest versions a reader accepts, which a later version raises only when it changes what a saved field means,
+// and the fields each Event version above the lowest added (#729 Q1 D).
+test('records and events carry the lowest version they read, named in record.md and events.md', () => {
+  assert.equal(recordJson.LOWEST_RECORD_SCHEMA_VERSION, 7);
+  assert.equal(events.LOWEST_EVENT_SCHEMA_VERSION, 4);
+  assert.deepEqual(events.ADDED_FIELDS, { 5: ['resumeNote'] });
+  for (const [document, constant, value] of [
+    ['record.md', 'LOWEST_RECORD_SCHEMA_VERSION', recordJson.LOWEST_RECORD_SCHEMA_VERSION],
+    ['events.md', 'LOWEST_EVENT_SCHEMA_VERSION', events.LOWEST_EVENT_SCHEMA_VERSION],
+  ] as const)
+    assert.ok(documentText(document).includes(`\`${constant} = ${value}\``), `${document} names ${constant}`);
 });
 
 test('records and events carry the frozen version constants', (t) => {

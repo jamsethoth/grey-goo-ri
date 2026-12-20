@@ -10,8 +10,9 @@ import type * as visit from './visit.ts';
 
 // The frozen schema version of both records' rows (docs/interfaces/record.md); a change to it needs a new ADR (#23).
 export const RECORD_SCHEMA_VERSION = 8;
-// A row of the version before reads too: each field its version added is optional (ADR 0024).
-const PREVIOUS_RECORD_SCHEMA_VERSION = 7;
+// A row of every version from the lowest to the current one reads: each field a later version added is optional. The
+// lowest rises only when a version changes what a saved field means (ADR 0044, amending ADR 0024 decision 8).
+export const LOWEST_RECORD_SCHEMA_VERSION = 7;
 
 // A row the reader refuses: its record's number, why, and the field it refused when it names one, which gg doctor
 // reports as values of their own (#439).
@@ -118,7 +119,10 @@ export function parseRow(
   const version = referencePaths.isRecord(data) ? data.schemaVersion : undefined;
   if (
     !referencePaths.isRecord(data) ||
-    (version !== RECORD_SCHEMA_VERSION && version !== PREVIOUS_RECORD_SCHEMA_VERSION)
+    typeof version !== 'number' ||
+    !Number.isInteger(version) ||
+    version < LOWEST_RECORD_SCHEMA_VERSION ||
+    version > RECORD_SCHEMA_VERSION
   )
     throw corrupt(`unknown schemaVersion ${String(version)}`, 'schemaVersion');
   try {

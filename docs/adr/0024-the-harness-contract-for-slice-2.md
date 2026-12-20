@@ -41,7 +41,9 @@ pass the same Phase. The owner decided 1 to 8 on 2026-11-16 and Clarify's Q1 to 
    bump is optional when absent (G1). The event reader reads a version 2 row without the three agent fields version 3
    added; the record reader reads a version 1 row, whose Harness Result lacks the four optional fields. Every record
    save writes the current version, whichever version it was read at, so a row's version always says which fields it
-   may hold (Q4 A); an Event is written once, at the version of the gg that wrote it.
+   may hold (Q4 A); an Event is written once, at the version of the gg that wrote it. Amended by ADR 0044 (#729): a
+   reader accepts every version from a lowest supported one, which rises only when a version changes what a saved
+   field means.
 
 gg is not yet in use, so no record or event of the previous version exists (owner, 2026-11-17): the rule protects later
 bumps, and the fixtures `test/fixtures/record-rows-version-1.json` and `test/fixtures/events-version-2.json` hold it.
