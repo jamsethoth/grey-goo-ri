@@ -16,7 +16,6 @@ const LETTERS: Record<string, string> = {
 // The name as git prints it with core.quotePath=false: one holding a double quote, a backslash or a control character
 // is in double quotes with git's escapes, three octal digits for a control character with no letter; non-ASCII stays.
 export const quote = (name: string): string => {
-  // eslint-disable-next-line no-control-regex -- the control characters are what git quotes
   const quoted = name.replace(
     /[\x00-\x1f\x7f"\\]/g,
     (char) => `\\${LETTERS[char] ?? char.charCodeAt(0).toString(8).padStart(3, '0')}`,
@@ -26,9 +25,9 @@ export const quote = (name: string): string => {
 
 // The text as one CommonMark code span. Its fence is longer than any run of backticks in it, since CommonMark ends a
 // span at a run as long as its fence. A text holding a backtick, or starting and ending with a space, is padded with
-// one space each side, which CommonMark strips.
+// one space each side, which CommonMark strips. A text of spaces only is not padded: CommonMark strips none from it.
 export const span = (text: string): string => {
   const fence = '`'.repeat(Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length)) + 1);
-  const pad = fence.length > 1 || (text.startsWith(' ') && text.endsWith(' ')) ? ' ' : '';
+  const pad = fence.length > 1 || /^ .*[^ ].* $/s.test(text) ? ' ' : '';
   return `${fence}${pad}${text}${pad}${fence}`;
 };
