@@ -65,6 +65,16 @@ test('a surface gg has no words for keeps its code name, in the reason and the l
   assert.equal(violationDetail(['x.ts'], 'bogus'), 'bogus: x.ts');
 });
 
+// The detail is fenced, one file a line, so a line ending in a path would split its line in two.
+test('a violated path holding a line ending keeps its one line, quoted as git quotes it (#687)', () => {
+  const detail = violationDetail(['a\nb.test.ts', 'say "hi".ts', 'plain.ts'], 'protected');
+  assert.deepEqual(detail?.split('\n'), [
+    `${surfaceWords.SURFACE_WORDS.protected}: "a\\nb.test.ts"`,
+    `${surfaceWords.SURFACE_WORDS.protected}: "say \\"hi\\".ts"`,
+    `${surfaceWords.SURFACE_WORDS.protected}: plain.ts`,
+  ]);
+});
+
 test("a first file whose line alone passes the comment limit keeps its line's head, then the count (#670)", () => {
   const first = `${'deep/'.repeat(600)}a.ts`;
   const line = `${surfaceWords.SURFACE_WORDS.protected}: ${first}`;

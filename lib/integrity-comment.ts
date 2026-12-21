@@ -1,6 +1,7 @@
 // How a stop's comment tells a person what an Integrity Violation changed: each surface in words, never its code name,
 // and each file the deciding Action's Event records (#670, #499 item 1).
 import { basename } from 'node:path';
+import * as codeSpan from './code-span.ts';
 import type * as integrity from './integrity.ts';
 import type * as marker from './marker.ts';
 import * as publicText from './public-text.ts';
@@ -34,7 +35,8 @@ export const detailText = (
   const lines = violations.flatMap(({ worktree: changed, surface, after }) => {
     const where = changed === worktree ? '' : ` (worktree ${basename(changed)})`;
     const words = wordsOf(surface);
-    return Array.isArray(after) ? after.map((path) => `${words}: ${path}${where}`) : [`${words} moved${where}`];
+    if (!Array.isArray(after)) return [`${words} moved${where}`];
+    return after.map((path) => `${words}: ${codeSpan.quote(path)}${where}`);
   });
   return publicText.listHead(lines, whole);
 };

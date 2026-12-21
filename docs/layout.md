@@ -46,6 +46,7 @@
 | `lib/terminal.ts` | Terminals: hold, abandonment, fault and run stops, the Terminal each ends at, Terminal Reason texts |
 | `lib/terminal-report.ts` | a Terminal's report: its comment and label Actions, the stop it saves first, its state and ticket_end, its run stop; `resolve`, gg work done's report |
 | `lib/left-files.ts` | the files an Agent left in the worktree, untracked or changed, named in a stop at needs-human's comment, read from git status; `lib/terminal-report.ts` and admission's corrupt-record hold import it |
+| `lib/code-span.ts` | a name from git, a path or a branch, shown whole in a stop's comment: git's quoting of a name holding a double quote, a backslash or a control character (`quote`), and the CommonMark code span around it (`span`); `lib/left-files.ts` and `lib/ticket-worktree.ts` share its span |
 | `lib/procedures.ts` | the Action and Check kinds a Procedure may declare: each kind's keys and outputs, and the keys that name a file (`FILE_KEYS`), which the loader and the validator both read, and the files a Procedure names (`procedureFiles`), which a Visit pins (Procedures themselves are configuration) |
 | `lib/briefs.ts` | Brief context and rendering, Structured Response schema and response validation |
 | `lib/outcome.ts` | the Transition Table and Resolution Policy |
