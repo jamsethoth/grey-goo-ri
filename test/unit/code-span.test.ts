@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 
 test('a name with no double quote, backslash or control character is quoted as itself (#687)', async () => {
   const codeSpan = await import('../../lib/code-span.ts');
-  for (const name of ['lib/a.ts', 'café notes.txt', ' both spaces ', '*bold*_it_.txt', 'has`tick.txt'])
-    assert.equal(codeSpan.quote(name), name);
+  assert.equal(codeSpan.quote('lib/a.ts'), 'lib/a.ts');
+  assert.equal(codeSpan.quote('café notes.txt'), 'café notes.txt');
+  assert.equal(codeSpan.quote(' both spaces '), ' both spaces ');
+  assert.equal(codeSpan.quote('*bold*_it_.txt'), '*bold*_it_.txt');
+  assert.equal(codeSpan.quote('has`tick.txt'), 'has`tick.txt');
 });
 
 test('a name holding a line ending is quoted on one line, as git quotes it (#687)', async () => {
@@ -41,4 +44,11 @@ test('a text holding backticks is one code span, its fence longer than any run i
 test('a text that starts and ends with a space keeps both in its code span (#687)', async () => {
   const codeSpan = await import('../../lib/code-span.ts');
   assert.equal(codeSpan.span(' both spaces '), '`  both spaces  `');
+});
+
+// CommonMark strips no space from a span whose text is spaces only, so padding one would add two spaces to the name.
+test('a text of spaces only is a code span with no padding (#687)', async () => {
+  const codeSpan = await import('../../lib/code-span.ts');
+  assert.equal(codeSpan.span(' '), '` `', 'a one-space name');
+  assert.equal(codeSpan.span('   '), '`   `', 'a three-space name');
 });
