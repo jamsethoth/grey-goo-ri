@@ -3,10 +3,12 @@ import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import * as labels from '../../lib/labels.ts';
 import * as record from '../../lib/record.ts';
 import * as run from '../../lib/run.ts';
 import * as addSuite from './add-suite.ts';
 import * as approvalFlow from './approval-flow.ts';
+import * as executionReads from './execution-reads.ts';
 import * as golden from './golden.ts';
 import * as goldenRun from './golden-run.ts';
 import * as keys from './keys.ts';
@@ -63,6 +65,28 @@ export async function blocked(t: TestContext, diagnoses: string[]) {
     'needs-human',
     'the first Run blocks',
   );
+  return fixture;
+}
+
+// Ticket 15 abandoned by a person's needs-human label, as gg work resume finds it: faulted, then run again as an active
+// Execution that carries the label. The green Visit after the resume writes the right add.
+export async function abandonedByPerson(t: TestContext) {
+  const needsHuman = labels.labelsFor().state(labels.NEEDS_HUMAN);
+  const fixture = await faulted(t, {
+    responses: {
+      [keys.responseKey({ vertex: 'green', visit: 2, action: 'green' })]: goldenRun.greenWrites({
+        'lib/add.mjs': goldenRun.RIGHT_ADD,
+      }),
+    },
+  });
+  const executionRecord = executionReads.loadTicket(fixture);
+  // An active record with no label intent of gg's own, so the needs-human label reads as the person's.
+  executionRecord.writeAheadLog = executionRecord.writeAheadLog.filter((entry) => entry.effect !== 'label');
+  Object.assign(executionRecord, { state: 'active', terminalReason: null, terminalStop: null });
+  record.save(executionRecord);
+  fixture.gh.humanAddsLabel(needsHuman, 'the-owner');
+  await run.runTarget(fixture.options);
+  assert.equal(executionReads.loadTicket(fixture).state, 'abandoned', "the person's label abandons it");
   return fixture;
 }
 
