@@ -1,6 +1,7 @@
 // What an Agent left in the worktree at a stop at needs-human, named in the stop's comment so the person who takes the
 // Ticket over sees it. gg moves none of it (U10, #675 Q3). lib/terminal-report.ts and admission's corrupt-record hold
 // import it.
+import * as codeSpan from './code-span.ts';
 import * as effectErrors from './effect-errors.ts';
 import * as labels from './labels.ts';
 
@@ -12,12 +13,8 @@ export interface LeftFilesContext {
   log: (line: string) => void;
 }
 
-// A path as a code span, its fence longer than any run of backticks in it, since CommonMark ends a span at a run as
-// long as its fence and git allows a backtick in a path.
-const code = (text: string) => {
-  const fence = '`'.repeat(Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length)) + 1);
-  return fence.length === 1 ? `\`${text}\`` : `${fence} ${text} ${fence}`;
-};
+// A path whole in one code span, quoted as git quotes it: git allows a backtick, a space or a line ending in a path.
+const code = (text: string) => codeSpan.span(codeSpan.quote(text));
 
 // A stop with no worktree yet, such as an admission hold, has nothing to read, so a failed read names nothing.
 async function leftFilesSection(context: LeftFilesContext, worktree: string, ticket: number): Promise<string> {

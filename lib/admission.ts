@@ -2,6 +2,7 @@
 // the Execution it runs.
 import { homedir } from 'node:os';
 import { join, relative } from 'node:path';
+import * as codeSpan from './code-span.ts';
 import * as config from './config.ts';
 import * as effectErrors from './effect-errors.ts';
 import * as effects from './effects/index.ts';
@@ -250,6 +251,7 @@ function dirtyHold(
   const next = conflicted
     ? 'Resolve and commit the conflicted paths in the worktree'
     : 'Commit, stash or remove these changes in the worktree';
+  const paths = held.conflicts.map((path) => codeSpan.quote(path)).join('\n');
   return {
     kind: 'hold',
     name: conflicted ? 'merge-conflict' : 'dirty-worktree',
@@ -257,9 +259,7 @@ function dirtyHold(
     terminalReasonText: reconcile.namingInterrupted(admitting.executionRecord, reason + kept),
     advice: advise(admitting, fresh, next),
     // One list, conflicts then stat: a long list keeps its first whole lines and counts the rest (#694 Q1).
-    detail: publicText.listHead(
-      ((conflicted ? `Conflicted paths:\n${held.conflicts.join('\n')}\n\n` : '') + held.stat).trim().split('\n'),
-    ),
+    detail: publicText.listHead(((conflicted ? `Conflicted paths:\n${paths}\n\n` : '') + held.stat).trim().split('\n')),
   };
 }
 

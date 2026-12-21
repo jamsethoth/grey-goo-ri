@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import * as branchTip from './branch-tip.ts';
+import * as codeSpan from './code-span.ts';
 import * as config from './config.ts';
 import * as record from './record.ts';
 import * as stateDatabase from './state-database/index.ts';
@@ -95,11 +96,12 @@ export async function dirtyState(
   for (const entry of !unmerged && executionRecord ? writeAhead.openIntents(executionRecord) : [])
     if (await proves(entry, worktree, { git, integrity })) return null;
   const untracked = await git.untrackedPaths(worktree);
+  const untrackedLines = untracked.map((path) => ` ${codeSpan.quote(path)} (untracked)\n`);
   const intended = executionRecord && rescue.openRescue(executionRecord);
   return {
     conflicts,
     rescueRef: intended && (await git.refTarget(worktree, intended.ref)) === intended.commit ? intended.ref : null,
-    stat: (await git.diffSummary(worktree)) + untracked.map((path) => ` ${path} (untracked)\n`).join(''),
+    stat: (await git.diffSummary(worktree)) + untrackedLines.join(''),
   };
 }
 
