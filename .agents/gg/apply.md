@@ -123,9 +123,9 @@ give in "notes" each place you changed for it. A like case in a test file the re
 as it is: name it in "notes" as not yet carried out; the next review gives it to a fix under the same answer.
 Give in `settled` each finding and item above that the reply decides: as its `item`, its line above without the dash,
 then, when the reply picks one of its options, that option's id and text, copied whole and word for word from its line
-above, since later Agents build from it; and as its `answer`, the owner's words for it. List a minor the reply leaves
-as it is too, with the words that decline it, or `""` when the reply does not mention it. Leave out a choice or question
-the reply does not answer.
+above, since later Agents build from it, or, for a minor the reply leaves as it is, those of its `leave` option; and as
+its `answer`, the owner's words for it. List a minor the reply leaves as it is too, with the words that decline it, or
+`""` when the reply does not mention it. Leave out a choice or question the reply does not answer.
 {{#inputs.settled.length}}
 Before those, restate each entry already settled as it is, once:
 {{/inputs.settled.length}}

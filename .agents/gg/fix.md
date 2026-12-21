@@ -53,6 +53,7 @@ Each finding or item of the review or QA that the owner decided, with the option
 {{#inputs.findings}}
 - {{id}} {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
+  Evidence: {{evidence}}
 {{/inputs.findings}}
 {{#inputs.report.change}}
 

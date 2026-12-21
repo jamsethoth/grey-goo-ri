@@ -65,6 +65,7 @@ implement the ticket and keep the test command passing.
 {{#inputs.findings}}
 - {{id}} {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
+  Evidence: {{evidence}}
 {{/inputs.findings}}
 {{#inputs.previous}}
 

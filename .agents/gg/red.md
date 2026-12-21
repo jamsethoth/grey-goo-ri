@@ -54,6 +54,7 @@ The reviewer asked for a test. Its findings:
 {{#inputs.findings}}
 - {{id}} {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
+  Evidence: {{evidence}}
 {{/inputs.findings}}
 {{#inputs.previous.diagnosis}}
 

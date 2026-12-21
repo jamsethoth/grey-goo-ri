@@ -135,10 +135,10 @@ owner's words as its `fix`. An item that came back under a second id keeps its f
 name the first in its `why`. Leave out an earlier blocker or major finding that is fixed.
 An owner's answer covers its item's rule wherever the change breaks it: never ask again about a rule the owner answered
 on this ticket. A new place that breaks it, one the implementer's notes leave for a later fix included, is that answer
-not carried out when the answer was to fix it, with that place's test file as its `testFile`; under any other answer it
-is settled by that answer: name the place in that item's `why` in `settled`. Ask again about an item the owner settled
-only when new evidence confirms the premise of a cheaper option than the one they chose: give it again under its own
-`id`, with that evidence, and name the answer it would change.
+not carried out when the answer was to fix it, with that place in its `evidence` and its test file as its `testFile`;
+under any other answer it is settled by that answer: name the place in that item's `why` in `settled`. Ask again about
+an item the owner settled only when new evidence confirms the premise of a cheaper option than the one they chose: give
+it again under its own `id`, with that evidence, and name the answer it would change.
 Give each minor finding, question and choice what the owner decides it from. They know the project, not this ticket's
 code or history, and choose from the short fields alone; gg folds the full ones and the evidence away for whoever
 checks:
@@ -157,8 +157,9 @@ checks:
   option is given its `text`, not its `how`, and guesses what `text` leaves out.
 - Your `recommendation`, an option's `id` and name, and `caseAgainst`, the strongest case against it, in at most 40
   words.
-- The `evidence` the recommendation rests on, with why. What a minor finding's `issue` has no room for, such as its
-  rule, each place that breaks it and a failure scenario, goes here.
+- The `evidence` the recommendation rests on, with why. What the question has no room for, such as a finding's rule,
+  each place that breaks it and a failure scenario, goes here and in the `text` of every option, `leave` and `keep`
+  included: gg holds an item's question and `options` to the same words in each later round, not its `evidence`.
 
 Hold every option to the same proof, the recommended one included: an option whose claim was not run on the real thing
 says so in its `probe` and `fullProbe`. When the options are equally unproven, recommend the one that adds the least

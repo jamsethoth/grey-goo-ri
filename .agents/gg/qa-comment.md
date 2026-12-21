@@ -32,6 +32,12 @@ Fix:
 ```
 {{fix}}
 ```
+{{#evidence}}
+Evidence:
+```
+{{evidence}}
+```
+{{/evidence}}
 {{/qa.response.findings}}
 {{^qa.response.findings}}
 
