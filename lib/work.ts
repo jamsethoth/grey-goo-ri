@@ -341,7 +341,7 @@ async function removeStopLabels(executionRecord: record.ExecutionRecord, { deps,
   const clock = deps.clock ?? clockModule.WALL_CLOCK;
   const shown = async () => {
     const names = gh.labelNames(await gh.viewIssue(ticket, cwd));
-    return removed.filter((name) => names.includes(name));
+    return removed.filter((name) => labels.hasLabel(names, name));
   };
   let still = await shown();
   for (const wait of REMOVAL_WAITS) {
