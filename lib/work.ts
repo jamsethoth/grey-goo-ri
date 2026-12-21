@@ -4,6 +4,7 @@ import * as admission from './admission.ts';
 import * as approvalAnswer from './approval-answer.ts';
 import * as approval from './approval.ts';
 import * as commentEffect from './effects/comment.ts';
+import * as clockModule from './clock.ts';
 import * as closeEffect from './effects/close.ts';
 import * as effects from './effects/index.ts';
 import type * as config from './config.ts';
@@ -177,7 +178,7 @@ interface ResumeOptions {
   cwd: string;
   labelPrefix: string;
   flows: ReadonlyMap<string, config.Pinned>;
-  deps: Pick<runContext.Deps, 'gh' | 'git' | 'integrity' | 'locks' | 'database'>;
+  deps: Pick<runContext.Deps, 'gh' | 'git' | 'integrity' | 'locks' | 'database' | 'clock'>;
   events: ReturnType<typeof eventsModule.eventLog>;
   run: string;
   log: (line: string) => void;
@@ -322,11 +323,38 @@ async function commentedNote(
   return approval.reply({ comments, actor: human, requestComment: Math.max(...posted), posted });
 }
 
+// The waits between gg work resume's reads of the issue after it removes the stop's labels, in ms: up to 4 reads, 7 s
+// at most (#663 Q1 A).
+const REMOVAL_WAITS = [1000, 2000, 4000];
+
 // The State, Await and Decide Labels the stop left: a needs-human label left on would read as a person's override, and
 // readiness reads any as busy. gg run's admission labels the Ticket in progress once it runs.
+// The resume goes on only once GitHub shows them gone (#663): an out-of-date answer that still showed needs-human would
+// abandon the Ticket the person has just handed back. gg cannot tell that answer from a label someone set again, so
+// both refuse the resume, and gg puts no label back. Confirmed once: a later read older than the one that showed them
+// gone is not covered, and admission and Reconciliation read as they always have.
 async function removeStopLabels(executionRecord: record.ExecutionRecord, { deps, cwd, labelPrefix }: ResumeOptions) {
   const { ticket } = executionRecord;
-  await takeDownStopLabels({ gh: deps.gh, ticket, cwd, labelPrefix }, `Ticket ${ticket} is not resumed`);
+  const { gh } = deps;
+  const removed = await takeDownStopLabels({ gh, ticket, cwd, labelPrefix }, `Ticket ${ticket} is not resumed`);
+  if (!removed.length) return;
+  const clock = deps.clock ?? clockModule.WALL_CLOCK;
+  const shown = async () => {
+    const names = gh.labelNames(await gh.viewIssue(ticket, cwd));
+    return removed.filter((name) => names.includes(name));
+  };
+  let still = await shown();
+  for (const wait of REMOVAL_WAITS) {
+    if (!still.length) return;
+    await clock.sleep(wait);
+    still = await shown();
+  }
+  if (!still.length) return;
+  const seconds = REMOVAL_WAITS.reduce((sum, wait) => sum + wait, 0) / 1000;
+  throw new Error(
+    `GitHub still shows ${still.join(', ')} on #${ticket}, ${seconds} s after gg removed it: GitHub's answer is out ` +
+      `of date, or someone set the label again; Ticket ${ticket} is not resumed. Run gg work resume again to retry.`,
+  );
 }
 
 // Every State, Await and Decide Label the Ticket carries, removed in one label update, as abandon and resume both leave
