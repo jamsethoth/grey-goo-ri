@@ -250,7 +250,7 @@ An example, its other options left out:
       "benefit": "one copy to keep right, not two",
       "cost": "about 60 lines; one more review round",
       "probe": "0 of 31 fields change",
-      "text": "In `agentCall`, copy the answer with `structuredClone` before anything reads it, all but its `job` handle, which cannot be copied. Remove the copies in `attempt` and `visit`. When the copy fails, end the Attempt with `The answer could not be copied.`",
+      "text": "In `agentCall`, copy the answer with `structuredClone` before anything reads it, all but its `job` handle, which cannot be copied. Remove the copies in `attempt` and `visit`. When the copy fails, end the Attempt with `The answer could not be copied.` The five places that save an answer: the Attempt, the Visit, the Event, the Check and the record.",
       "fullWhy": "The Attempt, the Visit, the Event, the Check and the record each save the answer they were passed, and all five get it from `agentCall`.",
       "fullBenefit": "A sixth place that saves an answer is covered without a change.",
       "fullCost": "About 8 lines in `lib/`, 53 in tests, and a review round. It is easy to undo, since no saved shape changes.",
