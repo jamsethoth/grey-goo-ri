@@ -105,6 +105,46 @@ async function admissionHoldComment(t: TestContext, conflicts: string[]) {
   return comments[0]!;
 }
 
+// A fresh dirty Ticket whose git reports these paths and no diff stat, held at admission; the hold's comment. Integrity
+// reads untracked paths with options and keeps the fake's answer, so the worktree is still dirty.
+async function heldPathsComment(t: TestContext, { conflicts = [] as string[], untracked = [] as string[] }) {
+  const { runFixture: fixture } = await runFixture.dirtyTicket(t, false);
+  const git = fixture.options.deps.git;
+  const { untrackedPaths } = git;
+  git.conflictedPaths = async () => conflicts;
+  git.diffSummary = async () => '';
+  git.untrackedPaths = async (cwd, options) => (options ? untrackedPaths(cwd, options) : untracked);
+  git.statusPaths = async () => ({ untracked, changed: conflicts });
+  await run.runTarget(fixture.options);
+  const comments = fixture.comments();
+  assert.equal(comments.length, 1, 'the hold comment');
+  return comments[0]!;
+}
+
+// The detail is fenced, so `*` and `_` are no emphasis there, and the list under it names each path in a code span.
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test("a dirty-worktree hold shows a path holding * and _ only in its fence and in the list's code span (#687)", async (t) => {
+  const path = '*bold*_it_.txt';
+  const lines = (await heldPathsComment(t, { untracked: [path] })).split('\n');
+  assert.deepEqual(heldList.fencedLines(lines.join('\n')), [`${path} (untracked)`]);
+  assert.deepEqual(
+    lines.filter((line) => line.includes(path)),
+    [`- \`${path}\`, untracked`, `${path} (untracked)`],
+  );
+});
+
+test("a dirty-worktree hold's untracked path holding a line ending keeps its one line, quoted (#687)", async (t) => {
+  const body = await heldPathsComment(t, { untracked: ['x\n# injected heading', 'plain.txt'] });
+  assert.match(body, /uncommitted changes the Execution Record does not account for/);
+  assert.deepEqual(heldList.fencedLines(body), ['"x\\n# injected heading" (untracked)', ' plain.txt (untracked)']);
+});
+
+test("a merge-conflict hold's conflicted path holding a line ending keeps its one line, quoted (#687)", async (t) => {
+  const body = await heldPathsComment(t, { conflicts: ['c\nd.txt', 'plain.txt'] });
+  assert.match(body, /merge conflict/);
+  assert.deepEqual(heldList.fencedLines(body), ['Conflicted paths:', '"c\\nd.txt"', 'plain.txt']);
+});
+
 // The merge-conflict hold's fenced lines: the header, all 100 paths, the blank line and 11 stat lines fit; 89 stat
 // lines, the stat's total and human.txt do not.
 const CONFLICT_HELD = [
