@@ -130,14 +130,13 @@ export function gateRuns(fixture: RepositoryFixture, { failing = 0, lastLine = '
   return runs;
 }
 
-// A Clarify option as the clarify schema holds it: an option with the fifth field of the decision rules.
-const option = (id: string, topic: string) => ({ ...batchDecisions.option(id, topic), probe: `${topic} probe ${id}` });
-// A Clarify question as the clarify schema holds it: its options, the recommended one, the evidence for it and the
-// alternatives searched.
+// A Clarify question as the clarify schema holds it: its context, its options, the recommended one, the
+// evidence for it and the alternatives searched.
 export const question = (id: string, topic: string) => ({
   id,
   text: `Which ${topic}?`,
-  options: [option('A', topic), option('B', topic)],
+  ...batchDecisions.context(topic),
+  options: [batchDecisions.option('A', topic), batchDecisions.option('B', topic)],
   recommendation: `A, for ${topic}`,
   evidence: `the ${topic} evidence`,
   alternatives: `the ${topic} alternatives`,

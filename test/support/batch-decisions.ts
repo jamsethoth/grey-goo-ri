@@ -4,21 +4,40 @@
 import * as exampleRun from './example-run.ts';
 import type * as fakeHarness from './fake-harness.ts';
 
-// An option as the review and QA schemas hold it: its how (`text`), why, benefit, cost and probe (#725).
+// An option as the review and QA schemas hold it: its name, its how, why, benefit, cost and probe in short, and the
+// same five in full, the how as `text` (#725, #765).
 export const option = (id: string, topic: string) => ({
   id,
-  text: `${topic} option ${id}`,
+  name: `${topic} name ${id}`,
+  how: `${topic} how ${id}`,
   why: `${topic} why ${id}`,
   benefit: `${topic} benefit ${id}`,
   cost: `${topic} cost ${id}`,
   probe: `${topic} probe ${id}`,
+  text: `${topic} option ${id}`,
+  fullWhy: `${topic} full why ${id}`,
+  fullBenefit: `${topic} full benefit ${id}`,
+  fullCost: `${topic} full cost ${id}`,
+  fullProbe: `${topic} full probe ${id}`,
+});
+
+// The lines above an item's options, which say why it matters to the owner, and the case against the one recommended
+// (#765).
+export const context = (topic: string) => ({
+  whatGoesWrong: `what goes wrong with ${topic}`,
+  whenItHappens: `when ${topic} happens`,
+  whyItMatters: `why ${topic} matters`,
+  howWeKnow: `how we know of ${topic}`,
+  caseAgainst: `the case against the ${topic} recommendation`,
 });
 
 // The options each list of a review's or QA's response offers the owner, in the words of the batch's reply line (#717).
 const OFFERED = { findings: ['fix', 'leave'], forOwner: ['A', 'B'], choices: ['keep', 'reverse'] };
 export type BatchList = keyof typeof OFFERED;
-// What the owner decides item `id` of `list` from: its options, the recommended one and the evidence for it.
+// What the owner decides item `id` of `list` from: its context, its options, the recommended one and
+// the evidence for it.
 export const decision = (id: string, list: BatchList) => ({
+  ...context(id),
   options: OFFERED[list].map((offered) => option(offered, id)),
   recommendation: `${OFFERED[list][0]}, for ${id}`,
   evidence: `the ${id} evidence`,

@@ -4,6 +4,24 @@ You are on branch {{ticket.branch}}, created from {{baseBranch}}. Work only here
 
 ## Ticket
 {{ticket.body}}
+{{#inputs.answers.settled.length}}
+
+## Decided before red
+The owner answered these questions about the ticket, in their words. Build on them; they override the ticket where
+the two differ.
+{{/inputs.answers.settled.length}}
+{{#inputs.answers.settled}}
+- {{id}} - {{question}}: {{choice}} (owner: "{{answer}}")
+{{/inputs.answers.settled}}
+{{#inputs.settled.length}}
+
+## What the owner settled in a batch
+Each finding or item of the review or QA that the owner decided, with the option they picked, if any, and their words;
+`""` is a minor their reply left as it is. Build on them; they override the ticket where the two differ.
+{{/inputs.settled.length}}
+{{#inputs.settled}}
+- {{item}} (owner: "{{answer}}")
+{{/inputs.settled}}
 
 ## Declared Commands
 {{#commands}}
@@ -64,6 +82,7 @@ Read it with `git diff HEAD {{inputs.previous.ref}}` and keep what is right. The
 {{/inputs.previous}}
 
 The branch already holds the previous work. Address every blocker and major finding above.
+A finding under the id of an item the owner settled is that answer not carried out: build the option it names, whole.
 A finding names a rule: fix every like case of it in the change, not only the places it names, and give in "notes" each
 place you changed. A like case in a test file no finding names stays as it is: name it in "notes" as not yet carried
 out; the next review gives it to a fix under the same answer.

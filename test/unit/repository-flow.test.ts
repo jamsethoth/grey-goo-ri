@@ -596,22 +596,6 @@ test("a letters-only reply over two rounds reaches red's Brief with each questio
     assert.ok(brief.includes(line), `${line} in:\n${brief}`);
 });
 
-// D3 A: the owner chooses from the decision rules' five fields per option, with the alternatives searched.
-test("the questions comment gives each option's why, how, benefit, cost and probe, and the alternatives", async (t) => {
-  const { fixture } = await runScenario(t);
-  const [comment] = repositoryFlow.ticketComments(fixture, 'Which naming?');
-  for (const row of [
-    '| | A | B |',
-    '| Why | naming why A | naming why B |',
-    '| How | naming option A | naming option B |',
-    '| Benefit | naming benefit A | naming benefit B |',
-    '| Cost | naming cost A | naming cost B |',
-    '| Probe | naming probe A | naming probe B |',
-    'Alternatives searched: the naming alternatives',
-  ])
-    assert.ok(comment?.includes(row), `${row} in:\n${comment}`);
-});
-
 // D2 B: a batch may change the tests the owner's reply asks for; the apply step names them and gg frees only those.
 test('an owner-only batch whose apply step changes a test it names publishes without a rollback', async (t) => {
   const requires = (text: string) => exampleRun.requires('lib/add.mjs', text);

@@ -258,7 +258,7 @@ async function runSharedBatch(t: TestContext) {
 
 test("one batch comment shows the review's findings and items, then QA's under a heading that names QA", async (t) => {
   const { fixture } = await runSharedBatch(t);
-  const [comment = '', ...more] = repositoryFlow.ticketComments(fixture, 'in `lib/add.mjs`: the name add is vague');
+  const [comment = '', ...more] = repositoryFlow.ticketComments(fixture, 'R1 - the name add is vague');
   assert.equal(more.length, 0, 'one comment holds the batch');
   const asked = repositoryFlow.ticketComments(fixture, OPEN.text);
   assert.equal(asked.length, 2, 'the question the reply left open is in a second batch');

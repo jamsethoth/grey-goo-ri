@@ -6,114 +6,238 @@ The review and QA passed. These items are yours to decide before the PR is marke
 **Minor findings**
 {{/inputs.findings.length}}
 {{#inputs.findings}}
-- {{id}} {{severity}} in `{{file}}`: {{issue}}
 
-  | | {{#options}}{{id}} | {{/options}}
-  | --- | {{#options}}--- | {{/options}}
-  | Why | {{#options}}{{why}} | {{/options}}
-  | How | {{#options}}{{text}} | {{/options}}
-  | Benefit | {{#options}}{{benefit}} | {{/options}}
-  | Cost | {{#options}}{{cost}} | {{/options}}
-  | Probe | {{#options}}{{probe}} | {{/options}}
+#### {{id}} - {{issue}} Recommended: {{recommendation}}
 
-  Recommended: {{recommendation}}
+**What goes wrong.** {{whatGoesWrong}}
+**When it happens.** {{whenItHappens}}
+**Why it matters.** {{whyItMatters}}
+**How we know.** {{howWeKnow}}
 
-  Evidence: {{evidence}}
+| | {{#options}}{{id}} - {{name}} | {{/options}}
+| --- | {{#options}}--- | {{/options}}
+| How | {{#options}}{{how}} | {{/options}}
+| Why | {{#options}}{{why}} | {{/options}}
+| Benefit | {{#options}}{{benefit}} | {{/options}}
+| Cost | {{#options}}{{cost}} | {{/options}}
+| Probe | {{#options}}{{probe}} | {{/options}}
+
+Strongest case against the recommendation: {{caseAgainst}}
+
+<details>
+<summary>Evidence for {{id}}</summary>
+
+{{#options}}
+**{{id}} - {{name}}**
+- **How.** {{text}}
+- **Why.** {{fullWhy}}
+- **Benefit.** {{fullBenefit}}
+- **Cost.** {{fullCost}}
+- **Probe.** {{fullProbe}}
+
+{{/options}}
+Evidence: {{evidence}}
+
+File: `{{file}}`
+
+</details>
 {{/inputs.findings}}
 {{#inputs.items.length}}
 
 **Open questions**
 {{/inputs.items.length}}
 {{#inputs.items}}
-- {{id}} {{kind}}: {{text}}
 
-  | | {{#options}}{{id}} | {{/options}}
-  | --- | {{#options}}--- | {{/options}}
-  | Why | {{#options}}{{why}} | {{/options}}
-  | How | {{#options}}{{text}} | {{/options}}
-  | Benefit | {{#options}}{{benefit}} | {{/options}}
-  | Cost | {{#options}}{{cost}} | {{/options}}
-  | Probe | {{#options}}{{probe}} | {{/options}}
+#### {{id}} - {{text}} Recommended: {{recommendation}}
 
-  Recommended: {{recommendation}}
+**What goes wrong.** {{whatGoesWrong}}
+**When it happens.** {{whenItHappens}}
+**Why it matters.** {{whyItMatters}}
+**How we know.** {{howWeKnow}}
 
-  Evidence: {{evidence}}
+| | {{#options}}{{id}} - {{name}} | {{/options}}
+| --- | {{#options}}--- | {{/options}}
+| How | {{#options}}{{how}} | {{/options}}
+| Why | {{#options}}{{why}} | {{/options}}
+| Benefit | {{#options}}{{benefit}} | {{/options}}
+| Cost | {{#options}}{{cost}} | {{/options}}
+| Probe | {{#options}}{{probe}} | {{/options}}
+
+Strongest case against the recommendation: {{caseAgainst}}
+
+<details>
+<summary>Evidence for {{id}}</summary>
+
+{{#options}}
+**{{id}} - {{name}}**
+- **How.** {{text}}
+- **Why.** {{fullWhy}}
+- **Benefit.** {{fullBenefit}}
+- **Cost.** {{fullCost}}
+- **Probe.** {{fullProbe}}
+
+{{/options}}
+Evidence: {{evidence}}
+
+</details>
 {{/inputs.items}}
 {{#inputs.choices.length}}
 
 **Choices made, to keep or reverse**
 {{/inputs.choices.length}}
 {{#inputs.choices}}
-- {{id}} choice: {{text}}
 
-  | | {{#options}}{{id}} | {{/options}}
-  | --- | {{#options}}--- | {{/options}}
-  | Why | {{#options}}{{why}} | {{/options}}
-  | How | {{#options}}{{text}} | {{/options}}
-  | Benefit | {{#options}}{{benefit}} | {{/options}}
-  | Cost | {{#options}}{{cost}} | {{/options}}
-  | Probe | {{#options}}{{probe}} | {{/options}}
+#### {{id}} - {{text}} Recommended: {{recommendation}}
 
-  Recommended: {{recommendation}}
+**What goes wrong.** {{whatGoesWrong}}
+**When it happens.** {{whenItHappens}}
+**Why it matters.** {{whyItMatters}}
+**How we know.** {{howWeKnow}}
 
-  Evidence: {{evidence}}
+| | {{#options}}{{id}} - {{name}} | {{/options}}
+| --- | {{#options}}--- | {{/options}}
+| How | {{#options}}{{how}} | {{/options}}
+| Why | {{#options}}{{why}} | {{/options}}
+| Benefit | {{#options}}{{benefit}} | {{/options}}
+| Cost | {{#options}}{{cost}} | {{/options}}
+| Probe | {{#options}}{{probe}} | {{/options}}
+
+Strongest case against the recommendation: {{caseAgainst}}
+
+<details>
+<summary>Evidence for {{id}}</summary>
+
+{{#options}}
+**{{id}} - {{name}}**
+- **How.** {{text}}
+- **Why.** {{fullWhy}}
+- **Benefit.** {{fullBenefit}}
+- **Cost.** {{fullCost}}
+- **Probe.** {{fullProbe}}
+
+{{/options}}
+Evidence: {{evidence}}
+
+</details>
 {{/inputs.choices}}
 {{#inputs.qaFindings.length}}
 
 **Minor findings from QA**
 {{/inputs.qaFindings.length}}
 {{#inputs.qaFindings}}
-- {{id}} {{severity}} in `{{file}}`: {{issue}}
 
-  | | {{#options}}{{id}} | {{/options}}
-  | --- | {{#options}}--- | {{/options}}
-  | Why | {{#options}}{{why}} | {{/options}}
-  | How | {{#options}}{{text}} | {{/options}}
-  | Benefit | {{#options}}{{benefit}} | {{/options}}
-  | Cost | {{#options}}{{cost}} | {{/options}}
-  | Probe | {{#options}}{{probe}} | {{/options}}
+#### {{id}} - {{issue}} Recommended: {{recommendation}}
 
-  Recommended: {{recommendation}}
+**What goes wrong.** {{whatGoesWrong}}
+**When it happens.** {{whenItHappens}}
+**Why it matters.** {{whyItMatters}}
+**How we know.** {{howWeKnow}}
 
-  Evidence: {{evidence}}
+| | {{#options}}{{id}} - {{name}} | {{/options}}
+| --- | {{#options}}--- | {{/options}}
+| How | {{#options}}{{how}} | {{/options}}
+| Why | {{#options}}{{why}} | {{/options}}
+| Benefit | {{#options}}{{benefit}} | {{/options}}
+| Cost | {{#options}}{{cost}} | {{/options}}
+| Probe | {{#options}}{{probe}} | {{/options}}
+
+Strongest case against the recommendation: {{caseAgainst}}
+
+<details>
+<summary>Evidence for {{id}}</summary>
+
+{{#options}}
+**{{id}} - {{name}}**
+- **How.** {{text}}
+- **Why.** {{fullWhy}}
+- **Benefit.** {{fullBenefit}}
+- **Cost.** {{fullCost}}
+- **Probe.** {{fullProbe}}
+
+{{/options}}
+Evidence: {{evidence}}
+
+File: `{{file}}`
+
+</details>
 {{/inputs.qaFindings}}
 {{#inputs.qaItems.length}}
 
 **QA's questions for the owner**
 {{/inputs.qaItems.length}}
 {{#inputs.qaItems}}
-- {{id}} {{kind}}: {{text}}
 
-  | | {{#options}}{{id}} | {{/options}}
-  | --- | {{#options}}--- | {{/options}}
-  | Why | {{#options}}{{why}} | {{/options}}
-  | How | {{#options}}{{text}} | {{/options}}
-  | Benefit | {{#options}}{{benefit}} | {{/options}}
-  | Cost | {{#options}}{{cost}} | {{/options}}
-  | Probe | {{#options}}{{probe}} | {{/options}}
+#### {{id}} - {{text}} Recommended: {{recommendation}}
 
-  Recommended: {{recommendation}}
+**What goes wrong.** {{whatGoesWrong}}
+**When it happens.** {{whenItHappens}}
+**Why it matters.** {{whyItMatters}}
+**How we know.** {{howWeKnow}}
 
-  Evidence: {{evidence}}
+| | {{#options}}{{id}} - {{name}} | {{/options}}
+| --- | {{#options}}--- | {{/options}}
+| How | {{#options}}{{how}} | {{/options}}
+| Why | {{#options}}{{why}} | {{/options}}
+| Benefit | {{#options}}{{benefit}} | {{/options}}
+| Cost | {{#options}}{{cost}} | {{/options}}
+| Probe | {{#options}}{{probe}} | {{/options}}
+
+Strongest case against the recommendation: {{caseAgainst}}
+
+<details>
+<summary>Evidence for {{id}}</summary>
+
+{{#options}}
+**{{id}} - {{name}}**
+- **How.** {{text}}
+- **Why.** {{fullWhy}}
+- **Benefit.** {{fullBenefit}}
+- **Cost.** {{fullCost}}
+- **Probe.** {{fullProbe}}
+
+{{/options}}
+Evidence: {{evidence}}
+
+</details>
 {{/inputs.qaItems}}
 {{#inputs.qaChoices.length}}
 
 **Choices QA found the change made, to keep or reverse**
 {{/inputs.qaChoices.length}}
 {{#inputs.qaChoices}}
-- {{id}} choice: {{text}}
 
-  | | {{#options}}{{id}} | {{/options}}
-  | --- | {{#options}}--- | {{/options}}
-  | Why | {{#options}}{{why}} | {{/options}}
-  | How | {{#options}}{{text}} | {{/options}}
-  | Benefit | {{#options}}{{benefit}} | {{/options}}
-  | Cost | {{#options}}{{cost}} | {{/options}}
-  | Probe | {{#options}}{{probe}} | {{/options}}
+#### {{id}} - {{text}} Recommended: {{recommendation}}
 
-  Recommended: {{recommendation}}
+**What goes wrong.** {{whatGoesWrong}}
+**When it happens.** {{whenItHappens}}
+**Why it matters.** {{whyItMatters}}
+**How we know.** {{howWeKnow}}
 
-  Evidence: {{evidence}}
+| | {{#options}}{{id}} - {{name}} | {{/options}}
+| --- | {{#options}}--- | {{/options}}
+| How | {{#options}}{{how}} | {{/options}}
+| Why | {{#options}}{{why}} | {{/options}}
+| Benefit | {{#options}}{{benefit}} | {{/options}}
+| Cost | {{#options}}{{cost}} | {{/options}}
+| Probe | {{#options}}{{probe}} | {{/options}}
+
+Strongest case against the recommendation: {{caseAgainst}}
+
+<details>
+<summary>Evidence for {{id}}</summary>
+
+{{#options}}
+**{{id}} - {{name}}**
+- **How.** {{text}}
+- **Why.** {{fullWhy}}
+- **Benefit.** {{fullBenefit}}
+- **Cost.** {{fullCost}}
+- **Probe.** {{fullProbe}}
+
+{{/options}}
+Evidence: {{evidence}}
+
+</details>
 {{/inputs.qaChoices}}
 {{#inputs.settled.length}}
 

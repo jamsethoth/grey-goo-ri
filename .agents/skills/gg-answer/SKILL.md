@@ -153,8 +153,9 @@ gives one (step 3).
 Show the owner, whole, what `gg run` or `gg work resume` printed when it left the Ticket waiting at the request: the
 Flow's comments to the owner since the last Decision (the questions at `owner-questions`, the decisions batch at
 `owner-review`, after any reason a reply did not fit), then the `gg work approve` line with the outcomes the
-request takes. Keep their ids, options, recommendations and evidence, and say what each answer does (the table in step
-4).
+request takes. Keep their ids, options and recommendations, and say what each answer does (the table in step 4). Leave
+out each folded part, from `<details>` to `</details>`, but say that it holds the evidence, and show it when the owner
+asks.
 
 With no such printout in this session, run gg, which prints a waiting request again and writes nothing to GitHub:
 
