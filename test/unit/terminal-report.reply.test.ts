@@ -45,7 +45,8 @@ test("a Decision's end comment posts a reply of up to 60,000 characters whole, e
 
 test("a Decision's reply is measured against 60,000 characters after redaction (#499)", async (t) => {
   const directory = '/a/very/long/local/directory';
-  const detail = [REPLY_LABEL, ...replyLines(60).map((line) => `${directory}/${line}`)].join('\n');
+  // Raw, the label and 59 lines are 60,732 characters; redacted, 59,493.
+  const detail = [REPLY_LABEL, ...replyLines(59).map((line) => `${directory}/${line}`)].join('\n');
   const redacted = detail.replaceAll(directory, '[local]');
   assert.deepEqual([detail.length > 60_000, redacted.length <= 60_000], [true, true]);
   const body = await detailComment(t, detail, { redact: (text) => text.replaceAll(directory, '[local]') });
