@@ -38,6 +38,10 @@ you have checked what landed. Read what gg printed, and go on only where the ste
 
 ## 1. Find the request
 
+When the owner wants to change or take back an answer already given, and names the Ticket or this session has it, go
+straight to step 5's "A changed mind", with step 4's table for the outcome of a new answer. That needs neither the rest
+of this step nor step 2: gg checks the request itself.
+
 When the last `gg run` or `gg work resume` of the Ticket in this session left it waiting and printed its request, and
 `gg work approve` has refused no answer to that request, take only this step's last paragraph, then go to step 2 at
 `owner-review` or step 3 at `owner-questions`: `gg work approve` checks the labels and gg's record itself.
@@ -116,11 +120,11 @@ See first that the request still waits and that nobody has taken the Ticket or a
 gh issue view <ticket> --json labels
 ```
 
-With no `gg:await:owner-review` label, merge nothing: the request no longer waits, so skip step 1's first paragraph,
-make both of that step's reads and take the row of its table that fits. Otherwise, on a `gg:state:` label other than
-`gg:state:in-progress`, merge nothing and run no gg: a person set it, so tell the owner, and end.
+With no `gg:await:owner-review` label, merge nothing: the request no longer waits, so skip step 1's first two
+paragraphs, make both of that step's reads and take the row of its table that fits. Otherwise, on a `gg:state:` label
+other than `gg:state:in-progress`, merge nothing and run no gg: a person set it, so tell the owner, and end.
 On a Decide Label for `owner-review`, merge nothing: the answer was given, so tell the owner, and go to the gg run of
-step 5.
+step 5, or to its "A changed mind" when they want another answer or none.
 
 Merge and push:
 
@@ -171,8 +175,10 @@ When it prints no `gg work approve` line, the Ticket no longer waits for an answ
 Ticket. When the owner answered an earlier batch in this session, an item the new batch shows under the same id, in the
 same words and with the same options keeps the latest answer they gave it. That holds when gg dropped that request
 without taking the answer, as after step 2's merge or when step 6 found it retired, and when gg took the answer. An
-`accept` of the whole batch answers each of its items. An answer the owner took back (step 5, "A changed mind") is not
-carried. An item under a "Settled" heading takes no answer. Then:
+`accept` of the whole batch answers each of its items. An item under a "Settled" heading takes no answer. Once gg has
+taken an answer back (step 5, "A changed mind") and been given no new one, carry no answer from before the request it
+asks next, at `owner-questions` either, not even the new one the owner had ready: show that request whole, and wait for
+their answer to it. Otherwise:
 
 - **Some items have no answer yet:** show the request whole, say which items keep which answer, and ask only about the
   others.
@@ -254,9 +260,11 @@ node bin/gg.ts work withdraw <ticket>
 Then run gg as in step 3, which asks again, before you give it any other answer. When either command fails:
 
 - **It says what it took back:** no answer stands. Tell the owner. When it says that the Ticket changed since the
-  request, show them the new request (step 3), even when each item has its answer. When it says that GitHub still shows
-  the label, run `gg work withdraw` again. Otherwise read gg's record with step 1's command: when it is `active` with no
-  reason, run gg as in step 3, which asks again; when it is not, take the row of step 1's table that fits.
+  request, show them the new request (step 3), and wait for their answer to it. When it says that GitHub still shows
+  the label, run `gg work withdraw` again; when that refuses because the Await Label is not on the Ticket, the labels
+  are gone, so run gg as in step 3, which asks again. When it names a comment it posted, do as above for a label it
+  could not add. Otherwise read gg's record with step 1's command: when it is `active` with no reason, run gg as in
+  step 3, which asks again; when it is not, take the row of step 1's table that fits.
 - **It says that gg has taken the answer:** it is too late to change it. Tell the owner, and run gg only when they say
   so.
 - **It says that another process holds the lock:** gg may be running and take the answer. Tell the owner, and stop no run

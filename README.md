@@ -17,7 +17,11 @@ Status: under construction, and not yet usable on a real ticket.
   names. A Run reads the repository's GitHub `owner/name` and puts each ticket worktree at
   `<worktreeRoot>/<owner>/<name>/ticket-<n>`.
 - `gg work abandon <ticket>` forgets a Ticket's Execution Record and keeps its worktree and branch.
-- `plan`, `publish`, `trace` and `stats`, and `gg work`'s other verbs, are not implemented.
+- `gg work approve <ticket> <outcome>` answers a Ticket's Approval Request. Until `gg run` takes the answer, `--replace`
+  changes it and `gg work withdraw <ticket>` takes it back.
+- `gg work resume <ticket> --at <vertex>` hands a stopped Ticket back to its Flow and runs it, and
+  `gg work done <ticket>` records that a person finished it by hand.
+- `plan`, `publish`, `trace`, `stats`, `gg work list` and `gg work reset` are not implemented.
 
 ## Install
 
