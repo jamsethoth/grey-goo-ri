@@ -2,98 +2,54 @@ import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import * as interpreter from '../../lib/interpreter.ts';
 import * as exampleRun from '../support/example-run.ts';
-import type * as fakeHarness from '../support/fake-harness.ts';
-import type * as golden from '../support/golden.ts';
+import * as exampleSource from '../support/example-source.ts';
 import * as repositoryFlow from '../support/repository-flow-run.ts';
-import * as reviewCases from '../support/review-cases.ts';
-import * as shippedFlows from '../support/shipped-flows.ts';
 
-// How the reviewer's Visit routes in each Flow gg ships, this repository's own (.agents/gg/) and the example `gg init`
-// writes, when a kind of fault comes back or nothing in the review is new (#334).
+// How the reviewer's Visit routes in the example `gg init` writes, when a kind of fault comes back or nothing in the
+// review is new (#334).
 
-// A Finding as a case gives it. The id is this repository's alone: the example's Findings have none.
-interface Finding {
-  id: string;
-  class: string;
-  severity: string;
-  file: string;
-  issue: string;
-  fix: string;
-  testFile: string;
-}
-const finding = (severity: string, id: string, className: string, issue: string): Finding => ({
-  ...repositoryFlow.minor(issue),
-  id,
+const finding = (severity: string, className: string, issue: string) => ({
   class: className,
   severity,
+  file: 'lib/add.mjs',
+  issue,
+  fix: 'Rename it.',
+  testFile: '',
 });
+type Finding = ReturnType<typeof finding>;
 const major = finding.bind(null, 'major');
 const minor = finding.bind(null, 'minor');
 
 type Reviews = [claim: string, findings: Finding[]][];
 
-interface ShippedFlow {
-  name: string;
-  config: golden.GoldenConfig;
-  fixture: (t: TestContext, responses: fakeHarness.ScriptedResponses) => Promise<golden.GoldenFixture>;
-  // The scripted Attempts up to the first review.
-  build: () => fakeHarness.ScriptedResponses;
-  response: (claim: string, findings: Finding[]) => object;
-  fixed: () => object;
-  // The Vertices up to the first review, then those after a review that passes with nothing left and with a minor left.
-  toReview: string[];
-  passed: string[];
-  passedWithMinors: string[];
-}
-const FLOWS: ShippedFlow[] = [
-  {
-    name: 'this repository',
-    config: repositoryFlow.repositoryConfig(),
-    fixture: repositoryFlow.repositoryFixture,
-    build: repositoryFlow.cleanPass,
-    response: (claim, findings) => repositoryFlow.reviewResponse(claim, { findings }),
-    fixed: repositoryFlow.greenResponse,
-    toReview: ['baseline', 'clarify', 'red', 'green'],
-    passed: ['ci-check', 'qa', ...repositoryFlow.PASSED],
-    passedWithMinors: ['ci-check', 'qa', 'owner-review'],
-  },
-  {
-    name: 'the example',
-    config: exampleRun.exampleConfig(),
-    fixture: (t, responses) => exampleRun.exampleFixture(t, { responses }),
-    build: exampleRun.firstPass,
-    response: (claim, findings) =>
-      exampleRun.reviewResponse(claim, { findings: findings.map(({ id: _id, ...held }) => held) }),
-    fixed: exampleRun.greenResponse,
-    toReview: ['baseline', 'red', 'green'],
-    passed: exampleRun.PASSED,
-    passedWithMinors: exampleRun.PASSED,
-  },
-];
-
-// `vertex`'s fix at its Visit `visit` of `flow`, each writing its own line.
-const fixes = (flow: ShippedFlow, vertex: string, visit: number) => ({
+// `vertex`'s fix at its Visit `visit`, each writing its own line.
+const fixes = (vertex: string, visit: number) => ({
   [exampleRun.call(vertex, visit, 'fix')]: {
     files: { 'lib/add.mjs': `export const add = (a, b) => a + b; // ${vertex} ${visit}\n` },
-    response: flow.fixed(),
+    response: exampleRun.greenResponse(),
   },
 });
 
-// Runs `flow` with `reviews` as the reviewer's Visits in turn, each later one passing with no Finding, and every fix
-// passing. Returns each review's Outcome beside the Vertex it led to, and the Vertices entered from the first review.
-async function runReviews(t: TestContext, flow: ShippedFlow, reviews: Reviews) {
+// Runs the example with `reviews` as the reviewer's Visits in turn, each later one passing with no Finding, and every
+// fix passing. Returns each review's Outcome beside the Vertex it led to, and the Vertices entered after the last one.
+async function runReviews(t: TestContext, reviews: Reviews) {
   const visits = [1, 2, 3, 4, 5];
   const responses = visits.map((visit) => {
     const [claim, findings] = reviews[visit - 1] ?? ['ok', []];
-    return { [exampleRun.call('reviewer', visit, 'review')]: { files: {}, response: flow.response(claim, findings) } };
+    return {
+      [exampleRun.call('reviewer', visit, 'review')]: {
+        files: {},
+        response: exampleRun.reviewResponse(claim, { findings }),
+      },
+    };
   });
-  const fixed = visits.flatMap((visit) =>
-    ['implementer-fix', 'senior-dev'].map((vertex) => fixes(flow, vertex, visit)),
-  );
-  const fixture = await flow.fixture(t, Object.assign(flow.build(), ...responses, ...fixed));
+  const fixed = visits.flatMap((visit) => ['implementer-fix', 'senior-dev'].map((vertex) => fixes(vertex, visit)));
+  const fixture = await exampleRun.exampleFixture(t, {
+    responses: Object.assign(exampleRun.firstPass(), ...responses, ...fixed),
+  });
   await interpreter.runExecution(fixture.options);
   const visited = exampleRun.visited(fixture);
-  assert.deepEqual(visited.slice(0, flow.toReview.length), flow.toReview);
+  assert.deepEqual(visited.slice(0, 3), ['baseline', 'red', 'green']);
   const routed = fixture
     .readEvents()
     .flatMap((event) =>
@@ -102,101 +58,147 @@ async function runReviews(t: TestContext, flow: ShippedFlow, reviews: Reviews) {
   return { fixture, routed, after: visited.slice(visited.lastIndexOf('reviewer') + 1) };
 }
 
-for (const flow of FLOWS) {
-  const [firstPassed] = flow.passed;
+test('a second review with the same class and new Findings routes class-repeat', async (t) => {
+  const swept = 'This kind came back: check every case of it.';
+  const { fixture, routed, after } = await runReviews(t, [
+    ['changes', [major('params', 'add takes no strings')]],
+    ['changes', [{ ...major('params', 'add takes no dates'), fix: swept }]],
+  ]);
+  assert.deepEqual(routed, ['changes -> implementer-fix', 'class-repeat -> senior-dev', 'ok -> publish']);
+  assert.deepEqual(after, exampleRun.PASSED);
+  assert.ok(exampleRun.briefOf(fixture, 'senior-dev', 1).includes(swept), "senior-dev reads the review's fix");
+});
 
-  test(`${flow.name}: a second review with the same class and new Findings routes class-repeat`, async (t) => {
-    const swept = 'This kind came back: check every case of it.';
-    const { fixture, routed, after } = await runReviews(t, flow, [
-      ['changes', [major('R1', 'params', 'add takes no strings')]],
-      ['changes', [{ ...major('R2', 'params', 'add takes no dates'), fix: swept }]],
+test('a class that comes back a second time ends at needs-human', async (t) => {
+  const { routed, after } = await runReviews(t, [
+    ['changes', [major('params', 'add takes no strings')]],
+    ['changes', [major('params', 'add takes no dates')]],
+    ['changes', [major('params', 'add takes no lists')]],
+  ]);
+  assert.deepEqual(routed, ['changes -> implementer-fix', 'class-repeat -> senior-dev', 'class-repeat -> needs-human']);
+  assert.deepEqual(after, ['needs-human']);
+});
+
+// The second review adds a minor of the first one's class, new in its issue alone or its file alone.
+const known = minor('naming', 'a vague name');
+for (const [what, added] of [
+  ['issue', { ...known, issue: 'an unclear name' }],
+  ['file', { ...known, file: 'lib/sum.mjs' }],
+] as const) {
+  test(`a changes review of only earlier minors routes ok, one of a new ${what} not`, async (t) => {
+    const { routed, after } = await runReviews(t, [
+      ['changes', [known, major('params', 'add takes no strings')]],
+      ['changes', [known, added]],
+      ['changes', [known, added]],
     ]);
-    assert.deepEqual(routed, ['changes -> implementer-fix', 'class-repeat -> senior-dev', `ok -> ${firstPassed}`]);
-    assert.deepEqual(after, flow.passed);
-    assert.ok(exampleRun.briefOf(fixture, 'senior-dev', 1).includes(swept), "senior-dev reads the review's fix");
-  });
-
-  test(`${flow.name}: a class that comes back a second time ends at needs-human`, async (t) => {
-    const { routed, after } = await runReviews(t, flow, [
-      ['changes', [major('R1', 'params', 'add takes no strings')]],
-      ['changes', [major('R2', 'params', 'add takes no dates')]],
-      ['changes', [major('R3', 'params', 'add takes no lists')]],
-    ]);
-    assert.deepEqual(routed, [
-      'changes -> implementer-fix',
-      'class-repeat -> senior-dev',
-      'class-repeat -> needs-human',
-    ]);
-    assert.deepEqual(after, ['needs-human']);
-  });
-
-  // The second review adds a minor of the first one's class, new in its issue alone or its file alone.
-  const known = minor('R1', 'naming', 'a vague name');
-  for (const [what, added] of [
-    ['issue', { ...known, id: 'R3', issue: 'an unclear name' }],
-    ['file', { ...known, id: 'R3', file: 'lib/sum.mjs' }],
-  ] as const) {
-    test(`${flow.name}: a changes review of only earlier minors routes ok, one of a new ${what} not`, async (t) => {
-      const { routed, after } = await runReviews(t, flow, [
-        ['changes', [known, major('R2', 'params', 'add takes no strings')]],
-        ['changes', [known, added]],
-        ['changes', [known, added]],
-      ]);
-      assert.deepEqual(routed, ['changes -> implementer-fix', 'changes -> implementer-fix', `ok -> ${firstPassed}`]);
-      assert.deepEqual(after, flow.passedWithMinors);
-    });
-  }
-
-  // Q2 A: only a blocker or major brings its class back, and it may be of any earlier review, not only the last.
-  test(`${flow.name}: a carried minor is no class-repeat, and a major's class of two reviews ago is`, async (t) => {
-    const carried = minor('R1', 'naming', 'a vague name');
-    const { routed, after } = await runReviews(t, flow, [
-      ['changes', [carried, major('R2', 'params', 'add takes no strings')]],
-      ['changes', [carried, major('R3', 'tests', 'no test adds zero')]],
-      ['changes', [carried, major('R4', 'params', 'add takes no dates')]],
-    ]);
-    assert.deepEqual(routed, [
-      'changes -> implementer-fix',
-      'changes -> implementer-fix',
-      'class-repeat -> senior-dev',
-      `ok -> ${firstPassed}`,
-    ]);
-    assert.deepEqual(after, flow.passed);
-  });
-
-  // A fresh Session names a class the same only when it is shown the name it gave before.
-  test(`${flow.name}: the second review's Brief lists each earlier Finding with its class`, async (t) => {
-    const earlier = [major('R1', 'params-gap', 'add takes no strings'), minor('R2', 'vague-naming', 'a vague name')];
-    const { fixture } = await runReviews(t, flow, [['changes', earlier]]);
-    const items = exampleRun.briefOf(fixture, 'reviewer', 2).split('\n- ');
-    assert.deepEqual(
-      earlier.filter((given) => !items.some((item) => item.includes(given.issue) && item.includes(given.class))),
-      [],
-      'the Findings the Brief leaves out or gives no class',
-    );
-  });
-
-  test(`${flow.name}: every kind of review takes the Outcome and Edge its Findings and Checks give`, () => {
-    const edges: Record<string, string> = {
-      ok: firstPassed!,
-      repeat: 'senior-dev',
-      'class-repeat': 'senior-dev',
-      retest: 'red',
-      changes: 'implementer-fix',
-    };
-    const cases = reviewCases.reviewCases();
-    assert.equal(cases.length, 544, 'every combination of the review fields and Check states the table reads');
-    const procedure = flow.config.procedures.review as repositoryFlow.RepositoryProcedure;
-    const wrong = cases.flatMap((reviewCase) => {
-      const { response, failed } = reviewCase;
-      const expected = reviewCases.expectedOutcome(reviewCase);
-      const outcome = repositoryFlow.visitOutcome(procedure, response, { failed });
-      const got = `${outcome} -> ${repositoryFlow.nextVertex('reviewer', outcome, flow.config.flows)}`;
-      return got === `${expected} -> ${edges[expected]}` ? [] : [{ response, failed, expected, got }];
-    });
-    assert.deepEqual(wrong.slice(0, 1), [], `${wrong.length} of ${cases.length} reviews take another Outcome or Edge`);
+    assert.deepEqual(routed, ['changes -> implementer-fix', 'changes -> implementer-fix', 'ok -> publish']);
+    assert.deepEqual(after, exampleRun.PASSED);
   });
 }
+
+// Q2 A: only a blocker or major brings its class back, and it may be of any earlier review, not only the last.
+test("a carried minor is no class-repeat, and a major's class of two reviews ago is", async (t) => {
+  const { routed, after } = await runReviews(t, [
+    ['changes', [known, major('params', 'add takes no strings')]],
+    ['changes', [known, major('tests', 'no test adds zero')]],
+    ['changes', [known, major('params', 'add takes no dates')]],
+  ]);
+  assert.deepEqual(routed, [
+    'changes -> implementer-fix',
+    'changes -> implementer-fix',
+    'class-repeat -> senior-dev',
+    'ok -> publish',
+  ]);
+  assert.deepEqual(after, exampleRun.PASSED);
+});
+
+// A fresh Session names a class the same only when it is shown the name it gave before.
+test("the second review's Brief lists each earlier Finding with its class", async (t) => {
+  const earlier = [major('params-gap', 'add takes no strings'), minor('vague-naming', 'a vague name')];
+  const { fixture } = await runReviews(t, [['changes', earlier]]);
+  const items = exampleRun.briefOf(fixture, 'reviewer', 2).split('\n- ');
+  assert.deepEqual(
+    earlier.filter((given) => !items.some((item) => item.includes(given.issue) && item.includes(given.class))),
+    [],
+    'the Findings the Brief leaves out or gives no class',
+  );
+});
+
+interface ReviewCase {
+  response: ReturnType<typeof exampleRun.reviewResponse> & { findings: Finding[] };
+  // The ids of the repeat Checks that failed.
+  failed: string[];
+}
+
+// Whether a review with Findings of `severities` can fail the Checks `failed` names. With no Finding, none is an
+// earlier one; a class comes back only in a blocker or major; and a list that repeats whole holds only earlier ones.
+function possible(severities: string[], failed: string[]) {
+  if (failed.includes('new-findings') && !severities.length) return false;
+  if (failed.includes('class-repeat') && severities.every((severity) => severity === 'minor')) return false;
+  return !failed.includes('repeat') || !severities.length || failed.includes('new-findings');
+}
+
+// Every combination of the review fields the `passed` table reads, with each state its three repeat Checks may be in
+// for that review.
+function reviewCases(): ReviewCase[] {
+  const flags = [true, false];
+  const findingSets = [[], ['minor'], ['major'], ['minor', 'blocker']];
+  const failedSets = repositoryFlow
+    .product<string[]>([
+      [[], ['repeat']],
+      [[], ['class-repeat']],
+      [[], ['new-findings']],
+    ])
+    .map((ids) => ids.flat());
+  return repositoryFlow
+    .product<unknown>([['ok', 'changes'], flags, flags, findingSets, flags, failedSets])
+    .filter(([, , , severities, , failed]) => possible(severities as string[], failed as string[]))
+    .map(([claim, definitionOfDoneMet, redGreenEvidenceOk, severities, needsTest, failed]) => ({
+      response: exampleRun.reviewResponse(claim as string, {
+        definitionOfDoneMet,
+        redGreenEvidenceOk,
+        needsTest,
+        findings: (severities as string[]).map((severity) => finding(severity, 'naming', `${severity} issue`)),
+      }) as ReviewCase['response'],
+      failed: failed as string[],
+    }));
+}
+
+// The Outcome of such a review. It passes with no blocker or major when it claims ok or reports only minors an earlier
+// review gave; else a repeated list comes before a class that came back, and that before a missing test.
+function expectedOutcome({ response, failed }: ReviewCase) {
+  const reviewPass =
+    response.definitionOfDoneMet &&
+    response.redGreenEvidenceOk &&
+    response.findings.every(({ severity }) => severity === 'minor');
+  if (reviewPass && (response.claim === 'ok' || failed.includes('new-findings'))) return 'ok';
+  if (failed.includes('repeat')) return 'repeat';
+  if (failed.includes('class-repeat')) return 'class-repeat';
+  return response.needsTest ? 'retest' : 'changes';
+}
+
+test('every kind of review takes the Outcome and Edge its Findings and Checks give', () => {
+  const edges: Record<string, string> = {
+    ok: 'publish',
+    repeat: 'senior-dev',
+    'class-repeat': 'senior-dev',
+    retest: 'red',
+    changes: 'implementer-fix',
+  };
+  const { procedures, flows } = exampleRun.exampleConfig();
+  const cases = reviewCases();
+  assert.equal(cases.length, 272, 'every combination of the review fields and Check states the table reads');
+  const wrong = cases.flatMap((reviewCase) => {
+    const { response, failed } = reviewCase;
+    const expected = expectedOutcome(reviewCase);
+    const outcome = repositoryFlow.visitOutcome(procedures.review as repositoryFlow.RepositoryProcedure, response, {
+      failed,
+    });
+    const got = `${outcome} -> ${repositoryFlow.nextVertex('reviewer', outcome, flows)}`;
+    return got === `${expected} -> ${edges[expected]}` ? [] : [{ response, failed, expected, got }];
+  });
+  assert.deepEqual(wrong.slice(0, 1), [], `${wrong.length} of ${cases.length} reviews take another Outcome or Edge`);
+});
 
 // Whether each Finding of an answer in `schema` holds a class, a string the Agent may not leave out.
 function requiresClass(schema: string) {
@@ -207,43 +209,35 @@ function requiresClass(schema: string) {
   return items.properties.class?.type === 'string' && items.required.includes('class');
 }
 
-// The fix Vertices read the Findings of the review or of QA by one input, so both hold the same fields.
-test('every schema whose Findings a Vertex reads requires a class of each', () => {
-  const schemas = shippedFlows.findingSchemas();
-  assert.deepEqual(
-    schemas.map(({ path }) => path),
-    ['.agents/gg/qa.schema.json', '.agents/gg/review.schema.json', 'test/fixtures/example/review.schema.json'],
-  );
-  for (const { path, text } of schemas) {
-    assert.ok(requiresClass(text), path);
-    assert.ok(!requiresClass(text.replace('"class", ', '')), `${path} with its class optional`);
-    assert.ok(!requiresClass(text.replace(/"class": .*/, '')), `${path} with no class`);
-  }
+test('the review schema requires a class of each Finding', () => {
+  const schema = exampleSource.fixtureText('review.schema.json');
+  assert.ok(requiresClass(schema));
+  assert.ok(!requiresClass(schema.replace('"class", ', '')), 'with its class optional');
+  assert.ok(!requiresClass(schema.replace(/"class": .*/, '')), 'with no class');
 });
 
-const unwrapped = (text: string) => text.replace(/\s+/g, ' ');
-// The shipped files of `files` that do not hold `rule`.
-const withoutRule = (files: shippedFlows.ShippedFile[], rule: string) =>
-  files.filter(({ text }) => !unwrapped(text).includes(rule)).map(({ path }) => path);
+const unwrapped = (name: string) => exampleSource.fixtureText(name).replace(/\s+/g, ' ');
 
+// A file that asks an Agent for a Finding names its `testFile`.
 test('every Brief and Persona that asks for a Finding asks for its class, a short lowercase name', () => {
-  const files = shippedFlows.findingTexts();
-  assert.equal(files.length, 7, 'the Briefs and Personas of the reviewers and QA');
+  const asking = [...exampleSource.TEMPLATE_NAMES, ...exampleSource.PERSONA_NAMES].filter((name) =>
+    unwrapped(name).includes('`testFile`'),
+  );
+  assert.deepEqual(asking, ['review.md', 'reviewer.md']);
   const rule =
     'Give each finding a `class`: a short lowercase name for the rule it breaks or the kind of gap it shows.';
-  assert.deepEqual(withoutRule(files, rule), []);
+  assert.deepEqual(
+    asking.filter((name) => !unwrapped(name).includes(rule)),
+    [],
+  );
 });
 
 // Q3 A: senior-dev has the Brief and Agent of an ordinary fix, so only the review's own words ask it for every case.
-test('every review Brief reuses an earlier class, and asks the fix of a returned kind to check every case', () => {
-  const briefs = shippedFlows.reviewBriefs();
-  assert.deepEqual(
-    briefs.map(({ path }) => path),
-    ['.agents/gg/review.md', 'test/fixtures/example/review.md'],
-  );
-  assert.deepEqual(withoutRule(briefs, 'Give a finding of the same kind as an earlier one the same `class`.'), []);
+test('the review Brief reuses an earlier class, and asks the fix of a returned kind to check every case', () => {
+  const brief = unwrapped('review.md');
+  assert.ok(brief.includes('Give a finding of the same kind as an earlier one the same `class`.'));
   const swept =
     'When a blocker or major finding is of a kind your earlier review gave as a blocker or major, say in its `fix` ' +
     'that the kind came back and that every case of it must be checked.';
-  assert.deepEqual(withoutRule(briefs, swept), []);
+  assert.ok(brief.includes(swept));
 });

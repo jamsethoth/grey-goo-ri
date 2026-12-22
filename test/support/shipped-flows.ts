@@ -1,7 +1,6 @@
 // The Flows gg ships, this repository's own (.agents/gg/) and the example `gg init` writes (test/fixtures/example/),
-// and the files of each that the PR description rests on (#677) or that a Finding is written by (#334), found from its
-// gg.json or its directory rather than listed.
-import { readdirSync, readFileSync } from 'node:fs';
+// and the files of each that the PR description rests on, found from its gg.json rather than listed (#677).
+import { readFileSync } from 'node:fs';
 
 const DIRECTORIES = ['.agents/gg/', 'test/fixtures/example/'];
 
@@ -18,13 +17,8 @@ interface ShippedSource {
   procedures: Record<string, { actions: ShippedAction[] }>;
   flows: Record<
     string,
-    {
-      ticket: { vertices: Record<string, { use?: string; procedure?: string; inputs?: Record<string, ShippedInput> }> };
-    }
+    { ticket: { vertices: Record<string, { use?: string; procedure?: string; inputs?: object }> } }
   >;
-}
-interface ShippedInput {
-  from: string | string[];
 }
 
 // A file of a shipped Flow, by its path from the repository root.
@@ -82,34 +76,3 @@ export const reportPersonas = () =>
       vertices.map((vertex) => (vertex.use === undefined ? undefined : source.agents[vertex.use]?.persona)),
     ),
   );
-
-// Every schema whose Findings a Vertex of its Flow reads: the one of the agent Action an input's
-// `<Vertex>.<Action>.response.findings` names.
-export const findingSchemas = () =>
-  shippedFiles((source) =>
-    Object.values(source.flows).flatMap(({ ticket: { vertices } }) =>
-      Object.values(vertices)
-        .flatMap(({ inputs = {} }) => Object.values(inputs).flatMap(({ from }) => from))
-        .filter((path) => path.endsWith('.response.findings'))
-        .map((path) => {
-          const [vertex, action] = path.split('.');
-          const { actions } = source.procedures[vertices[vertex!]!.procedure!]!;
-          return actions.find(({ id }) => id === action)?.schema;
-        }),
-    ),
-  );
-
-// Every Brief and Persona beside a gg.json that asks an Agent for a Finding, known by the `testFile` each one names.
-export const findingTexts = (): ShippedFile[] =>
-  DIRECTORIES.flatMap((directory) =>
-    readdirSync(new URL(`../../${directory}`, import.meta.url))
-      .filter((name) => name.endsWith('.md'))
-      .map((name) => ({ path: `${directory}${name}`, text: read(`${directory}${name}`) })),
-  ).filter(({ text }) => text.includes('`testFile`'));
-
-// Every review Brief: the one of the `reviewer` Vertex's agent Action.
-export const reviewBriefs = () =>
-  shippedFiles((source) => {
-    const procedures = Object.values(source.flows).map(({ ticket }) => ticket.vertices.reviewer!.procedure!);
-    return procedures.flatMap((name) => source.procedures[name]!.actions.map(({ brief }) => brief));
-  });

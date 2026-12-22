@@ -306,9 +306,38 @@ export function agentReports() {
   });
 }
 
+// Every combination of the review fields review's passed table reads, with the repeat Check passing or failing.
+export interface ReviewCase {
+  response: ReturnType<typeof reviewResponse> & {
+    definitionOfDoneMet: boolean;
+    redGreenEvidenceOk: boolean;
+    needsTest: boolean;
+    findings: { severity: string }[];
+    forOwner: unknown[];
+  };
+  repeatPassed: boolean;
+}
+const FINDING_SETS = [[], ['minor'], ['major'], ['minor', 'blocker']];
 // Every combination of one item from each list.
 export const product = <Item>(lists: Item[][]): Item[][] =>
   lists.reduce<Item[][]>((combos, list) => combos.flatMap((combo) => list.map((item) => [...combo, item])), [[]]);
+export function reviewCases(): ReviewCase[] {
+  const flags = [true, false];
+  return product<unknown>([['ok', 'changes'], flags, flags, FINDING_SETS, flags, flags, flags]).map(
+    ([claim, definitionOfDoneMet, redGreenEvidenceOk, severities, owned, needsTest, repeatPassed]) => ({
+      response: {
+        ...reviewResponse(claim as string, {
+          findings: (severities as string[]).map((severity) => ({ ...minor(`${severity} issue`), severity })),
+          items: owned ? [forOwner('question', 'which bound?')] : [],
+        }),
+        definitionOfDoneMet,
+        redGreenEvidenceOk,
+        needsTest,
+      } as ReviewCase['response'],
+      repeatPassed: repeatPassed as boolean,
+    }),
+  );
+}
 
 // The Vertex an Outcome of `vertex` enters while its Bounds last, or undefined when it names none. The Flow is this
 // repository's unless `flows` gives another configuration's.
