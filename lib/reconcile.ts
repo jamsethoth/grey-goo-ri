@@ -5,6 +5,7 @@ import * as config from './config.ts';
 import * as record from './record.ts';
 import * as stateDatabase from './state-database/index.ts';
 import * as fallback from './fallback.ts';
+import * as holdAdvice from './hold-advice.ts';
 import * as writeAhead from './write-ahead.ts';
 import * as integrityModule from './integrity.ts';
 import * as commit from './effects/commit.ts';
@@ -279,10 +280,11 @@ export async function reconcile(options: ReconcileOptions): Promise<ReconcileRes
   if (overridden) return overridden;
   const held = configurationHold(executionRecord, flow) ?? launchHold(executionRecord, database, options.launch);
   if (held) return held;
-  const hold = (reason: string): Hold => ({
+  const hold = (reason: string, first = ''): Hold => ({
     next: 'hold',
     cursor: executionRecord.cursor,
     reason: namingInterrupted(executionRecord, reason),
+    advice: first + holdAdvice.handBack(executionRecord),
   });
   if ((await resets(executionRecord, { git, integrity, database })) === 'held') {
     // A rescue's reset is intended only once its ref holds the work.
@@ -290,6 +292,7 @@ export async function reconcile(options: ReconcileOptions): Promise<ReconcileRes
     return hold(
       'An interrupted reset did not leave the worktree clean at its baseline; nothing was discarded.' +
         (rescued ? ` Rescue Ref ${rescued.ref} keeps the work rescued before it.` : ''),
+      holdAdvice.CLEAN_FIRST,
     );
   }
   // An agent call is no Effect to look for: an open one is an Interrupted Attempt, which the interpreter recovers.
@@ -325,13 +328,14 @@ export const interruptedAttempt = (executionRecord: record.ExecutionRecord): wri
 // Interrupted Attempt gives way to its recovery once Reconciliation continues (lib/rescue.ts).
 function configurationHold(executionRecord: record.ExecutionRecord, flow: ReconciledFlow): Hold | null {
   const { vertex } = executionRecord.cursor;
-  const hold = (reason: string): Hold => ({
+  const hold = (reason: string, vertices?: Iterable<string>): Hold => ({
     next: 'hold',
     cursor: executionRecord.cursor,
     reason: namingInterrupted(executionRecord, reason),
+    advice: holdAdvice.handBack(executionRecord, vertices),
   });
   if (!(labels.END_STATES as string[]).includes(vertex) && !flow.ticket.vertices.has(vertex))
-    return hold(`The record continues at Vertex ${vertex}, which the Flow no longer has.`);
+    return hold(`The record continues at Vertex ${vertex}, which the Flow no longer has.`, flow.ticket.vertices.keys());
   // A Visit in progress runs on the Procedure it entered with, so one whose Procedure has changed is held, not resumed
   // (S6).
   const configurationSnapshot = executionRecord.configurationSnapshot;
@@ -381,5 +385,6 @@ function launchHold(
       `The Visit in progress at Vertex ${cursor.vertex} entered with Harness ${harness}'s launch profile and ` +
         'confinement as they were then, and this Run has changed them; nothing was run or discarded.',
     ),
+    advice: holdAdvice.handBack(executionRecord),
   };
 }

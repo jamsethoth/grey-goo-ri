@@ -68,6 +68,7 @@
 | `lib/visit.ts` | types only: the Visit's saved shapes (Configuration Snapshot, Vertex inputs, `VisitState`, the `Resolution` union, an Action's outputs, a History item) |
 | `lib/marker.ts` | Action Marker format and parse |
 | `lib/reconcile.ts` | Reconciliation of a record against git and GitHub at resume, and admission's load of a record or its corrupt row |
+| `lib/hold-advice.ts` | what a hold Reconciliation decides advises after its reason, for `lib/reconcile.ts` alone: the `gg work resume` command that hands the Ticket back at its cursor's Vertex, and the `gg work abandon` that forgets its position |
 | `lib/events.ts` | event schema 2 (`EVENT_SCHEMA_VERSION`, frozen in `docs/interfaces/events.md`): each Event's declaration, its builders and the Event log that appends each through `database` |
 | `lib/event-declaration.ts` | how lib/events.ts declares and checks an Event's fields: required or optional, in their saved order, and a closed Usage; only lib/events.ts imports it |
 | `lib/event-read.ts` | the event log read back: each row `lib/state-database/` reads checked against its Event's declaration, its fields gg reads and its indexed columns, a refused row an `EventCorruptError` naming it |

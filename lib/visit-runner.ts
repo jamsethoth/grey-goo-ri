@@ -328,6 +328,7 @@ function stopOf(
       ? (resolution.reason ?? resolution.output)
       : terminal.handoffNote(resolution, state.response);
   if (detail) stop.detail = detail;
+  if (resolution.row === 'decision') stop.detail = approvalAction.replyDetail(runContext.record, actionIdentity);
   if (resolution.row === 'integrity-violation')
     stop.detail = integrityComment.violationsDetail(runContext, actionIdentity, resolution.attempt);
   // A stop token's `stopped` table decided, and the token may name the template its comment renders.

@@ -389,7 +389,7 @@ test('a remote budget that runs out says so in the Terminal Reason', async (t) =
 
     assert.equal(result.fault, true, JSON.stringify(result));
     const text =
-      'A transient GitHub failure (HTTP 502) at comment persisted after 2 retries; ' +
+      'A transient GitHub failure (HTTP 502) persisted after 2 retries (Action: comment, Vertex: reviewer); ' +
       'the error is in this comment and on ticket_end.';
     assert.equal(fixture.executionRecord.terminalReason!.text, text);
     assert.ok(
@@ -418,7 +418,8 @@ test('a remote budget that runs out says so in the Terminal Reason', async (t) =
     assert.equal((runStopEvent(fixture) as events.ActionEvent | null)?.failureClass, 'auth', JSON.stringify(result));
     assert.equal(
       fixture.executionRecord.terminalReason!.text,
-      'The comment at comment failed with class auth, which stops the whole run.',
+      'A remote Action (Effect: comment, Action: comment, Vertex: reviewer) failed with class auth, which stops ' +
+        'the whole run.',
     );
     assert.ok(!fixture.logs.some((line) => /retries exhausted/.test(line)));
   });
@@ -658,7 +659,8 @@ test('a review whose Brief cannot fetch main ends at needs-human before its Agen
   assert.equal(fixture.harness.calls.length, 2, 'red and green alone');
   assert.equal(
     loadTicket(fixture).terminalReason!.text,
-    'A transient GitHub failure at review persisted after 2 retries; the error is in this comment and on ticket_end.',
+    'A transient GitHub failure persisted after 2 retries (Action: review, Vertex: reviewer); the error is in this ' +
+      'comment and on ticket_end.',
   );
 });
 
@@ -671,8 +673,8 @@ test('a ready-for-qa that cannot fetch main for its diff stats ends at needs-hum
   assert.deepEqual([...fixture.gh.labels], ['gg:state:needs-human'], 'needs-human, and not ready-for-qa');
   assert.equal(
     loadTicket(fixture).terminalReason!.text,
-    'A transient GitHub failure at ready-for-qa persisted after 2 retries; the error is in this comment and on ' +
-      'ticket_end.',
+    'A transient GitHub failure persisted after 2 retries (Terminal: ready-for-qa); the error is in this comment ' +
+      'and on ticket_end.',
   );
   assert.ok(
     !ticketComments(fixture).some((comment) => comment.body.startsWith('### gg: ready-for-qa')),

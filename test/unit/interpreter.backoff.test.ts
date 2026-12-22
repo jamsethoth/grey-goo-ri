@@ -55,6 +55,10 @@ const PUSH = keys.retryKey({ vertex: 'green', visit: 1, action: 'push', recovery
 const PR_UPSERT = keys.retryKey({ vertex: 'green', visit: 1, action: 'pr', recovery: 0 });
 const PR_READY = keys.retryKey({ vertex: 'publish', visit: 1, action: 'pr-ready', recovery: 0 });
 const RED = keys.responseKey({ vertex: 'red', visit: 1, action: 'red' });
+// A remote failure's Terminal Reason names where it failed once, each value under its term (#499).
+const PUSH_AT_GREEN = 'A remote Action (Effect: push, Action: push, Vertex: green) failed with class';
+const retriesSpent = (what: string, where: string) =>
+  `A transient ${what} persisted after 2 retries (${where}); the error is in this comment and on ticket_end.`;
 test('a transient pr-upsert failure is retried and opens one PR', async (t) => {
   const fixture = await golden.fixture(t);
   fixture.gh.fail({ matches: isPr('create'), status: 502 });
@@ -163,22 +167,19 @@ for (const [name, key, inject, text] of [
     'pr-upsert',
     PR_UPSERT,
     (fixture) => failPr(fixture, 'create', 3),
-    'A transient GitHub failure (HTTP 502) at pr persisted after 2 retries; ' +
-      'the error is in this comment and on ticket_end.',
+    retriesSpent('GitHub failure (HTTP 502)', 'Action: pr, Vertex: green'),
   ],
   [
     'pr-ready',
     PR_READY,
     (fixture) => failPr(fixture, 'ready', 3),
-    'A transient GitHub failure (HTTP 502) at pr-ready persisted after 2 retries; ' +
-      'the error is in this comment and on ticket_end.',
+    retriesSpent('GitHub failure (HTTP 502)', 'Action: pr-ready, Vertex: publish'),
   ],
   [
     'push',
     PUSH,
     (fixture) => pushThrough(fixture, () => Promise.reject(pushError())),
-    'A transient push failure (HTTP 503) at push persisted after 2 retries; ' +
-      'the error is in this comment and on ticket_end.',
+    retriesSpent('push failure (HTTP 503)', 'Action: push, Vertex: green'),
   ],
 ] as [string, string, (fixture: GoldenFixture) => unknown, string][]) {
   test(`a ${name} whose retries run out holds with the exhausted reason`, async (t) => {
@@ -205,14 +206,13 @@ for (const [name, key, inject, text] of [
     'pr-upsert',
     PR_UPSERT,
     (fixture) => crashPr(fixture, 'create'),
-    'A transient GitHub failure at pr persisted after 2 retries; ' + 'the error is in this comment and on ticket_end.',
+    retriesSpent('GitHub failure', 'Action: pr, Vertex: green'),
   ],
   [
     'pr-ready',
     PR_READY,
     (fixture) => crashPr(fixture, 'ready'),
-    'A transient GitHub failure at pr-ready persisted after 2 retries; ' +
-      'the error is in this comment and on ticket_end.',
+    retriesSpent('GitHub failure', 'Action: pr-ready, Vertex: publish'),
   ],
   [
     'push',
@@ -221,7 +221,7 @@ for (const [name, key, inject, text] of [
       pushThrough(fixture, (launch) =>
         Promise.reject(launch === 3 ? new interpreter.CrashError('crash as the push launched') : pushError()),
       ),
-    'A transient push failure at push persisted after 2 retries; ' + 'the error is in this comment and on ticket_end.',
+    retriesSpent('push failure', 'Action: push, Vertex: green'),
   ],
 ] as [string, string, (fixture: GoldenFixture) => () => number, string][]) {
   test(`a ${name} that crashes after launch spends its saved budget on resume`, async (t) => {
@@ -579,7 +579,7 @@ test('a remote auth failure stops the run and the next Execution stops before it
   const final = loadTicket(fixture);
   assert.equal(final.state, 'needs-human');
   assert.deepEqual(final.terminalReason!.rule, { table: 'fixed', row: 'run-stop' });
-  assert.equal(final.terminalReason!.text, 'The push at push failed with class auth, which stops the whole run.');
+  assert.equal(final.terminalReason!.text, `${PUSH_AT_GREEN} auth, which stops the whole run.`);
   assert.deepEqual([...fixture.gh.labels], ['gg:state:needs-human']);
 
   const next = await golden.fixture(t);
@@ -614,7 +614,7 @@ test('a remote permission failure faults only its Ticket', async (t) => {
   assert.equal(final.state, 'fault');
   assert.equal(
     final.terminalReason!.text,
-    'The push at push failed with class permission (HTTP 403), which faults only this Ticket; ' +
+    `${PUSH_AT_GREEN} permission (HTTP 403), which faults only this Ticket; ` +
       'the error is in this comment and on ticket_end.',
   );
 });
@@ -638,8 +638,8 @@ test("a remote auth failure in a Terminal's report latches the run stop and faul
   assert.deepEqual(runState.stop, { failureClass: 'auth', ticket: golden.TICKET, source: 'comment' });
   assert.equal(
     loadTicket(fixture).terminalReason!.text,
-    'The comment at end-comment failed with class auth (HTTP 401), which stops the whole run; the error is in this ' +
-      'comment and on ticket_end.',
+    'A remote Action (Effect: comment, Action: end-comment, Terminal: needs-human) failed with class auth ' +
+      '(HTTP 401), which stops the whole run; the error is in this comment and on ticket_end.',
   );
 });
 
@@ -664,10 +664,8 @@ test('a remote run stop whose own report fails becomes a fault that keeps the ru
     fixture.readEvents().some((event) => event.type === 'ticket_end'),
     'the Execution landed',
   );
-  assert.match(
-    ticketComments(fixture).at(-1)!.body,
-    /\*\*Interrupted:\*\* the needs-human Terminal, whose Terminal Reason was: The push at push failed with class auth/,
-  );
+  const interrupted = `**Interrupted:** the needs-human Terminal, whose Terminal Reason was: ${PUSH_AT_GREEN} auth`;
+  assert.ok(ticketComments(fixture).at(-1)!.body.includes(interrupted), ticketComments(fixture).at(-1)!.body);
 });
 
 test("a remote auth failure first met in a fault's report keeps the run stop on the fault", async (t) => {

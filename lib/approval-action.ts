@@ -13,6 +13,7 @@ import type * as model from './model.ts';
 import type * as record from './record.ts';
 import * as pendingReport from './pending-report.ts';
 import * as procedures from './procedures.ts';
+import type * as publicText from './public-text.ts';
 import * as render from './render.ts';
 import type { RunContext } from './run-context.ts';
 import type * as visit from './visit.ts';
@@ -225,6 +226,21 @@ function consume(
     },
   });
 }
+
+// What a Decision's end comment posts under its Terminal Reason (#499): the reply as the Decision saved it, never read
+// again from GitHub, under its actor's login when one is saved; null when the Decision has no reply.
+export function replyDetail(executionRecord: record.ExecutionRecord, actionIdentity: marker.ActionIdentity) {
+  const decision = visitScope.outputOf(executionRecord, actionIdentity)?.value.decision;
+  if (decision?.reply == null) return null;
+  return `${decision.actor ? `Reply from ${decision.actor}:` : 'Reply:'}\n${decision.reply}`;
+}
+
+// A reply is posted whole, where any other detail is cut to its last lines: up to what a GitHub comment holds beside
+// the rest of gg's. Null for a Terminal Reason no Decision decided.
+export const replyHead = (reason: record.TerminalReason | null, ticket: number): publicText.Head | null =>
+  reason?.rule?.table === 'fixed' && reason.rule.row === 'decision'
+    ? { limit: 60_000, whole: `the approver's comments on #${ticket} after gg's request hold them all` }
+    : null;
 
 function consumptionOf(
   runContext: RunContext,
