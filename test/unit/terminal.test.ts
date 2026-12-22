@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { type TestContext, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -18,11 +18,38 @@ import * as surfaceWords from '../support/surface-words.ts';
 const push = { vertex: 'green', visit: 1, action: 'push', recovery: 0 };
 const runStop = { row: 'run-stop', rule: { table: 'fixed', row: 'run-stop' }, failureClass: 'auth' };
 
-test('a run stop from a remote Action names the Action, not a harness call', () => {
-  assert.equal(
-    terminal.stopText(push, 'run-stop', { ...runStop, source: 'push' }),
-    'The push at push failed with class auth, which stops the whole run.',
+// Each identifying value is named once, under its Glossary term: the Effect, the Action, then the Vertex or Terminal.
+const REMOTE_RUN_STOPS: [string, { vertex: string; action: string | null; recovery: number }, string, string][] = [
+  ['an Action of a Vertex', push, 'push', '(Effect: push, Action: push, Vertex: green)'],
+  [
+    'a recovery pass, whose number follows the Action id',
+    { ...push, recovery: 1 },
+    'push',
+    '(Effect: push, Action: push (recovery 1), Vertex: green)',
+  ],
+  [
+    "a Terminal's reporting Action",
+    { vertex: 'needs-human', action: 'end-comment', recovery: 0 },
+    'comment',
+    '(Effect: comment, Action: end-comment, Terminal: needs-human)',
+  ],
+  ['a cursor that names no Action', { ...push, action: null }, 'push', '(Effect: push, Vertex: green)'],
+];
+
+test("a remote Action's run stop names its Effect, Action and Vertex once each, by their terms (#499)", () => {
+  assert.deepEqual(
+    REMOTE_RUN_STOPS.map(([kind, actionIdentity, source]) => [
+      kind,
+      terminal.stopText(actionIdentity, 'run-stop', { ...runStop, source }),
+    ]),
+    REMOTE_RUN_STOPS.map(([kind, , , named]) => [
+      kind,
+      `A remote Action ${named} failed with class auth, which stops the whole run.`,
+    ]),
   );
+});
+
+test("another Ticket's run stop and a Harness's keep their sentences", () => {
   assert.equal(
     terminal.stopText({ ...push, action: 'review' }, 'needs-human', {
       row: 'run-stopped',
@@ -192,27 +219,72 @@ test('an unexpected fault names the Action it stopped at and posts its error', a
   assert.equal(fakeGh.comments[0].body.split('```\ngit exploded\n```').length - 1, 1, fakeGh.comments[0].body);
 });
 
-test('a fault whose transient retries ran out says the budget ran out, with its HTTP status', async (t) => {
+// Where a fault finds the cursor, and how its sentence names that place: the Action when the cursor names one, with its
+// recovery pass, then the Vertex, or the Terminal at an end state (#499).
+const FAULT_PLACES: [string, Partial<record.Cursor>, { spent: string; final: string }][] = [
+  [
+    'an Action of a Vertex',
+    {},
+    { spent: '(Action: push, Vertex: green)', final: '(Effect: comment, Action: push, Vertex: green)' },
+  ],
+  [
+    'a recovery pass',
+    { recovery: 1 },
+    {
+      spent: '(Action: push (recovery 1), Vertex: green)',
+      final: '(Effect: comment, Action: push (recovery 1), Vertex: green)',
+    },
+  ],
+  [
+    "a Terminal's reporting Action",
+    { vertex: 'needs-human', action: 'end-comment' },
+    {
+      spent: '(Action: end-comment, Terminal: needs-human)',
+      final: '(Effect: comment, Action: end-comment, Terminal: needs-human)',
+    },
+  ],
+  ['a Vertex, at no Action', { action: null }, { spent: '(Vertex: green)', final: '(Effect: comment, Vertex: green)' }],
+  [
+    'a Terminal, at no Action',
+    { vertex: 'ready-for-qa', action: null },
+    { spent: '(Terminal: ready-for-qa)', final: '(Effect: comment, Terminal: ready-for-qa)' },
+  ],
+];
+
+// The Terminal Reason of a fault from a remote comment that failed with each of `statuses` in turn, found with the
+// cursor at `place`.
+async function faultTextAt(t: TestContext, statuses: number[], place: Partial<record.Cursor>) {
   const { context, executionRecord, fakeGh } = await support.executionContext(t);
-  fakeGh.fail({ matches: support.commentPost, status: 502 });
-  fakeGh.fail({ matches: support.commentPost, status: 502 });
-  fakeGh.fail({ matches: support.commentPost, status: 502 });
-  await terminal.fault(context, await remoteError(context));
-  assert.equal(
-    executionRecord.terminalReason?.text,
-    'A transient GitHub failure (HTTP 502) at push persisted after 2 retries; the error is in this comment and on ' +
-      'ticket_end.',
+  for (const status of statuses) fakeGh.fail({ matches: support.commentPost, status });
+  const err = await remoteError(context);
+  executionRecord.cursor = { ...executionRecord.cursor, ...place };
+  await terminal.fault(context, err);
+  return executionRecord.terminalReason?.text;
+}
+
+test('a fault whose transient retries ran out says so with its HTTP status, then names where (#499)', async (t) => {
+  const texts: [string, string | undefined][] = [];
+  for (const [kind, place] of FAULT_PLACES) texts.push([kind, await faultTextAt(t, [502, 502, 502], place)]);
+  assert.deepEqual(
+    texts,
+    FAULT_PLACES.map(([kind, , { spent }]) => [
+      kind,
+      `A transient GitHub failure (HTTP 502) persisted after 2 retries ${spent}; the error is in this comment and ` +
+        'on ticket_end.',
+    ]),
   );
 });
 
-test('a fault from a remote failure that reaches only its Ticket names the effect, class and status', async (t) => {
-  const { context, executionRecord, fakeGh } = await support.executionContext(t);
-  fakeGh.fail({ matches: support.commentPost, status: 403 });
-  await terminal.fault(context, await remoteError(context));
-  assert.equal(
-    executionRecord.terminalReason?.text,
-    'The comment at push failed with class permission (HTTP 403), which faults only this Ticket; the error is in ' +
-      'this comment and on ticket_end.',
+test('a fault from a final remote failure names its Effect, Action and Vertex once each (#499)', async (t) => {
+  const texts: [string, string | undefined][] = [];
+  for (const [kind, place] of FAULT_PLACES) texts.push([kind, await faultTextAt(t, [403], place)]);
+  assert.deepEqual(
+    texts,
+    FAULT_PLACES.map(([kind, , { final }]) => [
+      kind,
+      `A remote Action ${final} failed with class permission (HTTP 403), which faults only this Ticket; the error ` +
+        'is in this comment and on ticket_end.',
+    ]),
   );
 });
 
@@ -267,6 +339,30 @@ test('a fault that interrupts a saved Terminal stop posts its detail, fenced and
     assert.ok(body.includes(`\`\`\`\n${site} detail at [local]\n\`\`\``), `${site}: ${body}`);
     assert.ok(!body.includes(homedir()), `${site}: the detail is redacted`);
   }
+});
+
+// The limit is known from the interrupted Terminal Reason's rule, so no line of the reply is lost to the fault.
+test("a fault that interrupts a Decision's end posts its reply whole, past 3,000 characters (#499)", async (t) => {
+  const { context, executionRecord, fakeGh } = await support.executionContext(t);
+  const reply = Array.from({ length: 20 }, (_, index) => `${String(index).padStart(3, '0')} ${'x'.repeat(995)}`);
+  const detail = ['Reply from the-owner:', ...reply].join('\n');
+  executionRecord.cursor = record.terminalCursor('needs-human');
+  executionRecord.terminalReason = {
+    decidedBy: { vertex: 'approve', visit: 1, action: 'ask', recovery: 0 },
+    outcome: 'rejected',
+    rule: { table: 'fixed', row: 'decision' },
+    text: 'The Decision at approve was rejected.',
+  };
+  executionRecord.terminalStop = terminalReport.declaredStop({ outcome: 'rejected', detail });
+  await terminal.fault(context, new Error('git exploded'));
+  const body = fakeGh.comments[0]!.body;
+  assert.ok(
+    body.includes(
+      '**Interrupted:** the needs-human Terminal, whose Terminal Reason was: The Decision at approve was rejected.',
+    ),
+    body.slice(0, 400),
+  );
+  assert.ok(body.includes(`\`\`\`\n${detail}\n\`\`\``), `${body.slice(0, 400)} ... ${body.slice(-1200)}`);
 });
 
 test("another Execution's run stop is a needs-human resolution naming its class, Ticket and source", async (t) => {
@@ -327,7 +423,7 @@ test("a remote Action's run stop is decided as a run-stop Terminal with its clas
   });
   assert.equal(
     executionRecord.terminalReason?.text,
-    'The push at push failed with class auth, which stops the whole run.',
+    'A remote Action (Effect: push, Action: push, Vertex: green) failed with class auth, which stops the whole run.',
   );
   assert.equal(executionRecord.terminalStop?.outcome, 'run-stop');
   assert.equal(executionRecord.terminalStop?.failureClass, 'auth');

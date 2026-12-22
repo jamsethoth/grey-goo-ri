@@ -4,6 +4,7 @@ import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type * as events from '../../lib/events.ts';
 import * as effects from '../../lib/effects/index.ts';
+import type * as integrity from '../../lib/integrity.ts';
 import * as interpreter from '../../lib/interpreter.ts';
 import type * as model from '../../lib/model.ts';
 import * as reconcile from '../../lib/reconcile.ts';
@@ -372,6 +373,181 @@ test('a resumed Visit whose Procedure changed is held', async (t) => {
   await interpreter.runExecution({ ...fixture.options, record: executionReads.loadTicket(fixture) });
   assert.equal(executionReads.loadTicket(fixture).state, 'held');
   assert.equal(fixture.harness.calls.length, 2, 'nothing ran after the hold');
+});
+
+// What a hold Reconciliation decides advises (#499): the command that hands the Ticket back at the Vertex its cursor
+// names, and the one that forgets its position.
+const handBack = (vertex: string) =>
+  `To hand the Ticket back, run \`gg work resume ${golden.TICKET} --at ${vertex}\`, which starts a new Visit of ` +
+  `${vertex} from the branch as it is now. To forget its position instead, run \`gg work abandon ${golden.TICKET}\`.`;
+const CLEAN_FIRST = 'Commit or discard the changes in the worktree first. ';
+
+// The launch entry the Config Hash pinned for the Harness, and the one a later Run has for it.
+const PINNED_FAKE = { name: 'fake-headless', version: 1, confinement: 'none' };
+const RESET_HISTORY = { kind: 'integrity violation', text: 'The agent wrote outside its scope.' };
+const CONFLICT = 'PR #3 is not the one this Action opened.';
+
+// The branch as a person's commit leaves it: at a head no Action of gg's made.
+const movedByHand = (fixture: golden.GoldenFixture): reconcile.ReconcileGit => ({
+  ...fixture.options.deps.git,
+  headSha: async () => 'f'.repeat(40),
+});
+// An open reset intent that saved no worktree to finish from, so its reset cannot be told finished.
+const openReset = (fixture: golden.GoldenFixture, loaded: record.ExecutionRecord) =>
+  fixture.options.deps.database!.intent(loaded, golden.markerOf(loaded, 'green', 1, 'reset', 0), 'reset', {
+    baseline: fixture.base,
+    history: RESET_HISTORY,
+  });
+// The golden Flow with its green Vertex renamed in place, so the Flow has red, builder and publish.
+function greenRenamed(fixture: golden.GoldenFixture): model.ResolvedFlow {
+  const flow = structuredClone(fixture.flow);
+  flow.ticket.vertices = new Map(
+    [...flow.ticket.vertices].map(([name, vertex]) => [name === 'green' ? 'builder' : name, vertex]),
+  );
+  return flow;
+}
+
+// What a case changes of the options Reconciliation reads the record with.
+interface Arranged {
+  flow?: model.ResolvedFlow;
+  git?: reconcile.ReconcileGit;
+  integrity?: integrity.Integrity;
+  launch?: reconcile.ReconcileOptions['launch'];
+  find?: effects.FindEffect;
+}
+
+// Each hold reconcile.reconcile decides for a readable record, arranged on an Execution that crashed after green's
+// commit completed: the reason it holds with, which stays as it was, and the advice that follows it (#499).
+const HOLDS: {
+  kind: string;
+  arrange: (fixture: golden.GoldenFixture, loaded: record.ExecutionRecord) => Arranged;
+  reason: RegExp;
+  advice: string;
+}[] = [
+  {
+    kind: 'a changed Procedure',
+    arrange: (fixture) => {
+      golden.configure(fixture, (configured) => {
+        (configured.procedures.implement as unknown as { recover: { max: number } }).recover.max = 2;
+      });
+      return {};
+    },
+    reason: /entered with Procedure implement as it was then, and the configuration has changed it since/,
+    advice: handBack('green'),
+  },
+  {
+    kind: 'a changed Harness launch profile or confinement',
+    arrange: () => ({ launch: () => ({ ...PINNED_FAKE, version: 2 }) }),
+    reason: /entered with Harness fake's launch profile and confinement as they were then/,
+    advice: handBack('green'),
+  },
+  {
+    kind: 'a branch changed by hand',
+    arrange: (fixture) => ({ git: movedByHand(fixture) }),
+    reason: /so it was changed by hand; nothing was committed, pushed or discarded\.$/,
+    advice: handBack('green'),
+  },
+  {
+    kind: 'an open intent whose effect conflicts',
+    arrange: (fixture, loaded) => {
+      fixture.options.deps.database!.intent(loaded, golden.markerOf(loaded, 'green', 1, 'pr-ready', 0), 'pr-ready', {
+        number: 1,
+        sha: null,
+        tree: null,
+      });
+      return { find: async () => effects.conflicting(CONFLICT) };
+    },
+    reason: /^PR #3 is not the one this Action opened\.$/,
+    advice: handBack('green'),
+  },
+  {
+    kind: 'an open intent whose effect is not recognised',
+    arrange: (fixture, loaded) => {
+      fixture.options.deps.database!.intent(loaded, golden.markerOf(loaded, 'green', 1, 'teleport', 0), 'teleport', {
+        branch: 'ticket/8',
+        sha: 'abc',
+      });
+      return {};
+    },
+    reason: /names the effect teleport, which this gg does not recognise/,
+    advice: handBack('green'),
+  },
+  {
+    kind: 'an interrupted reset that did not leave the worktree clean',
+    arrange: (fixture, loaded) => {
+      openReset(fixture, loaded);
+      return { integrity: fixture.options.deps.integrity as integrity.Integrity };
+    },
+    reason: /^An interrupted reset did not leave the worktree clean at its baseline; nothing was discarded\.$/,
+    advice: CLEAN_FIRST + handBack('green'),
+  },
+  {
+    kind: 'a Vertex the Flow no longer has',
+    arrange: (fixture) => ({ flow: greenRenamed(fixture) }),
+    reason: /^The record continues at Vertex green, which the Flow no longer has\.$/,
+    advice:
+      `To hand the Ticket back, run \`gg work resume ${golden.TICKET} --at <vertex>\` with a Vertex the Flow has: ` +
+      `red, builder, publish. To forget its position instead, run \`gg work abandon ${golden.TICKET}\`.`,
+  },
+  {
+    kind: 'a branch changed by hand, its cursor at an end state and no Vertex',
+    arrange: (fixture, loaded) => {
+      loaded.cursor = record.terminalCursor('needs-human');
+      return { git: movedByHand(fixture) };
+    },
+    reason: /so it was changed by hand/,
+    advice: handBack('<vertex>'),
+  },
+  {
+    kind: 'an interrupted reset, its cursor at an end state and no Vertex',
+    arrange: (fixture, loaded) => {
+      loaded.cursor = record.terminalCursor('needs-human');
+      openReset(fixture, loaded);
+      return { integrity: fixture.options.deps.integrity as integrity.Integrity };
+    },
+    reason: /^An interrupted reset did not leave the worktree clean/,
+    advice: CLEAN_FIRST + handBack('<vertex>'),
+  },
+];
+
+for (const { kind, arrange, reason, advice } of HOLDS) {
+  test(`a hold for ${kind} advises the command that releases it (#499)`, async (t) => {
+    const fixture = await golden.fixture(t);
+    const { pinned } = fixture.options;
+    stateDatabase.savePinnedConfiguration(fixture.commonDir, pinned.hash, {
+      ...pinned.configuration,
+      launchProfile: { fake: PINNED_FAKE },
+    });
+    const { loaded } = await crashResume.crashed(fixture, crashResume.EFFECTS.commit.place, 'after-completion');
+    const { flow, ...changed } = arrange(fixture, loaded);
+
+    const decided = await reconcile.reconcile({ ...crashResume.reconcileOptions(fixture, loaded, flow), ...changed });
+    assert.ok(decided.next === 'hold', JSON.stringify(decided));
+    assert.match(decided.reason, reason, 'the reason sentence stays as it is');
+    assert.equal(decided.advice, advice);
+  });
+}
+
+// The advice travels in the hold's advice field, so it follows the reason and is never part of the Terminal Reason.
+test("a Reconciliation hold's comment and end line give its release command after its reason (#499)", async (t) => {
+  const fixture = await golden.fixture(t);
+  await crashResume.crashed(fixture, crashResume.EFFECTS.commit.place, 'after-completion');
+  golden.configure(fixture, (configured) => {
+    (configured.procedures.implement as unknown as { recover: { max: number } }).recover.max = 2;
+  });
+
+  const result = await interpreter.runExecution({ ...fixture.options, record: executionReads.loadTicket(fixture) });
+  assert.deepEqual([result.outcome, result.held], ['needs-human', true]);
+  const held = executionReads.loadTicket(fixture);
+  const reason = held.terminalReason!.text;
+  assert.match(reason, /the configuration has changed it since; nothing was run or discarded\.$/);
+  assert.equal(held.terminalStop?.advice, handBack('green'), 'the stop saves the advice');
+  const comment = fixture.gh.comments.at(-1)!.body;
+  assert.ok(comment.includes(`**Terminal Reason:** ${reason}\n\n${handBack('green')}\n`), comment);
+  assert.ok(
+    fixture.logs.includes(`#${golden.TICKET} needs-human: ${reason} ${handBack('green')}`),
+    fixture.logs.join('\n'),
+  );
 });
 
 // gg work resume at the held Vertex starts a new Visit there with no Action yet and keeps the saved snapshot
