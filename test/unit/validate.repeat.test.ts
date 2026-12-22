@@ -75,3 +75,23 @@ test('a repeat Check compares a list of its inputs whole, and an error refuses t
   assert.deepEqual(firedByInputs('any'), [{ at: 'procedures.compare.actions[0]', code: 'invalid-repeat-match' }]);
   assert.deepEqual(firedByInputs('all'), [{ at: 'procedures.compare.actions[0]', code: 'invalid-repeat-match' }]);
 });
+
+test('a where over a list of inputs is checked against the items its Vertex reads', () => {
+  const firedByWhere = (where: Record<string, string>) => {
+    const source = exampleSource.config();
+    const { vertices } = source.flows.default.ticket;
+    const again = { id: 'again', do: 'check', kind: 'repeat', list: 'inputs.findings', fields: ['issue'], where };
+    exampleSource.putAt(source.procedures, ['compare'], { actions: [again] });
+    exampleSource.putAt(vertices, ['compare'], {
+      procedure: 'compare',
+      inputs: { findings: { from: 'reviewer.review.response.findings' } },
+      route: { ok: 'publish' },
+    });
+    exampleSource.putAt(vertices.reviewer.route, ['ok'], 'compare');
+    return exampleSource.firedRules(exampleSource.check(source).errors);
+  };
+  const compared = 'procedures.compare.actions[0]';
+  assert.deepEqual(firedByWhere({ severity: 'major' }), []);
+  assert.deepEqual(firedByWhere({ kind: 'major' }), [{ at: compared, code: 'unknown-item-field' }]);
+  assert.deepEqual(firedByWhere({ severity: 'critical' }), [{ at: compared, code: 'condition-value-mismatch' }]);
+});

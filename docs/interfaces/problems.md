@@ -73,6 +73,7 @@ invalid-otherwise
 invalid-procedure-access
 invalid-procedure-scratch
 access-conflict
+invalid-repeat-match
 invalid-reuse
 invalid-tests-setting
 malformed-claim-token
@@ -193,6 +194,7 @@ The rule each code names, and its severity: an error unless the row says "(warni
 | `invalid-procedure-access` | a Procedure's `access` is not `read-only` |
 | `invalid-procedure-scratch` | a Procedure's `scratch` is not `true` |
 | `access-conflict` | a Vertex's Agent asks for workspace-write on a read-only Procedure: set `"access": "read-only"` on the Vertex |
+| `invalid-repeat-match` | a `repeat` Check's `match` is not `list`, `any` or `all`, or is `any` or `all` over a list of `inputs`, whose earlier values gg does not keep |
 | `invalid-reuse` | a Check's `reuse` is not `tree` |
 | `invalid-tests-setting` | `tests` is not `frozen`, `write` or `{ named }` |
 | `malformed-claim-token` | a Claim token is not of its declared shape |
@@ -448,9 +450,13 @@ condition-value-mismatch.field: unknown
 condition-value-mismatch.value?: unknown
 condition-value-mismatch.values?: list
 condition-value-mismatch.values[]: string
+condition-value-mismatch.flow?: string
+condition-value-mismatch.vertex?: string
 invalid-condition-field: object (report.ProblemParams)
 invalid-condition-field.field: unknown
 invalid-condition-field.type: unknown
+invalid-condition-field.flow?: string
+invalid-condition-field.vertex?: string
 invalid-rule-condition: object (report.ProblemParams)
 invalid-rule-condition.field: string (report.RuleField)
 invalid-rule-condition.flow?: string (report.RuleField)

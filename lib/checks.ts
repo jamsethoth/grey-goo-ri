@@ -224,13 +224,23 @@ export interface EarlierLists {
   items: Item[];
 }
 // Whether `list` repeats what earlier Visits listed, with the Findings Hash of the items of it that count.
-// Stub (#334).
 export function repeatCheck(
-  _condition: RepeatCondition,
-  _list: Item[],
-  _earlier: EarlierLists,
+  { fields, match = 'list', where = {} }: RepeatCondition,
+  list: Item[],
+  earlier: EarlierLists,
 ): { passed: boolean; findingsHash: string } {
-  return { passed: true, findingsHash: '' };
+  const counted = list.filter((item) => matches(item, where));
+  const hash = findingsHash(counted, fields);
+  // Kept apart by JSON, so a field holding the hash's separator makes no two items the same.
+  const keyOf = (item: Item) => JSON.stringify(fields.map((field) => normalise(item[field])));
+  const known = new Set(earlier.items.filter((item) => matches(item, where)).map(keyOf));
+  const isKnown = (item: Item) => known.has(keyOf(item));
+  const repeats = {
+    list: earlier.hashes.includes(hash),
+    any: counted.some(isKnown),
+    all: counted.length > 0 && counted.every(isKnown),
+  };
+  return { passed: !repeats[match], findingsHash: hash };
 }
 
 // A `response` Check's condition (R4a, P5d): all of several, a field's value, or how many items of a list match
