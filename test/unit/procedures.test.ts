@@ -29,7 +29,7 @@ test('the Check kinds and the keys each may declare', () => {
     command: ['command', 'reuse'],
     'tests-fail': ['command', 'testNames'],
     response: ['field', 'is', 'none', 'any', 'all', 'count', 'where', '<', '<=', '>', '>=', '=', 'allOf'],
-    repeat: ['list', 'fields'],
+    repeat: ['list', 'fields', 'match', 'where'],
     'items-kept': ['lists', 'settled'],
   });
 });

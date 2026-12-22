@@ -197,6 +197,156 @@ test('findings hash changes with severity', () => {
   assert.notEqual(checks.findingsHash(findingsOf('major')), checks.findingsHash(findingsOf('minor')));
 });
 
+// The `repeat` Check's comparison (#334): what this Visit lists against what earlier Visits listed. The Findings Hash
+// it gives is that of the items that count.
+const finding = (kind: string, severity: string, issue: string) => ({
+  class: kind,
+  severity,
+  file: 'lib/a.mjs',
+  issue,
+});
+const TEXT = ['file', 'severity', 'issue'];
+
+test('match any fails when one item repeats an earlier item', () => {
+  const earlier = {
+    hashes: [],
+    items: [finding('params', 'major', 'add takes no b'), finding('naming', 'major', 'x says nothing')],
+  };
+  const returning = [finding('tests', 'major', 'no test of zero'), finding('params', 'major', 'sum takes no b')];
+  assert.deepEqual(checks.repeatCheck({ fields: ['class'], match: 'any' }, returning, earlier), {
+    passed: false,
+    findingsHash: checks.findingsHash(returning, ['class']),
+  });
+  const unrelated = [finding('tests', 'major', 'no test of zero'), finding('docs', 'major', 'the README is stale')];
+  assert.deepEqual(checks.repeatCheck({ fields: ['class'], match: 'any' }, unrelated, earlier), {
+    passed: true,
+    findingsHash: checks.findingsHash(unrelated, ['class']),
+  });
+});
+
+test('match all fails only when no item is new', () => {
+  const naming = finding('naming', 'minor', 'x says nothing');
+  const spacing = finding('style', 'minor', 'two blank lines');
+  const typo = finding('docs', 'minor', 'a typo');
+  // The two known items come from different earlier Visits, and a third is not listed again.
+  const earlier = { hashes: [], items: [naming, typo, spacing] };
+  assert.deepEqual(checks.repeatCheck({ fields: TEXT, match: 'all' }, [spacing, naming], earlier), {
+    passed: false,
+    findingsHash: checks.findingsHash([spacing, naming], TEXT),
+  });
+  const withNew = [spacing, naming, finding('naming', 'minor', 'y says nothing')];
+  assert.deepEqual(checks.repeatCheck({ fields: TEXT, match: 'all' }, withNew, earlier), {
+    passed: true,
+    findingsHash: checks.findingsHash(withNew, TEXT),
+  });
+});
+
+test('match all passes an empty list', () => {
+  const earlier = { hashes: [checks.findingsHash([], TEXT)], items: [finding('naming', 'minor', 'x says nothing')] };
+  assert.deepEqual(checks.repeatCheck({ fields: TEXT, match: 'all' }, [], earlier), {
+    passed: true,
+    findingsHash: checks.findingsHash([], TEXT),
+  });
+});
+
+test('no match key keeps list matching', () => {
+  const list = [finding('naming', 'minor', 'x says nothing')];
+  const findingsHash = checks.findingsHash(list, TEXT);
+  // A recorded hash decides, whatever single items came back.
+  assert.deepEqual(checks.repeatCheck({ fields: TEXT }, list, { hashes: ['other', findingsHash], items: [] }), {
+    passed: false,
+    findingsHash,
+  });
+  assert.deepEqual(checks.repeatCheck({ fields: TEXT }, list, { hashes: ['other'], items: list }), {
+    passed: true,
+    findingsHash,
+  });
+});
+
+test('match list compares as no match key does', () => {
+  const list = [finding('naming', 'minor', 'x says nothing')];
+  const findingsHash = checks.findingsHash(list, TEXT);
+  assert.deepEqual(checks.repeatCheck({ fields: TEXT, match: 'list' }, list, { hashes: [findingsHash], items: [] }), {
+    passed: false,
+    findingsHash,
+  });
+  assert.deepEqual(checks.repeatCheck({ fields: TEXT, match: 'list' }, list, { hashes: ['other'], items: list }), {
+    passed: true,
+    findingsHash,
+  });
+});
+
+test('a repeated item is the same whatever its whitespace and line numbers', () => {
+  const list = [finding('naming', 'minor', 'x  says nothing\n at lib/a.mjs:12')];
+  const earlier = { hashes: [], items: [finding('naming', 'minor', 'x says nothing at lib/a.mjs:40')] };
+  assert.equal(checks.repeatCheck({ fields: TEXT, match: 'any' }, list, earlier).passed, false);
+  assert.equal(checks.repeatCheck({ fields: TEXT, match: 'all' }, list, earlier).passed, false);
+});
+
+test('items whose fields differ are not the same though the fields join to one text', () => {
+  const list = [{ file: 'a|b', issue: 'c' }];
+  const earlier = { hashes: [], items: [{ file: 'a', issue: 'b|c' }] };
+  assert.deepEqual(checks.repeatCheck({ fields: ['file', 'issue'], match: 'any' }, list, earlier), {
+    passed: true,
+    findingsHash: checks.findingsHash(list, ['file', 'issue']),
+  });
+});
+
+// Q2 A of #334: a minor an earlier review reported does not count as a kind of fault that came back.
+const SERIOUS = { severity: ['blocker', 'major'] };
+
+test('where leaves an item out of match any, in this list and in the earlier ones', () => {
+  const condition = { fields: ['class'], match: 'any' as const, where: SERIOUS };
+  const major = finding('params', 'major', 'add takes no b');
+  const minor = finding('naming', 'minor', 'x says nothing');
+  const other = finding('tests', 'major', 'no test of zero');
+  const passed = { passed: true, findingsHash: checks.findingsHash([other], ['class']) };
+  assert.deepEqual(
+    checks.repeatCheck(condition, [minor, other], { hashes: [], items: [major, minor] }),
+    passed,
+    'a minor carried beside a new major',
+  );
+  assert.deepEqual(
+    checks.repeatCheck(condition, [finding('naming', 'major', 'y says nothing')], { hashes: [], items: [minor] }),
+    { passed: true, findingsHash: checks.findingsHash([{ class: 'naming' }], ['class']) },
+    'a major of a kind only a minor had',
+  );
+  assert.deepEqual(
+    checks.repeatCheck(condition, [minor, finding('params', 'blocker', 'sum takes no b')], {
+      hashes: [],
+      items: [major, minor],
+    }),
+    { passed: false, findingsHash: checks.findingsHash([major], ['class']) },
+    'a blocker of a kind an earlier major had',
+  );
+});
+
+test('match all with where asks only whether the items where takes are all known', () => {
+  const condition = { fields: TEXT, match: 'all' as const, where: SERIOUS };
+  const major = finding('params', 'major', 'add takes no b');
+  const minor = finding('naming', 'minor', 'x says nothing');
+  assert.deepEqual(
+    checks.repeatCheck(condition, [major, minor], { hashes: [], items: [major] }),
+    { passed: false, findingsHash: checks.findingsHash([major], TEXT) },
+    'a new minor where leaves out',
+  );
+  assert.deepEqual(
+    checks.repeatCheck(condition, [minor], { hashes: [], items: [major, minor] }),
+    { passed: true, findingsHash: checks.findingsHash([], TEXT) },
+    'where takes no item, so the list counts as empty',
+  );
+});
+
+test('list matching with where hashes only the items where takes', () => {
+  const major = finding('params', 'major', 'add takes no b');
+  const minor = finding('naming', 'minor', 'x says nothing');
+  const findingsHash = checks.findingsHash([major], TEXT);
+  assert.deepEqual(
+    checks.repeatCheck({ fields: TEXT, where: SERIOUS }, [major, minor], { hashes: [findingsHash], items: [] }),
+    { passed: false, findingsHash },
+  );
+});
+
 const review = {
   claim: 'ok',
   summary: '',

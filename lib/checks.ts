@@ -209,6 +209,30 @@ export const findingsHash = (findings: Record<string, unknown>[], fields = ['fil
       .join('\n'),
   );
 
+type Item = Record<string, unknown>;
+// A `repeat` Check's comparison (R4c, #334): the item `fields` that make two items the same, how the lists are matched
+// (the whole list when not given), and, with `where`, which items count.
+export interface RepeatCondition {
+  fields: string[];
+  match?: procedures.RepeatMatch;
+  where?: Record<string, unknown>;
+}
+// What the Vertex's earlier Visits left to compare with: the Findings Hashes this Check recorded, and every item its
+// list held.
+export interface EarlierLists {
+  hashes: string[];
+  items: Item[];
+}
+// Whether `list` repeats what earlier Visits listed, with the Findings Hash of the items of it that count.
+// Stub (#334).
+export function repeatCheck(
+  _condition: RepeatCondition,
+  _list: Item[],
+  _earlier: EarlierLists,
+): { passed: boolean; findingsHash: string } {
+  return { passed: true, findingsHash: '' };
+}
+
 // A `response` Check's condition (R4a, P5d): all of several, a field's value, or how many items of a list match
 // `where`, as none, any, all or a count compared by one operator.
 export interface ResponseCondition extends Partial<Record<procedures.Operator, number>> {

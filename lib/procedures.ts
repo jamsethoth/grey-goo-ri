@@ -106,11 +106,15 @@ export const COMPARISONS = {
 export type Operator = keyof typeof COMPARISONS;
 export const OPERATORS = Object.keys(COMPARISONS) as Operator[];
 export const CONDITION_KEYS = ['field', 'is', 'none', 'any', 'all', 'count', 'where', ...OPERATORS];
+// How a `repeat` Check compares its list with those of the Vertex's earlier Visits (#334): the whole list, its default;
+// any one of its items; or all of them, so that none is new.
+export const REPEAT_MATCHES = ['list', 'any', 'all'] as const;
+export type RepeatMatch = (typeof REPEAT_MATCHES)[number];
 export const CHECK_KEYS = {
   command: ['command', 'reuse'],
   'tests-fail': ['command', 'testNames'],
   response: [...CONDITION_KEYS, 'allOf'],
-  repeat: ['list', 'fields'],
+  repeat: ['list', 'fields', 'match', 'where'],
   'items-kept': ['lists', 'settled'],
 };
 export type CheckKind = keyof typeof CHECK_KEYS;
