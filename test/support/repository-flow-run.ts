@@ -182,6 +182,7 @@ export const greenResponse = (
 export const reviewResponse = (claim: string, lists: batchDecisions.BatchLists = {}) =>
   exampleRun.reviewResponse(claim, batchDecisions.numbered('R', lists));
 export const minor = (issue: string) => ({
+  class: 'naming',
   severity: 'minor',
   file: 'lib/add.mjs',
   issue,

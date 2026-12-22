@@ -219,7 +219,16 @@ const findingReview = (file: string, testFile: string): fakeHarnessModule.Script
   const scripted = {
     files: {},
     response: exampleRun.reviewResponse('changes', {
-      findings: [{ severity: 'major', file, issue: 'add ignores numeric strings', fix: 'Coerce both.', testFile }],
+      findings: [
+        {
+          class: 'input-types',
+          severity: 'major',
+          file,
+          issue: 'add ignores numeric strings',
+          fix: 'Coerce both.',
+          testFile,
+        },
+      ],
     }),
   };
   return { [call('reviewer', 1, 'review')]: scripted, [call('reviewer', 1, 'review', { attempt: 2 })]: scripted };

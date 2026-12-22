@@ -47,6 +47,7 @@ const prComments = (fixture: repositoryFlow.RepositoryFixture, needle: string) =
 // The Ticket #616's DoD names: QA finds a blocker, then, once it is fixed, a minor. The fix changes the test file the
 // blocker names.
 const BLOCKER = {
+  class: 'input-types',
   severity: 'blocker',
   file: 'lib/add.mjs',
   issue: 'add joins strings',
