@@ -91,15 +91,33 @@ export const publicTail = (given: unknown, redact: Redact = publicText, limit = 
 // Where a hold's whole list is kept when its comment cuts it: the worktree, which the hold keeps (#694 Q2).
 export const IN_WORKTREE = 'git status in the worktree lists them all';
 
-// A list past DETAIL_LIMIT keeps its first whole lines, or the head of a first line too long to fit, and says how many
-// it left out and `whole` keeps them all, with room kept for that last line.
-export const listHead = (lines: string[], whole = IN_WORKTREE): string => {
+// The first whole lines that fit under `limit`, or the head of a first line too long to fit, then `left`'s line for
+// the count left out, with room kept for that last line.
+function headLines(lines: string[], limit: number, left: (more: number) => string): string {
   let kept = 0;
-  for (let size = 0; kept < lines.length && size + lines[kept]!.length + 1 <= DETAIL_LIMIT - 200; kept++)
+  for (let size = 0; kept < lines.length && size + lines[kept]!.length + 1 <= limit - 200; kept++)
     size += lines[kept]!.length + 1;
   // A first line too long to fit keeps its head, so the comment still names a surface and the start of a path (#670).
-  const shown = kept || !lines.length ? lines.slice(0, kept) : [`${lines[0]!.slice(0, DETAIL_LIMIT - 300)}...`];
+  const shown = kept || !lines.length ? lines.slice(0, kept) : [`${lines[0]!.slice(0, limit - 300)}...`];
   const more = lines.length - shown.length;
-  if (more) shown.push(`and ${more} more; ${whole}`);
+  if (more) shown.push(left(more));
   return shown.join('\n');
-};
+}
+
+// A list past DETAIL_LIMIT keeps its first whole lines, or the head of a first line too long to fit, and says how many
+// it left out and `whole` keeps them all.
+export const listHead = (lines: string[], whole = IN_WORKTREE): string =>
+  headLines(lines, DETAIL_LIMIT, (more) => `and ${more} more; ${whole}`);
+
+// A cut that keeps a text's head: the characters it may run to once redacted, and where the lines left out are kept.
+export interface Head {
+  limit: number;
+  whole: string;
+}
+
+// Text posted whole, every line, while it is within its limit once redacted; past it, its first whole lines (#499).
+export function publicHead(given: unknown, redact: Redact, { limit, whole }: Head): string {
+  const text = redact(String(given ?? ''));
+  if (text.length <= limit) return text;
+  return headLines(text.split('\n'), limit, (more) => `and ${more} more lines; ${whole}`);
+}

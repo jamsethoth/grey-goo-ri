@@ -1,5 +1,6 @@
 // A Terminal's report: its comment and label Actions, each write-ahead with its Action Event, the stop it saves
 // first, and the state and ticket_end it lands with.
+import * as approvalAction from './approval-action.ts';
 import * as attempt from './attempt.ts';
 import * as config from './config.ts';
 import * as effectErrors from './effect-errors.ts';
@@ -209,6 +210,8 @@ function commentBody(
     reason: shown!,
     marker: actionMarker,
     detail: stop?.detail,
+    // A Decision's reply keeps every line (#499), in a fault's comment too, by the reason the fault interrupted.
+    detailHead: approvalAction.replyHead(stop?.interrupted?.terminalReason ?? reason, executionRecord.ticket),
     error: stop?.error,
     interrupted: stop?.interrupted,
     redact: context.publicText,

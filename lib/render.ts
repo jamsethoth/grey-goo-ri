@@ -188,8 +188,16 @@ function fenceOf(held: string, { char, ticks }: FenceOpening): string {
   const fence = used.repeat(Math.max(ticks, ...runs));
   return `${fence}${held}${fence}`;
 }
-export const fence = (given: unknown, redact: publicText.Redact = publicText.publicText): string =>
-  fenceOf(`\n${publicText.publicTail(String(given ?? '').trim(), redact)}\n`, { char: '`', ticks: 3 });
+// Cut to its last lines, or under `head` to its first.
+export function fence(
+  given: unknown,
+  redact: publicText.Redact = publicText.publicText,
+  head?: publicText.Head | null,
+): string {
+  const text = String(given ?? '').trim();
+  const shown = head ? publicText.publicHead(text, redact, head) : publicText.publicTail(text, redact);
+  return fenceOf(`\n${shown}\n`, { char: '`', ticks: 3 });
+}
 
 // What a commit message names: the Action's kind, the Ticket, the agent's summary, and the Vertex and Agent that made
 // it.
@@ -324,6 +332,8 @@ export interface TerminalCommentFields {
   reason: { text: string };
   marker: string;
   detail?: string | null;
+  // The limit a detail posted from its head is held to, in place of the default cut to its last lines.
+  detailHead?: publicText.Head | null;
   error?: string | null;
   interrupted?: { terminal: string; terminalReason: { text: string } } | null;
   redact?: publicText.Redact;
@@ -334,6 +344,7 @@ export function terminalComment({
   reason,
   marker: actionMarker,
   detail,
+  detailHead,
   error,
   interrupted,
   redact = publicText.publicText,
@@ -341,7 +352,7 @@ export function terminalComment({
   return renderTemplate(engineTemplate('terminal.md'), {
     end: redact(end),
     reason: redact(reason.text),
-    detail: detail ? fence(detail, redact) : '',
+    detail: detail ? fence(detail, redact, detailHead) : '',
     error: error ? fence(error, redact) : '',
     interrupted: interrupted && { end: redact(interrupted.terminal), reason: redact(interrupted.terminalReason.text) },
     marker: marker.markerComment(actionMarker),
