@@ -4,6 +4,15 @@ You are on branch {{ticket.branch}}, created from {{baseBranch}}. Work only here
 
 ## Ticket
 {{ticket.body}}
+{{#inputs.answers.settled.length}}
+
+## Decided before red
+The owner answered these questions about the ticket, in their words. Build on them; they override the ticket where
+the two differ.
+{{/inputs.answers.settled.length}}
+{{#inputs.answers.settled}}
+- {{id}} - {{question}}: {{choice}} (owner: "{{answer}}")
+{{/inputs.answers.settled}}
 
 ## Declared Commands
 {{#commands}}
@@ -35,6 +44,7 @@ You are on branch {{ticket.branch}}, created from {{baseBranch}}. Work only here
 {{#inputs.findings}}
 - {{id}} {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
+  Evidence: {{evidence}}
   Options:
 {{#options}}
   - {{id}}: {{text}}
@@ -48,6 +58,7 @@ You are on branch {{ticket.branch}}, created from {{baseBranch}}. Work only here
 {{#inputs.qaFindings}}
 - {{id}} {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
+  Evidence: {{evidence}}
   Options:
 {{#options}}
   - {{id}}: {{text}}
@@ -111,9 +122,10 @@ An answer covers its item's rule, not only the places the item names: apply it t
 give in "notes" each place you changed for it. A like case in a test file the reply does not ask for or approve stays
 as it is: name it in "notes" as not yet carried out; the next review gives it to a fix under the same answer.
 Give in `settled` each finding and item above that the reply decides: as its `item`, its line above without the dash,
-then, when the reply picks one of its options, that option's id and text; and as its `answer`, the owner's words for
-it. List a minor the reply leaves as it is too, with the words that decline it, or `""` when the reply does not mention
-it. Leave out a choice or question the reply does not answer.
+then, when the reply picks one of its options, that option's id and text, copied whole and word for word from its line
+above, since later Agents build from it, or, for a minor the reply leaves as it is, those of its `leave` option; and as
+its `answer`, the owner's words for it. List a minor the reply leaves as it is too, with the words that decline it, or
+`""` when the reply does not mention it. Leave out a choice or question the reply does not answer.
 {{#inputs.settled.length}}
 Before those, restate each entry already settled as it is, once:
 {{/inputs.settled.length}}

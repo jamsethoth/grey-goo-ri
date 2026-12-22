@@ -115,28 +115,6 @@ function decisionBlocks(text: string, ...responses: Record<string, unknown>[]) {
   });
 }
 
-// #717 Done when (1): the owner compares an item's options in the table Clarify's questions use.
-test('the batch comment gives each item a table of its options, the recommended one and the evidence', async (t) => {
-  const { comment } = await runEveryList(t);
-  const items = decisionBlocks(comment, EVERY_LIST.review, EVERY_LIST.qa);
-  assert.equal(items.length, replyLists().length, 'an item in each list the Reply line renders');
-  const unshown = items.flatMap(({ id, options, recommendation, evidence, block }) =>
-    [
-      ['|', ...options.map((option) => option.id)],
-      ['| ---', ...options.map(() => '---')],
-      ['| Why', ...options.map((option) => option.why)],
-      ['| How', ...options.map((option) => option.text)],
-      ['| Benefit', ...options.map((option) => option.benefit)],
-      ['| Cost', ...options.map((option) => option.cost)],
-    ]
-      .map((cells) => `${cells.join(' | ')} |`)
-      .concat(`Recommended: ${recommendation}`, `Evidence: ${evidence}`)
-      .filter((expected) => !block.some((line) => line.trim() === expected))
-      .map((expected) => `${id}: ${expected}`),
-  );
-  assert.deepEqual(unshown, [], comment);
-});
-
 // #717 Q1 A: the owner may answer with an option's letter alone, so the step that applies it reads what it means.
 test("apply-decisions' Brief lists each batch item's options by id and text", async (t) => {
   const { fixture } = await runEveryList(t);
@@ -225,28 +203,6 @@ test("each batch list's schema requires its items' options, recommendation and e
     ].map((field) => `${schema} ${rendered} ${field}`);
   });
   assert.deepEqual(missing, []);
-});
-
-// #717 Done when (1): the schema cannot ask for two options or name them, so each prompt of an Agent that fills a list
-// does: fix and leave at least for a finding, keep and reverse for a choice, as the Reply line takes them.
-test('every Brief and Persona that fills a batch list names the options each kind of item takes', () => {
-  const prompts = [...new Set(batchSources().flatMap((source) => source.prompts))].sort();
-  const asked = ['`options`', '`why`', '`benefit`', '`cost`', '`fix` and `leave`', '`keep` and `reverse`'];
-  const unasked = prompts.flatMap((name) => {
-    const prompt = repositoryFlow.text(name).replace(/\s+/g, ' ');
-    return [
-      ...asked,
-      '`A`, `B` and on',
-      '`text` (the how: what changes)',
-      "`recommendation`, an option's id and why",
-      '`evidence` it rests on',
-      'on one line with no `|`',
-    ]
-      .filter((words) => !prompt.includes(words))
-      .map((words) => `${name}: ${words}`);
-  });
-  assert.deepEqual(prompts, ['qa-persona.md', 'qa.md', 'review.md', 'reviewer-opus.md', 'reviewer.md']);
-  assert.deepEqual(unasked, []);
 });
 
 // Every Vertex whose writing Agent reads the owner's batch decision applies it.

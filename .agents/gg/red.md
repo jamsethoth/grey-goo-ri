@@ -26,6 +26,15 @@ the two differ.
 {{#inputs.answers.settled}}
 - {{id}} - {{question}}: {{choice}} (owner: "{{answer}}")
 {{/inputs.answers.settled}}
+{{#inputs.settled.length}}
+
+## What the owner settled in a batch
+Each finding or item of the review or QA that the owner decided, with the option they picked, if any, and their words;
+`""` is a minor their reply left as it is. Build on them; they override the ticket where the two differ.
+{{/inputs.settled.length}}
+{{#inputs.settled}}
+- {{item}} (owner: "{{answer}}")
+{{/inputs.settled}}
 {{#history}}
 {{#first}}
 
@@ -45,6 +54,7 @@ The reviewer asked for a test. Its findings:
 {{#inputs.findings}}
 - {{id}} {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
+  Evidence: {{evidence}}
 {{/inputs.findings}}
 {{#inputs.previous.diagnosis}}
 

@@ -77,15 +77,66 @@ settled only when the code it names changed or the owner's answer to it was carr
 carried out is a major finding under the item's own `id`, words and `options`, with the owner's words as its `fix`.
 An owner's answer covers its item's rule wherever the change breaks it: never ask again about a rule the owner answered
 on this ticket. A new place that breaks it, one the implementer's notes leave for a later fix included, is that answer
-not carried out when the answer was to fix it, with that place's test file as its `testFile`; under any other answer it
-is settled by that answer: name the place in that item's `why` in `settled`.
+not carried out when the answer was to fix it, with that place in its `evidence` and its test file as its `testFile`;
+under any other answer it is settled by that answer: name the place in that item's `why` in `settled`.
 
-Give each minor finding, question and choice what the owner decides it from: its `options`, each with an `id`, its
-`text` (the how: what changes), `why` (how it settles the item), `benefit`, `cost` and `probe` (the command you ran, or
-the file and line you read, and what it showed); your `recommendation`, an option's id and why; and the `evidence` it
-rests on. Hold every option to the same proof, the recommended one included: an option whose claim was not run on the
-real thing says so in its `probe`. When the options are equally unproven, recommend the one that adds the least code,
-and say so in `evidence`. A minor finding's options are `fix` and `leave` at least, a choice's `keep` and `reverse`,
-and a question's `A`, `B` and on. Write each option field on one line with no `|`: the owner compares them in a table.
+Give each minor finding, question and choice what the owner decides it from. They know the project, not this ticket's
+code or history, and choose from the short fields alone; gg folds the full ones and the evidence away for whoever
+checks:
+
+- The question: a finding's `issue`, or the `text` of a question or choice, one you take from the
+  implementer's report included, one plain question on one line, with no code names.
+- Four context lines, each at most 40 words, with no code names: `whatGoesWrong`, `whenItHappens` (and whether
+  anything reaches it today), `whyItMatters` (to the owner, or to a run) and `howWeKnow` (what a run or a read showed).
+- The `options`, the recommended one first, each with an `id`, a `name` of a few words, and five fields given twice.
+  Short, as the cells of a table: `how` (what changes, enough to picture it) in at most 30 words, and `why`
+  (how it settles the item), `benefit`, `cost` and `probe` in at most 15 words each: the fact that tells this option
+  from the others. In full, for the evidence: `text` (the how: what changes), `fullWhy`, `fullBenefit` (what the owner
+  gets beyond that), `fullCost` (code and tests added, upkeep, what it rules out later, how hard it is to undo) and
+  `fullProbe` (the command you ran, or the file and line you read, and what it showed).
+- Every detail in `text`: exact words, names, edge cases and what stays as it is. The Agent that builds the chosen
+  option is given its `text`, not its `how`, and guesses what `text` leaves out.
+- Your `recommendation`, an option's `id` and name, and `caseAgainst`, the strongest case against it, in at most 40
+  words.
+- The `evidence` the recommendation rests on, with why. What the question has no room for, such as a finding's rule,
+  each place that breaks it and a failure scenario, goes here and in the `text` of every option, `leave` and `keep`
+  included: gg holds an item's question and `options` to the same words in each later round, not its `evidence`.
+
+Hold every option to the same proof, the recommended one included: an option whose claim was not run on the real thing
+says so in its `probe` and `fullProbe`. When the options are equally unproven, recommend the one that adds the least
+code, and say so in `evidence`. A minor finding's options are `fix` and `leave` at least, a choice's `keep` and
+`reverse`, and a question's `A`, `B` and on.
+Write each option field on one line with no `|`, save in a full one: the owner compares the short ones in a table.
+An example, a question with its `id`, `kind` and other options left out:
+
+```json
+{
+  "text": "Where should gg copy an Agent's answer?",
+  "whatGoesWrong": "gg saves the Agent's own answer, not a copy. If the answer changes later, gg's saved record changes with it.",
+  "whenItHappens": "Only when a Harness reuses its answers. No shipped Harness does today.",
+  "whyItMatters": "The record then shows things that never happened, and gg may refuse it and hold the Ticket for a person.",
+  "howWeKnow": "A trial Harness that changed its answers after each call changed 31 saved fields.",
+  "options": [
+    {
+      "id": "A",
+      "name": "one copy on arrival",
+      "how": "copy each answer as it arrives, before gg reads it, and drop the two copies made later",
+      "why": "fixes all five places that save an answer",
+      "benefit": "one copy to keep right, not two",
+      "cost": "estimate: about 60 lines, most of them tests",
+      "probe": "0 of 31 fields change, with a trial Harness",
+      "text": "In `agentCall`, copy the answer with `structuredClone` before anything reads it, all but its `job` handle, which cannot be copied. Remove the copies in `attempt` and `visit`. When the copy fails, end the Attempt with `The answer could not be copied.` The rule: a later change to an answer never reaches what gg has saved. The five places that save an answer: the Attempt, the Visit, the Event, the Check and the record. A failure: a Harness reuses its answer for a second call, and the first Attempt, already saved, shows the second answer.",
+      "fullWhy": "The Attempt, the Visit, the Event, the Check and the record each save the answer they were passed, and all five get it from `agentCall`.",
+      "fullBenefit": "There is one copy to keep right, not two, and a sixth place that saves an answer is covered without a change.",
+      "fullCost": "estimate: about 8 lines in `lib/` and 53 in tests, going by the two copies it replaces. Upkeep: the test's list of saved fields grows with each new one. It rules out an answer that holds a live object, such as a function, unless the copy leaves it out as it does `job`. It is easy to undo, since no saved shape changes.",
+      "fullProbe": "`node --test --test-timeout=180000 test/unit/copy-probe.test.ts`, with a trial Harness: 31 fields changed before, 0 after."
+    }
+  ],
+  "recommendation": "A, one copy on arrival",
+  "caseAgainst": "No shipped Harness reaches the fault yet, so doing nothing costs less now.",
+  "evidence": "A copy in `attempt` alone left 5 fields that change in a held run. A copy on arrival left none, so it is recommended. Each shipped Harness was read, and none reuses its answers. The rule: a later change to an answer never reaches what gg has saved. The five places that save an answer: the Attempt, the Visit, the Event, the Check and the record. A failure: a Harness reuses its answer for a second call, and the first Attempt, already saved, shows the second answer."
+}
+```
+
 A blocker or major finding goes to a fix, not to the owner: give it `[]` and `""`, unless it is an owner's answer that
 was not carried out, which keeps its `options`.

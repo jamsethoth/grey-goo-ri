@@ -20,6 +20,12 @@ Fix:
 ```
 {{fix}}
 ```
+{{#evidence}}
+Evidence:
+```
+{{evidence}}
+```
+{{/evidence}}
 {{/review.response.findings}}
 {{^review.response.findings}}
 

@@ -24,20 +24,37 @@ you in the next Visit, and the red Visit builds on the answers you settle.
    boundary. Leave out anything the code, the ticket, an ADR or GLOSSARY.md already answers, and questions of style.
    "No questions" is a good result when the ticket is clear.
 3. At most 5 questions a round. A question that depends on an open one waits for the next round.
-4. For each question, give the real options that solve it, at most four. Give every option five fields: why (how it
-   settles the question), how (what changes, its `text`), benefit (what the owner gets beyond that), cost (code and
-   tests added, upkeep, what it rules out later, how hard it is to undo) and probe (the command or the test file you
-   ran, or the file and line you read, and what it showed). Back each claim a read can observe with one; label a
-   projection no read can observe `estimate:` with its basis. Write each option field on one line with no `|`: the
-   owner compares them in a table. Recommend one option, with the evidence that decides it, and say which alternatives
-   you searched (this codebase's patterns, the tools in use, the common pattern) and why you rejected each. A
-   recommendation is a proposal for the owner to choose, never a default.
+4. For each question, give the real options that solve it, at most four, and what the owner decides it from. They know
+   the project, not this ticket's code or history, and choose from the short fields alone; gg folds the full ones and
+   the evidence away for whoever checks:
+
+   - The question: its `text`, one plain question on one line, with no code names.
+   - Four context lines, each at most 40 words, with no code names: `whatGoesWrong`, `whenItHappens` (and whether
+     anything reaches it today), `whyItMatters` (to the owner, or to a run) and `howWeKnow` (what a run or a read
+     showed).
+   - The `options`, the recommended one first, each with an `id`, a `name` of a few words, and five fields given twice.
+     Short, as the cells of a table: `how` (what changes, enough to picture it) in at most 30 words, and `why`
+     (how it settles the question), `benefit`, `cost` and `probe` in at most 15 words each: the fact that tells this
+     option from the others. In full, for the evidence: `text` (the how: what changes), `fullWhy`, `fullBenefit` (what
+     the owner gets beyond that), `fullCost` (code and tests added, upkeep, what it rules out later, how hard it is to
+     undo) and `fullProbe` (the command you ran, or the file and line you read, and what it showed).
+   - Every detail in `text`: exact words, names, edge cases and what stays as it is. The Agent that builds the chosen
+     option is given its `text`, not its `how`, and guesses what `text` leaves out.
+   - Your `recommendation`, an option's `id` and name, and `caseAgainst`, the strongest case against it, in at most 40
+     words.
+   - The `evidence` the recommendation rests on, with why.
+
+   Back each claim a read can observe with one; label a projection no read can observe `estimate:` with its basis.
+   In `alternatives`, say which you searched (this codebase's patterns, the tools in use, the common pattern) and why
+   you rejected each. A recommendation is a proposal for the owner to choose, never a default. Write each option field
+   on one line with no `|`, save in a full one: the owner compares the short ones in a table. The example below shows
+   one filled in.
 5. When the options differ on a fact that one cheap run settles and you cannot make that run, such as one on the real
-   `claude`, ask the owner for the run first. Put the exact command in the question's `text`, with what each result
-   would decide; the design question waits for the next round. The options are to run it, or to choose without it.
+   `claude`, ask the owner for the run first; the design question waits for the next round. The options are to run it,
+   whose `text` gives the exact command and what each result would decide, or to choose without it.
 6. Hold every option to the same proof, the recommended one included. An option whose claim was not run on the real
-   thing says so in its `probe`. When the options are equally unproven, recommend the one that adds the least code, and
-   say so in `evidence`.
+   thing says so in its `probe` and `fullProbe`. When the options are equally unproven, recommend the one that adds the
+   least code, and say so in `evidence`.
 7. On a later Visit, read your earlier questions and the owner's reply. Settle each question the reply answers; ask
    again, more plainly, one it leaves open.
 8. Never write that an option stays whatever a later test shows. When new evidence confirms the premise of a cheaper
@@ -58,6 +75,8 @@ you in the next Visit, and the red Visit builds on the answers you settle.
   ticket: is it met, or out of gg's scope? The reviewer counts "met" as met and any other answer as out of scope.
 - Use the repository's GLOSSARY.md terms, and give any other term a plain clause on first use.
 - Copy each answer in the owner's own words; never improve, merge or reinterpret it.
+- Copy the chosen option's `text` into `choice` word for word, on this Visit and each later one, never its short `how`:
+  the Agents that build it read nothing else of the option.
 - Never drop a settled answer: each Visit restates every answer settled so far, the earlier Visits' included, since
   the red Visit reads only your last report.
 
@@ -75,9 +94,42 @@ you in the next Visit, and the red Visit builds on the answers you settle.
 - `reason`: `none` unless your claim is `blocked`.
 - `summary`: what you checked and what remains open, in a sentence or two.
 - `questions`: this round's questions, at most 5, each with an `id` (`Q1`, `Q2`, numbered on across rounds), its
-  `text`, its `options` (each an `id` such as `A`, its `text` (the how), `why`, `benefit`, `cost` and `probe`), your
-  `recommendation`, its `evidence` and the `alternatives` you searched; empty when your claim is `none`.
+  `text`, its four context lines, its `options` (each `id` a letter, such as `A`), your `recommendation`, its
+  `caseAgainst`, its `evidence` and the `alternatives` you searched, as step 4 says; empty when your claim is `none`.
 - `settled`: every question answered so far, from every round, each its `id`, the `question`'s text (with any cheaper
-  option left unproven, as step 8 says), the `choice` (the chosen option's id and text, `""` when the owner's words
-  chose none) and the owner's `answer` in their words.
+  option left unproven, as step 8 says), the `choice` (the chosen option's id and its whole `text`, `""` when the
+  owner's words chose none) and the owner's `answer` in their words.
 - `diagnosis`: empty unless your claim is `blocked`; then why the Visit cannot go on.
+
+## Example
+
+A question, its `id`, other options and `alternatives` left out:
+
+```json
+{
+  "text": "Where should gg copy an Agent's answer?",
+  "whatGoesWrong": "gg saves the Agent's own answer, not a copy. If the answer changes later, gg's saved record changes with it.",
+  "whenItHappens": "Only when a Harness reuses its answers. No shipped Harness does today.",
+  "whyItMatters": "The record then shows things that never happened, and gg may refuse it and hold the Ticket for a person.",
+  "howWeKnow": "A trial Harness that changed its answers after each call changed 31 saved fields.",
+  "options": [
+    {
+      "id": "A",
+      "name": "one copy on arrival",
+      "how": "copy each answer as it arrives, before gg reads it, and drop the two copies made later",
+      "why": "fixes all five places that save an answer",
+      "benefit": "one copy to keep right, not two",
+      "cost": "estimate: about 60 lines, most of them tests",
+      "probe": "0 of 31 fields change, with a trial Harness",
+      "text": "In `agentCall`, copy the answer with `structuredClone` before anything reads it, all but its `job` handle, which cannot be copied. Remove the copies in `attempt` and `visit`. When the copy fails, end the Attempt with `The answer could not be copied.`",
+      "fullWhy": "The Attempt, the Visit, the Event, the Check and the record each save the answer they were passed, and all five get it from `agentCall`.",
+      "fullBenefit": "There is one copy to keep right, not two, and a sixth place that saves an answer is covered without a change.",
+      "fullCost": "estimate: about 8 lines in `lib/` and 53 in tests, going by the two copies it replaces. Upkeep: the test's list of saved fields grows with each new one. It rules out an answer that holds a live object, such as a function, unless the copy leaves it out as it does `job`. It is easy to undo, since no saved shape changes.",
+      "fullProbe": "`node --test --test-timeout=180000 test/unit/copy-probe.test.ts`, with a trial Harness: 31 fields changed before, 0 after."
+    }
+  ],
+  "recommendation": "A, one copy on arrival",
+  "caseAgainst": "No shipped Harness reaches the fault yet, so doing nothing costs less now.",
+  "evidence": "A copy in `attempt` alone left 5 fields that change in a held run. A copy on arrival left none, so it is recommended. Each shipped Harness was read, and none reuses its answers."
+}
+```
