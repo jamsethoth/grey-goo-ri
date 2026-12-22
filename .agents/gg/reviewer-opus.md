@@ -125,7 +125,7 @@ says so in its `probe` and `fullProbe`. When the options are equally unproven, r
 code, and say so in `evidence`. A minor finding's options are `fix` and `leave` at least, a choice's `keep` and
 `reverse`, and a question's `A`, `B` and on.
 Write each option field on one line with no `|`, save in a full one: the owner compares the short ones in a table.
-An example, its other options left out:
+An example, a question with its `id`, `kind` and other options left out:
 
 ```json
 {
@@ -143,7 +143,7 @@ An example, its other options left out:
       "benefit": "one copy to keep right, not two",
       "cost": "about 60 lines; one more review round",
       "probe": "0 of 31 fields change",
-      "text": "In `agentCall`, copy the answer with `structuredClone` before anything reads it, all but its `job` handle, which cannot be copied. Remove the copies in `attempt` and `visit`. When the copy fails, end the Attempt with `The answer could not be copied.` The five places that save an answer: the Attempt, the Visit, the Event, the Check and the record.",
+      "text": "In `agentCall`, copy the answer with `structuredClone` before anything reads it, all but its `job` handle, which cannot be copied. Remove the copies in `attempt` and `visit`. When the copy fails, end the Attempt with `The answer could not be copied.` The rule: a later change to an answer never reaches what gg has saved. The five places that save an answer: the Attempt, the Visit, the Event, the Check and the record. A failure: a Harness reuses its answer for a second call, and the first Attempt, already saved, shows the second answer.",
       "fullWhy": "The Attempt, the Visit, the Event, the Check and the record each save the answer they were passed, and all five get it from `agentCall`.",
       "fullBenefit": "A sixth place that saves an answer is covered without a change.",
       "fullCost": "About 8 lines in `lib/`, 53 in tests, and a review round. It is easy to undo, since no saved shape changes.",
@@ -152,7 +152,7 @@ An example, its other options left out:
   ],
   "recommendation": "A, one copy on arrival",
   "caseAgainst": "No shipped Harness reaches the fault yet, so doing nothing costs less now.",
-  "evidence": "A copy in `attempt` alone left 5 fields that change in a held run. A copy on arrival left none, so it is recommended."
+  "evidence": "A copy in `attempt` alone left 5 fields that change in a held run. A copy on arrival left none, so it is recommended. The rule: a later change to an answer never reaches what gg has saved. The five places that save an answer: the Attempt, the Visit, the Event, the Check and the record. A failure: a Harness reuses its answer for a second call, and the first Attempt, already saved, shows the second answer."
 }
 ```
 
