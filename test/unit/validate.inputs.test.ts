@@ -418,3 +418,16 @@ test('a read-only Vertex leaves no rescue', () => {
     [{ at: `${VERTICES}.senior-green.inputs.previous`, code: 'optional-input-unsure' }],
   );
 });
+
+// The reviewer is shown what it reported before, so that it names a class the same again (#334).
+test("the example's reviewer input from its own earlier Findings is accepted", () => {
+  const config = exampleSource.config();
+  const own = Object.values(config.flows.default.ticket.vertices.reviewer.inputs).filter((input) =>
+    [input.from].flat().join().includes('reviewer.review.response'),
+  );
+  assert.deepEqual(
+    own.map((input) => 'optional' in input && input.optional),
+    [true],
+  );
+  assert.deepEqual(exampleSource.check(config).errors, []);
+});

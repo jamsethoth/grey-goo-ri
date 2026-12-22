@@ -136,7 +136,7 @@ test('a QA pass goes to the batch when it or the review holds a finding or quest
       got: repositoryFlow.nextVertex(
         'qa',
         repositoryFlow.visitOutcome(procedure, qaCase.response, {
-          othersPass: qaCase.repeatPassed,
+          failed: qaCase.repeatPassed ? [] : ['repeat'],
           inputs: repositoryQa.inputsAfter(qaCase.review),
         }),
       ),

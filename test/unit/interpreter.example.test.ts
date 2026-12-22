@@ -35,6 +35,8 @@ test("golden: the example Flow's first-visit pass", async (t) => {
     advanced('reviewer', 'review'),
     advanced('reviewer', 'review-pass'),
     advanced('reviewer', 'repeat'),
+    advanced('reviewer', 'class-repeat'),
+    advanced('reviewer', 'new-findings'),
     advanced('reviewer', 'comment'),
     advanced('reviewer', 'pr'),
     golden.visitEnded('reviewer', 'publish', { rule: { table: 'passed', row: 0 } }),

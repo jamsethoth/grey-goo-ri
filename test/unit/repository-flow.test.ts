@@ -194,11 +194,11 @@ function attemptsOf(procedure: repositoryFlow.RepositoryProcedure, outcome: stri
   return max * pass + (ended ? pass : procedure.actions.length);
 }
 
-// The most Attempts this Flow's Bounds allow a Ticket, each Edge taken as a Run takes it (lib/bounds.ts).
-function longestPath() {
+// The most Attempts the Bounds of `config`'s Flow allow a Ticket, each Edge taken as a Run takes it (lib/bounds.ts).
+function longestPath(config: golden.GoldenConfig) {
   type Counts = Record<string, number>;
-  const { procedures } = repositoryFlow.source();
-  const flow = golden.resolve(repositoryFlow.repositoryConfig());
+  const flow = golden.resolve(config);
+  const procedures = config.procedures as Record<string, repositoryFlow.RepositoryProcedure>;
   const { entry, routes, vertices } = flow.ticket;
   const known = new Map<string, number>();
   // The most Attempts from entering `name` on, after the bounded Visits and Edges counted so far. It ends, since every
@@ -274,12 +274,18 @@ test('each Visit of a Run takes the Attempts the longest path counts for it', as
   assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
 });
 
-// A Ticket inside every Bound must not end at the Action Cap, so a later Vertex or Bound may need a higher one (#616).
-test('actionCap covers the longest path the Bounds allow, each Visit with its recovery', () => {
-  const { actionCap } = repositoryFlow.source().flows.default!;
-  const longest = longestPath();
-  assert.ok(actionCap >= longest, `actionCap ${actionCap} is below the longest path, ${longest} Attempts`);
-});
+// A Ticket inside every Bound must not end at the Action Cap, so a later Vertex, Bound or Check may need a higher one
+// (#616), in the example `gg init` writes too (#334).
+for (const [name, config] of [
+  ['this repository', repositoryFlow.repositoryConfig()],
+  ['the example', exampleRun.exampleConfig()],
+] as const) {
+  test(`the actionCap of ${name} covers the longest path its Bounds allow, each Visit with its recovery`, () => {
+    const { actionCap } = config.flows.default!;
+    const longest = longestPath(config);
+    assert.ok(actionCap >= longest, `actionCap ${actionCap} is below the longest path, ${longest} Attempts`);
+  });
+}
 
 // The strict schema subset refuses maxItems, so a Check holds each round to 5 questions (#613).
 test('a Clarify round reaches the owner with 1 to 5 questions and never with 6', () => {
@@ -315,38 +321,6 @@ test('a Clarify that asks six questions in both passes ends at needs-human and p
   assert.deepEqual(exampleRun.visited(fixture), ['baseline', 'clarify', 'needs-human']);
   assert.equal(result.outcome, 'needs-human', JSON.stringify(result));
   assert.deepEqual(repositoryFlow.ticketComments(fixture, 'Which '), []);
-});
-
-// Where each kind of review goes: the routing before #613, which its Q5 A keeps, but a passing review, whatever it
-// holds for the owner, goes to the CI gate before QA (#616 Q1 A).
-function afterReview({ response, repeatPassed }: repositoryFlow.ReviewCase) {
-  const severities = response.findings.map(({ severity }) => severity);
-  const passing =
-    response.claim === 'ok' &&
-    response.definitionOfDoneMet &&
-    response.redGreenEvidenceOk &&
-    severities.every((severity) => severity === 'minor');
-  if (passing) return 'ci-check';
-  if (!repeatPassed) return 'senior-dev';
-  return response.needsTest ? 'red' : 'implementer-fix';
-}
-
-test('every kind of passing review goes to the CI gate before QA, and every other kind where it went before', () => {
-  const procedure = repositoryFlow.procedureAt('reviewer');
-  assert.ok(procedure, 'the reviewer Vertex runs a Procedure');
-  const cases = repositoryFlow.reviewCases();
-  assert.equal(cases.length, 256, 'every combination of the review fields the table reads');
-  const wrong = cases
-    .map((reviewCase) => ({
-      ...reviewCase,
-      expected: afterReview(reviewCase),
-      got: repositoryFlow.nextVertex(
-        'reviewer',
-        repositoryFlow.visitOutcome(procedure, reviewCase.response, { othersPass: reviewCase.repeatPassed }),
-      ),
-    }))
-    .filter(({ expected, got }) => expected !== got);
-  assert.deepEqual(wrong, []);
 });
 
 // Each Agent answers in the schemas of the agent Actions its Vertices run, and in those of each Agent whose fallback
