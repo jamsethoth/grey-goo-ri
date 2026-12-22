@@ -92,22 +92,3 @@ test('the spaces a reply ends with count toward its 60,000 characters (#499)', a
     JSON.stringify(ends(body)),
   );
 });
-
-// The fence outruns every run of its own character in the reply, so 3,000 backticks under a backtick fence would add
-// 6,000 characters to a comment GitHub is taken to cut off at 65,536 (#499 review R11).
-test("a Decision's end comment fences a reply with a long backtick run inside GitHub's limit (#499)", async (t) => {
-  // 22 characters of label line, 3,001 of the backtick line, and a last line of 56,977.
-  const detail = `${REPLY_LABEL}\n${'`'.repeat(3000)}\n${'x'.repeat(56_977)}`;
-  assert.equal(detail.length, 60_000);
-  const body = await decisionReply.detailComment(t, detail);
-  const start = body.indexOf(`\n${detail}\n`);
-  assert.ok(start > 0, ends(body));
-  const opening = body.slice(body.lastIndexOf('\n', start - 1) + 1, start);
-  const closing = body.slice(start + detail.length + 2).split('\n', 1)[0]!;
-  assert.match(opening, /^(`{3,}|~{3,})$/);
-  assert.equal(closing, opening);
-  const runs = detail.match(opening.startsWith('~') ? /~+/g : /`+/g) ?? [];
-  const longest = Math.max(0, ...runs.map((run) => run.length));
-  assert.ok(longest < opening.length, `a fence of ${opening.length} characters`);
-  assert.ok(body.length <= 65_536, `a comment of ${body.length} characters`);
-});

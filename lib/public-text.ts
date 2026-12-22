@@ -116,13 +116,12 @@ export interface Head {
 }
 
 // Text posted whole, every line, while it is within its limit once redacted; past it, its first whole lines (#499).
-// A first line that fits is a label kept apart and counted toward the limit, so the cut is of the lines under it and
-// an over-long first line of those keeps its head.
+// The first line is the label its caller always gives (`Reply from <actor>:` or `Reply:`), kept apart and counted
+// toward the limit, so the cut is of the lines under it and an over-long first line of those keeps its head.
 export function publicHead(given: unknown, redact: Redact, { limit, whole }: Head): string {
   const text = redact(String(given ?? ''));
   if (text.length <= limit) return text;
   const left = (more: number) => `and ${more} more lines; ${whole}`;
-  const [label, ...lines] = text.split('\n') as [string, ...string[]];
-  if (!lines.length || label.length + 1 > limit - 200) return headLines([label, ...lines], limit, left);
-  return `${label}\n${headLines(lines, limit - label.length - 1, left)}`;
+  const [label, ...lines] = text.split('\n');
+  return `${label!}\n${headLines(lines, limit - label!.length - 1, left)}`;
 }

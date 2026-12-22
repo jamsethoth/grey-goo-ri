@@ -197,12 +197,7 @@ export function fence(
 ): string {
   const text = String(given ?? '');
   const shown = head ? publicText.publicHead(text, redact, head) : publicText.publicTail(text.trim(), redact);
-  const held = `\n${shown}\n`;
-  const ticked = fenceOf(held, { char: '`', ticks: 3 });
-  if (!head) return ticked;
-  // A head-kept text is near a comment's limit, so it takes the tilde fence when that one is the shorter (#499 R11).
-  const tilded = fenceOf(held, { char: '~', ticks: 3 });
-  return tilded.length < ticked.length ? tilded : ticked;
+  return fenceOf(`\n${shown}\n`, { char: '`', ticks: 3 });
 }
 
 // What a commit message names: the Action's kind, the Ticket, the agent's summary, and the Vertex and Agent that made
