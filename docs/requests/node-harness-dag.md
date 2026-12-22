@@ -252,7 +252,8 @@ Procedure name takes the same form. Admission reports a name that breaks the rul
   action the vertex `exhausted` wins; the ticket action cap exhausting goes to needs-human and wins over both; counts
   survive a restart because they live in the execution record and are checked before the action runs, so a restart at
   a boundary routes the same way. The `repeat` Check compares normalised findings with earlier reviews by the same
-  Vertex within the same execution only. One worked example with nested retries, a cap boundary
+  Vertex within the same execution only: the whole list with each earlier list, or, by its `match`, each finding with
+  every earlier one (#334). One worked example with nested retries, a cap boundary
   and a restart ships with the interpreter tests, since the validator never runs a flow.
 - Per-ticket graphs are sequential. Parallelism is across tickets only.
 - A Flow is one graph, its `ticket` section, under an `actionCap`; `gg run` runs it per ticket. A planning Flow is
@@ -314,8 +315,10 @@ Sessions never cross Vertices. gg ships no Procedure; the example `gg init` writ
   change the test files the findings name, each in its `testFile` (`""` names none, #498); the immutability
   baseline then moves to its commit, and the reviewer brief lists every test file changed since the first test commit.
 - `review`: read-only call with the diff in the brief, worktree-unchanged assertion, PR comment, a `response` Check
-  for review-pass and a `repeat` Check over normalised findings (file, severity, issue text with whitespace and line
-  numbers stripped).
+  for review-pass and three `repeat` Checks over normalised findings (whitespace and line numbers stripped): `repeat`,
+  the whole list again by file, severity and issue text; `class-repeat`, a blocker or major whose `class` an earlier
+  blocker or major had, which goes to `senior-dev` once and then to a person; and `new-findings`, nothing an earlier
+  review had not given, after which a `changes` review that passes review-pass goes on as `ok` (#334).
 - `publish`: no agent; the `test` Check, PR body re-render, and `pr-ready` on the tree that Check passed.
 - `plan`: interactive launch; exit is `gg publish`.
 
@@ -368,7 +371,7 @@ branch equal to its base is pushed and no PR is created for one (ADR 0034). Its 
 | `command` | `command`, `reuse` | a Declared Command's name; optional, `tree` reuses a pass recorded for the same tree | `evidence`, `cleanup` |
 | `tests-fail` | `command`, `testNames` | a Declared Command's name; the reference path to the test names the agent wrote | `evidence`, `cleanup` |
 | `response` | `field`, `is`, `none`, `any`, `all`, `count`, `where`, `<`, `<=`, `>`, `>=`, `=`, `allOf` | one condition: `{ field, is }`, `{ none \| any \| all: <list>, where }` or `{ count: <list>, where, <op>: <integer> }`, with `<op>` one of the comparison keys; or `allOf: [<condition>, ...]`, passing when every one holds | none |
-| `repeat` | `list`, `fields` | the reference path to a list of objects; the item fields its Findings Hash covers | `findingsHash` |
+| `repeat` | `list`, `fields`, `match`, `where` | the reference path to a list of objects; the item fields compared, which its Findings Hash covers; optional, when it fails (#334): `list` (the default), the Findings Hash equals an earlier Visit's, `any`, an item equals one an earlier Visit listed, or `all`, the list is not empty and every item does, `any` and `all` over a list of the Visit's own outputs only; optional, the field values of the items that count, here and in the earlier lists | `findingsHash` |
 | `items-kept` | `lists`, `settled` | the lists of the response whose items are held, each an object naming the list, the fields that are an item's words and, optionally, a where for the items a later response must account for; the list of the response that settles an earlier item, each by its id with why (#722) | none |
 
 A failed Check that the claimed token requires starts a recovery pass, while the Procedure's `recover` has one left,
