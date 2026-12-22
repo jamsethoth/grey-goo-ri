@@ -64,6 +64,7 @@ Each item it gave, whole. Copy or settle each one as the rules on an `id` below 
 {{#inputs.earlier.findings}}
 - {{id}} {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
+  Class: {{class}}
   Evidence: {{evidence}}
   Options: {{options}}
   Recommended: {{recommendation}}
@@ -271,6 +272,9 @@ applies and every place in the change that breaks it, not only the first. Give e
 file its fix may add to or change, or `""` when the fix needs no test change; the fix may change no other test file. A
 rule broken in several test files is one finding per test file, each naming the rule, its places in that file and the
 other findings' ids.
+Give each finding a `class`: a short lowercase name for the rule it breaks or the kind of gap it shows. Give a
+finding of the same kind as an earlier one the same `class`. When a blocker or major finding is of a kind your earlier
+review gave as a blocker or major, say in its `fix` that the kind came back and that every case of it must be checked.
 Never ask in a finding to rename or split a test file: add it to `forOwner`, with each path, for the owner to approve.
 If the review cannot go on, claim blocked and say why in "diagnosis", with reason misscoped when the ticket itself is
 wrong or contradictory, or needs-input or environment when something outside the ticket is missing.

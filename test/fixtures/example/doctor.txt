@@ -115,20 +115,23 @@ vertex reviewer
   agent: reviewer (harness fake)
   access: read-only (capped by the Procedure)
   tests: frozen
-  checks: review-pass (response), repeat (repeat)
+  checks: review-pass (response), repeat (repeat), class-repeat (repeat), new-findings (repeat)
   claimTokens: ok requires none, changes requires none, blocked stops
   passed:
     1. claim = ok and check.review-pass = passed -> ok
-    2. check.repeat = failed -> repeat
-    3. response.needsTest = true -> retest
+    2. claim = changes and check.review-pass = passed and check.new-findings = failed -> ok
+    3. check.repeat = failed -> repeat
+    4. check.class-repeat = failed -> class-repeat
+    5. response.needsTest = true -> retest
   failed: none
   stopped:
     1. response.reason = misscoped -> misscoped
   otherwise: changes
-  outcomes: ok, repeat, retest, changes, misscoped, blocked, harness-timeout, harness-transient, harness-unparsed, harness-handoff, nothing-to-publish
+  outcomes: ok, repeat, class-repeat, retest, changes, misscoped, blocked, harness-timeout, harness-transient, harness-unparsed, harness-handoff, nothing-to-publish
   routes:
     ok -> publish
     repeat -> senior-dev (max 1, exhausted end needs-human)
+    class-repeat -> senior-dev (max 1, exhausted end needs-human)
     retest -> red (max 2, exhausted senior-red)
     changes -> implementer-fix (max 2, exhausted senior-dev)
     misscoped -> end needs-replan (Flow routes)
@@ -143,6 +146,7 @@ vertex reviewer
     red <- red.red-check.evidence | senior-red.red-check.evidence (optional)
     redReport <- red.red.response | senior-red.red.response
     green <- green.test.evidence | senior-green.test.evidence | implementer-fix.test.evidence | senior-dev.test.evidence
+    earlier <- reviewer.review.response.findings (optional)
 
 vertex senior-red
   procedure: tests-fail
@@ -256,6 +260,7 @@ vertex publish
     redReport <- red.red.response | senior-red.red.response
     green <- green.test.evidence | senior-green.test.evidence | implementer-fix.test.evidence | senior-dev.test.evidence
 
-warning: procedures.review.passed: rule table review.passed: row 2 (check.repeat = failed) is partly taken by row 1 (claim = ok and check.review-pass = passed), for example {"claim":"ok","check":{"review-pass":"passed","repeat":"failed"},"response":{"needsTest":true}} [overlapping-rows]
-warning: procedures.review.passed: rule table review.passed: row 3 (response.needsTest = true) is partly taken by row 1 (claim = ok and check.review-pass = passed), row 2 (check.repeat = failed), for example {"claim":"ok","check":{"review-pass":"passed","repeat":"passed"},"response":{"needsTest":true}} [overlapping-rows]
-0 errors, 2 warnings
+warning: procedures.review.passed: rule table review.passed: row 3 (check.repeat = failed) is partly taken by row 1 (claim = ok and check.review-pass = passed), row 2 (claim = changes and check.review-pass = passed and check.new-findings = failed), for example {"claim":"ok","check":{"review-pass":"passed","new-findings":"passed","repeat":"failed","class-repeat":"passed"},"response":{"needsTest":true}} [overlapping-rows]
+warning: procedures.review.passed: rule table review.passed: row 4 (check.class-repeat = failed) is partly taken by row 1 (claim = ok and check.review-pass = passed), row 2 (claim = changes and check.review-pass = passed and check.new-findings = failed), row 3 (check.repeat = failed), for example {"claim":"ok","check":{"review-pass":"passed","new-findings":"passed","repeat":"passed","class-repeat":"failed"},"response":{"needsTest":true}} [overlapping-rows]
+warning: procedures.review.passed: rule table review.passed: row 5 (response.needsTest = true) is partly taken by row 1 (claim = ok and check.review-pass = passed), row 2 (claim = changes and check.review-pass = passed and check.new-findings = failed), row 3 (check.repeat = failed), row 4 (check.class-repeat = failed), for example {"claim":"ok","check":{"review-pass":"passed","new-findings":"passed","repeat":"passed","class-repeat":"passed"},"response":{"needsTest":true}} [overlapping-rows]
+0 errors, 3 warnings

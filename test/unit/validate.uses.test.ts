@@ -18,7 +18,7 @@ const FILE_SITES: Record<string, (source: exampleSource.Source) => void> = {
   'action.brief on an agent Action': (source) => (source.procedures['tests-fail'].actions[0].brief = PROBE),
   'action.schema on an agent Action': (source) => (source.procedures['tests-fail'].actions[0].schema = PROBE_SCHEMA),
   'action.body on a pr-upsert Action': (source) => (source.procedures.publish.actions[1].body = PROBE),
-  'action.body on a comment Action': (source) => (source.procedures.review.actions[3].body = PROBE),
+  'action.body on a comment Action': (source) => (source.procedures.review.actions[5].body = PROBE),
   'action.recoverBrief on a check Action': (source) =>
     (source.procedures['tests-fail'].actions[1].recoverBrief = PROBE),
   'recover.brief': (source) => (source.procedures['tests-fail'].recover.brief = PROBE),

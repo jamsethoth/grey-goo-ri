@@ -43,4 +43,5 @@ major findings, the definition of done is met and the TDD evidence holds; otherw
   Its `testFile` names the one test file its fix may add to or change, such as the test that should
   catch the problem; `""` when the fix needs no test change. The fix may change no other test file. Never ask in a
   finding to rename or split a test file: name it in `summary`, with each path, for the person who merges.
+  Give each finding a `class`: a short lowercase name for the rule it breaks or the kind of gap it shows.
 - `diagnosis`: empty unless your claim is `blocked`; then why the review cannot go on.

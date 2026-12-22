@@ -277,7 +277,7 @@ const LEFT_OUT_KEYS: [string, (config: exampleSource.Source) => void, report.Pro
     },
     [
       {
-        at: 'procedures.review.actions[3]',
+        at: 'procedures.review.actions[5]',
         code: LEFT_OUT,
         message: 'target must be pr or ticket',
         params: { key: 'target' },

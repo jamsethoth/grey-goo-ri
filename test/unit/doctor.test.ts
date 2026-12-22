@@ -206,7 +206,7 @@ test('gg doctor exits non-zero on an error', async () => {
   assert.ok(
     text.endsWith(
       '\nerror: flows.default.ticket.vertices.red: procedure "red" is not declared [undeclared-procedure]\n' +
-        '1 error, 2 warnings\n',
+        '1 error, 3 warnings\n',
     ),
     text,
   );
@@ -236,7 +236,7 @@ test("gg doctor reports an Agent's access outside the Permission Intents at agen
   assert.ok(
     text.endsWith(
       '\nerror: agents.implementer.access: access "read-write" is not a Permission Intent: read-only or ' +
-        'workspace-write [unknown-permission-intent]\n1 error, 2 warnings\n',
+        'workspace-write [unknown-permission-intent]\n1 error, 3 warnings\n',
     ),
     text,
   );
@@ -458,6 +458,8 @@ test("the example declares its Procedures in the validator's shape", () => {
     'review:agent',
     'review-pass:check',
     'repeat:check',
+    'class-repeat:check',
+    'new-findings:check',
     'comment:comment',
     'pr:pr-upsert',
   ]);
@@ -473,7 +475,7 @@ test('every template the example writes names only declared inputs at every Vert
   assert.deepEqual(errors, []);
   assert.deepEqual(
     warnings.map((warning) => `${warning.at} ${warning.code}`),
-    ['procedures.review.passed overlapping-rows', 'procedures.review.passed overlapping-rows'],
+    Array(3).fill('procedures.review.passed overlapping-rows'),
   );
 });
 
@@ -614,7 +616,7 @@ test('gg doctor reads no labels when it cannot read the owner/name', async () =>
     /\nerror: cannot read the GitHub owner\/name of \/repo: no git remotes found .*\[repository-unread\]\n/,
   );
   assert.ok(!text.includes('[repository-labels-'), text);
-  assert.ok(text.endsWith('\n1 error, 3 warnings\n'), text);
+  assert.ok(text.endsWith('\n1 error, 4 warnings\n'), text);
 });
 
 // Owner D5 B: doctor reads the owner/name beside the configuration's own errors, which gg run reports first.
@@ -669,8 +671,8 @@ const SHOWN_KEYS = [
   ['procedures', 'implement', 'claimTokens', 'ok', 'requires', 0],
   ['flows', 'default', 'ticket', 'routes', 'misscoped', 'end'],
   ['procedures', 'review', 'passed', 0, 'outcome'],
-  ['procedures', 'review', 'passed', 1, 'when', 'check.repeat'],
-  ['procedures', 'review', 'passed', 3, 'when', 'response.count', '>'],
+  ['procedures', 'review', 'passed', 2, 'when', 'check.repeat'],
+  ['procedures', 'review', 'passed', 5, 'when', 'response.count', '>'],
   ['labelPrefix'],
 ];
 type KeyPath = (string | number)[];
@@ -708,8 +710,8 @@ for (const shown of ['{}', '[]']) {
       `\n  claimTokens: ok requires ${shown}, blocked stops\n`,
       `\n  routes: misscoped -> end ${shown}, nothing-to-publish -> end needs-human, * -> end needs-human\n`,
       `\n    1. claim = ok and check.review-pass = passed -> ${shown}\n`,
-      `\n    2. check.repeat = ${shown} -> repeat\n`,
-      `\n    4. response.count > ${shown} -> retest\n`,
+      `\n    3. check.repeat = ${shown} -> repeat\n`,
+      `\n    6. response.count > ${shown} -> retest\n`,
       `\n  approval labels: ${['await:approve', 'decide:approve:approved', 'decide:approve:rejected']
         .map((label) => `${shown}:${label}`)
         .join(', ')}\n`,
