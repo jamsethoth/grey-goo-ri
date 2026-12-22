@@ -20,7 +20,7 @@ type Finding = ReturnType<typeof finding>;
 const major = finding.bind(null, 'major');
 const minor = finding.bind(null, 'minor');
 
-type Reviews = [claim: string, findings: Finding[]][];
+type Reviews = [claim: string, findings: Finding[], needsTest?: boolean][];
 
 // `vertex`'s fix at its Visit `visit`, each writing its own line.
 const fixes = (vertex: string, visit: number) => ({
@@ -30,22 +30,39 @@ const fixes = (vertex: string, visit: number) => ({
   },
 });
 
+// The red and green Visits `visit` that a review's request for a test leads to. green passes every test red has added.
+const retests = (visit: number) => {
+  const added = Array.from({ length: visit - 1 }, (_, index) => `case-${index + 2}`);
+  const name = `case-${visit}`;
+  return {
+    [exampleRun.call('red', visit, 'red')]: {
+      files: { [`test/${name}.test.mjs`]: exampleRun.requires('lib/add.mjs', name) },
+      response: exampleRun.redResponse([name]),
+    },
+    [exampleRun.call('green', visit, 'green')]: {
+      files: { 'lib/add.mjs': `export const add = (a, b) => a + b; // ${added.join(' ')}\n` },
+      response: exampleRun.greenResponse(),
+    },
+  };
+};
+
 // Runs the example with `reviews` as the reviewer's Visits in turn, each later one passing with no Finding, and every
-// fix passing. Returns each review's Outcome beside the Vertex it led to, and the Vertices entered after the last one.
+// fix and added test passing. Returns each review's Outcome beside the Vertex it led to, and the Vertices entered after
+// the last one.
 async function runReviews(t: TestContext, reviews: Reviews) {
   const visits = [1, 2, 3, 4, 5];
   const responses = visits.map((visit) => {
-    const [claim, findings] = reviews[visit - 1] ?? ['ok', []];
+    const [claim, findings, needsTest = false] = reviews[visit - 1] ?? ['ok', []];
     return {
       [exampleRun.call('reviewer', visit, 'review')]: {
         files: {},
-        response: exampleRun.reviewResponse(claim, { findings }),
+        response: exampleRun.reviewResponse(claim, { findings, needsTest }),
       },
     };
   });
   const fixed = visits.flatMap((visit) => ['implementer-fix', 'senior-dev'].map((vertex) => fixes(vertex, visit)));
   const fixture = await exampleRun.exampleFixture(t, {
-    responses: Object.assign(exampleRun.firstPass(), ...responses, ...fixed),
+    responses: Object.assign(exampleRun.firstPass(), ...responses, ...fixed, ...visits.slice(1).map(retests)),
   });
   await interpreter.runExecution(fixture.options);
   const visited = exampleRun.visited(fixture);
@@ -95,6 +112,17 @@ for (const [what, added] of [
     assert.deepEqual(after, exampleRun.PASSED);
   });
 }
+
+// The second review asks for the first time, and the third repeats the second whole.
+test('a changes review of only earlier minors goes to red each time it asks for a test', async (t) => {
+  const { routed, after } = await runReviews(t, [
+    ['changes', [known, major('params', 'add takes no strings')]],
+    ['changes', [known], true],
+    ['changes', [known], true],
+  ]);
+  assert.deepEqual(routed, ['changes -> implementer-fix', 'retest -> red', 'retest -> red', 'ok -> publish']);
+  assert.deepEqual(after, exampleRun.PASSED);
+});
 
 // Q2 A: only a blocker or major brings its class back, and it may be of any earlier review, not only the last.
 test("a carried minor is no class-repeat, and a major's class of two reviews ago is", async (t) => {
@@ -164,14 +192,16 @@ function reviewCases(): ReviewCase[] {
     }));
 }
 
-// The Outcome of such a review. It passes with no blocker or major when it claims ok or reports only minors an earlier
-// review gave; else a repeated list comes before a class that came back, and that before a missing test.
+// The Outcome of such a review. With no blocker or major it passes when it claims ok; when it reports only minors an
+// earlier review gave, it goes back for a missing test, or else passes. In any other review a repeated list comes
+// before a class that came back, and that before a missing test.
 function expectedOutcome({ response, failed }: ReviewCase) {
   const reviewPass =
     response.definitionOfDoneMet &&
     response.redGreenEvidenceOk &&
     response.findings.every(({ severity }) => severity === 'minor');
-  if (reviewPass && (response.claim === 'ok' || failed.includes('new-findings'))) return 'ok';
+  if (reviewPass && response.claim === 'ok') return 'ok';
+  if (reviewPass && failed.includes('new-findings')) return response.needsTest ? 'retest' : 'ok';
   if (failed.includes('repeat')) return 'repeat';
   if (failed.includes('class-repeat')) return 'class-repeat';
   return response.needsTest ? 'retest' : 'changes';

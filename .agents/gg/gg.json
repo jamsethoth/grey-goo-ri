@@ -221,7 +221,10 @@
       "recover": { "max": 1, "brief": "recover.md" },
       "passed": [
         { "when": { "claim": "ok", "check.review-pass": "passed" }, "outcome": "ok" },
-        { "when": { "claim": "changes", "check.review-pass": "passed", "check.new-findings": "failed" }, "outcome": "ok" },
+        { "when": { "claim": "changes", "check.review-pass": "passed", "check.new-findings": "failed",
+          "response.needsTest": false }, "outcome": "ok" },
+        { "when": { "claim": "changes", "check.review-pass": "passed", "check.new-findings": "failed",
+          "response.needsTest": true }, "outcome": "retest" },
         { "when": { "claim": "changes", "check.review-pass": "passed", "check.new-findings": "passed",
           "check.repeat": "failed" }, "outcome": "repeat" },
         { "when": { "claim": "changes", "check.review-pass": "passed", "check.new-findings": "passed",

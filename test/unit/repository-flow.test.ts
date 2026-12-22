@@ -327,15 +327,13 @@ test('a Clarify that asks six questions in both passes ends at needs-human and p
 
 // Where each kind of review goes: the routing before #613, which its Q5 A keeps, but a passing review, whatever it
 // holds for the owner, goes to the CI gate before QA (#616 Q1 A). A list that repeats whole holds nothing new, so a
-// `changes` review that repeats only minors passes too (#334).
+// `changes` review that repeats only minors goes back for a missing test, or else passes too (#334).
 function afterReview({ response, repeatPassed }: repositoryFlow.ReviewCase) {
   const severities = response.findings.map(({ severity }) => severity);
-  const passing =
-    (response.claim === 'ok' || (!repeatPassed && severities.length > 0)) &&
-    response.definitionOfDoneMet &&
-    response.redGreenEvidenceOk &&
-    severities.every((severity) => severity === 'minor');
-  if (passing) return 'ci-check';
+  const reviewPass =
+    response.definitionOfDoneMet && response.redGreenEvidenceOk && severities.every((severity) => severity === 'minor');
+  if (reviewPass && response.claim === 'ok') return 'ci-check';
+  if (reviewPass && !repeatPassed && severities.length > 0) return response.needsTest ? 'red' : 'ci-check';
   if (!repeatPassed) return 'senior-dev';
   return response.needsTest ? 'red' : 'implementer-fix';
 }

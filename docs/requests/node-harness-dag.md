@@ -318,7 +318,8 @@ Sessions never cross Vertices. gg ships no Procedure; the example `gg init` writ
   for review-pass and three `repeat` Checks over normalised findings (whitespace and line numbers stripped): `repeat`,
   the whole list again by file, severity and issue text; `class-repeat`, a blocker or major whose `class` an earlier
   blocker or major had, which goes to `senior-dev` once and then to a person; and `new-findings`, nothing an earlier
-  review had not given, after which a `changes` review that passes review-pass goes on as `ok` (#334).
+  review had not given, after which a `changes` review that passes review-pass goes on as `ok`, or back to `red` when
+  it asks for a missing test (#334).
 - `publish`: no agent; the `test` Check, PR body re-render, and `pr-ready` on the tree that Check passed.
 - `plan`: interactive launch; exit is `gg publish`.
 

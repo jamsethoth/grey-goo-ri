@@ -88,9 +88,17 @@ test("the example Flow warns only of the review table's three intended overlaps"
         },
     ),
     [
-      { table: 'review.passed', rows: [2, 2], earlier: [[0, 1]], conditions: [2, 0, 1] },
       { table: 'review.passed', rows: [3, 3], earlier: [[0, 2]], conditions: [3, 0, 1, 2] },
       { table: 'review.passed', rows: [4, 4], earlier: [[0, 3]], conditions: [4, 0, 1, 2, 3] },
+      {
+        table: 'review.passed',
+        rows: [5, 5],
+        earlier: [
+          [0, 0],
+          [2, 4],
+        ],
+        conditions: [5, 0, 2, 3, 4],
+      },
     ],
   );
 });
@@ -124,9 +132,9 @@ test("the Resolved Flow carries each Vertex's Agent, Procedure, access, tests an
   ]);
   assert.deepEqual(flows.default.ticket.vertices.reviewer.outcomes, [
     'ok',
+    'retest',
     'repeat',
     'class-repeat',
-    'retest',
     'changes',
     'misscoped',
     'blocked',

@@ -671,8 +671,8 @@ const SHOWN_KEYS = [
   ['procedures', 'implement', 'claimTokens', 'ok', 'requires', 0],
   ['flows', 'default', 'ticket', 'routes', 'misscoped', 'end'],
   ['procedures', 'review', 'passed', 0, 'outcome'],
-  ['procedures', 'review', 'passed', 2, 'when', 'check.repeat'],
-  ['procedures', 'review', 'passed', 5, 'when', 'response.count', '>'],
+  ['procedures', 'review', 'passed', 3, 'when', 'check.repeat'],
+  ['procedures', 'review', 'passed', 6, 'when', 'response.count', '>'],
   ['labelPrefix'],
 ];
 type KeyPath = (string | number)[];
@@ -710,8 +710,8 @@ for (const shown of ['{}', '[]']) {
       `\n  claimTokens: ok requires ${shown}, blocked stops\n`,
       `\n  routes: misscoped -> end ${shown}, nothing-to-publish -> end needs-human, * -> end needs-human\n`,
       `\n    1. claim = ok and check.review-pass = passed -> ${shown}\n`,
-      `\n    3. check.repeat = ${shown} -> repeat\n`,
-      `\n    6. response.count > ${shown} -> retest\n`,
+      `\n    4. check.repeat = ${shown} -> repeat\n`,
+      `\n    7. response.count > ${shown} -> retest\n`,
       `\n  approval labels: ${['await:approve', 'decide:approve:approved', 'decide:approve:rejected']
         .map((label) => `${shown}:${label}`)
         .join(', ')}\n`,
