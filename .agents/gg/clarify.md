@@ -60,7 +60,7 @@ or history, and choose from the short fields alone; gg folds the full ones and t
 - The `alternatives` you searched, and why you rejected each.
 
 Write each option field on one line with no `|`, save in a full one: the owner compares the short ones in a table.
-A question filled in, its other options and its `alternatives` left out:
+A question filled in, its `id`, other options and `alternatives` left out:
 
 ```json
 {
@@ -76,18 +76,18 @@ A question filled in, its other options and its `alternatives` left out:
       "how": "copy each answer as it arrives, before gg reads it, and drop the two copies made later",
       "why": "fixes all five places that save an answer",
       "benefit": "one copy to keep right, not two",
-      "cost": "about 60 lines; one more review round",
-      "probe": "0 of 31 fields change",
+      "cost": "estimate: about 60 lines, most of them tests",
+      "probe": "0 of 31 fields change, with a trial Harness",
       "text": "In `agentCall`, copy the answer with `structuredClone` before anything reads it, all but its `job` handle, which cannot be copied. Remove the copies in `attempt` and `visit`. When the copy fails, end the Attempt with `The answer could not be copied.`",
       "fullWhy": "The Attempt, the Visit, the Event, the Check and the record each save the answer they were passed, and all five get it from `agentCall`.",
-      "fullBenefit": "A sixth place that saves an answer is covered without a change.",
-      "fullCost": "About 8 lines in `lib/`, 53 in tests, and a review round. It is easy to undo, since no saved shape changes.",
-      "fullProbe": "`node --test test/unit/copy-probe.test.ts` in the scratch directory: 31 fields changed before, 0 after."
+      "fullBenefit": "There is one copy to keep right, not two, and a sixth place that saves an answer is covered without a change.",
+      "fullCost": "estimate: about 8 lines in `lib/` and 53 in tests, going by the two copies it replaces. Upkeep: the test's list of saved fields grows with each new one. It rules out an answer that holds a live object, such as a function, unless the copy leaves it out as it does `job`. It is easy to undo, since no saved shape changes.",
+      "fullProbe": "`node --test --test-timeout=180000 test/unit/copy-probe.test.ts`, with a trial Harness: 31 fields changed before, 0 after."
     }
   ],
   "recommendation": "A, one copy on arrival",
   "caseAgainst": "No shipped Harness reaches the fault yet, so doing nothing costs less now.",
-  "evidence": "A copy in `attempt` alone left 5 fields that change in a held run. A copy on arrival left none, so it is recommended."
+  "evidence": "A copy in `attempt` alone left 5 fields that change in a held run. A copy on arrival left none, so it is recommended. Each shipped Harness was read, and none reuses its answers."
 }
 ```
 
