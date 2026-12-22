@@ -204,14 +204,18 @@ test("a Decision routed to needs-replan carries its reply in the Epic's copy of 
   fixture.gh.humanAddsLabel(APPROVED_LABEL, OWNER);
 
   assert.equal((await laterRun(fixture)).outcome, 'needs-replan');
-  const posted = endComments(fixture, 'needs-replan');
-  assert.deepEqual(
-    posted.map(({ number }) => number),
-    [golden.TICKET, loadTicket(fixture).epic],
-    'the Ticket and its Epic',
+  const [onTicket, onEpic, ...others] = endComments(fixture, 'needs-replan');
+  assert.deepEqual(others, [], 'one comment on the Ticket and one on its Epic');
+  assert.equal(onTicket!.number, golden.TICKET);
+  assert.ok(
+    onTicket!.body.includes('```\nReply from the-owner:\nReplan: split it in two.\n```'),
+    `the Ticket's comment: ${onTicket!.body}`,
   );
-  for (const { number, body } of posted)
-    assert.ok(body.includes(`\`\`\`\nReply from ${OWNER}:\nReplan: split it in two.\n\`\`\``), `#${number}: ${body}`);
+  assert.equal(onEpic!.number, loadTicket(fixture).epic);
+  assert.ok(
+    onEpic!.body.includes('```\nReply from the-owner:\nReplan: split it in two.\n```'),
+    `the Epic's comment: ${onEpic!.body}`,
+  );
 });
 
 test('a Decision saved with no actor labels its reply with Reply: alone (#499)', async (t) => {

@@ -1,73 +1,91 @@
 // A Decision's reply in its end comment: posted whole up to 60,000 characters, counted after redaction, and past that
 // cut to its first whole lines (#499).
-import { type TestContext, test } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as labels from '../../lib/labels.ts';
-import * as terminalReport from '../../lib/terminal-report.ts';
-import type * as visit from '../../lib/visit.ts';
-import * as support from '../support/execution-context.ts';
+import * as decisionReply from '../support/decision-reply.ts';
 
-// A Decision's reply as its end's stop carries it: the label line, then the reply's lines, each 999 characters.
-const REPLY_LABEL = 'Reply from the-owner:';
-const replyLines = (count: number) =>
-  Array.from({ length: count }, (_, index) => `${String(index).padStart(3, '0')} ${'x'.repeat(995)}`);
-const MORE_IN_COMMENTS = `the approver's comments on #${support.TICKET} after gg's request hold them all`;
+const { FILL, REPLY_LABEL, detailComment, numberedLines } = decisionReply;
 
-type Redact = (text: string) => string;
-const fenced = (text: string) => `\`\`\`\n${text}\n\`\`\``;
 // Enough of a comment to see what it kept, without printing 60,000 characters.
 const ends = (body: string) => `${body.slice(0, 200)} ... ${body.slice(-1200)}`;
 
-// The comment of a stop at needs-human with `detail`, reported for a Decision's Terminal Reason or for `rule`.
-async function detailComment(
-  t: TestContext,
-  detail: string,
-  { rule = { table: 'fixed', row: 'decision' }, redact }: { rule?: visit.RuleIdentity | null; redact?: Redact } = {},
-) {
-  const { context, executionRecord, fakeGh } = await support.executionContext(t);
-  executionRecord.terminalReason = {
-    decidedBy: { vertex: 'approve', visit: 1, action: 'ask', recovery: 0 },
-    outcome: 'rejected',
-    rule,
-    text: 'The Decision at approve was rejected.',
-  };
-  if (redact) Object.assign(context, { publicText: redact });
-  await terminalReport.report(context, labels.NEEDS_HUMAN, { outcome: 'rejected', detail });
-  return fakeGh.comments[0]!.body;
-}
-
 test("a Decision's end comment posts a reply of up to 60,000 characters whole, every line (#499)", async (t) => {
-  const detail = [REPLY_LABEL, ...replyLines(59), 'y'.repeat(978)].join('\n');
+  // The label line and its newline are 22 characters, and 59 lines with theirs 59,000.
+  const detail = `${REPLY_LABEL}\n${numberedLines(59).join('\n')}\n${'y'.repeat(978)}`;
   assert.equal(detail.length, 60_000);
   const body = await detailComment(t, detail);
-  assert.ok(body.includes(fenced(detail)), ends(body));
+  assert.ok(body.includes(`\`\`\`\n${detail}\n\`\`\``), ends(body));
 });
 
 test("a Decision's reply is measured against 60,000 characters after redaction (#499)", async (t) => {
-  const directory = '/a/very/long/local/directory';
-  // Raw, the label and 59 lines are 60,732 characters; redacted, 59,493.
-  const detail = [REPLY_LABEL, ...replyLines(59).map((line) => `${directory}/${line}`)].join('\n');
-  const redacted = detail.replaceAll(directory, '[local]');
-  assert.deepEqual([detail.length > 60_000, redacted.length <= 60_000], [true, true]);
-  const body = await detailComment(t, detail, { redact: (text) => text.replaceAll(directory, '[local]') });
-  assert.ok(body.includes(fenced(redacted)), ends(body));
+  // Raw, the label and 59 lines of `/a/very/long/local/directory/<line>` are 60,732 characters; redacted, 59,493.
+  const detail = `${REPLY_LABEL}\n${numberedLines(59).join('\n')}`.replaceAll('\n', '\n/a/very/long/local/directory/');
+  assert.equal(detail.length, 60_732);
+  const body = await detailComment(t, detail, {
+    redact: (text) => text.replaceAll('/a/very/long/local/directory', '[local]'),
+  });
+  assert.ok(body.includes(`\`\`\`\n${REPLY_LABEL}\n[local]/000 ${FILL}\n[local]/001 ${FILL}\n`), ends(body));
+  assert.ok(body.includes(`\n[local]/057 ${FILL}\n[local]/058 ${FILL}\n\`\`\``), ends(body));
+  assert.ok(!body.includes('more lines'), ends(body));
 });
 
 // The label line is first, so the head-kept cut always keeps it.
 test('a reply past 60,000 characters keeps its first whole lines and says where the rest are (#499)', async (t) => {
-  const detail = [REPLY_LABEL, ...replyLines(70)].join('\n');
-  const body = await detailComment(t, detail);
   // The label and 59 lines are 59,021 characters, and one more line would pass 59,800.
-  const kept = [REPLY_LABEL, ...replyLines(59), `and 11 more lines; ${MORE_IN_COMMENTS}`].join('\n');
-  assert.ok(body.includes(fenced(kept)), ends(body));
-
-  const oneLine = await detailComment(t, `${'x'.repeat(70_000)}\nits second line`);
+  const body = await detailComment(t, `${REPLY_LABEL}\n${numberedLines(70).join('\n')}`);
+  assert.ok(body.includes(`\`\`\`\n${REPLY_LABEL}\n000 ${FILL}\n001 ${FILL}\n`), ends(body));
   assert.ok(
-    oneLine.includes(fenced(`${'x'.repeat(59_700)}...\nand 1 more lines; ${MORE_IN_COMMENTS}`)),
-    'a first line too long to fit keeps its first 59,700 characters',
+    body.includes(
+      `\n057 ${FILL}\n058 ${FILL}\n` +
+        "and 11 more lines; the approver's comments on #15 after gg's request hold them all\n```",
+    ),
+    ends(body),
   );
+  assert.ok(!body.includes('\n059 '), ends(body));
+});
 
-  // Every other detail keeps the cut to its last 3,000 characters.
-  const other = await detailComment(t, detail, { rule: { table: 'failed', row: 1 } });
-  assert.ok(other.includes(fenced(replyLines(70).slice(-3).join('\n'))), other.slice(-3200));
+test('a reply whose first line is too long to fit keeps its first 59,700 characters (#499)', async (t) => {
+  const body = await detailComment(t, `${'x'.repeat(70_000)}\nits second line`);
+  assert.ok(
+    body.includes(
+      `\`\`\`\n${'x'.repeat(59_700)}...\n` +
+        "and 1 more lines; the approver's comments on #15 after gg's request hold them all\n```",
+    ),
+    ends(body),
+  );
+});
+
+test("a detail no Decision's reason reports keeps the cut to its last 3,000 characters (#499)", async (t) => {
+  const body = await detailComment(t, `${REPLY_LABEL}\n${numberedLines(70).join('\n')}`, {
+    rule: { table: 'failed', row: 1 },
+  });
+  assert.ok(body.includes(`\`\`\`\n067 ${FILL}\n068 ${FILL}\n069 ${FILL}\n\`\`\``), ends(body));
+});
+
+// A reply is the approver's own text: its trailing spaces and blank lines are lines of it too (#499 review R2).
+test("a Decision's end comment keeps the spaces and blank lines its reply ends with (#499)", async (t) => {
+  const body = await detailComment(t, `${REPLY_LABEL}\nNo.  \n\n`);
+  assert.ok(body.includes('```\nReply from the-owner:\nNo.  \n\n\n```'), JSON.stringify(body));
+});
+
+test('a reply that ends in spaces and blank lines is posted whole at 60,000 characters (#499)', async (t) => {
+  // 22 characters of label line, 59,000 of numbered lines, a last line of 976 and two blank lines of one each.
+  const detail = `${REPLY_LABEL}\n${numberedLines(59).join('\n')}\n${'y'.repeat(974)}  \n\n`;
+  assert.equal(detail.length, 60_000);
+  const body = await detailComment(t, detail);
+  assert.ok(body.includes(`\`\`\`\n${detail}\n\`\`\``), JSON.stringify(ends(body)));
+});
+
+test('the spaces a reply ends with count toward its 60,000 characters (#499)', async (t) => {
+  // 60,001 characters with its two last spaces, which a trim would take under the limit.
+  const detail = `${REPLY_LABEL}\n${numberedLines(59).join('\n')}\n${'y'.repeat(977)}  `;
+  assert.equal(detail.length, 60_001);
+  const body = await detailComment(t, detail);
+  assert.ok(
+    body.includes(
+      `\n057 ${FILL}\n058 ${FILL}\n` +
+        "and 1 more lines; the approver's comments on #15 after gg's request hold them all\n```",
+    ),
+    JSON.stringify(ends(body)),
+  );
 });
