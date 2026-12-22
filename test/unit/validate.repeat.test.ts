@@ -68,8 +68,8 @@ function firedByInputs(match: procedures.RepeatMatch) {
   return exampleSource.firedRules(exampleSource.check(source).errors);
 }
 
-// The Execution Record keeps no earlier Visit's inputs, only the hash this Check recorded of them, so no single item of
-// one can be compared: such a Check would never fail.
+// The Execution Record keeps no earlier Visit's inputs, only the hash this Check recorded of them, and gg does not work
+// them out again from the saved outputs: a Check that matched their single items would never fail.
 test('a repeat Check compares a list of its inputs whole, and an error refuses to match its single items', () => {
   assert.deepEqual(firedByInputs('list'), []);
   assert.deepEqual(firedByInputs('any'), [{ at: 'procedures.compare.actions[0]', code: 'invalid-repeat-match' }]);

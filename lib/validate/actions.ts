@@ -218,7 +218,8 @@ function checkRepeat(problems: report.Report, { list, fields, match, where }: Va
       'invalid-repeat-match',
       `match must be one of ${procedures.REPEAT_MATCHES.join(', ')}`,
     );
-  // The Execution Record keeps no earlier Visit's inputs, so matching their single items would never fail (#334).
+  // The Execution Record keeps no earlier Visit's inputs, and gg does not work them out again from the saved outputs:
+  // matching their single items would never fail (#334).
   else if (match !== undefined && match !== 'list' && referencePaths.parse(list).steps?.[0] === 'inputs')
     report.error(
       problems,
