@@ -45,11 +45,13 @@ test('a reply past 60,000 characters keeps its first whole lines and says where 
   assert.ok(!body.includes('\n059 '), ends(body));
 });
 
-test('a reply whose first line is too long to fit keeps its first 59,700 characters (#499)', async (t) => {
-  const body = await decisionReply.detailComment(t, `${'x'.repeat(70_000)}\nits second line`);
+// The label line is kept apart, so the reply's own first line is the one that keeps its head (#499 review R15). The
+// label line and its newline are 22 of the 59,700 characters.
+test('a reply whose first line is too long to fit keeps its head under the label line (#499)', async (t) => {
+  const body = await decisionReply.detailComment(t, `${REPLY_LABEL}\n${'x'.repeat(70_000)}\nits second line`);
   assert.ok(
     body.includes(
-      `\`\`\`\n${'x'.repeat(59_700)}...\n` +
+      `\`\`\`\n${REPLY_LABEL}\n${'x'.repeat(59_678)}...\n` +
         "and 1 more lines; the approver's comments on #15 after gg's request hold them all\n```",
     ),
     ends(body),
