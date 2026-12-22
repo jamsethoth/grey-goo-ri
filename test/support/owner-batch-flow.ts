@@ -75,8 +75,12 @@ export const reviewed = (visit: number, lists: Lists, recovery = 0): fakeHarness
 });
 
 // `gg run` on the fixture's Ticket over this Flow, with approvalFlow.OWNER holding write permission.
-export function ticketRun(t: TestContext, responses: fakeHarness.ScriptedResponses) {
-  const fixture = runFixture.fixture(t, { responses });
+export function ticketRun(
+  t: TestContext,
+  responses: fakeHarness.ScriptedResponses,
+  { git }: Pick<runFixture.RunFixtureOptions, 'git'> = {},
+) {
+  const fixture = runFixture.fixture(t, { responses, git });
   const { repository } = fixture.options.config;
   const reviewer = { ...golden.implementerAgent('reviewer.md'), access: 'read-only' };
   Object.assign(repository, { agents: { reviewer }, procedures: PROCEDURES, flows: { default: FLOW } });
