@@ -15,6 +15,7 @@ hand it back as the owner says (step 7).
 The owner's answer in this session is the approval: do not ask for a second one. It approves only what it says.
 
 - **The answer:** one comment on the Ticket, in the owner's words, and one Decide Label, both through `gg work approve`.
+  When the owner changes their mind, gg takes the label back (step 5, "A changed mind").
 - **Follow-up issues:** each one the answer approves, and no other.
 - **A merge of main:** pushed to the Ticket's branch, where step 2 or 7 says so. The owner approved this for every
   Ticket.
@@ -79,7 +80,8 @@ Take the first row that fits:
 Where a row says to leave the Ticket alone, merge nothing and run no gg, even when the owner says that it should go on.
 
 The rest of this step is for the two Await rows only. When the Ticket already has a Decide Label for its request, the
-answer was given: skip step 2, tell the owner, and go to the gg run of step 5.
+answer was given: skip step 2, tell the owner, and go to the gg run of step 5, or to its "A changed mind" when they want
+another answer or none.
 
 When the owner says they answered in a comment on the Ticket after the request, gg reads that comment as part of the
 answer. When they say that it is their whole answer, skip step 2, do not post it again, and give gg only the label
@@ -169,7 +171,8 @@ When it prints no `gg work approve` line, the Ticket no longer waits for an answ
 Ticket. When the owner answered an earlier batch in this session, an item the new batch shows under the same id, in the
 same words and with the same options keeps the latest answer they gave it. That holds when gg dropped that request
 without taking the answer, as after step 2's merge or when step 6 found it retired, and when gg took the answer. An
-`accept` of the whole batch answers each of its items. An item under a "Settled" heading takes no answer. Then:
+`accept` of the whole batch answers each of its items. An answer the owner took back (step 5, "A changed mind") is not
+carried. An item under a "Settled" heading takes no answer. Then:
 
 - **Some items have no answer yet:** show the request whole, say which items keep which answer, and ask only about the
   others.
@@ -233,6 +236,34 @@ request. When gg refuses, it posted nothing: tell the owner what it said and go 
 it posted and a label it could not add, do not run it again, which would post the comment twice: tell the owner, and
 stop.
 
+**A changed mind.** Until `gg run` takes the answer, the owner can change it or take it back. Do it only when they say
+so, and never by removing a label yourself. With a new answer ready, write the whole of it to a file as above, and run:
+
+```
+node bin/gg.ts work approve <ticket> <outcome> --replace --reply-file <answer-file>
+```
+
+It takes the old answer back, runs gg to post the request again, and answers the new request. The file must hold the
+whole new answer, with the old one's words for each item the owner leaves as it was: gg reads no comment made before the
+new request, the old answer's among them, though they stay on the Ticket. With no new answer yet, take the old one back:
+
+```
+node bin/gg.ts work withdraw <ticket>
+```
+
+Then run gg as in step 3, which asks again, before you give it any other answer. When either command fails:
+
+- **It says what it took back:** no answer stands. Tell the owner. When it says that the Ticket changed since the
+  request, show them the new request (step 3), even when each item has its answer. When it says that GitHub still shows
+  the label, run `gg work withdraw` again. Otherwise read gg's record with step 1's command: when it is `active` with no
+  reason, run gg as in step 3, which asks again; when it is not, take the row of step 1's table that fits.
+- **It says that gg has taken the answer:** it is too late to change it. Tell the owner, and run gg only when they say
+  so.
+- **It says that another process holds the lock:** gg may be running and take the answer. Tell the owner, and stop no run
+  they did not ask you to stop.
+
+Follow-up issues already filed for the old answer stay as they are: tell the owner which they are.
+
 Then file each follow-up issue the answer approves, and only those; with none, skip this. First see that no issue has it
 already (`gh issue list --state all --search "<title>"`). The body gives the problem and the change as the request and
 the answer state them, adds nothing else, and ends with `Related: #<ticket>`:
@@ -256,7 +287,7 @@ that would kill it. Do not start a second run of the same Ticket, and change not
 
 When it ends, tell the owner how, and go back to step 1 for the same Ticket. A new request needs a new answer, but
 for the items step 3 carries one to. If gg printed that a request was retired and asked again, gg did not take the
-answer you posted: say so.
+answer you posted: say so, unless you had taken that answer back.
 
 ## 7. Hand a stopped Ticket back
 
