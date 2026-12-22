@@ -72,22 +72,23 @@ export async function abandon({ ticket, commonDir, cwd, labelPrefix, gh, locks }
 
 // What gg work approve reaches: the repository's State Database for the Approval Request, GitHub for the Ticket's
 // labels, the reply's comment and the Decide Label, and the reply file the person gave, if any (#708 Q2 A).
-export interface ApproveOptions {
-  ticket: number;
-  outcome: string;
+export interface ApproveOptions extends Omit<approvalAnswer.Answer, 'reply' | 'database'> {
   replyFile: string | undefined;
-  commonDir: string;
-  cwd: string;
-  labelPrefix: string;
-  gh: github.Gh;
+  // --replace (#712): `run` is the gg run that posts the new request, once the withdrawal has let the ticket lock go.
+  replace?: Pick<WithdrawOptions, 'locks' | 'clock'> & { run: () => Promise<void> };
 }
 
 // gg work approve: a person's answer to the Ticket's live Approval Request, as their own act under their gh login
 // (ADR 0003). The reply file is read first, as gg work resume reads its own, so one it cannot read stops it there.
-export async function approve({ replyFile, ...where }: ApproveOptions): Promise<string> {
+export async function approve({ replyFile, replace, ...where }: ApproveOptions): Promise<string> {
+  if (replace) return '';
   const reply = replyFile === undefined ? undefined : resumeNoteGiven({ replyFile });
   return await approvalAnswer.answer({ ...where, reply, database: stateDatabase });
 }
+
+// gg work withdraw: takes back a person's answer to the live Approval Request before gg run takes the Decision (#712).
+export type WithdrawOptions = AbandonOptions & { clock?: clockModule.Clock };
+export const withdraw = async (_options: WithdrawOptions): Promise<string> => '';
 
 // The record states a person hands back or resolves: each end a hold, a fault, an abandonment or a stopping end lands
 // in (owner, 2026-11-06).

@@ -3,7 +3,8 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import * as approvalAnswer from '../../lib/approval-answer.ts';
-import * as labels from '../../lib/labels.ts';
+import type * as approval from '../../lib/approval.ts';
+import * as locks from '../../lib/locks.ts';
 import * as record from '../../lib/record.ts';
 import * as stateDatabase from '../../lib/state-database/index.ts';
 import * as terminal from '../../lib/terminal.ts';
@@ -14,6 +15,7 @@ import * as executionReads from '../support/execution-reads.ts';
 import * as fakeGh from '../support/fake-gh.ts';
 import type * as fakeHarness from '../support/fake-harness.ts';
 import * as golden from '../support/golden.ts';
+import * as outOfDateReads from '../support/out-of-date-reads.ts';
 import * as pendingApproval from '../support/pending-approval.ts';
 import * as repositoryFlow from '../support/repository-flow-run.ts';
 
@@ -24,21 +26,13 @@ type Pending = Awaited<ReturnType<typeof pendingApproval.pending>>;
 const changeRecord = ({ fixture }: Pending, change: Partial<record.ExecutionRecord>) =>
   record.save({ ...executionReads.loadTicket(fixture), ...change });
 
-// Every State Label gg never leaves on a waiting Ticket, so a person set it (#718): each gg knows but in-progress, one
-// it does not know, and one in another letter case.
-const PERSONS_STATE_LABELS = [
-  ...labels.STATE_NAMES.filter((name) => name !== 'in-progress').map((name) => labels.labelsFor('gg').state(name)),
-  'gg:state:paused',
-  'GG:State:Done',
-];
-
 // Every way gg work approve refuses (#708 Clarify), each from the waiting Ticket `pending` builds: the change that
 // makes it refuse, the outcome and reply given, and what the refusal must name. A refusal path not listed is a gap.
 const REFUSALS: {
   path: string;
   outcome: string;
   reply?: (pending: Pending) => string;
-  arrange?: (pending: Pending) => void;
+  arrange?: (pending: Pending) => unknown;
   names: string[];
 }[] = [
   {
@@ -113,7 +107,7 @@ const REFUSALS: {
     reply: (pending) => pending.missingFile,
     names: ['no-answer.md'],
   },
-  ...PERSONS_STATE_LABELS.map((label) => ({
+  ...pendingApproval.PERSONS_STATE_LABELS.map((label) => ({
     path: `a person set the ${label} label`,
     outcome: 'approved',
     arrange: ({ fixture }: Pending) => fixture.gh.humanAddsLabel(label, OWNER),
@@ -160,6 +154,72 @@ for (const { path, outcome, reply, arrange, names } of REFUSALS)
     assert.deepEqual(pendingApproval.writesSince(fixture.gh, callsBefore), [], 'nothing is written to GitHub');
     assert.deepEqual([...fixture.gh.labels].sort(), labelsBefore, "the Ticket's labels are as they were");
   });
+
+// #712: --replace checks the new answer before it takes the old one back, so on a request already answered it refuses
+// for every reason above but the answer it replaces, and the old answer stands.
+const REPLACE_REFUSALS: typeof REFUSALS = [
+  ...REFUSALS.filter(({ path }) => !path.startsWith('a Decide Label already answers')),
+  {
+    path: 'gg run has taken the old answer',
+    outcome: 'approved',
+    arrange: ({ fixture }) => pendingApproval.takeDecision(fixture, REJECTED_LABEL),
+    names: ['Ticket 15', 'taken', 'gg run 15'],
+  },
+];
+
+for (const { path, outcome, reply, arrange, names } of REPLACE_REFUSALS)
+  test(`gg work approve --replace refuses when ${path}, leaving the old answer and running nothing`, async (t) => {
+    const pending = await pendingApproval.pending(t);
+    const { fixture, options } = pending;
+    fixture.gh.humanAddsLabel(REJECTED_LABEL, OWNER);
+    await arrange?.(pending);
+    const labelsBefore = [...fixture.gh.labels].sort();
+    const callsBefore = fixture.gh.calls.length;
+    const replyFile = reply ? reply(pending) : pending.replyFile('Ship it.');
+    const { runs, replace } = pendingApproval.replacing(fixture);
+    await assert.rejects(work.approve({ ...options, outcome, replyFile, replace }), (refusal: Error) => {
+      assert.deepEqual(
+        names.filter((name) => !refusal.message.includes(name)),
+        [],
+        `the refusal names each of ${names.join(', ')}: ${refusal.message}`,
+      );
+      return true;
+    });
+    assert.deepEqual(pendingApproval.writesSince(fixture.gh, callsBefore), [], 'nothing is written to GitHub');
+    assert.deepEqual([...fixture.gh.labels].sort(), labelsBefore, 'the old answer stands');
+    assert.deepEqual(runs, [], 'gg run is not started');
+  });
+
+test('gg work approve --replace refuses while the ticket lock is held, and the old answer stands', async (t) => {
+  const { fixture, options, replyFile } = await pendingApproval.pending(t);
+  fixture.gh.humanAddsLabel(REJECTED_LABEL, OWNER);
+  const callsBefore = fixture.gh.calls.length;
+  const { runs, replace } = pendingApproval.replacing(fixture);
+  const held = await locks.tryAcquire(fixture.commonDir, 'ticket-15');
+  assert.ok(held, 'the case holds the ticket lock');
+  try {
+    await assert.rejects(
+      work.approve({ ...options, outcome: 'approved', replyFile: replyFile('Ship it.'), replace }),
+      /another process holds the ticket-15 lock/,
+    );
+  } finally {
+    // Before the temp directory goes: Windows will not remove an open lock file.
+    await locks.release(held);
+  }
+  assert.deepEqual(pendingApproval.writesSince(fixture.gh, callsBefore), []);
+  assert.deepEqual(runs, [], 'gg run is not started');
+});
+
+// The way out of a wrong answer, for the owner's session to follow (#712 Q1 C).
+test('the refusal of a second answer names the commands that take the first back or replace it', async (t) => {
+  const { fixture, options } = await pendingApproval.pending(t);
+  fixture.gh.humanAddsLabel(APPROVED_LABEL, OWNER);
+  await assert.rejects(work.approve({ ...options, outcome: 'rejected' }), (refusal: Error) => {
+    assert.ok(refusal.message.includes('gg work withdraw 15'), refusal.message);
+    assert.ok(refusal.message.includes('--replace'), refusal.message);
+    return true;
+  });
+});
 
 // GitHub matches label names in any case, and a missing State Label says nothing of a person's (#718).
 test('gg work approve answers a Ticket whose in-progress label is in another letter case', async (t) => {
@@ -212,6 +272,149 @@ test('the next gg run routes on the Decision gg work approve gave, with the repl
     .loadTicket(fixture)
     .outputs.find((each) => each.vertex === 'approve' && each.action === 'ask');
   assert.deepEqual(output?.value, { decision: { outcome: 'approved', actor: fakeGh.GG_LOGIN, reply: 'Ship it.' } });
+});
+
+// #712 Q1 C, Q2 A: the old answer is taken back, gg run asks again, and the new answer goes to the new request, so the
+// old answer's comment, which comes before it, is no part of the reply.
+test('after gg work approve --replace, the next gg run routes on the new answer and its reply alone', async (t) => {
+  const { fixture, options, replyFile } = await pendingApproval.pending(t);
+  await work.approve({ ...options, outcome: 'rejected', replyFile: replyFile('Not yet.') });
+  const { runs, replace } = pendingApproval.replacing(fixture);
+  await work.approve({ ...options, outcome: 'approved', replyFile: replyFile('Ship it.'), replace });
+  assert.deepEqual(runs, ['pending'], 'one gg run asks again, and takes no Decision');
+  const result = await approvalFlow.laterRun(fixture);
+  assert.equal(result.outcome, 'ready-for-qa', 'approved routes on to publish');
+  assert.deepEqual(pendingApproval.decisionAt(fixture, 'approve'), {
+    decision: { outcome: 'approved', actor: fakeGh.GG_LOGIN, reply: 'Ship it.' },
+  });
+});
+
+test('gg work approve --replace prints the answer it took back, the new request and the new label', async (t) => {
+  const { fixture, options, replyFile } = await pendingApproval.pending(t);
+  await work.approve({ ...options, outcome: 'rejected' });
+  const { replace } = pendingApproval.replacing(fixture);
+  const text = await work.approve({ ...options, outcome: 'approved', replyFile: replyFile('Ship it.'), replace });
+  assert.ok(text.includes(REJECTED_LABEL), text);
+  assert.ok(text.includes(':approve:1:2'), `it names the request it answered: ${text}`);
+  assert.ok(text.includes(APPROVED_LABEL), text);
+});
+
+// Rerun after a --replace that stopped between the new request and its answer, it finds no old answer.
+test('gg work approve --replace of a request with no answer answers it, with no gg run', async (t) => {
+  const { fixture, options } = await pendingApproval.pending(t);
+  const callsBefore = fixture.gh.calls.length;
+  const { runs, replace } = pendingApproval.replacing(fixture);
+  await work.approve({ ...options, outcome: 'approved', replace });
+  assert.deepEqual(pendingApproval.writesSince(fixture.gh, callsBefore), [
+    `issue edit 15 --add-label ${APPROVED_LABEL}`,
+  ]);
+  assert.deepEqual(runs, []);
+});
+
+// #712: the owner answered what the first request covered, so a Ticket that changed since is theirs to read again. Each
+// input the Approval Digest covers, changed after the request, and what the refusal names: gg run holds a Ticket
+// whose branch moved, and asks again for the others.
+const DIGEST_CHANGES: Record<
+  keyof approval.DigestInput,
+  { change: (fixture: golden.GoldenFixture) => pendingApproval.Changes; names: string[] }
+> = {
+  head: {
+    change: (fixture) => {
+      fixture.fakeGit!.commit(fixture.worktree, 'a human commit');
+      return {};
+    },
+    names: ['it is held'],
+  },
+  body: {
+    change: ({ options }) => ({ ticket: { ...options.ticket, body: 'The body, edited.' } }),
+    names: ['changed since', ':approve:1:2'],
+  },
+  configHash: {
+    change: ({ options }) => ({ pinned: { ...options.pinned, hash: 'another-hash' } }),
+    names: ['changed since', ':approve:1:2'],
+  },
+};
+
+for (const [input, { change, names }] of Object.entries(DIGEST_CHANGES))
+  test(`gg work approve --replace gives no answer to a Ticket whose ${input} changed since the request`, async (t) => {
+    const { fixture, options, replyFile } = await pendingApproval.pending(t);
+    fixture.gh.humanAddsLabel(REJECTED_LABEL, OWNER);
+    const { replace } = pendingApproval.replacing(fixture, change(fixture));
+    await assert.rejects(
+      work.approve({ ...options, outcome: 'approved', replyFile: replyFile('Ship it.'), replace }),
+      (err: Error) => {
+        assert.deepEqual(
+          [...names, `took back ${REJECTED_LABEL}`].filter((name) => !err.message.includes(name)),
+          [],
+          err.message,
+        );
+        return true;
+      },
+    );
+    assert.equal(fixture.gh.labels.has(APPROVED_LABEL), false, 'the new answer is not given');
+    const replies = fixture.gh.comments.filter(({ body }) => body === 'Ship it.');
+    assert.deepEqual(replies, [], 'the new reply is not posted');
+  });
+
+// #712's accepted cost: once the old answer is gone a failure leaves none, so it says so.
+test('gg work approve --replace whose gg run throws says the old answer is gone', async (t) => {
+  const { fixture, options, replyFile } = await pendingApproval.pending(t);
+  fixture.gh.humanAddsLabel(REJECTED_LABEL, OWNER);
+  const { replace } = pendingApproval.replacing(fixture);
+  const run = async () => {
+    throw new Error('gg run could not start');
+  };
+  await assert.rejects(
+    work.approve({
+      ...options,
+      outcome: 'approved',
+      replyFile: replyFile('Ship it.'),
+      replace: { ...replace, run },
+    }),
+    (err: Error) => {
+      assert.ok(err.message.includes('gg run could not start'), err.message);
+      assert.ok(err.message.includes(`took back ${REJECTED_LABEL}`), err.message);
+      return true;
+    },
+  );
+  assert.deepEqual([...fixture.gh.labels], [], 'no answer stands');
+});
+
+test('gg work approve --replace whose gg run ends the Ticket says so, and gives no answer', async (t) => {
+  const { fixture, options, replyFile } = await pendingApproval.pending(t);
+  fixture.gh.humanAddsLabel(REJECTED_LABEL, OWNER);
+  fixture.gh.fail({ matches: (args) => fakeGh.isCommentPost(args), status: 422 });
+  const { runs, replace } = pendingApproval.replacing(fixture);
+  await assert.rejects(
+    work.approve({ ...options, outcome: 'approved', replyFile: replyFile('Ship it.'), replace }),
+    (err: Error) => {
+      assert.match(err.message, /Ticket 15 has no live Approval Request: it is fault/, err.message);
+      assert.ok(err.message.includes(`took back ${REJECTED_LABEL}`), err.message);
+      return true;
+    },
+  );
+  assert.deepEqual(runs, ['needs-human']);
+  assert.equal(fixture.gh.labels.has(APPROVED_LABEL), false);
+});
+
+// A gg run on GitHub's out-of-date answer (#663) would take the answer just withdrawn, so none starts.
+test('gg work approve --replace starts no gg run while GitHub still shows the old answer', async (t) => {
+  const { fixture, options, replyFile } = await pendingApproval.pending(t);
+  fixture.gh.humanAddsLabel(REJECTED_LABEL, OWNER);
+  outOfDateReads.answer(fixture, { stale: Infinity });
+  const { runs, replace } = pendingApproval.replacing(fixture);
+  await assert.rejects(
+    work.approve({
+      ...options,
+      gh: fixture.options.deps.gh,
+      outcome: 'approved',
+      replyFile: replyFile('Ship it.'),
+      replace,
+    }),
+    /GitHub still shows gg:decide:approve:rejected/,
+  );
+  assert.deepEqual(runs, []);
+  assert.equal(fixture.gh.labels.has(APPROVED_LABEL), false);
 });
 
 // The comment has landed, so a rerun would post it twice: the person adds the label by hand instead (#708 Clarify).
@@ -375,6 +578,69 @@ test('at every ask that declares a reply check, an outcome it does not cover pos
     else if (writes.length !== 2) problems.push(`${vertex} ${decision}: wrote ${writes.join(' | ')}`);
   }
   assert.deepEqual(problems, []);
+});
+
+// Each outcome each ask of this repository's Flow declares, found from the Flow.
+const declaredAnswers = () =>
+  Object.entries(repositoryFlow.source().flows.default!.ticket.vertices).flatMap(([vertex]) =>
+    (repositoryFlow.procedureAt(vertex)?.actions ?? [])
+      .filter((action) => action.do === 'await-approval')
+      .flatMap((action) => (action.decisions as string[]).map((decision) => ({ vertex, decision }))),
+  );
+
+// #712: every answer gg work approve can give can be taken back, and the next gg run asks again, running no Agent.
+test('at every ask, gg work withdraw takes back each outcome the ask declares', async (t) => {
+  const answers = declaredAnswers();
+  assert.deepEqual(
+    answers.map(({ vertex, decision }) => `${vertex} ${decision}`),
+    ['owner-questions answered', 'owner-questions replan', 'owner-review apply', 'owner-review accept'],
+    'the answers are found from the Flow',
+  );
+  const problems: string[] = [];
+  for (const { vertex, decision } of answers) {
+    const pending = await pendingAtAsk(t, vertex);
+    const { fixture } = pending;
+    const labelOf = `gg:decide:${vertex}:${decision}`;
+    const given = await approveWith(pending, decision, CHECKED_ASKS[vertex]?.extra);
+    if (given.refusal !== null) problems.push(`${labelOf}: approve refused it: ${given.refusal}`);
+    const agentCalls = fixture.harness.calls.length;
+    await work.withdraw(pendingApproval.withdrawOptions(fixture));
+    if (fixture.gh.labels.has(labelOf)) problems.push(`${labelOf}: it is still on the Ticket`);
+    const { outcome } = await approvalFlow.laterRun(fixture);
+    if (outcome !== 'pending') problems.push(`${labelOf}: the next gg run ended ${outcome}, not pending`);
+    if (pendingApproval.decisionAt(fixture, vertex)) problems.push(`${labelOf}: the next gg run took a Decision`);
+    if (fixture.harness.calls.length !== agentCalls) problems.push(`${labelOf}: the next gg run ran an Agent`);
+    if (!fixture.gh.labels.has(`gg:await:${vertex}`)) problems.push(`${labelOf}: the next gg run did not ask again`);
+  }
+  assert.deepEqual(problems, []);
+});
+
+// #712 Q2 A: the new request comes after every comment on the Ticket, so gg run will read none of them as the reply.
+test('gg work approve --replace checks the reply file alone, not the comments of the old answer', async (t) => {
+  const { fixture, options, replyFile } = await pendingAtAsk(t, 'owner-review');
+  fixture.gh.humanComments('R1 fix; R2 ten; R3 keep', fakeGh.HUMAN_LOGIN);
+  fixture.gh.humanAddsLabel('gg:decide:owner-review:apply', fakeGh.HUMAN_LOGIN);
+  const callsBefore = fixture.gh.calls.length;
+  const { runs, replace } = pendingApproval.replacing(fixture);
+  const partial = { ...options, outcome: 'apply', replyFile: replyFile('R2 five; R3 keep'), replace };
+  await assert.rejects(work.approve(partial), (refusal: Error) => {
+    assert.match(refusal.message, /leaves out R1,/, refusal.message);
+    assert.doesNotMatch(refusal.message, /your comment/, 'it offers no way that --replace does not read');
+    return true;
+  });
+  assert.deepEqual(pendingApproval.writesSince(fixture.gh, callsBefore), []);
+  assert.ok(fixture.gh.labels.has('gg:decide:owner-review:apply'), 'the old answer stands');
+  assert.deepEqual(runs, [], 'gg run is not started');
+});
+
+test('gg work approve --replace with no reply file leaves out every id the old comments name', async (t) => {
+  const { fixture, options } = await pendingAtAsk(t, 'owner-review');
+  fixture.gh.humanComments('R1 fix; R2 ten; R3 keep', fakeGh.HUMAN_LOGIN);
+  fixture.gh.humanAddsLabel('gg:decide:owner-review:apply', fakeGh.HUMAN_LOGIN);
+  const { runs, replace } = pendingApproval.replacing(fixture);
+  await assert.rejects(work.approve({ ...options, outcome: 'apply', replace }), /leaves out R1, R2, R3/);
+  assert.ok(fixture.gh.labels.has('gg:decide:owner-review:apply'), 'the old answer stands');
+  assert.deepEqual(runs, [], 'gg run is not started');
 });
 
 // #710 Q2 A: the reply checked is every comment gg run will read as the reply: the person's comments on the Ticket
