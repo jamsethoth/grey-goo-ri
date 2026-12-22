@@ -113,33 +113,28 @@ const ON_TICKET_END = 'the error is in this comment and on ticket_end.';
 
 const httpOf = (status: number | null) => (status ? ` (HTTP ${status})` : '');
 
-// Where a remote Action failed, each value once under its Glossary term (#499): the Effect when the sentence names
-// none, the Action when the cursor names one, then the Vertex, or the Terminal at an end state.
-function remotePlace(effect: string | null, { vertex, action, recovery }: Place): string {
-  const pairs = [
-    ...(effect ? [`Effect: ${effect}`] : []),
-    ...(action ? [`Action: ${actionText({ action, recovery })}`] : []),
-    `${flow.isEnd(vertex) ? 'Terminal' : 'Vertex'}: ${vertex}`,
-  ];
-  return `(${pairs.join(', ')})`;
-}
-
 // A fault's Terminal Reason: a retry budget that ran out, a final remote failure by its class, or an unexpected fault.
+// A remote failure names each value once under its Glossary term (#499): the Action when the cursor names one, then
+// the Vertex, or the Terminal at an end state.
 function faultText(err: unknown, place: Place): string {
   if (err instanceof effectErrors.RetriesExhaustedError) {
     const { spent } = err;
     // A spent push names it; every other remote Effect lands on GitHub.
     const target = effects.lookup(spent.effect)?.remote === 'origin' ? 'push' : 'GitHub';
     const what = spent.failureClass === 'rate-limited' ? `A ${target} rate limit` : `A transient ${target} failure`;
-    const where = remotePlace(null, place);
-    return `${what}${httpOf(spent.status)} persisted after ${spent.count} retries ${where}; ${ON_TICKET_END}`;
+    return (
+      `${what}${httpOf(spent.status)} persisted after ${spent.count} retries ` +
+      `(${place.action ? `Action: ${actionText(place)}, ` : ''}` +
+      `${flow.isEnd(place.vertex) ? 'Terminal' : 'Vertex'}: ${place.vertex}); ${ON_TICKET_END}`
+    );
   }
   const final = (err as { remoteFailure?: effectErrors.FinalRemoteFailure } | null | undefined)?.remoteFailure;
   if (final) {
     const reach = final.reach === 'run' ? 'stops the whole run' : 'faults only this Ticket';
     return (
-      `A remote Action ${remotePlace(final.effect, place)} failed with class ${final.failureClass}` +
-      `${httpOf(final.status)}, which ${reach}; ${ON_TICKET_END}`
+      `A remote Action (Effect: ${final.effect}, ${place.action ? `Action: ${actionText(place)}, ` : ''}` +
+      `${flow.isEnd(place.vertex) ? 'Terminal' : 'Vertex'}: ${place.vertex}) failed with class ` +
+      `${final.failureClass}${httpOf(final.status)}, which ${reach}; ${ON_TICKET_END}`
     );
   }
   return `An unexpected fault stopped the Execution at ${actionText(place) ?? place.vertex}; ${ON_TICKET_END}`;
@@ -290,8 +285,12 @@ export function stopText(actionIdentity: Place, outcomeName: string, resolution:
   if (resolution.row === 'decision') return `The Decision at ${actionIdentity.vertex} was ${outcomeName}.`;
   // A remote Action's run stop names its Effect, where a Harness's names the call (#499).
   if (resolution.row === 'run-stop' && resolution.source) {
-    const failed = `failed with class ${resolution.failureClass ?? 'unknown'}`;
-    return `A remote Action ${remotePlace(resolution.source, actionIdentity)} ${failed}, which stops the whole run.`;
+    const { vertex } = actionIdentity;
+    return (
+      `A remote Action (Effect: ${resolution.source}, ${actionIdentity.action ? `Action: ${where}, ` : ''}` +
+      `${flow.isEnd(vertex) ? 'Terminal' : 'Vertex'}: ${vertex}) failed with class ` +
+      `${resolution.failureClass ?? 'unknown'}, which stops the whole run.`
+    );
   }
   const fixed = rowText(where, actionIdentity.vertex, resolution);
   if (fixed !== undefined) return fixed;

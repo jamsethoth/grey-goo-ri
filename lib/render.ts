@@ -188,14 +188,15 @@ function fenceOf(held: string, { char, ticks }: FenceOpening): string {
   const fence = used.repeat(Math.max(ticks, ...runs));
   return `${fence}${held}${fence}`;
 }
-// Cut to its last lines, or under `head` to its first.
+// Cut to its last lines, or under `head` to its first; a head-kept text is posted as given, every line and space of it
+// (#499).
 export function fence(
   given: unknown,
   redact: publicText.Redact = publicText.publicText,
   head?: publicText.Head | null,
 ): string {
-  const text = String(given ?? '').trim();
-  const shown = head ? publicText.publicHead(text, redact, head) : publicText.publicTail(text, redact);
+  const text = String(given ?? '');
+  const shown = head ? publicText.publicHead(text, redact, head) : publicText.publicTail(text.trim(), redact);
   return fenceOf(`\n${shown}\n`, { char: '`', ticks: 3 });
 }
 
