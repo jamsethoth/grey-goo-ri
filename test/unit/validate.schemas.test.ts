@@ -466,8 +466,9 @@ test('a row partly taken only across Claim tokens is warned once', () => {
     max: 2,
     exhausted: 'senior-red',
   });
-  // The reviewer no longer produces retest, changes or repeat, so their routes are ones gg never takes (#436).
-  for (const outcome of ['retest', 'changes', 'repeat'])
+  // The reviewer no longer produces retest, changes, repeat or class-repeat, so their routes are ones gg never takes
+  // (#436).
+  for (const outcome of ['retest', 'changes', 'repeat', 'class-repeat'])
     exampleSource.putAt(config.flows.default.ticket.vertices.reviewer.route, [outcome]);
   const { errors, warnings } = exampleSource.check(config);
   assert.deepEqual(errors, []);

@@ -273,7 +273,7 @@ const MALFORMED: [string, (config: exampleSource.Source) => void, exampleSource.
     (config) => {
       procedureActions.actionById(config.procedures.review, 'comment').target = 'issue';
     },
-    [{ at: 'procedures.review.actions[3]', code: 'invalid-comment-target' }],
+    [{ at: 'procedures.review.actions[5]', code: 'invalid-comment-target' }],
   ],
   [
     'otherwise that names nothing',

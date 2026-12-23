@@ -119,7 +119,9 @@ and every place in the change that breaks it, not only the first. Give each find
 fix may add to or change, or `""` when the fix needs no test change; the fix may change no other test file. A rule
 broken in several test files is one finding per test file, each naming the rule, its places in that file and the other
 findings' ids. Never ask in a finding to rename or split a test file: add it to `forOwner`, with each path, for the
-owner to approve. In `forOwner`, list also each definition-of-done line you could not check, as a question. In
+owner to approve.
+Give each finding a `class`: a short lowercase name for the rule it breaks or the kind of gap it shows.
+In `forOwner`, list also each definition-of-done line you could not check, as a question. In
 `choices`, list each choice the change made that the owner may reverse; a choice alone does not hold the PR back.
 An `id` names one item for the life of the ticket: the owner answers by it. Copy each earlier item that still stands
 unchanged: its `id`, its words and its `options`. Give each new finding, question and choice an `id`, A1, A2 and on

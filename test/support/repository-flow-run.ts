@@ -182,6 +182,7 @@ export const greenResponse = (
 export const reviewResponse = (claim: string, lists: batchDecisions.BatchLists = {}) =>
   exampleRun.reviewResponse(claim, batchDecisions.numbered('R', lists));
 export const minor = (issue: string) => ({
+  class: 'naming',
   severity: 'minor',
   file: 'lib/add.mjs',
   issue,
@@ -338,20 +339,25 @@ export function reviewCases(): ReviewCase[] {
   );
 }
 
-// The Vertex an Outcome of `vertex` enters while its Bounds last, or undefined when it names none.
-export function nextVertex(vertex: string, outcomeName: string | null): string | undefined {
-  const route = source().flows.default!.ticket.vertices[vertex]?.route as Record<string, unknown> | undefined;
+// The Vertex an Outcome of `vertex` enters while its Bounds last, or undefined when it names none. The Flow is this
+// repository's unless `flows` gives another configuration's.
+export function nextVertex(
+  vertex: string,
+  outcomeName: string | null,
+  flows: Record<string, golden.ConfiguredFlow> = source().flows,
+): string | undefined {
+  const route = flows.default!.ticket.vertices[vertex]?.route as Record<string, unknown> | undefined;
   const target = route?.[outcomeName ?? ''];
   return typeof target === 'string' ? target : (target as { to?: string } | undefined)?.to;
 }
 
 // The Outcome a Visit of `procedure` decides for an agent response that parsed: each response Check judged on it, as
-// the Visit runs it, an items-kept Check passed, as at a first Visit (#722), and every other Check (a repeat) passed or
-// failed as `othersPass` says. `inputs` are the Vertex's.
+// the Visit runs it, and every other Check passed, as at a first Visit (#722), but those whose ids `failed` lists.
+// `inputs` are the Vertex's.
 export function visitOutcome(
   procedure: RepositoryProcedure,
   response: { claim: string; [field: string]: unknown },
-  { othersPass = true, inputs = {} }: { othersPass?: boolean; inputs?: Record<string, unknown> } = {},
+  { failed = [], inputs = {} }: { failed?: string[]; inputs?: Record<string, unknown> } = {},
 ) {
   const checks = procedure.actions
     .filter((action) => action.do === 'check')
@@ -360,7 +366,7 @@ export function visitOutcome(
       passed:
         action.kind === 'response'
           ? checksModule.responseCheck(response, action as checksModule.ResponseCondition).passed
-          : action.kind === 'items-kept' || othersPass,
+          : !failed.includes(action.id),
       integrity: false,
     }));
   const scope = {

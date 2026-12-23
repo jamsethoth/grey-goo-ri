@@ -201,6 +201,11 @@
           ] },
         { "id": "repeat", "do": "check", "kind": "repeat", "recoverBrief": "verdict-recovery.md",
           "list": "response.findings", "fields": ["file", "severity", "issue"] },
+        { "id": "class-repeat", "do": "check", "kind": "repeat", "recoverBrief": "verdict-recovery.md",
+          "list": "response.findings", "fields": ["class"],
+          "match": "any", "where": { "severity": ["blocker", "major"] } },
+        { "id": "new-findings", "do": "check", "kind": "repeat", "recoverBrief": "verdict-recovery.md",
+          "list": "response.findings", "fields": ["file", "severity", "issue"], "match": "all" },
         { "id": "items-kept", "do": "check", "kind": "items-kept",
           "lists": [
             { "list": "findings", "fields": ["issue", "options"], "where": { "severity": "minor" } },
@@ -216,10 +221,18 @@
       "recover": { "max": 1, "brief": "recover.md" },
       "passed": [
         { "when": { "claim": "ok", "check.review-pass": "passed" }, "outcome": "ok" },
-        { "when": { "claim": "changes", "check.repeat": "failed" }, "outcome": "repeat" },
-        { "when": { "claim": "ok", "check.review-pass": "failed", "check.repeat": "failed" }, "outcome": "repeat" },
-        { "when": { "claim": "changes", "check.repeat": "passed", "response.needsTest": true }, "outcome": "retest" },
-        { "when": { "claim": "ok", "check.review-pass": "failed", "check.repeat": "passed", "response.needsTest": true }, "outcome": "retest" }
+        { "when": { "claim": "changes", "check.review-pass": "passed", "check.new-findings": "failed",
+          "response.needsTest": false }, "outcome": "ok" },
+        { "when": { "claim": "changes", "check.review-pass": "passed", "check.new-findings": "failed",
+          "response.needsTest": true }, "outcome": "retest" },
+        { "when": { "claim": "changes", "check.review-pass": "passed", "check.new-findings": "passed",
+          "check.repeat": "failed" }, "outcome": "repeat" },
+        { "when": { "claim": "changes", "check.review-pass": "passed", "check.new-findings": "passed",
+          "check.repeat": "passed", "response.needsTest": true }, "outcome": "retest" },
+        { "when": { "check.review-pass": "failed", "check.repeat": "failed" }, "outcome": "repeat" },
+        { "when": { "check.review-pass": "failed", "check.repeat": "passed", "check.class-repeat": "failed" }, "outcome": "class-repeat" },
+        { "when": { "check.review-pass": "failed", "check.repeat": "passed", "check.class-repeat": "passed",
+          "response.needsTest": true }, "outcome": "retest" }
       ],
       "failed": [{ "when": { "check.items-kept": "failed" }, "outcome": "items-lost" }],
       "otherwise": "changes",
@@ -286,7 +299,7 @@
   },
   "flows": {
     "default": {
-      "actionCap": 410,
+      "actionCap": 451,
       "ticket": {
         "entry": "baseline",
         "routes": {
@@ -387,7 +400,8 @@
               "ok": "ci-check",
               "retest": { "to": "red", "max": 2, "exhausted": "senior-red" },
               "changes": { "to": "implementer-fix", "max": 2, "exhausted": "senior-dev" },
-              "repeat": { "to": "senior-dev", "max": 1, "exhausted": { "end": "needs-human" } }
+              "repeat": { "to": "senior-dev", "max": 1, "exhausted": { "end": "needs-human" } },
+              "class-repeat": { "to": "senior-dev", "max": 1, "exhausted": { "end": "needs-human" } }
             }
           },
           "ci-check": {

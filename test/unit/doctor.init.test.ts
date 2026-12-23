@@ -95,7 +95,7 @@ test("gg init writes the example with the repository's keys, creates the user's 
   declareTest(repo);
   const accepted = await doctorOver(repo, user, commonDir);
   assert.equal(accepted.exitCode, 0, accepted.text);
-  assert.match(accepted.text, /\n0 errors, 2 warnings\n$/);
+  assert.match(accepted.text, /\n0 errors, 3 warnings\n$/);
 });
 
 test('gg init keeps an existing user gg.json', (t) => {

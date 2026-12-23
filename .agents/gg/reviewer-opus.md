@@ -74,6 +74,7 @@ major findings, the definition of done is met and the TDD evidence holds; otherw
   several test files is one finding per test file, each naming the rule, its places in that file and the other
   findings' ids. Never ask in a finding to rename or split a test file: add it to `forOwner`, with each path, for the
   owner to approve.
+  Give each finding a `class`: a short lowercase name for the rule it breaks or the kind of gap it shows.
 - `forOwner`: each open `question` the owner should answer before the PR is ready, as its `kind`, with its `evidence`
   (the file and line or the command output it rests on). Copy each question the implementer's report flagged for the
   owner that the diff still leaves open, restate each question your earlier review listed that neither the owner's reply

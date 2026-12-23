@@ -45,7 +45,8 @@ here outside the Reserved section needs a new ADR under `docs/adr/` and a versio
   `ticket`); an Epic-owned planning Execution keeps the same row key, `('ticket', n)`, and the same id, `<n>.<hex>`
   (X3; GitHub numbers issues and pull requests in one sequence, so an Epic's number is never a Ticket's).
 - An Agent's `response` and the `response` an Action output holds are JSON whose shape the repository owns (its
-  response schemas), so a field such as `repeatOf` (#334) needs no version bump (N8). They are marked `JsonValue`.
+  response schemas), so a field such as a Finding's `class` (#334) needs no version bump (N8). They are marked
+  `JsonValue`.
 - A Check's evidence beyond `command`, `output` and `foundByNameOnly` is gg's own, saved as JSON keyed by name, so the
   paths below mark it `*: JsonValue`. An Effect's evidence is typed form by form (the write-ahead log, below).
 

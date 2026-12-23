@@ -69,9 +69,10 @@ test('the example Flow resolves with no errors', () => {
   assert.deepEqual(errors, []);
 });
 
-test("the example Flow warns only of the review table's two intended overlaps", () => {
+test("the example Flow warns only of the review table's three intended overlaps", () => {
   const { warnings } = exampleSource.check(exampleSource.config());
   assert.deepEqual(exampleSource.firedRules(warnings), [
+    { at: 'procedures.review.passed', code: 'overlapping-rows' },
     { at: 'procedures.review.passed', code: 'overlapping-rows' },
     { at: 'procedures.review.passed', code: 'overlapping-rows' },
   ]);
@@ -87,8 +88,17 @@ test("the example Flow warns only of the review table's two intended overlaps", 
         },
     ),
     [
-      { table: 'review.passed', rows: [1, 1], earlier: [[0, 0]], conditions: [1, 0] },
-      { table: 'review.passed', rows: [2, 2], earlier: [[0, 1]], conditions: [2, 0, 1] },
+      { table: 'review.passed', rows: [3, 3], earlier: [[0, 2]], conditions: [3, 0, 1, 2] },
+      { table: 'review.passed', rows: [4, 4], earlier: [[0, 3]], conditions: [4, 0, 1, 2, 3] },
+      {
+        table: 'review.passed',
+        rows: [5, 5],
+        earlier: [
+          [0, 0],
+          [2, 4],
+        ],
+        conditions: [5, 0, 2, 3, 4],
+      },
     ],
   );
 });
@@ -122,8 +132,9 @@ test("the Resolved Flow carries each Vertex's Agent, Procedure, access, tests an
   ]);
   assert.deepEqual(flows.default.ticket.vertices.reviewer.outcomes, [
     'ok',
-    'repeat',
     'retest',
+    'repeat',
+    'class-repeat',
     'changes',
     'misscoped',
     'blocked',
@@ -210,7 +221,7 @@ test('a second agent Action in a Procedure is an error', () => {
   const config = exampleSource.config();
   config.procedures.review.actions.push({ id: 'again', do: 'agent', brief: 'review.md', schema: 'review.schema.json' });
   assert.deepEqual(exampleSource.firedRules(exampleSource.check(config).errors), [
-    { at: 'procedures.review.actions[5]', code: 'second-agent-action' },
+    { at: 'procedures.review.actions[7]', code: 'second-agent-action' },
   ]);
 });
 

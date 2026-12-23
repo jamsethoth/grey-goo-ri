@@ -76,6 +76,7 @@ Visit with one reason, and `diagnosis` says why:
   `""` when the fix needs no test change. The fix may change no other test file. A rule broken in several test files is
   one finding per test file, each naming the rule, its places in that file and the other findings' ids. Never ask in a
   finding to rename or split a test file: add it to `forOwner`, with each path, for the owner to approve.
+  Give each finding a `class`: a short lowercase name for the rule it breaks or the kind of gap it shows.
 - `forOwner`: each Definition of done line you could not check, as a `question`: the line and what the owner should
   look at, and as its `evidence` why you could not check it; and each test file rename or split above. It goes to the
   owner before the PR is ready. Any other check you could not make stays in `checks` alone.

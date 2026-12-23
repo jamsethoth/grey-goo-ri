@@ -180,7 +180,7 @@ test("the example's routing reproduces its admission summary", () => {
   const { errors, warnings, flows } = exampleSource.check(exampleSource.config());
   const vertices = flows.default.ticket.vertices;
   assert.deepEqual(errors, []);
-  assert.equal(warnings.length, 2);
+  assert.equal(warnings.length, 3);
   assert.deepEqual(vertices.baseline.routing.failed, { target: { end: 'needs-human' }, by: 'Flow "*"', work: null });
   assert.deepEqual(vertices.red.routing.blocked, {
     target: { end: 'needs-human' },

@@ -131,6 +131,15 @@ const isInputPath = (path: unknown) => typeof path === 'string' && referencePath
 const leftOut = (found: Found[], where: string, key: string, message: string) =>
   found.push({ where, path: undefined, code: 'required-key-missing', message, params: { key } });
 
+// A repeat Check's list, and the item fields and values its `where` names (#334).
+function repeatReferences(found: Found[], check: Record<string, unknown>, { where, scope }: Omit<Reference, 'path'>) {
+  const { list: path, fields } = check;
+  if (path === undefined) return leftOut(found, where, 'list', 'a repeat Check must name its list');
+  const { type, node } = typeReference(found, { where, path, scope }, objectList('list', path, fields));
+  if (!referencePaths.isRecord(check.where) || !node || !conditions.isObjectList(type)) return;
+  for (const finding of conditions.whereProblems(check.where, node)) found.push({ where, path, ...finding });
+}
+
 // `tests: named` and each Action's reference parameters, all read when the Visit passes.
 function actionReferences(found: Found[], procedure: checked.CheckedProcedure, scope: referencePaths.SchemaNode) {
   if (referencePaths.isRecord(procedure.tests) && procedure.tests.named !== undefined)
@@ -142,10 +151,7 @@ function actionReferences(found: Found[], procedure: checked.CheckedProcedure, s
       if (action.testNames === undefined) leftOut(found, where, 'testNames', 'a tests-fail Check must name testNames');
       else typeReference(found, { where, path: action.testNames, scope }, stringList('testNames'));
     }
-    if (action.do === 'check' && action.kind === 'repeat') {
-      if (action.list === undefined) leftOut(found, where, 'list', 'a repeat Check must name its list');
-      else typeReference(found, { where, path: action.list, scope }, objectList('list', action.list, action.fields));
-    }
+    if (action.do === 'check' && action.kind === 'repeat') repeatReferences(found, action, { where, scope });
     // A reply names its items by id; a path outside inputs is the reply check's own malformed-reply-check.
     if (action.do === 'await-approval' && referencePaths.isRecord(action.reply) && Array.isArray(action.reply.ids))
       for (const path of action.reply.ids.filter(isInputPath))
