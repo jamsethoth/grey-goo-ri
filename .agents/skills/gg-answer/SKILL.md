@@ -265,6 +265,9 @@ Then run gg as in step 3, which asks again, before you give it any other answer.
   are gone, so run gg as in step 3, which asks again. When it names a comment it posted, do as above for a label it
   could not add. Otherwise read gg's record with step 1's command: when it is `active` with no reason, run gg as in
   step 3, which asks again; when it is not, take the row of step 1's table that fits.
+- **It says that the answer may still stand:** run the same command once more, since gg reads the labels again. When that
+  refuses because the Await Label is not on the Ticket, the old answer is gone and no new one was given: tell the owner,
+  and run gg as in step 3, which asks again.
 - **It says that gg has taken the answer:** it is too late to change it. Tell the owner, and run gg only when they say
   so.
 - **It says that another process holds the lock:** gg may be running and take the answer. Tell the owner, and stop no run

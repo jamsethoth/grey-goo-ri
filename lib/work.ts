@@ -84,7 +84,7 @@ export async function approve({ replyFile, replace, ...where }: ApproveOptions):
   const answer = { ...where, reply, database: stateDatabase };
   if (!replace) return await approvalAnswer.answer(answer);
   const { run, ...held } = replace;
-  return await approvalAnswer.replace(answer, { run, takeBack: () => takeBack({ ...where, ...held }) });
+  return await approvalAnswer.replace(answer, { run, takeBack: () => takeBack({ ...where, ...held }, 'answer') });
 }
 
 // gg work withdraw: takes back a person's answer to the live Approval Request before gg run takes the Decision (#712).
@@ -96,8 +96,11 @@ export async function withdraw(options: WithdrawOptions): Promise<string> {
 }
 
 // Under the ticket lock, so no gg run takes the Decision meanwhile; gives the Decide Labels it took back.
-async function takeBack({ locks, clock = clockModule.WALL_CLOCK, ...where }: WithdrawOptions): Promise<string[]> {
-  return underCommandLock({ ...where, locks, verb: 'withdraw' }, () =>
+async function takeBack(
+  { locks, clock = clockModule.WALL_CLOCK, ...where }: WithdrawOptions,
+  verb = 'withdraw',
+): Promise<string[]> {
+  return underCommandLock({ ...where, locks, verb }, () =>
     approvalAnswer.withdraw({ ...where, clock, database: stateDatabase }),
   );
 }

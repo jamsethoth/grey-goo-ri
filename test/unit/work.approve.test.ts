@@ -198,10 +198,10 @@ test('gg work approve --replace refuses while the ticket lock is held, and the o
   const held = await locks.tryAcquire(fixture.commonDir, 'ticket-15');
   assert.ok(held, 'the case holds the ticket lock');
   try {
-    await assert.rejects(
-      work.approve({ ...options, outcome: 'approved', replyFile: replyFile('Ship it.'), replace }),
-      /another process holds the ticket-15 lock/,
-    );
+    await assert.rejects(work.approve({ ...options, outcome: 'approved', replyFile: replyFile('Ship it.'), replace }), {
+      message:
+        'another process holds the ticket-15 lock, so Ticket 15 may be running; answer it once that process ends',
+    });
   } finally {
     // Before the temp directory goes: Windows will not remove an open lock file.
     await locks.release(held);
