@@ -276,6 +276,37 @@ test("golden: a Finding's testFile lets its fix change that test file, and the f
   );
 });
 
+test("golden: a green that runs again sees the latest report, a fix's here, and the first sees none", async (t) => {
+  const fixture = await exampleRun.runExample(t, {
+    responses: {
+      ...exampleRun.firstPass(),
+      ...findingReview('lib/add.mjs', 'test/adds.test.mjs'),
+      [call('implementer-fix', 1, 'fix')]: {
+        ...COERCING_FIX,
+        response: exampleRun.greenResponse({
+          change: 'Adds add, which coerces both arguments.',
+          qa: { ...exampleRun.greenResponse().qa, setup: 'Start node 26, then import lib/add.mjs.' },
+        }),
+      },
+      [call('reviewer', 2, 'review')]: exampleRun.needsTest('no negative case'),
+      [call('red', 2, 'red')]: {
+        files: { 'test/negatives.test.mjs': requires('lib/add.mjs', 'negatives') },
+        response: exampleRun.redResponse(['negatives']),
+      },
+      [call('green', 2, 'green')]: {
+        files: { 'lib/add.mjs': 'export const add = (a, b) => Number(a) + Number(b); // negatives\n' },
+        response: exampleRun.greenResponse(),
+      },
+      [call('reviewer', 3, 'review')]: { files: {}, response: exampleRun.reviewResponse('ok') },
+    },
+  });
+  assert.equal(fixture.result.outcome, 'ready-for-qa', JSON.stringify(fixture.executionRecord.terminalReason));
+  assert.doesNotMatch(exampleRun.briefOf(fixture, 'green', 1), /`change`|`qa`|previous report|still\s+holds/i);
+  const again = exampleRun.briefOf(fixture, 'green', 2);
+  assert.ok(again.includes('Adds add, which coerces both arguments.'), `the fix's change:\n${again}`);
+  assert.ok(again.includes('Start node 26, then import lib/add.mjs.'), `the fix's QA part:\n${again}`);
+});
+
 test('golden: a Finding whose testFile is empty keeps the tests frozen, though its file names the test', async (t) => {
   const fixture = await exampleRun.runExample(t, {
     responses: {

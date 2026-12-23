@@ -69,6 +69,13 @@ export const restatingBriefs = () =>
       .map(({ action }) => action.brief),
   );
 
+// Every Brief of such a report in the example. This repository's own are left out: gg's unit tests do not test the
+// contents of a configured Flow (#745).
+export const exampleReportBriefs = () =>
+  shippedFiles((source) => reporters(source).map(({ action }) => action.brief)).filter(({ path }) =>
+    path.startsWith('test/fixtures/example/'),
+  );
+
 // Every Persona of an Agent that writes such a report.
 export const reportPersonas = () =>
   shippedFiles((source) =>
