@@ -79,6 +79,20 @@
         }
       ]
     },
+    "ask-fix": {
+      "actions": [
+        { "id": "post", "do": "comment", "target": "ticket", "body": "owner-fix-comment.md" },
+        {
+          "id": "ask",
+          "do": "await-approval",
+          "decisions": ["apply"],
+          "reply": {
+            "ids": ["inputs.items", "inputs.choices", "inputs.qaItems", "inputs.qaChoices"],
+            "outcomes": ["apply"]
+          }
+        }
+      ]
+    },
     "say-unclear": {
       "actions": [
         { "id": "post", "do": "comment", "target": "ticket", "body": "unclear-reply-comment.md" }
@@ -184,6 +198,31 @@
         { "when": { "response.reason": "unclear-reply" }, "outcome": "unclear-reply" }
       ]
     },
+    "owner-apply": {
+      "tests": { "named": "response.testFiles" },
+      "scratch": true,
+      "claimTokens": {
+        "ok": { "requires": ["test"] },
+        "blocked": { "stop": true, "comment": "blocked.md" }
+      },
+      "actions": [
+        { "id": "fix", "do": "agent", "brief": "owner-apply.md", "schema": "implement.schema.json" },
+        { "id": "test", "do": "check", "kind": "command", "command": "test-changed", "recoverBrief": "command-recovery.md" },
+        { "id": "commit", "do": "commit", "type": "fix" },
+        { "id": "push", "do": "push" },
+        { "id": "pr", "do": "pr-upsert", "body": "pr-body.md",
+          "with": { "report": "fix.response", "red": "inputs.red", "green": "test.evidence", "redReport": "inputs.redReport",
+            "choices": "inputs.choices", "qaChoices": "inputs.qaChoices" } }
+      ],
+      "recover": { "max": 1, "brief": "recover.md" },
+      "passed": [],
+      "failed": [],
+      "stopped": [
+        { "when": { "response.reason": "misscoped" }, "outcome": "misscoped" },
+        { "when": { "response.reason": "unclear-qa-reply" }, "outcome": "unclear-qa-reply" },
+        { "when": { "response.reason": "unclear-reply" }, "outcome": "unclear-reply" }
+      ]
+    },
     "review": {
       "access": "read-only",
       "claimTokens": {
@@ -199,6 +238,8 @@
             { "field": "redGreenEvidenceOk", "is": true },
             { "none": "findings", "where": { "severity": ["blocker", "major"] } }
           ] },
+        { "id": "owner-fix", "do": "check", "kind": "response", "recoverBrief": "verdict-recovery.md",
+          "none": "findings", "where": { "severity": ["blocker", "major"], "ownerDecides": true } },
         { "id": "repeat", "do": "check", "kind": "repeat", "recoverBrief": "verdict-recovery.md",
           "list": "response.findings", "fields": ["file", "severity", "issue"] },
         { "id": "class-repeat", "do": "check", "kind": "repeat", "recoverBrief": "verdict-recovery.md",
@@ -220,18 +261,20 @@
       ],
       "recover": { "max": 1, "brief": "recover.md" },
       "passed": [
-        { "when": { "claim": "ok", "check.review-pass": "passed" }, "outcome": "ok" },
-        { "when": { "claim": "changes", "check.review-pass": "passed", "check.new-findings": "failed",
+        { "when": { "check.owner-fix": "failed", "response.forOwner.length": 0 }, "outcome": "not-asked" },
+        { "when": { "check.owner-fix": "failed", "response.forOwner.length": { ">=": 1 } }, "outcome": "ask" },
+        { "when": { "check.owner-fix": "passed", "claim": "ok", "check.review-pass": "passed" }, "outcome": "ok" },
+        { "when": { "check.owner-fix": "passed", "claim": "changes", "check.review-pass": "passed", "check.new-findings": "failed",
           "response.needsTest": false }, "outcome": "ok" },
-        { "when": { "claim": "changes", "check.review-pass": "passed", "check.new-findings": "failed",
+        { "when": { "check.owner-fix": "passed", "claim": "changes", "check.review-pass": "passed", "check.new-findings": "failed",
           "response.needsTest": true }, "outcome": "retest" },
-        { "when": { "claim": "changes", "check.review-pass": "passed", "check.new-findings": "passed",
+        { "when": { "check.owner-fix": "passed", "claim": "changes", "check.review-pass": "passed", "check.new-findings": "passed",
           "check.repeat": "failed" }, "outcome": "repeat" },
-        { "when": { "claim": "changes", "check.review-pass": "passed", "check.new-findings": "passed",
+        { "when": { "check.owner-fix": "passed", "claim": "changes", "check.review-pass": "passed", "check.new-findings": "passed",
           "check.repeat": "passed", "response.needsTest": true }, "outcome": "retest" },
-        { "when": { "check.review-pass": "failed", "check.repeat": "failed" }, "outcome": "repeat" },
-        { "when": { "check.review-pass": "failed", "check.repeat": "passed", "check.class-repeat": "failed" }, "outcome": "class-repeat" },
-        { "when": { "check.review-pass": "failed", "check.repeat": "passed", "check.class-repeat": "passed",
+        { "when": { "check.owner-fix": "passed", "check.review-pass": "failed", "check.repeat": "failed" }, "outcome": "repeat" },
+        { "when": { "check.owner-fix": "passed", "check.review-pass": "failed", "check.repeat": "passed", "check.class-repeat": "failed" }, "outcome": "class-repeat" },
+        { "when": { "check.owner-fix": "passed", "check.review-pass": "failed", "check.repeat": "passed", "check.class-repeat": "passed",
           "response.needsTest": true }, "outcome": "retest" }
       ],
       "failed": [{ "when": { "check.items-kept": "failed" }, "outcome": "items-lost" }],
@@ -252,6 +295,8 @@
         { "id": "qa", "do": "agent", "brief": "qa.md", "schema": "qa.schema.json" },
         { "id": "qa-pass", "do": "check", "kind": "response", "recoverBrief": "verdict-recovery.md",
           "none": "findings", "where": { "severity": ["blocker", "major"] } },
+        { "id": "owner-fix", "do": "check", "kind": "response", "recoverBrief": "verdict-recovery.md",
+          "none": "findings", "where": { "severity": ["blocker", "major"], "ownerDecides": true } },
         { "id": "repeat", "do": "check", "kind": "repeat", "recoverBrief": "verdict-recovery.md",
           "list": "response.findings", "fields": ["file", "severity", "issue"] },
         { "id": "items-kept", "do": "check", "kind": "items-kept",
@@ -265,11 +310,13 @@
       ],
       "recover": { "max": 1, "brief": "recover.md" },
       "passed": [
-        { "when": { "claim": "changes", "check.repeat": "failed" }, "outcome": "repeat" },
-        { "when": { "claim": "changes", "check.repeat": "passed" }, "outcome": "changes" },
-        { "when": { "claim": "ok", "check.qa-pass": "failed", "check.repeat": "failed" }, "outcome": "repeat" },
-        { "when": { "claim": "ok", "check.qa-pass": "failed", "check.repeat": "passed" }, "outcome": "changes" },
-        { "when": { "claim": "ok", "check.qa-pass": "passed", "response.findings.length": 0, "response.forOwner.length": 0,
+        { "when": { "check.owner-fix": "failed", "response.forOwner.length": 0 }, "outcome": "not-asked" },
+        { "when": { "check.owner-fix": "failed", "response.forOwner.length": { ">=": 1 } }, "outcome": "ask" },
+        { "when": { "check.owner-fix": "passed", "claim": "changes", "check.repeat": "failed" }, "outcome": "repeat" },
+        { "when": { "check.owner-fix": "passed", "claim": "changes", "check.repeat": "passed" }, "outcome": "changes" },
+        { "when": { "check.owner-fix": "passed", "claim": "ok", "check.qa-pass": "failed", "check.repeat": "failed" }, "outcome": "repeat" },
+        { "when": { "check.owner-fix": "passed", "claim": "ok", "check.qa-pass": "failed", "check.repeat": "passed" }, "outcome": "changes" },
+        { "when": { "check.owner-fix": "passed", "claim": "ok", "check.qa-pass": "passed", "response.findings.length": 0, "response.forOwner.length": 0,
           "inputs.findings.length": 0, "inputs.items.length": 0 }, "outcome": "ok" }
       ],
       "failed": [{ "when": { "check.items-kept": "failed" }, "outcome": "items-lost" }],
@@ -299,7 +346,7 @@
   },
   "flows": {
     "default": {
-      "actionCap": 451,
+      "actionCap": 600,
       "ticket": {
         "entry": "baseline",
         "routes": {
@@ -335,7 +382,7 @@
             "procedure": "tests-fail",
             "inputs": {
               "answers": { "from": "clarify.clarify.response", "optional": true },
-              "settled": { "from": ["apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
+              "settled": { "from": ["owner-apply.fix.response.settled", "apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
               "findings": { "from": "reviewer.review.response.findings", "optional": true },
               "previous": { "from": ["green.green.response", "senior-green.green.response"], "optional": true }
             },
@@ -346,12 +393,12 @@
             "procedure": "implement",
             "inputs": {
               "answers": { "from": "clarify.clarify.response", "optional": true },
-              "settled": { "from": ["apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
+              "settled": { "from": ["owner-apply.fix.response.settled", "apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
               "testFiles": { "from": ["red.commit.files", "senior-red.commit.files"], "optional": true },
               "red": { "from": ["red.red-check.evidence", "senior-red.red-check.evidence"], "optional": true },
               "findings": { "from": "reviewer.review.response.findings", "optional": true },
               "previous": { "from": "green.rescue", "optional": true },
-              "report": { "from": ["green.green.response", "senior-green.green.response", "implementer-fix.fix.response", "senior-dev.fix.response", "apply-decisions.fix.response", "senior-apply.fix.response"], "optional": true },
+              "report": { "from": ["green.green.response", "senior-green.green.response", "implementer-fix.fix.response", "senior-dev.fix.response", "owner-apply.fix.response", "apply-decisions.fix.response", "senior-apply.fix.response"], "optional": true },
               "choices": { "from": "reviewer.review.response.choices", "optional": true },
               "qaChoices": { "from": "qa.qa.response.choices", "optional": true },
               "redReport": { "from": ["red.red.response", "senior-red.red.response"] }
@@ -369,12 +416,12 @@
             "exhausted": { "end": "needs-human" },
             "inputs": {
               "answers": { "from": "clarify.clarify.response", "optional": true },
-              "settled": { "from": ["apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
+              "settled": { "from": ["owner-apply.fix.response.settled", "apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
               "testFiles": { "from": ["red.commit.files", "senior-red.commit.files"], "optional": true },
               "red": { "from": ["red.red-check.evidence", "senior-red.red-check.evidence"], "optional": true },
               "findings": { "from": "reviewer.review.response.findings", "optional": true },
               "previous": { "from": "green.rescue", "optional": true },
-              "report": { "from": ["green.green.response", "senior-green.green.response", "implementer-fix.fix.response", "senior-dev.fix.response", "apply-decisions.fix.response", "senior-apply.fix.response"], "optional": true },
+              "report": { "from": ["green.green.response", "senior-green.green.response", "implementer-fix.fix.response", "senior-dev.fix.response", "owner-apply.fix.response", "apply-decisions.fix.response", "senior-apply.fix.response"], "optional": true },
               "choices": { "from": "reviewer.review.response.choices", "optional": true },
               "qaChoices": { "from": "qa.qa.response.choices", "optional": true },
               "redReport": { "from": ["red.red.response", "senior-red.red.response"] }
@@ -389,17 +436,18 @@
             "procedure": "review",
             "inputs": {
               "answers": { "from": "clarify.clarify.response", "optional": true },
-              "report": { "from": ["green.green.response", "senior-green.green.response", "implementer-fix.fix.response", "senior-dev.fix.response", "apply-decisions.fix.response", "senior-apply.fix.response"] },
+              "report": { "from": ["green.green.response", "senior-green.green.response", "implementer-fix.fix.response", "senior-dev.fix.response", "owner-apply.fix.response", "apply-decisions.fix.response", "senior-apply.fix.response"] },
               "red": { "from": ["red.red-check.evidence", "senior-red.red-check.evidence"], "optional": true },
               "redReport": { "from": ["red.red.response", "senior-red.red.response"] },
-              "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence", "apply-decisions.test.evidence", "senior-apply.test.evidence"] },
+              "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence", "owner-apply.test.evidence", "apply-decisions.test.evidence", "senior-apply.test.evidence"] },
               "earlier": { "from": "reviewer.review.response", "optional": true },
               "qa": { "from": "qa.qa.response", "optional": true },
-              "settled": { "from": ["apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
-              "reply": { "from": "owner-review.ask.decision", "once": true }
+              "settled": { "from": ["owner-apply.fix.response.settled", "apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
+              "reply": { "from": ["owner-review.ask.decision", "owner-fix.ask.decision"], "once": true }
             },
             "route": {
               "ok": "ci-check",
+              "ask": "owner-fix",
               "retest": { "to": "red", "max": 2, "exhausted": "senior-red" },
               "changes": { "to": "implementer-fix", "max": 2, "exhausted": "senior-dev" },
               "repeat": { "to": "senior-dev", "max": 1, "exhausted": { "end": "needs-human" } },
@@ -415,16 +463,17 @@
             "procedure": "qa",
             "inputs": {
               "answers": { "from": "clarify.clarify.response", "optional": true },
-              "report": { "from": ["green.green.response", "senior-green.green.response", "implementer-fix.fix.response", "senior-dev.fix.response", "apply-decisions.fix.response", "senior-apply.fix.response"] },
+              "report": { "from": ["green.green.response", "senior-green.green.response", "implementer-fix.fix.response", "senior-dev.fix.response", "owner-apply.fix.response", "apply-decisions.fix.response", "senior-apply.fix.response"] },
               "redReport": { "from": ["red.red.response", "senior-red.red.response"] },
               "findings": { "from": "reviewer.review.response.findings" },
               "items": { "from": "reviewer.review.response.forOwner" },
               "choices": { "from": "reviewer.review.response.choices" },
               "earlier": { "from": "qa.qa.response", "optional": true },
-              "settled": { "from": ["apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true }
+              "settled": { "from": ["owner-apply.fix.response.settled", "apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true }
             },
             "route": {
               "ok": "publish",
+              "ask": "owner-fix",
               "batch": { "to": "owner-review", "max": 3, "exhausted": "publish" },
               "changes": { "to": "implementer-fix", "max": 2, "exhausted": "senior-dev" },
               "repeat": { "to": "senior-dev", "max": 1, "exhausted": { "end": "needs-human" } }
@@ -437,7 +486,7 @@
             "exhausted": { "end": "needs-human" },
             "inputs": {
               "answers": { "from": "clarify.clarify.response", "optional": true },
-              "settled": { "from": ["apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
+              "settled": { "from": ["owner-apply.fix.response.settled", "apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
               "findings": { "from": "reviewer.review.response.findings" },
               "previous": { "from": ["green.green.response", "senior-green.green.response"], "optional": true }
             },
@@ -448,11 +497,11 @@
             "procedure": "fix",
             "inputs": {
               "answers": { "from": "clarify.clarify.response", "optional": true },
-              "settled": { "from": ["apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
-              "report": { "from": ["green.green.response", "senior-green.green.response", "implementer-fix.fix.response", "senior-dev.fix.response", "apply-decisions.fix.response", "senior-apply.fix.response"] },
+              "settled": { "from": ["owner-apply.fix.response.settled", "apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
+              "report": { "from": ["green.green.response", "senior-green.green.response", "implementer-fix.fix.response", "senior-dev.fix.response", "owner-apply.fix.response", "apply-decisions.fix.response", "senior-apply.fix.response"] },
               "red": { "from": ["red.red-check.evidence", "senior-red.red-check.evidence"], "optional": true },
               "redReport": { "from": ["red.red.response", "senior-red.red.response"] },
-              "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence", "apply-decisions.test.evidence", "senior-apply.test.evidence"] },
+              "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence", "owner-apply.test.evidence", "apply-decisions.test.evidence", "senior-apply.test.evidence"] },
               "findings": { "from": ["reviewer.review.response.findings", "qa.qa.response.findings"] },
               "testFiles": { "from": ["reviewer.review.response.findings", "qa.qa.response.findings"], "pick": "testFile" },
               "previous": { "from": ["implementer-fix.rescue", "senior-red.rescue"], "optional": true },
@@ -468,11 +517,11 @@
             "exhausted": { "end": "needs-human" },
             "inputs": {
               "answers": { "from": "clarify.clarify.response", "optional": true },
-              "settled": { "from": ["apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
-              "report": { "from": ["green.green.response", "senior-green.green.response", "implementer-fix.fix.response", "senior-dev.fix.response", "apply-decisions.fix.response", "senior-apply.fix.response"] },
+              "settled": { "from": ["owner-apply.fix.response.settled", "apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
+              "report": { "from": ["green.green.response", "senior-green.green.response", "implementer-fix.fix.response", "senior-dev.fix.response", "owner-apply.fix.response", "apply-decisions.fix.response", "senior-apply.fix.response"] },
               "red": { "from": ["red.red-check.evidence", "senior-red.red-check.evidence"], "optional": true },
               "redReport": { "from": ["red.red.response", "senior-red.red.response"] },
-              "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence", "apply-decisions.test.evidence", "senior-apply.test.evidence"] },
+              "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence", "owner-apply.test.evidence", "apply-decisions.test.evidence", "senior-apply.test.evidence"] },
               "findings": { "from": ["reviewer.review.response.findings", "qa.qa.response.findings"] },
               "testFiles": { "from": ["reviewer.review.response.findings", "qa.qa.response.findings"], "pick": "testFile" },
               "previous": { "from": ["implementer-fix.rescue", "senior-red.rescue"], "optional": true },
@@ -480,6 +529,73 @@
               "qaChoices": { "from": "qa.qa.response.choices", "optional": true }
             },
             "route": { "ok": "reviewer" }
+          },
+          "owner-fix": {
+            "procedure": "ask-fix",
+            "max": 3,
+            "exhausted": { "end": "needs-human" },
+            "inputs": {
+              "findings": { "from": "reviewer.review.response.findings" },
+              "items": { "from": "reviewer.review.response.forOwner" },
+              "choices": { "from": "reviewer.review.response.choices" },
+              "qaFindings": { "from": "qa.qa.response.findings", "once": true },
+              "qaItems": { "from": "qa.qa.response.forOwner", "once": true },
+              "qaChoices": { "from": "qa.qa.response.choices", "once": true }
+            },
+            "route": { "apply": "owner-apply" }
+          },
+          "fix-unclear": {
+            "procedure": "say-unclear",
+            "inputs": {
+              "why": { "from": "owner-apply.fix.response" },
+              "reply": { "from": "owner-fix.ask.decision" },
+              "findings": { "from": "reviewer.review.response.findings" },
+              "items": { "from": "reviewer.review.response.forOwner" },
+              "choices": { "from": "reviewer.review.response.choices" },
+              "qaFindings": { "from": "qa.qa.response.findings", "once": true },
+              "qaItems": { "from": "qa.qa.response.forOwner", "once": true },
+              "qaChoices": { "from": "qa.qa.response.choices", "once": true }
+            },
+            "route": { "ok": "owner-fix" }
+          },
+          "qa-fix-unclear": {
+            "procedure": "say-unclear",
+            "inputs": {
+              "why": { "from": "owner-apply.fix.response" },
+              "reply": { "from": "owner-fix.ask.decision" },
+              "findings": { "from": "reviewer.review.response.findings" },
+              "items": { "from": "reviewer.review.response.forOwner" },
+              "choices": { "from": "reviewer.review.response.choices" },
+              "qaFindings": { "from": "qa.qa.response.findings", "once": true },
+              "qaItems": { "from": "qa.qa.response.forOwner", "once": true },
+              "qaChoices": { "from": "qa.qa.response.choices", "once": true }
+            },
+            "route": { "ok": "qa" }
+          },
+          "owner-apply": {
+            "use": "senior",
+            "procedure": "owner-apply",
+            "inputs": {
+              "answers": { "from": "clarify.clarify.response", "optional": true },
+              "report": { "from": ["green.green.response", "senior-green.green.response", "implementer-fix.fix.response", "senior-dev.fix.response", "owner-apply.fix.response", "apply-decisions.fix.response", "senior-apply.fix.response"] },
+              "red": { "from": ["red.red-check.evidence", "senior-red.red-check.evidence"], "optional": true },
+              "redReport": { "from": ["red.red.response", "senior-red.red.response"] },
+              "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence", "owner-apply.test.evidence", "apply-decisions.test.evidence", "senior-apply.test.evidence"] },
+              "findings": { "from": "reviewer.review.response.findings" },
+              "reply": { "from": "owner-fix.ask.decision" },
+              "items": { "from": "reviewer.review.response.forOwner" },
+              "qaFindings": { "from": "qa.qa.response.findings", "once": true },
+              "qaItems": { "from": "qa.qa.response.forOwner", "once": true },
+              "choices": { "from": "reviewer.review.response.choices" },
+              "qaChoices": { "from": "qa.qa.response.choices", "once": true },
+              "settled": { "from": ["owner-apply.fix.response.settled", "apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
+              "previous": { "from": "owner-apply.rescue", "optional": true }
+            },
+            "route": {
+              "ok": "reviewer",
+              "unclear-reply": "fix-unclear",
+              "unclear-qa-reply": "qa-fix-unclear"
+            }
           },
           "owner-review": {
             "procedure": "ask-batch",
@@ -500,7 +616,7 @@
           "reply-unclear": {
             "procedure": "say-unclear",
             "inputs": {
-              "why": { "from": ["apply-decisions.fix.response", "senior-apply.fix.response"] },
+              "why": { "from": ["owner-apply.fix.response", "apply-decisions.fix.response", "senior-apply.fix.response"] },
               "reply": { "from": "owner-review.ask.decision" },
               "findings": { "from": "reviewer.review.response.findings" },
               "items": { "from": "reviewer.review.response.forOwner" },
@@ -516,10 +632,10 @@
             "procedure": "apply",
             "inputs": {
               "answers": { "from": "clarify.clarify.response", "optional": true },
-              "report": { "from": ["green.green.response", "senior-green.green.response", "implementer-fix.fix.response", "senior-dev.fix.response", "apply-decisions.fix.response", "senior-apply.fix.response"] },
+              "report": { "from": ["green.green.response", "senior-green.green.response", "implementer-fix.fix.response", "senior-dev.fix.response", "owner-apply.fix.response", "apply-decisions.fix.response", "senior-apply.fix.response"] },
               "red": { "from": ["red.red-check.evidence", "senior-red.red-check.evidence"], "optional": true },
               "redReport": { "from": ["red.red.response", "senior-red.red.response"] },
-              "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence", "apply-decisions.test.evidence", "senior-apply.test.evidence"] },
+              "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence", "owner-apply.test.evidence", "apply-decisions.test.evidence", "senior-apply.test.evidence"] },
               "findings": { "from": "reviewer.review.response.findings" },
               "reply": { "from": "owner-review.ask.decision" },
               "items": { "from": "reviewer.review.response.forOwner", "optional": true },
@@ -527,7 +643,7 @@
               "qaItems": { "from": "qa.qa.response.forOwner" },
               "choices": { "from": "reviewer.review.response.choices" },
               "qaChoices": { "from": "qa.qa.response.choices" },
-              "settled": { "from": ["apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
+              "settled": { "from": ["owner-apply.fix.response.settled", "apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
               "previous": { "from": "apply-decisions.rescue", "optional": true }
             },
             "route": { "ok": "reviewer", "failed": "senior-apply", "unclear-reply": "reply-unclear" }
@@ -539,10 +655,10 @@
             "exhausted": { "end": "needs-human" },
             "inputs": {
               "answers": { "from": "clarify.clarify.response", "optional": true },
-              "report": { "from": ["green.green.response", "senior-green.green.response", "implementer-fix.fix.response", "senior-dev.fix.response", "apply-decisions.fix.response", "senior-apply.fix.response"] },
+              "report": { "from": ["green.green.response", "senior-green.green.response", "implementer-fix.fix.response", "senior-dev.fix.response", "owner-apply.fix.response", "apply-decisions.fix.response", "senior-apply.fix.response"] },
               "red": { "from": ["red.red-check.evidence", "senior-red.red-check.evidence"], "optional": true },
               "redReport": { "from": ["red.red.response", "senior-red.red.response"] },
-              "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence", "apply-decisions.test.evidence", "senior-apply.test.evidence"] },
+              "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence", "owner-apply.test.evidence", "apply-decisions.test.evidence", "senior-apply.test.evidence"] },
               "findings": { "from": "reviewer.review.response.findings" },
               "reply": { "from": "owner-review.ask.decision" },
               "items": { "from": "reviewer.review.response.forOwner", "optional": true },
@@ -550,7 +666,7 @@
               "qaItems": { "from": "qa.qa.response.forOwner" },
               "choices": { "from": "reviewer.review.response.choices" },
               "qaChoices": { "from": "qa.qa.response.choices" },
-              "settled": { "from": ["apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
+              "settled": { "from": ["owner-apply.fix.response.settled", "apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
               "previous": { "from": "apply-decisions.rescue", "optional": true }
             },
             "route": { "ok": "reviewer", "unclear-reply": "reply-unclear" }
@@ -558,10 +674,10 @@
           "publish": {
             "procedure": "publish",
             "inputs": {
-              "report": { "from": ["green.green.response", "senior-green.green.response", "implementer-fix.fix.response", "senior-dev.fix.response", "apply-decisions.fix.response", "senior-apply.fix.response"] },
+              "report": { "from": ["green.green.response", "senior-green.green.response", "implementer-fix.fix.response", "senior-dev.fix.response", "owner-apply.fix.response", "apply-decisions.fix.response", "senior-apply.fix.response"] },
               "red": { "from": ["red.red-check.evidence", "senior-red.red-check.evidence"], "optional": true },
               "redReport": { "from": ["red.red.response", "senior-red.red.response"] },
-              "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence", "apply-decisions.test.evidence", "senior-apply.test.evidence"] },
+              "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence", "owner-apply.test.evidence", "apply-decisions.test.evidence", "senior-apply.test.evidence"] },
               "choices": { "from": "reviewer.review.response.choices" },
               "qaChoices": { "from": "qa.qa.response.choices" }
             },
