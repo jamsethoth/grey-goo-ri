@@ -70,7 +70,7 @@ implement the ticket and keep the test command passing.
 {{#inputs.report.change}}
 
 ## The change so far
-The previous report described the whole change on this branch as:
+The previous report described the whole change as:
 
 ```
 {{inputs.report.change}}

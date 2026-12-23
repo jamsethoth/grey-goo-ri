@@ -139,7 +139,7 @@ reply that asks for or approves each; a change to a test file you do not name is
 {{#inputs.report.change}}
 
 ## The change so far
-The previous report described the whole change on this branch as:
+The previous report described the whole change as:
 
 ```
 {{inputs.report.change}}

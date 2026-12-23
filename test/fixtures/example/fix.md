@@ -39,7 +39,7 @@ You are on branch {{ticket.branch}}, created from {{baseBranch}}. Work only here
 {{#inputs.report.change}}
 
 ## The change so far
-The previous report described the whole change on this branch as:
+The previous report described the whole change as:
 
 ```
 {{inputs.report.change}}

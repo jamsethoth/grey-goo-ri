@@ -58,7 +58,7 @@ Each finding or item of the review or QA that the owner decided, with the option
 {{#inputs.report.change}}
 
 ## The change so far
-The previous report described the whole change on this branch as:
+The previous report described the whole change as:
 
 ```
 {{inputs.report.change}}
