@@ -1,9 +1,11 @@
 // The golden Execution crashed at one effect's crash point, and the options Reconciliation reads it back with.
+import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import * as interpreter from '../../lib/interpreter.ts';
 import * as marker from '../../lib/marker.ts';
 import * as reconcile from '../../lib/reconcile.ts';
 import * as record from '../../lib/record.ts';
+import * as stateDatabase from '../../lib/state-database/index.ts';
 import * as executionReads from './execution-reads.ts';
 import * as golden from './golden.ts';
 
@@ -81,6 +83,22 @@ export async function crashed(fixture: GoldenFixture, place: golden.MarkerPlace,
     (err) => err instanceof interpreter.CrashError,
   );
   return { actionMarker, loaded: executionReads.loadTicket(fixture) };
+}
+
+// The launch entry the Config Hash pinned for the fake Harness.
+export const PINNED_FAKE = { name: 'fake-headless', version: 1, confinement: 'none' };
+
+// A golden Execution that crashed after green's commit completed, its Config Hash saved with the fake Harness's launch
+// entry, as Reconciliation finds it: the fixture and the freshly loaded record.
+export async function crashedAfterGreenCommit(t: TestContext) {
+  const fixture = await golden.fixture(t);
+  const { pinned } = fixture.options;
+  stateDatabase.savePinnedConfiguration(fixture.commonDir, pinned.hash, {
+    ...pinned.configuration,
+    launchProfile: { fake: PINNED_FAKE },
+  });
+  const { loaded } = await crashed(fixture, EFFECTS.commit!.place, 'after-completion');
+  return { fixture, loaded };
 }
 
 // What Reconciliation reads a record with. A record that failed to load is passed as `corrupt`, as admission passes it.

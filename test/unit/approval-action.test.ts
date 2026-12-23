@@ -2,6 +2,7 @@
 // reads (request 3.5, X1).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { homedir } from 'node:os';
 import type * as approvalAction from '../../lib/approval-action.ts';
 import * as github from '../../lib/github.ts';
 import * as interpreter from '../../lib/interpreter.ts';
@@ -153,6 +154,93 @@ test('a consumed Decision saves its reply in the consumption intent', async (t) 
   assert.equal((decided as unknown as { decision: { reply: string } }).decision.reply, '1. A\n\n2. C');
   const output = loadTicket(fixture).outputs.find((each) => each.vertex === 'approve' && each.action === 'ask');
   assert.deepEqual(output?.value, { decision: { outcome: 'approved', actor: OWNER, reply: '1. A\n\n2. C' } });
+});
+
+// The approve Vertex routes `outcome` straight to the end state `end`.
+const routeToEnd = (fixture: golden.GoldenFixture, outcome: string, end: string) =>
+  golden.configure(fixture, (configured) => {
+    (configured.flows.golden!.ticket.vertices.approve!.route as Record<string, unknown>)[outcome] = { end };
+  });
+// gg's end comments at `end`, on the Ticket and wherever else the end posts one.
+const endComments = (fixture: golden.GoldenFixture, end: string) =>
+  fixture.gh.comments.filter((comment) => comment.body.startsWith(`### gg: ${end}\n`));
+
+test("a Decision that routes to an end posts its reply, under the approver's login and redacted (#499)", async (t) => {
+  const fixture = await approvalFixture(t);
+  routeToEnd(fixture, 'rejected', 'needs-human');
+  await interpreter.runExecution(fixture.options);
+  const reply = `No: the notes in ${homedir()} say why.\nIts second line.`;
+  fixture.gh.humanComments(reply, OWNER);
+  fixture.gh.humanAddsLabel(REJECTED_LABEL, OWNER);
+
+  assert.equal((await laterRun(fixture)).outcome, 'needs-human');
+  const ended = loadTicket(fixture);
+  assert.equal(ended.terminalReason?.text, 'The Decision at approve was rejected.', 'the reply is not in the reason');
+  assert.equal(ended.terminalStop?.detail, `Reply from ${OWNER}:\n${reply}`, 'saved as the Decision saved it');
+  const [comment, ...others] = endComments(fixture, 'needs-human').map(({ body }) => body);
+  assert.deepEqual(others, [], 'one end comment');
+  assert.ok(
+    comment!.includes(`\`\`\`\nReply from ${OWNER}:\nNo: the notes in [local] say why.\nIts second line.\n\`\`\``),
+    comment,
+  );
+  assert.ok(!comment!.includes(homedir()), 'the reply is redacted like other public text');
+
+  // A Decision with no reply sets no detail, and its comment is as it was.
+  const silent = await approvalFixture(t);
+  routeToEnd(silent, 'rejected', 'needs-human');
+  await interpreter.runExecution(silent.options);
+  silent.gh.humanAddsLabel(REJECTED_LABEL, OWNER);
+  assert.equal((await laterRun(silent)).outcome, 'needs-human');
+  assert.equal(loadTicket(silent).terminalStop?.detail, null);
+  assert.ok(!endComments(silent, 'needs-human')[0]!.body.includes('Reply'), 'no reply block');
+});
+
+// Every Outcome a Decision gave and every end it routes to: here approved, to needs-replan, which the Epic hears too.
+test("a Decision routed to needs-replan carries its reply in the Epic's copy of the comment too (#499)", async (t) => {
+  const fixture = await approvalFixture(t);
+  routeToEnd(fixture, 'approved', 'needs-replan');
+  await interpreter.runExecution(fixture.options);
+  fixture.gh.humanComments('Replan: split it in two.', OWNER);
+  fixture.gh.humanAddsLabel(APPROVED_LABEL, OWNER);
+
+  assert.equal((await laterRun(fixture)).outcome, 'needs-replan');
+  const [onTicket, onEpic, ...others] = endComments(fixture, 'needs-replan');
+  assert.deepEqual(others, [], 'one comment on the Ticket and one on its Epic');
+  assert.equal(onTicket!.number, golden.TICKET);
+  assert.ok(
+    onTicket!.body.includes('```\nReply from the-owner:\nReplan: split it in two.\n```'),
+    `the Ticket's comment: ${onTicket!.body}`,
+  );
+  assert.equal(onEpic!.number, loadTicket(fixture).epic);
+  assert.ok(
+    onEpic!.body.includes('```\nReply from the-owner:\nReplan: split it in two.\n```'),
+    `the Epic's comment: ${onEpic!.body}`,
+  );
+});
+
+test('a Decision saved with no actor labels its reply with Reply: alone (#499)', async (t) => {
+  const fixture = await approvalFixture(t);
+  routeToEnd(fixture, 'rejected', 'needs-human');
+  await interpreter.runExecution(fixture.options);
+  fixture.gh.humanComments('No.', OWNER);
+  fixture.gh.humanAddsLabel(REJECTED_LABEL, OWNER);
+  const actionMarker = golden.markerOf(fixture.executionRecord, 'approve', 1, 'ask.consume.1');
+  await assert.rejects(
+    laterRun(fixture, { crashAt: { marker: actionMarker, point: 'before-effect' } }),
+    (err) => err instanceof interpreter.CrashError,
+  );
+  // The consumption as a gg that saved no actor left it.
+  const executionRecord = loadTicket(fixture);
+  const intent = writeAhead.findEntry(executionRecord, actionMarker, 'intent');
+  delete (intent!.payload as { decision: { actor?: string } }).decision.actor;
+
+  const result = await interpreter.runExecution({ ...fixture.options, record: executionRecord });
+  assert.equal(result.outcome, 'needs-human');
+  const ended = loadTicket(fixture);
+  const output = ended.outputs.find((each) => each.vertex === 'approve' && each.action === 'ask');
+  assert.equal((output?.value.decision as { actor?: string }).actor, undefined, 'the Decision names no actor');
+  assert.equal(ended.terminalStop?.detail, 'Reply:\nNo.');
+  assert.ok(endComments(fixture, 'needs-human')[0]!.body.includes('```\nReply:\nNo.\n```'));
 });
 
 test("a comment gg recorded posting is not in the reply, and an answer that pastes gg's marker is", async (t) => {

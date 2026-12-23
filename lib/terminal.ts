@@ -114,23 +114,30 @@ const ON_TICKET_END = 'the error is in this comment and on ticket_end.';
 const httpOf = (status: number | null) => (status ? ` (HTTP ${status})` : '');
 
 // A fault's Terminal Reason: a retry budget that ran out, a final remote failure by its class, or an unexpected fault.
-function faultText(err: unknown, where: string | null): string {
+// A remote failure names each value once under its Glossary term (#499): the Action when the cursor names one, then
+// the Vertex, or the Terminal at an end state.
+function faultText(err: unknown, place: Place): string {
   if (err instanceof effectErrors.RetriesExhaustedError) {
     const { spent } = err;
     // A spent push names it; every other remote Effect lands on GitHub.
     const target = effects.lookup(spent.effect)?.remote === 'origin' ? 'push' : 'GitHub';
     const what = spent.failureClass === 'rate-limited' ? `A ${target} rate limit` : `A transient ${target} failure`;
-    return `${what}${httpOf(spent.status)} at ${where} persisted after ${spent.count} retries; ${ON_TICKET_END}`;
+    return (
+      `${what}${httpOf(spent.status)} persisted after ${spent.count} retries ` +
+      `(${place.action ? `Action: ${actionText(place)}, ` : ''}` +
+      `${flow.isEnd(place.vertex) ? 'Terminal' : 'Vertex'}: ${place.vertex}); ${ON_TICKET_END}`
+    );
   }
   const final = (err as { remoteFailure?: effectErrors.FinalRemoteFailure } | null | undefined)?.remoteFailure;
   if (final) {
     const reach = final.reach === 'run' ? 'stops the whole run' : 'faults only this Ticket';
     return (
-      `The ${final.effect} at ${where} failed with class ${final.failureClass}${httpOf(final.status)}, which ` +
-      `${reach}; ${ON_TICKET_END}`
+      `A remote Action (Effect: ${final.effect}, ${place.action ? `Action: ${actionText(place)}, ` : ''}` +
+      `${flow.isEnd(place.vertex) ? 'Terminal' : 'Vertex'}: ${place.vertex}) failed with class ` +
+      `${final.failureClass}${httpOf(final.status)}, which ${reach}; ${ON_TICKET_END}`
     );
   }
-  return `An unexpected fault stopped the Execution at ${where}; ${ON_TICKET_END}`;
+  return `An unexpected fault stopped the Execution at ${actionText(place) ?? place.vertex}; ${ON_TICKET_END}`;
 }
 
 // An unexpected fault is never retried: the ticket goes to needs-human with the error, and the record is marked fault
@@ -147,12 +154,11 @@ export async function fault(context: TerminalContext, err: unknown): Promise<Ter
   // The stop's detail (a hand-off note, a Check's detail) travels as the fault stop's own detail (#567).
   const detail = interrupted ? (executionRecord.terminalStop?.detail ?? null) : null;
   executionRecord.cursor = record.terminalCursor(labels.NEEDS_HUMAN);
-  const where = action ? actionText({ action, recovery }) : vertex;
   executionRecord.terminalReason = {
     decidedBy: { vertex, visit: visitNumber, action, recovery },
     outcome: null,
     rule: null,
-    text: faultText(err, where),
+    text: faultText(err, { vertex, action, recovery }),
   };
   return terminal(context, labels.NEEDS_HUMAN, { outcome: 'fault', detail, error, interrupted });
 }
@@ -191,6 +197,9 @@ export const terminalReason = (
   rule: resolution.rule,
   text,
 });
+
+// Where a stop or fault found the Execution: the cursor's Vertex or end state, and its Action when it names one.
+type Place = { vertex: string; action: string | null; recovery: number };
 
 // An Action as a Terminal Reason names it: its id, and the recovery pass it ran in.
 export const actionText = ({ action, recovery }: { action: string | null; recovery: number }): string | null =>
@@ -270,14 +279,19 @@ export function handoffNote(resolution: StopResolution, response: jsonValue.Json
 }
 
 // The Terminal Reason's sentence for an Action that stopped with `outcomeName`.
-export function stopText(
-  actionIdentity: { vertex: string; action: string | null; recovery: number },
-  outcomeName: string,
-  resolution: StopResolution,
-): string {
+export function stopText(actionIdentity: Place, outcomeName: string, resolution: StopResolution): string {
   // At a Terminal the cursor names no Action.
   const where = actionText(actionIdentity) ?? actionIdentity.vertex;
   if (resolution.row === 'decision') return `The Decision at ${actionIdentity.vertex} was ${outcomeName}.`;
+  // A remote Action's run stop names its Effect, where a Harness's names the call (#499).
+  if (resolution.row === 'run-stop' && resolution.source) {
+    const { vertex } = actionIdentity;
+    return (
+      `A remote Action (Effect: ${resolution.source}, ${actionIdentity.action ? `Action: ${where}, ` : ''}` +
+      `${flow.isEnd(vertex) ? 'Terminal' : 'Vertex'}: ${vertex}) failed with class ` +
+      `${resolution.failureClass ?? 'unknown'}, which stops the whole run.`
+    );
+  }
   const fixed = rowText(where, actionIdentity.vertex, resolution);
   if (fixed !== undefined) return fixed;
   // A final failure names its Check from the Check signal (U14); the Check's reason is posted fenced, as it may quote

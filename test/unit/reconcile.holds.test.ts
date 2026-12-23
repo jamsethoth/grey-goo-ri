@@ -4,6 +4,7 @@ import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type * as events from '../../lib/events.ts';
 import * as effects from '../../lib/effects/index.ts';
+import type * as integrity from '../../lib/integrity.ts';
 import * as interpreter from '../../lib/interpreter.ts';
 import type * as model from '../../lib/model.ts';
 import * as reconcile from '../../lib/reconcile.ts';
@@ -372,6 +373,235 @@ test('a resumed Visit whose Procedure changed is held', async (t) => {
   await interpreter.runExecution({ ...fixture.options, record: executionReads.loadTicket(fixture) });
   assert.equal(executionReads.loadTicket(fixture).state, 'held');
   assert.equal(fixture.harness.calls.length, 2, 'nothing ran after the hold');
+});
+
+// What a hold Reconciliation decides advises (#499): the command that hands the Ticket back at the Vertex its cursor
+// names, and the one that forgets its position. Each case arranges its hold on Ticket 15, crashed after green's commit
+// completed, and its reason sentence stays as it was.
+const RESET_HISTORY = { kind: 'integrity violation', text: 'The agent wrote outside its scope.' };
+
+// The branch as a person's commit leaves it: at a head no Action of gg's made.
+const movedByHand = (fixture: golden.GoldenFixture): reconcile.ReconcileGit => ({
+  ...fixture.options.deps.git,
+  headSha: async () => 'f'.repeat(40),
+});
+// An open reset intent that saved no worktree to finish from, so its reset cannot be told finished.
+const openReset = (fixture: golden.GoldenFixture, loaded: record.ExecutionRecord) =>
+  fixture.options.deps.database!.intent(loaded, golden.markerOf(loaded, 'green', 1, 'reset', 0), 'reset', {
+    baseline: fixture.base,
+    history: RESET_HISTORY,
+  });
+// The golden Flow with its green Vertex renamed in place, so the Flow has red, builder and publish.
+function greenRenamed(fixture: golden.GoldenFixture): model.ResolvedFlow {
+  const flow = structuredClone(fixture.flow);
+  flow.ticket.vertices = new Map(
+    [...flow.ticket.vertices].map(([name, vertex]) => [name === 'green' ? 'builder' : name, vertex]),
+  );
+  return flow;
+}
+
+test('a hold for a changed Procedure advises the command that releases it (#499)', async (t) => {
+  const { fixture, loaded } = await crashResume.crashedAfterGreenCommit(t);
+  golden.configure(fixture, (configured) => {
+    (configured.procedures.implement as unknown as { recover: { max: number } }).recover.max = 2;
+  });
+
+  const decided = await reconcile.reconcile(crashResume.reconcileOptions(fixture, loaded));
+  assert.ok(decided.next === 'hold', JSON.stringify(decided));
+  assert.match(
+    decided.reason,
+    /entered with Procedure implement as it was then, and the configuration has changed it since/,
+  );
+  assert.equal(
+    decided.advice,
+    'To hand the Ticket back, run `gg work resume 15 --at green`, which starts a new Visit of green from the branch ' +
+      'as it is now. To forget its position instead, run `gg work abandon 15`.',
+  );
+});
+
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test('a hold for a changed Harness launch profile or confinement advises the command that releases it (#499)', async (t) => {
+  const { fixture, loaded } = await crashResume.crashedAfterGreenCommit(t);
+
+  const decided = await reconcile.reconcile({
+    ...crashResume.reconcileOptions(fixture, loaded),
+    // The entry this Run has for the Harness, where the Config Hash pinned version 1.
+    launch: () => ({ name: 'fake-headless', version: 2, confinement: 'none' }),
+  });
+  assert.ok(decided.next === 'hold', JSON.stringify(decided));
+  assert.match(decided.reason, /entered with Harness fake's launch profile and confinement as they were then/);
+  assert.equal(
+    decided.advice,
+    'To hand the Ticket back, run `gg work resume 15 --at green`, which starts a new Visit of green from the branch ' +
+      'as it is now. To forget its position instead, run `gg work abandon 15`.',
+  );
+});
+
+test('a hold for a branch changed by hand advises the command that releases it (#499)', async (t) => {
+  const { fixture, loaded } = await crashResume.crashedAfterGreenCommit(t);
+
+  const decided = await reconcile.reconcile({
+    ...crashResume.reconcileOptions(fixture, loaded),
+    git: movedByHand(fixture),
+  });
+  assert.ok(decided.next === 'hold', JSON.stringify(decided));
+  assert.match(decided.reason, /so it was changed by hand; nothing was committed, pushed or discarded\.$/);
+  assert.equal(
+    decided.advice,
+    'To hand the Ticket back, run `gg work resume 15 --at green`, which starts a new Visit of green from the branch ' +
+      'as it is now. To forget its position instead, run `gg work abandon 15`.',
+  );
+});
+
+test('a hold for an open intent whose effect conflicts advises the command that releases it (#499)', async (t) => {
+  const { fixture, loaded } = await crashResume.crashedAfterGreenCommit(t);
+  fixture.options.deps.database!.intent(loaded, golden.markerOf(loaded, 'green', 1, 'pr-ready', 0), 'pr-ready', {
+    number: 1,
+    sha: null,
+    tree: null,
+  });
+
+  const decided = await reconcile.reconcile({
+    ...crashResume.reconcileOptions(fixture, loaded),
+    find: async () => effects.conflicting('PR #3 is not the one this Action opened.'),
+  });
+  assert.ok(decided.next === 'hold', JSON.stringify(decided));
+  assert.equal(decided.reason, 'PR #3 is not the one this Action opened.');
+  assert.equal(
+    decided.advice,
+    'To hand the Ticket back, run `gg work resume 15 --at green`, which starts a new Visit of green from the branch ' +
+      'as it is now. To forget its position instead, run `gg work abandon 15`.',
+  );
+});
+
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test('a hold for an open intent whose effect is not recognised advises the command that releases it (#499)', async (t) => {
+  const { fixture, loaded } = await crashResume.crashedAfterGreenCommit(t);
+  fixture.options.deps.database!.intent(loaded, golden.markerOf(loaded, 'green', 1, 'teleport', 0), 'teleport', {
+    branch: 'ticket/8',
+    sha: 'abc',
+  });
+
+  const decided = await reconcile.reconcile(crashResume.reconcileOptions(fixture, loaded));
+  assert.ok(decided.next === 'hold', JSON.stringify(decided));
+  assert.match(decided.reason, /names the effect teleport, which this gg does not recognise/);
+  assert.equal(
+    decided.advice,
+    'To hand the Ticket back, run `gg work resume 15 --at green`, which starts a new Visit of green from the branch ' +
+      'as it is now. To forget its position instead, run `gg work abandon 15`.',
+  );
+});
+
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test('a hold for an interrupted reset that did not leave the worktree clean advises the command that releases it (#499)', async (t) => {
+  const { fixture, loaded } = await crashResume.crashedAfterGreenCommit(t);
+  openReset(fixture, loaded);
+
+  const decided = await reconcile.reconcile({
+    ...crashResume.reconcileOptions(fixture, loaded),
+    integrity: fixture.options.deps.integrity as integrity.Integrity,
+  });
+  assert.ok(decided.next === 'hold', JSON.stringify(decided));
+  assert.equal(
+    decided.reason,
+    'An interrupted reset did not leave the worktree clean at its baseline; nothing was discarded.',
+  );
+  assert.equal(
+    decided.advice,
+    'Commit or discard the changes in the worktree first. To hand the Ticket back, run `gg work resume 15 --at ' +
+      'green`, which starts a new Visit of green from the branch as it is now. To forget its position instead, run ' +
+      '`gg work abandon 15`.',
+  );
+});
+
+test('a hold for a Vertex the Flow no longer has advises the command that releases it (#499)', async (t) => {
+  const { fixture, loaded } = await crashResume.crashedAfterGreenCommit(t);
+
+  // The Flow has red, builder and publish, and the record's cursor names green.
+  const decided = await reconcile.reconcile(crashResume.reconcileOptions(fixture, loaded, greenRenamed(fixture)));
+  assert.ok(decided.next === 'hold', JSON.stringify(decided));
+  assert.equal(decided.reason, 'The record continues at Vertex green, which the Flow no longer has.');
+  assert.equal(
+    decided.advice,
+    'To hand the Ticket back, run `gg work resume 15 --at <vertex>` with a Vertex the Flow has: red, builder, ' +
+      'publish. To forget its position instead, run `gg work abandon 15`.',
+  );
+});
+
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test('a hold for a branch changed by hand, its cursor at an end state and no Vertex advises the command that releases it (#499)', async (t) => {
+  const { fixture, loaded } = await crashResume.crashedAfterGreenCommit(t);
+  loaded.cursor = record.terminalCursor('needs-human');
+
+  const decided = await reconcile.reconcile({
+    ...crashResume.reconcileOptions(fixture, loaded),
+    git: movedByHand(fixture),
+  });
+  assert.ok(decided.next === 'hold', JSON.stringify(decided));
+  assert.match(decided.reason, /so it was changed by hand/);
+  assert.equal(
+    decided.advice,
+    'To hand the Ticket back, run `gg work resume 15 --at <vertex>`, which starts a new Visit of <vertex> from the ' +
+      'branch as it is now. To forget its position instead, run `gg work abandon 15`.',
+  );
+});
+
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test('a hold for an interrupted reset, its cursor at an end state and no Vertex advises the command that releases it (#499)', async (t) => {
+  const { fixture, loaded } = await crashResume.crashedAfterGreenCommit(t);
+  loaded.cursor = record.terminalCursor('needs-human');
+  openReset(fixture, loaded);
+
+  const decided = await reconcile.reconcile({
+    ...crashResume.reconcileOptions(fixture, loaded),
+    integrity: fixture.options.deps.integrity as integrity.Integrity,
+  });
+  assert.ok(decided.next === 'hold', JSON.stringify(decided));
+  assert.match(decided.reason, /^An interrupted reset did not leave the worktree clean/);
+  assert.equal(
+    decided.advice,
+    'Commit or discard the changes in the worktree first. To hand the Ticket back, run `gg work resume 15 --at ' +
+      '<vertex>`, which starts a new Visit of <vertex> from the branch as it is now. To forget its position ' +
+      'instead, run `gg work abandon 15`.',
+  );
+});
+
+// The advice travels in the hold's advice field, so it follows the reason and is never part of the Terminal Reason.
+test("a Reconciliation hold's comment and end line give its release command after its reason (#499)", async (t) => {
+  const fixture = await golden.fixture(t);
+  await crashResume.crashed(fixture, crashResume.EFFECTS.commit.place, 'after-completion');
+  golden.configure(fixture, (configured) => {
+    (configured.procedures.implement as unknown as { recover: { max: number } }).recover.max = 2;
+  });
+
+  const result = await interpreter.runExecution({ ...fixture.options, record: executionReads.loadTicket(fixture) });
+  assert.deepEqual([result.outcome, result.held], ['needs-human', true]);
+  const held = executionReads.loadTicket(fixture);
+  const reason = held.terminalReason!.text;
+  assert.match(reason, /the configuration has changed it since; nothing was run or discarded\.$/);
+  assert.equal(
+    held.terminalStop?.advice,
+    'To hand the Ticket back, run `gg work resume 15 --at green`, which starts a new Visit of green from the branch ' +
+      'as it is now. To forget its position instead, run `gg work abandon 15`.',
+    'the stop saves the advice',
+  );
+  const comment = fixture.gh.comments.at(-1)!.body;
+  assert.ok(
+    comment.includes(
+      `**Terminal Reason:** ${reason}\n\n` +
+        'To hand the Ticket back, run `gg work resume 15 --at green`, which starts a new Visit of green from the ' +
+        'branch as it is now. To forget its position instead, run `gg work abandon 15`.\n',
+    ),
+    comment,
+  );
+  assert.ok(
+    fixture.logs.includes(
+      `#15 needs-human: ${reason} ` +
+        'To hand the Ticket back, run `gg work resume 15 --at green`, which starts a new Visit of green from the ' +
+        'branch as it is now. To forget its position instead, run `gg work abandon 15`.',
+    ),
+    fixture.logs.join('\n'),
+  );
 });
 
 // gg work resume at the held Vertex starts a new Visit there with no Action yet and keeps the saved snapshot
