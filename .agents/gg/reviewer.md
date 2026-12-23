@@ -76,7 +76,8 @@ and choice an `id`, R1, R2 and on, numbered across the three lists after the hig
 items included. Copy each earlier item that still stands unchanged: its `id`, its words and its `options`. An item is
 settled only when the code it names changed or the owner's answer to it was carried out.
 One exception: an item the owner has not answered, whose question or `options` a later fix made untrue, is settled with
-that as its `why` and given again, corrected, under a new `id`, which it then keeps.
+that as its `why` and given again, corrected, under a new `id`, which it then keeps. A line number that moved makes
+nothing untrue: copy the item as it is, and give the new line in `evidence`.
 An owner's answer that was not carried out is a major finding under the item's own `id`, words and `options`, with the
 owner's words as its `fix`.
 An owner's answer covers its item's rule wherever the change breaks it: never ask again about a rule the owner answered

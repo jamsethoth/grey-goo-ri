@@ -132,7 +132,8 @@ owner's own words, or that their reply left it. Write `text` and `why` each on o
 earlier round settled. An item is settled only when the code it names changed or the owner's answer to it was carried
 out: one that asks for no change, such as `leave` or `keep`, is carried out as it is.
 One exception: an item the owner has not answered, whose question or `options` a later fix made untrue, is settled with
-that as its `why` and given again, corrected, under a new `id`, which it then keeps.
+that as its `why` and given again, corrected, under a new `id`, which it then keeps. A line number that moved makes
+nothing untrue: copy the item as it is, and give the new line in `evidence`.
 An accept answers only the items a Resume Note names.
 An owner's answer that was not carried out is a major finding under the item's own `id`, words and `options`, with the
 owner's words as its `fix`. An item that came back under a second id keeps its first: give the second in `settled`, and
