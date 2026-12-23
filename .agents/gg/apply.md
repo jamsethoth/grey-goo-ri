@@ -147,6 +147,18 @@ The previous report described the whole change on this branch as:
 
 Restate it in `change` for the branch as a whole once this Visit is done, not only what this Visit did.
 {{/inputs.report.change}}
+{{#inputs.report.qa}}
+
+## The QA instructions so far
+The previous report's `qa` part:
+
+```
+{{inputs.report.qa}}
+```
+
+Return it in `qa`, whatever you claim: keep what still holds, and change only what a finding, an owner's answer or this
+Visit's change makes wrong.
+{{/inputs.report.qa}}
 {{#inputs.previous}}
 
 ## Work rescued from an earlier Visit
