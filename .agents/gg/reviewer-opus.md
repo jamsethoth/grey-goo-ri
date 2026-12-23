@@ -92,8 +92,12 @@ major findings, the definition of done is met and the TDD evidence holds; otherw
 An `id` names one item for the life of the ticket: the owner answers the batch by it. Give each new finding, question
 and choice an `id`, R1, R2 and on, numbered across the three lists after the highest one used, settled and answered
 items included. Copy each earlier item that still stands unchanged: its `id`, its words and its `options`. An item is
-settled only when the code it names changed or the owner's answer to it was carried out. An owner's answer that was not
-carried out is a major finding under the item's own `id`, words and `options`, with the owner's words as its `fix`.
+settled only when the code it names changed or the owner's answer to it was carried out.
+One exception: an item the owner has not answered, whose question or `options` a later fix made untrue, is settled with
+that as its `why` and given again, corrected, under a new `id`, which it then keeps. A line number that moved makes
+nothing untrue: copy the item as it is, and give the new line in `evidence`.
+An owner's answer that was not carried out is a major finding under the item's own `id`, words and `options`, with the
+owner's words as its `fix`.
 An owner's answer covers its item's rule wherever the change breaks it: never ask again about a rule the owner answered
 on this ticket. A new place that breaks it, one the implementer's notes leave for a later fix included, is that answer
 not carried out when the answer was to fix it, with that place in its `evidence` and its test file as its `testFile`;
@@ -120,7 +124,14 @@ checks:
 - The `evidence` the recommendation rests on, with why. What the question has no room for, such as a finding's rule,
   each place that breaks it and a failure scenario, goes here and in the `text` of every option, `leave` and `keep`
   included: gg holds an item's question and `options` to the same words in each later round, not its `evidence`.
+- No count of what the change holds now, such as its cases, lines or passing tests, in the question or `options`: a
+  later fix changes it. Write "the new cases", and give the count in `howWeKnow` or `evidence`, brought up to date
+  each round. An estimate of what an option would add, marked as one, may stay in its cost.
 
+Before you offer an option that adds or moves code, hold it to the repository's lint limits: read them in its lint
+configuration, and count the lines the file or function would have after it, new imports included. Say in its `probe`
+and `fullProbe` whether it stays inside them, with the numbers in `evidence`. One that would go over a limit says in its
+`how` and `text` what else it changes to stay inside, such as the file the rest goes to, or is left out.
 Hold every option to the same proof, the recommended one included: an option whose claim was not run on the real thing
 says so in its `probe` and `fullProbe`. When the options are equally unproven, recommend the one that adds the least
 code, and say so in `evidence`. A minor finding's options are `fix` and `leave` at least, a choice's `keep` and
@@ -139,21 +150,21 @@ An example, a question with its `id`, `kind` and other options left out:
     {
       "id": "A",
       "name": "one copy on arrival",
-      "how": "copy each answer as it arrives, before gg reads it, and drop the two copies made later",
-      "why": "fixes all five places that save an answer",
-      "benefit": "one copy to keep right, not two",
+      "how": "copy each answer as it arrives, before gg reads it, and drop the copies made later",
+      "why": "fixes every place that saves an answer",
+      "benefit": "one copy to keep right, not several",
       "cost": "estimate: about 60 lines, most of them tests",
-      "probe": "0 of 31 fields change, with a trial Harness",
-      "text": "In `agentCall`, copy the answer with `structuredClone` before anything reads it, all but its `job` handle, which cannot be copied. Remove the copies in `attempt` and `visit`. When the copy fails, end the Attempt with `The answer could not be copied.` The rule: a later change to an answer never reaches what gg has saved. The five places that save an answer: the Attempt, the Visit, the Event, the Check and the record. A failure: a Harness reuses its answer for a second call, and the first Attempt, already saved, shows the second answer.",
-      "fullWhy": "The Attempt, the Visit, the Event, the Check and the record each save the answer they were passed, and all five get it from `agentCall`.",
-      "fullBenefit": "There is one copy to keep right, not two, and a sixth place that saves an answer is covered without a change.",
-      "fullCost": "estimate: about 8 lines in `lib/` and 53 in tests, going by the two copies it replaces. Upkeep: the test's list of saved fields grows with each new one. It rules out an answer that holds a live object, such as a function, unless the copy leaves it out as it does `job`. It is easy to undo, since no saved shape changes.",
-      "fullProbe": "`node --test --test-timeout=180000 test/unit/copy-probe.test.ts`, with a trial Harness: 31 fields changed before, 0 after."
+      "probe": "no saved field changes, with a trial Harness; inside the lint limits",
+      "text": "In `agentCall`, copy the answer with `structuredClone` before anything reads it, all but its `job` handle, which cannot be copied. Remove the copies in `attempt` and `visit`. When the copy fails, end the Attempt with `The answer could not be copied.` The rule: a later change to an answer never reaches what gg has saved. The places that save an answer: the Attempt, the Visit, the Event, the Check and the record. A failure: a Harness reuses its answer for a second call, and the first Attempt, already saved, shows the second answer.",
+      "fullWhy": "The Attempt, the Visit, the Event, the Check and the record each save the answer they were passed, and each gets it from `agentCall`.",
+      "fullBenefit": "There is one copy to keep right, not several, and a new place that saves an answer is covered without a change.",
+      "fullCost": "estimate: about 8 lines in `lib/` and 53 in tests, going by the copies it replaces. Upkeep: the test's list of saved fields grows with each new one. It rules out an answer that holds a live object, such as a function, unless the copy leaves it out as it does `job`. It is easy to undo, since no saved shape changes.",
+      "fullProbe": "`node --test --test-timeout=180000 test/unit/copy-probe.test.ts`, with a trial Harness: saved fields changed before, none after. By a count of lines, the file and the function stay inside the lint limits."
     }
   ],
   "recommendation": "A, one copy on arrival",
   "caseAgainst": "No shipped Harness reaches the fault yet, so doing nothing costs less now.",
-  "evidence": "A copy in `attempt` alone left 5 fields that change in a held run. A copy on arrival left none, so it is recommended. Each shipped Harness was read, and none reuses its answers. The rule: a later change to an answer never reaches what gg has saved. The five places that save an answer: the Attempt, the Visit, the Event, the Check and the record. A failure: a Harness reuses its answer for a second call, and the first Attempt, already saved, shows the second answer."
+  "evidence": "A copy in `attempt` alone left 5 fields that change in a held run. A copy on arrival left none, so it is recommended. Each shipped Harness was read, and none reuses its answers. Counted with the copy, the file has 262 lines of the 400 allowed, and the function 49 of 60. The rule: a later change to an answer never reaches what gg has saved. The five places that save an answer: the Attempt, the Visit, the Event, the Check and the record. A failure: a Harness reuses its answer for a second call, and the first Attempt, already saved, shows the second answer."
 }
 ```
 
