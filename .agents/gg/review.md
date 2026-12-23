@@ -152,7 +152,8 @@ review or QA round is made, so it covers no item you raise now:
 A test file the step that applied this reply changed that the reply does not ask for or approve is a major finding; a
 minor's test file counts only when the reply asks to fix that minor, and a line of the reply declining a change wins.
 When a finding above is a blocker or major, the request came before the fix, and that step also fixed the other blocker
-and major findings and each minor whose `ownerDecides` is `false`: the `testFile` of each of these counts as asked for.
+and major findings and each minor whose `ownerDecides` is `false`: the `testFile` of each of these counts as asked for,
+unless a line of the reply declines it.
 {{/inputs.reply}}
 
 ## The red Visit's report

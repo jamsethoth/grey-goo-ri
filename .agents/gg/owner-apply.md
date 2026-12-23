@@ -45,6 +45,7 @@ the two differ.
 - {{id}} {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
   `ownerDecides`: {{ownerDecides}}
+  Test file: {{testFile}}
   Evidence: {{evidence}}
 {{/inputs.findings}}
 {{#inputs.qaFindings.length}}
@@ -55,6 +56,7 @@ the two differ.
 - {{id}} {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
   `ownerDecides`: {{ownerDecides}}
+  Test file: {{testFile}}
   Evidence: {{evidence}}
 {{/inputs.qaFindings}}
 {{#inputs.reply}}
@@ -136,8 +138,9 @@ Before those, whatever you claim, restate each entry already settled as it is, o
 - {{item}} (owner: "{{answer}}")
 {{/inputs.settled}}
 
-Name in `testFiles` each test file you change, and give in "notes", for each, the line of the owner's reply or the
-finding you fix that calls for it; a change to a test file you do not name is rolled back.
+Change a test file only when the owner's reply calls for it or it is the test file of a finding you fix. Name each one
+you change in `testFiles`, and give in "notes" the line of the reply or the finding's id; a change to a test file you do
+not name is rolled back.
 {{/inputs.reply}}
 {{#inputs.report.change}}
 

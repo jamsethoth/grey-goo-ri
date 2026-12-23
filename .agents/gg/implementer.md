@@ -75,8 +75,9 @@ The orchestrator drives test-driven development through Visits and makes every c
   Never narrow the ticket's scope or a Definition of done line yourself: build the ticket as written and add the
   narrower reading as a `question`, or claim `blocked` with reason `needs-input` when it cannot be built as written.
 - `testFiles`, for green and fix Visits only: in a Visit that applies the owner's reply, each test file you changed,
-  with the line of the reply, or the finding, that asks for or approves it in `notes`; a change to a test file you do
-  not name there is rolled back. Empty in any other Visit.
+  with the line of the owner's reply that asks for or approves it in `notes`; a change to a test file you do not name
+  there is rolled back. When gg asked the owner before the fixes, so that you also fix findings, name the test file of
+  each finding you fix too, with the finding's id in `notes`. Empty in any other Visit.
 - `settled`, for green and fix Visits only: in a Visit that applies the owner's reply, whatever your claim, each
   `item` this reply or an earlier one settled, with the picked option's id and text after it, or a left minor's
   `leave` option's, whole and word for word, and the owner's words as its `answer`, as the Brief asks. QA reads this
