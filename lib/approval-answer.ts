@@ -159,6 +159,12 @@ async function checked(options: Answer, { replacing }: { replacing: boolean }) {
       `the ${answered.join(', ')} label already answers Ticket ${ticket}'s request; gg work withdraw ${ticket} takes ` +
         `it back, and gg work approve ${ticket} <outcome> --replace changes it; its ${declares}`,
     );
+  // gg run may have taken the old answer and asked again since, and the person has not read that request.
+  if (!answered.length && replacing)
+    throw new Error(
+      `Ticket ${ticket} has no answer to replace; read its request, then answer it without --replace; ` +
+        `its ${declares}`,
+    );
   const chosen = declared.find((decision) => labels.hasLabel([decision], outcome));
   if (chosen === undefined)
     throw new Error(`${outcome} is not an outcome of Ticket ${ticket}'s request; its ${declares}`);
@@ -199,14 +205,13 @@ export async function withdraw({ clock, ...where }: Where & { clock: clockModule
 }
 
 // gg work approve --replace (#712 Q1 C): the new answer passes every check before the old one goes, then gg run posts
-// the new request, and the answer goes to that. With no old answer to take back, it is a plain gg work approve.
+// the new request, and the answer goes to that. With no old answer to take back, it refuses.
 export async function replace(
   options: Answer,
   { takeBack, run }: { takeBack: () => Promise<string[]>; run: () => Promise<void> },
 ): Promise<string> {
   const { ticket, commonDir, database } = options;
-  const { request, answered } = await checked(options, { replacing: true });
-  if (!answered.length) return answer(options);
+  const { request } = await checked(options, { replacing: true });
   const taken = await takeBack();
   return afterTaking(taken, async () => {
     await run();

@@ -299,15 +299,16 @@ test('gg work approve --replace prints the answer it took back, the new request 
   assert.ok(text.includes(APPROVED_LABEL), text);
 });
 
-// Rerun after a --replace that stopped between the new request and its answer, it finds no old answer.
-test('gg work approve --replace of a request with no answer answers it, with no gg run', async (t) => {
+// gg run may have taken the old answer and asked again since, and the owner has not read that request.
+test('gg work approve --replace of a request with no answer refuses, and writes nothing', async (t) => {
   const { fixture, options } = await pendingApproval.pending(t);
   const callsBefore = fixture.gh.calls.length;
   const { runs, replace } = pendingApproval.replacing(fixture);
-  await work.approve({ ...options, outcome: 'approved', replace });
-  assert.deepEqual(pendingApproval.writesSince(fixture.gh, callsBefore), [
-    `issue edit 15 --add-label ${APPROVED_LABEL}`,
-  ]);
+  await assert.rejects(
+    work.approve({ ...options, outcome: 'approved', replace }),
+    /Ticket 15 has no answer to replace/,
+  );
+  assert.deepEqual(pendingApproval.writesSince(fixture.gh, callsBefore), []);
   assert.deepEqual(runs, []);
 });
 
