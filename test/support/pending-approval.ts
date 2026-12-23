@@ -5,9 +5,13 @@ import type { TestContext } from 'node:test';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as interpreter from '../../lib/interpreter.ts';
+import * as labels from '../../lib/labels.ts';
+import * as locks from '../../lib/locks.ts';
+import type * as runContext from '../../lib/run-context.ts';
 import * as stateDatabase from '../../lib/state-database/index.ts';
 import type * as work from '../../lib/work.ts';
 import * as approvalFlow from './approval-flow.ts';
+import * as executionReads from './execution-reads.ts';
 import * as fakeGh from './fake-gh.ts';
 import * as golden from './golden.ts';
 import * as tempDirectory from './temp-directory.ts';
@@ -24,7 +28,7 @@ export async function pendingAt<Fixture extends golden.GoldenFixture>(t: TestCon
   // The fake records every issue edit under GG_LOGIN, the login gh is signed in as, here the person who approves.
   fixture.gh.permissions.set(fakeGh.GG_LOGIN, 'write');
   const replies = tempDirectory.tempDirectory(t, 'gg-reply-');
-  const options: work.ApproveOptions = {
+  const options: Omit<work.ApproveOptions, 'replace'> = {
     ticket: golden.TICKET,
     outcome: 'approved',
     replyFile: undefined,
@@ -41,6 +45,56 @@ export async function pendingAt<Fixture extends golden.GoldenFixture>(t: TestCon
   };
   return { fixture, options, replyFile, missingFile: join(replies, 'no-answer.md') };
 }
+
+// What gg work withdraw takes for the Ticket `pendingAt` left waiting: the real ticket lock, and the fixture's GitHub
+// and clock as they are now, so a case may first put an out-of-date GitHub in front.
+export const withdrawOptions = (fixture: golden.GoldenFixture): work.WithdrawOptions => ({
+  ticket: golden.TICKET,
+  commonDir: fixture.commonDir,
+  cwd: fixture.options.cwd,
+  labelPrefix: 'gg',
+  gh: fixture.options.deps.gh,
+  locks,
+  clock: fixture.clock,
+});
+
+// What a later Run finds changed on the Ticket since the request.
+export type Changes = Partial<Omit<runContext.ExecutionOptions, 'record'>>;
+
+// What gg work approve --replace takes: its gg run is a later Run of the fixture, with `changes`, under the ticket lock
+// as gg run's admission holds it. `runs` holds how each such Run ended.
+export function replacing(fixture: golden.GoldenFixture, changes: Changes = {}) {
+  const runs: string[] = [];
+  const run = async () => {
+    const lock = await locks.tryAcquire(fixture.commonDir, `ticket-${golden.TICKET}`);
+    if (!lock) throw new Error('the ticket lock is still held when gg run starts');
+    try {
+      runs.push((await approvalFlow.laterRun(fixture, changes)).outcome);
+    } finally {
+      await locks.release(lock);
+    }
+  };
+  return { runs, replace: { locks, clock: fixture.clock, run } };
+}
+
+// A gg run that saves the Decision `decideLabel` gives and stops before it takes the label down (request 3.5).
+export async function takeDecision(fixture: golden.GoldenFixture, decideLabel: string) {
+  fixture.gh.fail({ matches: (args) => args.includes('--remove-label') && args.includes(decideLabel), status: 502 });
+  const { outcome } = await approvalFlow.laterRun(fixture);
+  if (outcome !== 'pending') throw new Error(`the Run that took the Decision ended ${outcome}, not pending`);
+}
+
+// The Decision gg took at `vertex`'s ask, with its reply, or undefined when it took none.
+export const decisionAt = (fixture: Pick<golden.GoldenFixture, 'commonDir'>, vertex: string) =>
+  executionReads.loadTicket(fixture).outputs.find((each) => each.vertex === vertex && each.action === 'ask')?.value;
+
+// Every State Label gg never leaves on a waiting Ticket, so a person set it (#718): each gg knows but in-progress, one
+// it does not know, and one in another letter case.
+export const PERSONS_STATE_LABELS = [
+  ...labels.STATE_NAMES.filter((name) => name !== 'in-progress').map((name) => labels.labelsFor('gg').state(name)),
+  'gg:state:paused',
+  'GG:State:Done',
+];
 
 // The GitHub writes the fake saw from call `from` on: comment posts and issue edits.
 export const writesSince = (fake: fakeGh.FakeGh, from: number) =>

@@ -15,6 +15,7 @@ hand it back as the owner says (step 7).
 The owner's answer in this session is the approval: do not ask for a second one. It approves only what it says.
 
 - **The answer:** one comment on the Ticket, in the owner's words, and one Decide Label, both through `gg work approve`.
+  When the owner changes their mind, gg takes the label back (step 5, "A changed mind").
 - **Follow-up issues:** each one the answer approves, and no other.
 - **A merge of main:** pushed to the Ticket's branch, where step 2 or 7 says so. The owner approved this for every
   Ticket.
@@ -36,6 +37,10 @@ can turn 2 into 1: Codex on Windows runs each command through `pwsh -Command`, w
 you have checked what landed. Read what gg printed, and go on only where the step says so.
 
 ## 1. Find the request
+
+When the owner wants to change or take back an answer already given, and names the Ticket or this session has it, go
+straight to step 5's "A changed mind", with step 4's table for the outcome of a new answer. That needs neither the rest
+of this step nor step 2: gg checks the request itself.
 
 When the last `gg run` or `gg work resume` of the Ticket in this session left it waiting and printed its request, and
 `gg work approve` has refused no answer to that request, take only this step's last paragraph, then go to step 2 at
@@ -79,7 +84,8 @@ Take the first row that fits:
 Where a row says to leave the Ticket alone, merge nothing and run no gg, even when the owner says that it should go on.
 
 The rest of this step is for the two Await rows only. When the Ticket already has a Decide Label for its request, the
-answer was given: skip step 2, tell the owner, and go to the gg run of step 5.
+answer was given: skip step 2, tell the owner, and go to the gg run of step 5, or to its "A changed mind" when they want
+another answer or none.
 
 When the owner says they answered in a comment on the Ticket after the request, gg reads that comment as part of the
 answer. When they say that it is their whole answer, skip step 2, do not post it again, and give gg only the label
@@ -114,11 +120,11 @@ See first that the request still waits and that nobody has taken the Ticket or a
 gh issue view <ticket> --json labels
 ```
 
-With no `gg:await:owner-review` label, merge nothing: the request no longer waits, so skip step 1's first paragraph,
-make both of that step's reads and take the row of its table that fits. Otherwise, on a `gg:state:` label other than
-`gg:state:in-progress`, merge nothing and run no gg: a person set it, so tell the owner, and end.
+With no `gg:await:owner-review` label, merge nothing: the request no longer waits, so skip step 1's first two
+paragraphs, make both of that step's reads and take the row of its table that fits. Otherwise, on a `gg:state:` label
+other than `gg:state:in-progress`, merge nothing and run no gg: a person set it, so tell the owner, and end.
 On a Decide Label for `owner-review`, merge nothing: the answer was given, so tell the owner, and go to the gg run of
-step 5.
+step 5, or to its "A changed mind" when they want another answer or none.
 
 Merge and push:
 
@@ -169,7 +175,10 @@ When it prints no `gg work approve` line, the Ticket no longer waits for an answ
 Ticket. When the owner answered an earlier batch in this session, an item the new batch shows under the same id, in the
 same words and with the same options keeps the latest answer they gave it. That holds when gg dropped that request
 without taking the answer, as after step 2's merge or when step 6 found it retired, and when gg took the answer. An
-`accept` of the whole batch answers each of its items. An item under a "Settled" heading takes no answer. Then:
+`accept` of the whole batch answers each of its items. An item under a "Settled" heading takes no answer. Once gg has
+taken an answer back (step 5, "A changed mind") and been given no new one, carry no answer from before the request it
+asks next, at `owner-questions` either, not even the new one the owner had ready: show that request whole, and wait for
+their answer to it. Otherwise:
 
 - **Some items have no answer yet:** show the request whole, say which items keep which answer, and ask only about the
   others.
@@ -233,6 +242,39 @@ request. When gg refuses, it posted nothing: tell the owner what it said and go 
 it posted and a label it could not add, do not run it again, which would post the comment twice: tell the owner, and
 stop.
 
+**A changed mind.** Until `gg run` takes the answer, the owner can change it or take it back. Do it only when they say
+so, and never by removing a label yourself. With a new answer ready, write the whole of it to a file as above, and run:
+
+```
+node bin/gg.ts work approve <ticket> <outcome> --replace --reply-file <answer-file>
+```
+
+It takes the old answer back, runs gg to post the request again, and answers the new request. The file must hold the
+whole new answer, with the old one's words for each item the owner leaves as it was: gg reads no comment made before the
+new request, the old answer's among them, though they stay on the Ticket. With no new answer yet, take the old one back:
+
+```
+node bin/gg.ts work withdraw <ticket>
+```
+
+Then run gg as in step 3, which asks again, before you give it any other answer. When either command fails:
+
+- **It says what it took back:** no answer stands. Tell the owner. When it says that the Ticket changed since the
+  request, show them the new request (step 3), and wait for their answer to it. When it says that GitHub still shows
+  the label, run `gg work withdraw` again; when that refuses because the Await Label is not on the Ticket, the labels
+  are gone, so run gg as in step 3, which asks again. When it names a comment it posted, do as above for a label it
+  could not add. Otherwise read gg's record with step 1's command: when it is `active` with no reason, run gg as in
+  step 3, which asks again; when it is not, take the row of step 1's table that fits.
+- **It says that the answer may still stand:** run the same command once more, since gg reads the labels again. When that
+  refuses because the Await Label is not on the Ticket, the old answer is gone and no new one was given: tell the owner,
+  and run gg as in step 3, which asks again.
+- **It says that gg has taken the answer:** it is too late to change it. Tell the owner, and run gg only when they say
+  so.
+- **It says that another process holds the lock:** gg may be running and take the answer. Tell the owner, and stop no run
+  they did not ask you to stop.
+
+Follow-up issues already filed for the old answer stay as they are: tell the owner which they are.
+
 Then file each follow-up issue the answer approves, and only those; with none, skip this. First see that no issue has it
 already (`gh issue list --state all --search "<title>"`). The body gives the problem and the change as the request and
 the answer state them, adds nothing else, and ends with `Related: #<ticket>`:
@@ -256,7 +298,7 @@ that would kill it. Do not start a second run of the same Ticket, and change not
 
 When it ends, tell the owner how, and go back to step 1 for the same Ticket. A new request needs a new answer, but
 for the items step 3 carries one to. If gg printed that a request was retired and asked again, gg did not take the
-answer you posted: say so.
+answer you posted: say so, unless you had taken that answer back.
 
 ## 7. Hand a stopped Ticket back
 

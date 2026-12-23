@@ -78,6 +78,12 @@ export const requestCommented = (
   instance: PendingInstance,
 ) => requestLogged(executionRecord, instance, 'comment', 'complete');
 
+// Whether gg run has saved the Decision it took on the request, which the next one completes and never reads again.
+export const requestConsumed = (
+  executionRecord: Pick<record.ExecutionRecord, 'writeAheadLog'>,
+  instance: PendingInstance,
+) => requestLogged(executionRecord, instance, 'consume', 'intent');
+
 // The Actions of the Procedure a Vertex runs, or none for a name the Flow lacks, such as a Terminal's.
 const actionsAt = (flow: model.ResolvedFlow, vertex: string) =>
   flow.procedures.get(flow.ticket.vertices.get(vertex)?.procedure ?? '')?.actions ?? [];
@@ -112,7 +118,7 @@ function flowComments(executionRecord: record.ExecutionRecord, flow: model.Resol
 export function waitingText(executionRecord: record.ExecutionRecord, flow: model.ResolvedFlow): string[] {
   const instance = executionRecord.approvalRequest;
   if (!instance || !requestCommented(executionRecord, instance)) return [];
-  if (requestLogged(executionRecord, instance, 'consume', 'intent')) return [];
+  if (requestConsumed(executionRecord, instance)) return [];
   const asking = procedures.approvalActionOf(actionsAt(flow, instance.vertex));
   const outcomes = (asking ? procedures.decisionsOf(asking) : []).join('|');
   return [

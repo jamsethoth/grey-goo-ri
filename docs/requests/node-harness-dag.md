@@ -605,7 +605,11 @@ Approval flow, the only one. When a run reaches an approval vertex, or `gg publi
    the decide labels, and ends the run for that item.
 3. A human applies a `decide` label in the GitHub UI, the mobile app, or with `gg work approve <ticket> [outcome]`,
    which applies the same label through gh. gg never applies a `decide` label; it only removes them to retire or
-   consume.
+   consume, or when a person takes their answer back. `gg work withdraw <ticket>` does that until gg has persisted the
+   consumption: under the ticket lock it removes the vertex's `await` label and its `decide` labels, so the next
+   `gg run <ticket>` asks again and the withdrawn answer's comments come before the new request. `gg work approve
+   --replace` checks the new answer, withdraws the old one, has `gg run` ask again and answers the new request, unless
+   its digest differs from the one the person answered (#712).
 4. On the next run gg reads the issue's event timeline, which has no edit or delete API: it takes the `await`
    labeled event matching the pending instance as the request time, looks for `decide` labeled events after it that
    no later unlabeled event undid, checks each actor's repository permission is write or higher (or the actor is in
@@ -631,7 +635,7 @@ Approval flow, the only one. When a run reaches an approval vertex, or `gg publi
 
 Human recovery, `gg work`: list across every repo in the user-dir registry, resume (with `--at <vertex>` to hand a
 `needs-human` Ticket back to gg), done (a person finished it: the human end `done`, decision L12), abandon (keep the
-worktree, forget the position), reset (as above), approve. `gg work abandon <n>` deletes the Ticket's Execution Record row, keeping its Events,
+worktree, forget the position), reset (as above), approve, withdraw (take an answer back). `gg work abandon <n>` deletes the Ticket's Execution Record row, keeping its Events,
 worktree and branch, and first removes every State Label the Ticket carries, since readiness refuses any, and every Await Label, since
 the Approval Request it stands for lives in the deleted row, and every Decide Label, since with no Approval Request
 behind it one would show a Decision where none stands, so the next

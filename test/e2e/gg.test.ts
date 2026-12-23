@@ -94,7 +94,10 @@ test('gg work list exits 1 with a not-implemented message', () => {
 test('gg work without a verb prints usage', () => {
   const result = gg('work', '1');
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /^gg work: work takes a verb, one of list, resume, done, abandon, reset, approve\n/);
+  assert.match(
+    result.stderr,
+    /^gg work: work takes a verb, one of list, resume, done, abandon, reset, approve, withdraw\n/,
+  );
   assertUsage(result.stderr);
 });
 
@@ -108,9 +111,14 @@ for (const [verb, flag, owner] of [
   ['approve', '--at', 'resume'],
   ['approve', '--reply', 'resume'],
   ['approve', '--close', 'done'],
+  ['withdraw', '--reply-file', 'resume and approve'],
+  ['resume', '--replace', 'approve'],
+  ['done', '--replace', 'approve'],
+  ['abandon', '--replace', 'approve'],
+  ['withdraw', '--replace', 'approve'],
 ])
   test(`gg work ${verb} refuses ${flag}, which only work ${owner} takes`, () => {
-    const result = gg('work', verb!, '1', flag!, ...(flag === '--close' ? [] : ['publish']));
+    const result = gg('work', verb!, '1', flag!, ...(['--close', '--replace'].includes(flag!) ? [] : ['publish']));
     assert.equal(result.status, 1);
     assert.match(result.stderr, new RegExp(`^gg work: ${flag} is for work ${owner} only\\n`));
   });
@@ -136,6 +144,14 @@ test('gg work approve without an outcome prints usage', () => {
   assert.equal(result.status, 1);
   assert.match(result.stderr, /^gg work: work approve takes an outcome\n/);
   assertUsage(result.stderr);
+});
+
+// #712 Q1 C: the verb takes an answer back, and the flag changes one.
+test('usage names gg work withdraw and the --replace flag of gg work approve', () => {
+  const lines = gg('--help').stdout.split('\n');
+  const work = lines.find((line) => line.startsWith('  work '))!;
+  assert.match(work, /; withdraw <ticket> takes back [^;]*;/);
+  assert.match(work, /; approve <ticket> <outcome> \[--replace\] \[--reply-file <path>\] /);
 });
 
 // #430 Q1 A: the command a new agent asks a handed-off Session through.

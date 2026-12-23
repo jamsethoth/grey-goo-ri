@@ -115,13 +115,15 @@ async function doctorCommand(parsed: options.ParsedOptions, gh: github.Gh, joine
 }
 
 // gg work's verbs: abandon forgets a Ticket's position and keeps its worktree (request 3.5); done and resume let a
-// person resolve or hand back a stopped Ticket (L12); approve answers its Approval Request (#708); the rest wait for gg
-// work.
-const WORK_VERBS = ['list', 'resume', 'done', 'abandon', 'reset', 'approve'];
+// person resolve or hand back a stopped Ticket (L12); approve answers its Approval Request (#708), and withdraw takes
+// the answer back (#712); the rest wait for gg work.
+const WORK_VERBS = ['list', 'resume', 'done', 'abandon', 'reset', 'approve', 'withdraw'];
 
 // The flags a gg work verb takes, checked before gg reads the repository, and the outcome approve takes.
 function workUsage(parsed: options.ParsedOptions, verb: string): string | undefined {
   if (parsed.close !== undefined && verb !== 'done') throw new options.UsageError('--close is for work done only');
+  if (parsed.replace !== undefined && verb !== 'approve')
+    throw new options.UsageError('--replace is for work approve only');
   for (const flag of ['at', 'reply'])
     if (parsed[flag] !== undefined && verb !== 'resume')
       throw new options.UsageError(`--${flag} is for work resume only`);
@@ -142,19 +144,30 @@ async function workWhere(parsed: options.ParsedOptions, ticket: number) {
 }
 
 // gg work approve (#708). A reply file it cannot read stops it before gg reads the repository, as resume's does
-// (#675 Q5 A); approve reads the file once, so standard input is not checked here.
-async function approveCommand(parsed: options.ParsedOptions, gh: github.Gh, ticket: number, outcome: string) {
+// (#675 Q5 A); approve reads the file once, so standard input is not checked here. --replace's gg run names the
+// record's Flow, since a repository may declare none named default, and the old answer is gone once that run starts
+// (#712).
+async function approveCommand(
+  { parsed, gh, harnesses }: { parsed: options.ParsedOptions; gh: github.Gh; harnesses: Harnesses },
+  ticket: number,
+  outcome: string,
+) {
   const replyFile = parsed['reply-file'] as string | undefined;
   if (replyFile !== undefined && replyFile !== '-') accessSync(replyFile, constants.R_OK);
   const where = await workWhere(parsed, ticket);
-  process.stdout.write(await work.approve({ ...where, outcome, replyFile, gh }));
+  const run = () => {
+    const flow = record.load(where.commonDir, 'ticket', ticket)?.flow;
+    return runTickets({ parsed: { ...parsed, flow }, gh, harnesses }, ticket);
+  };
+  const replace = parsed.replace === true ? { locks: locks.createLocks(), run } : undefined;
+  process.stdout.write(await work.approve({ ...where, outcome, replyFile, gh, replace }));
 }
 
 async function workCommand(parsed: options.ParsedOptions, gh: github.Gh, harnesses: Harnesses) {
   const [verb, ticket] = parsed._;
   if (!WORK_VERBS.includes(verb as string))
     throw new options.UsageError(`work takes a verb, one of ${WORK_VERBS.join(', ')}`);
-  if (!['abandon', 'approve', 'done', 'resume'].includes(verb as string)) {
+  if (!['abandon', 'approve', 'done', 'resume', 'withdraw'].includes(verb as string)) {
     process.stderr.write(`gg work ${verb}: not implemented\n`);
     process.exitCode = 1;
     return;
@@ -173,7 +186,7 @@ async function workCommand(parsed: options.ParsedOptions, gh: github.Gh, harness
       ...(resumeNote !== undefined && { resumeNote }),
     });
   }
-  if (verb === 'approve') return approveCommand(parsed, gh, target, outcome!);
+  if (verb === 'approve') return approveCommand({ parsed, gh, harnesses }, target, outcome!);
   const where = await workWhere(parsed, target);
   const text =
     verb === 'done'
@@ -183,7 +196,7 @@ async function workCommand(parsed: options.ParsedOptions, gh: github.Gh, harness
           close: parsed.close === true,
           log: (line) => process.stdout.write(`${line}\n`),
         })
-      : await work.abandon({ ...where, gh, locks: locks.createLocks() });
+      : await work[verb as 'abandon' | 'withdraw']({ ...where, gh, locks: locks.createLocks() });
   process.stdout.write(text);
 }
 
@@ -222,8 +235,9 @@ const COMMANDS: Record<string, Command> = {
     summary:
       'abandon <ticket> forgets its Execution Record; done <ticket> [--close] resolves it by hand; resume <ticket> ' +
       '--at <vertex> [--reply <text> | --reply-file <path>] hands it back with a Resume Note; approve <ticket> ' +
-      '<outcome> [--reply-file <path>] answers its Approval Request; list, reset',
-    flags: { bools: ['close'], values: ['at', 'reply', 'reply-file', 'repo'] },
+      '<outcome> [--replace] [--reply-file <path>] answers its Approval Request, with --replace in place of an ' +
+      'answer gg run has not taken; withdraw <ticket> takes back such an answer; list, reset',
+    flags: { bools: ['close', 'replace'], values: ['at', 'reply', 'reply-file', 'repo'] },
     run: workCommand,
   },
   'ask-session': {
