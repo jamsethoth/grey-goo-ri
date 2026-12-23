@@ -63,6 +63,7 @@ the rules on an `id` below say.
 {{#inputs.earlier.findings}}
 - {{id}} {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
+  `ownerDecides`: {{ownerDecides}}
   Evidence: {{evidence}}
   Options: {{options}}
   Recommended: {{recommendation}}
@@ -199,7 +200,32 @@ An example, a question with its `id`, `kind` and other options left out:
 }
 ```
 
-A blocker or major finding goes to a fix, not to the owner: give it `[]` and `""`, unless it is an owner's answer that
-was not carried out, which keeps its `options`.
+Give each finding `ownerDecides`: `true` when its fix is the owner's to choose, else `false`. A fix is the owner's when it
+would change any of these:
+
+- a saved or emitted shape: a record, an event, the configuration;
+- an interface the repository calls frozen, or a rule its document states;
+- an exported interface that another ticket uses;
+- a dependency or a tool;
+- a module boundary;
+- a rule over every site of a kind in the repository;
+- a recorded design decision, or an answer the owner gave earlier;
+- a Definition of done line, or the ticket's scope;
+
+or when two workable fixes differ in what a person reads or does. Using one of these as it stands is not a change to it.
+An owner's answer that was not carried out is `false`: the owner has chosen. What follows from it:
+
+- A blocker or major finding, `false`: it goes to a fix. Give it `[]` and `""`, unless it is an owner's answer that was
+  not carried out, which keeps its `options`.
+- A blocker or major finding, `true`: gg builds nothing until the owner answers. Give the finding `[]` and `""`, and ask
+  for its fix in `forOwner`: one `question` with its own `id`, whose `options` are the workable fixes, each `text` whole
+  enough to build from. Start that question's `evidence` with the finding's `id`, and name the question's `id` in the
+  finding's `fix`. One question may cover several findings. Never leave the question out: without it a person has to
+  step in.
+- A minor finding, `false`: only when its fix is small, in scope and needs no decision. The next round that fixes a
+  blocker or major finding fixes it too, so its `fix` says exactly what to change, never as a question. It keeps its
+  `options`: when no such round comes, the owner decides it at the end.
+- A minor finding, `true`: any other. No round fixes it before the owner decides it at the end.
+
 If QA cannot go on, claim blocked and say why in "diagnosis", with reason misscoped when the ticket itself is wrong or
 contradictory, or needs-input or environment when something outside the ticket is missing.

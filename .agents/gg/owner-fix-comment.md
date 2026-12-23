@@ -177,7 +177,7 @@ reverse.
 
 `Reply:{{#inputs.items}} {{id}} your answer;{{/inputs.items}}{{#inputs.choices}} {{id}} keep|reverse;{{/inputs.choices}}{{#inputs.qaItems}} {{id}} your answer;{{/inputs.qaItems}}{{#inputs.qaChoices}} {{id}} keep|reverse;{{/inputs.qaChoices}}`
 
-Answer with `apply`: the implementer builds your answer and fixes the other blocker and major findings in the same
-round, then the change is reviewed again. A reply that leaves out an id comes back to you.
+Answer with `apply`: the implementer builds your answer and, in the same round, fixes the other blocker and major
+findings and each small minor one that needs no decision. Then the change is reviewed again. A reply that leaves out an id comes back to you.
 
 {{marker}}

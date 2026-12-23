@@ -44,12 +44,8 @@ the two differ.
 {{#inputs.findings}}
 - {{id}} {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
+  `ownerDecides`: {{ownerDecides}}
   Evidence: {{evidence}}
-  Options:
-{{#options}}
-  - {{id}}: {{text}}
-{{/options}}
-  Recommended: {{recommendation}}
 {{/inputs.findings}}
 {{#inputs.qaFindings.length}}
 
@@ -58,18 +54,14 @@ the two differ.
 {{#inputs.qaFindings}}
 - {{id}} {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
+  `ownerDecides`: {{ownerDecides}}
   Evidence: {{evidence}}
-  Options:
-{{#options}}
-  - {{id}}: {{text}}
-{{/options}}
-  Recommended: {{recommendation}}
 {{/inputs.qaFindings}}
 {{#inputs.reply}}
 
-## The owner's decisions on the review and QA
-The owner read the minor findings of the review and QA, each by its id, and the questions and choices flagged for
-them:
+## The owner's decisions
+A finding above whose `ownerDecides` is `true` has a fix that is the owner's to choose, so gg stopped before building
+anything. The owner read each such blocker or major finding, and the questions and choices then open, each by its id:
 {{#inputs.items}}
 - {{id}} {{kind}}: {{text}}
   Evidence: {{evidence}}
@@ -113,29 +105,39 @@ and replied:
 {{inputs.reply.reply}}
 ```
 
-Before any edit, hold the reply to these ids. If it leaves out one that is above, change nothing and claim blocked
-with reason
-`{{#inputs.qaFindings.length}}unclear-qa-reply{{/inputs.qaFindings.length}}{{^inputs.qaFindings.length}}unclear-reply{{/inputs.qaFindings.length}}`, saying in "diagnosis" which ids it leaves out: the owner gets the batch again with your
-diagnosis. An id the reply names that the batch lacks is no matter.
+Before any edit, hold the reply to the ids of these questions and choices. If it leaves out one, change nothing and
+claim blocked with reason
+`{{#inputs.qaFindings.length}}unclear-qa-reply{{/inputs.qaFindings.length}}{{^inputs.qaFindings.length}}unclear-reply{{/inputs.qaFindings.length}}`,
+saying in "diagnosis" which ids it leaves out: the owner is asked again with your diagnosis. An id the reply names that
+is not above is no matter.
+Then find, for each blocker or major finding whose `ownerDecides` is `true`, the question that asks for its fix: the
+question's evidence names the finding's id. If one has no such question and the reply does not decide it either, change
+nothing and claim blocked with reason needs-input, naming it in "diagnosis": never choose its fix yourself.
 
-Apply what the reply decides. Leave a minor finding the reply does not ask to fix as it is.
+Do all of this in this one Visit, since no other step does:
+- build what the reply decides: for a question, the option it picks, whole;
+- fix every other blocker and major finding;
+- fix each minor finding whose `ownerDecides` is `false`: it is small, in scope and needs no decision.
+
+Leave a minor finding whose `ownerDecides` is `true`, unless the reply decides it: the owner is asked about it later.
 An answer covers its item's rule, not only the places the item names: apply it to every like case in the change, and
-give in "notes" each place you changed for it. A like case in a test file the reply does not ask for or approve stays
-as it is: name it in "notes" as not yet carried out; the next review gives it to a fix under the same answer.
-Give in `settled` each finding and item above that the reply decides: as its `item`, its line above without the dash,
-then, when the reply picks one of its options, that option's id and text, copied whole and word for word from its line
-above, since later Agents build from it, or, for a minor the reply leaves as it is, those of its `leave` option; and as
-its `answer`, the owner's words for it. List a minor the reply leaves as it is too, with the words that decline it, or
-`""` when the reply does not mention it. Leave out a choice or question the reply does not answer.
+give in "notes" each place you changed for it. A like case in a test file that neither the reply nor a finding you fix
+names stays as it is: name it in "notes" as not yet carried out; the next review gives it to a fix under the same
+answer.
+Give in `settled` each question and choice above that the reply decides, and a finding it decides by its own id: as its
+`item`, its line above without the dash, then, when the reply picks one of its options, that option's id and text,
+copied whole and word for word from its line above, since later Agents build from it; and as its `answer`, the owner's
+words for it. Leave out a finding the reply does not decide, a minor one included: the owner has not been asked about
+it. When you claim blocked, leave out all of these, since nothing was built.
 {{#inputs.settled.length}}
-Before those, restate each entry already settled as it is, once:
+Before those, whatever you claim, restate each entry already settled as it is, once:
 {{/inputs.settled.length}}
 {{#inputs.settled}}
 - {{item}} (owner: "{{answer}}")
 {{/inputs.settled}}
 
-When you apply this reply, name in `testFiles` each test file you change, and give in "notes" the line of the owner's
-reply that asks for or approves each; a change to a test file you do not name is rolled back.
+Name in `testFiles` each test file you change, and give in "notes", for each, the line of the owner's reply or the
+finding you fix that calls for it; a change to a test file you do not name is rolled back.
 {{/inputs.reply}}
 {{#inputs.report.change}}
 
@@ -176,8 +178,9 @@ Read it with `git diff HEAD {{inputs.previous.ref}}` and keep what is right. The
 ```
 {{/inputs.previous}}
 
-The branch already holds the previous work. Address every blocker and major finding above.
-If a fix changes behaviour, add or adjust a failing test first. Finish with the test command passing.
+The branch already holds the previous work.
+If a fix changes behaviour, add or adjust a failing test first, one the review asked red for included. Finish with the
+test command passing.
 Return the Structured Response: claim ok with reason none; every definition-of-done item with evidence, QA
 instructions, and notes. If you cannot, claim blocked and say why in "diagnosis", with reason misscoped when the ticket
 itself is wrong or contradictory, or needs-input or environment when something outside the ticket is missing.
