@@ -442,6 +442,10 @@ test("a Check's evidence and a response object of the same fields are one type",
     'green.green.response',
     'senior-green.green.response',
   ];
+  // Put, not assigned, since these two gain the input with #776.
+  const report = { from: ['green.green.response'], optional: true };
+  exampleSource.putAt(config.flows.default.ticket.vertices.green.inputs, ['report'], report);
+  exampleSource.putAt(config.flows.default.ticket.vertices['senior-green'].inputs, ['report'], report);
   config.flows.default.ticket.vertices['implementer-fix'].inputs.report.from = ['green.green.response'];
   config.flows.default.ticket.vertices['senior-dev'].inputs.report.from = ['green.green.response'];
   config.flows.default.ticket.vertices.publish.inputs.report.from = ['green.green.response'];

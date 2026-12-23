@@ -99,13 +99,15 @@ test('the review Brief judges a no-test claim, flags a nondeterministic test and
   assert.ok(brief.includes('green stopped with bad-test.'), brief);
 });
 
-test('both shipped Flows have a fix Brief that reads the previous report, and an implementer Persona', () => {
+test('both shipped Flows have green and fix Briefs that read the previous report, and an implementer Persona', () => {
   assert.deepEqual(
     [...shippedFlows.restatingBriefs(), ...shippedFlows.reportPersonas()].map(({ path }) => path),
     [
       '.agents/gg/apply.md',
       '.agents/gg/fix.md',
+      '.agents/gg/green.md',
       'test/fixtures/example/fix.md',
+      'test/fixtures/example/green.md',
       '.agents/gg/implementer.md',
       'test/fixtures/example/implementer.md',
     ],
@@ -122,6 +124,39 @@ for (const template of shippedFlows.restatingBriefs()) {
     });
     assert.ok(shown.includes('Adds the cart total.'), shown);
     assert.match(shown, /`change`/);
+  });
+}
+
+// A Visit writes its whole report again, so one that did not see the last report's QA part would lose the steps a
+// review had corrected (#776).
+const reported = {
+  qa: {
+    setup: 'Add a Decision to the configuration.',
+    steps: [{ action: 'Approve the batch.', expected: 'The Ticket goes on.' }],
+    edgeCases: ['Break only the push.'],
+    automated: ['The approval is tested.'],
+    manual: ['Read the comment on GitHub.'],
+  },
+};
+for (const template of shippedFlows.exampleReportBriefs()) {
+  test(`the ${template.path} Brief shows every part of the previous report's QA part`, async () => {
+    const shown = await briefs.brief(template.text, { ...base, inputs: { ...greenInputs, report: reported } });
+    assert.ok(shown.includes('Add a Decision to the configuration.'), `setup:\n${shown}`);
+    assert.ok(shown.includes('Approve the batch.'), `a step's action:\n${shown}`);
+    assert.ok(shown.includes('The Ticket goes on.'), `a step's expected result:\n${shown}`);
+    assert.ok(shown.includes('Break only the push.'), `edge cases:\n${shown}`);
+    assert.ok(shown.includes('The approval is tested.'), `automated:\n${shown}`);
+    assert.ok(shown.includes('Read the comment on GitHub.'), `manual:\n${shown}`);
+  });
+
+  test(`the ${template.path} Brief says to keep what still holds of the QA part and what may change it`, async () => {
+    const shown = await briefs.brief(template.text, { ...base, inputs: { ...greenInputs, report: reported } });
+    assert.match(shown, /`qa`/);
+    assert.match(shown, /keep\s+what\s+still\s+holds/i);
+    assert.match(
+      shown,
+      /change\s+only\s+what\s+a\s+finding,\s+an\s+owner's\s+answer\s+or\s+this\s+Visit's\s+change\s+makes\s+wrong/i,
+    );
   });
 }
 

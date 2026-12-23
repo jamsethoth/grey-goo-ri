@@ -76,6 +76,7 @@ vertex green
     red <- red.red-check.evidence | senior-red.red-check.evidence (optional)
     findings <- reviewer.review.response.findings (optional)
     previous <- green.rescue (optional)
+    report <- green.green.response | senior-green.green.response | implementer-fix.fix.response | senior-dev.fix.response (optional)
     redReport <- red.red.response | senior-red.red.response
 
 vertex senior-green
@@ -108,6 +109,7 @@ vertex senior-green
     red <- red.red-check.evidence | senior-red.red-check.evidence (optional)
     findings <- reviewer.review.response.findings (optional)
     previous <- green.rescue (optional)
+    report <- green.green.response | senior-green.green.response | implementer-fix.fix.response | senior-dev.fix.response (optional)
     redReport <- red.red.response | senior-red.red.response
 
 vertex reviewer
