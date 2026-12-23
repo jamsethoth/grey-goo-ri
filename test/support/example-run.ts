@@ -145,7 +145,14 @@ export const needsTest = (issue: string): fakeHarnessModule.ScriptedResponse => 
   response: reviewResponse('changes', {
     needsTest: true,
     findings: [
-      { severity: 'minor', file: 'test/adds.test.mjs', issue, fix: 'Add it.', testFile: 'test/adds.test.mjs' },
+      {
+        class: 'missing-test',
+        severity: 'minor',
+        file: 'test/adds.test.mjs',
+        issue,
+        fix: 'Add it.',
+        testFile: 'test/adds.test.mjs',
+      },
     ],
   }),
 });

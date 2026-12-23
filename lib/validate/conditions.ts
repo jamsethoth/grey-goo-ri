@@ -41,7 +41,7 @@ function valueProblem(field: unknown, type: referencePaths.FieldType | null, val
       ? null
       : { code: 'condition-value-mismatch', message, params: { field, value, values } };
   }
-  const message = `the field is ${JSON.stringify(type)}; a response condition reads only enum and boolean fields`;
+  const message = `the field is ${JSON.stringify(type)}; a condition reads only enum and boolean fields`;
   return { code: 'invalid-condition-field', message, params: { field, type } };
 }
 
@@ -106,7 +106,7 @@ const fieldOfItems = (list: referencePaths.SchemaNode, field: string) =>
   list === referencePaths.ANY ? { type: null } : itemField(list.items, field);
 
 // Each `where` field is a field of the list's items, and each value one it can hold.
-function whereProblems(where: Value, list: referencePaths.SchemaNode) {
+export function whereProblems(where: Value, list: referencePaths.SchemaNode) {
   const problems: report.Finding[] = [];
   for (const [field, wanted] of Object.entries(where)) {
     const item = fieldOfItems(list, field);

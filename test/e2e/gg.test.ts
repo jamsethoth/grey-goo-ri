@@ -463,7 +463,7 @@ test('gg init --harness codex then gg doctor on the stand-in reports only its pr
   onStandIn(file);
   const doctor = ggIn('doctor');
   assertOnlyStandInPreflight(doctor.stdout, doctor.status);
-  assert.match(doctor.stdout, /\n\d+ errors, 2 warnings\n$/);
+  assert.match(doctor.stdout, /\n\d+ errors, 3 warnings\n$/);
 });
 
 test("gg doctor reads the repository's configuration and its schemas and prints the Resolved Flow", (t) => {

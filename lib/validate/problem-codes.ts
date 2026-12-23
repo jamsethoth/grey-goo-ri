@@ -61,6 +61,7 @@ export const PROBLEM_CODES = [
   'invalid-procedure-access',
   'invalid-procedure-scratch',
   'access-conflict',
+  'invalid-repeat-match',
   'invalid-reuse',
   'invalid-tests-setting',
   'malformed-claim-token',

@@ -93,8 +93,8 @@ interface ProblemParams {
   'source-types-differ': { sources: unknown[] };
   'undefined-reference': Reference & { missing: string };
   'unknown-item-field': { field: unknown } & AtVertex;
-  'condition-value-mismatch': { field: unknown; value?: unknown; values?: string[] };
-  'invalid-condition-field': { field: unknown; type: unknown };
+  'condition-value-mismatch': { field: unknown; value?: unknown; values?: string[] } & AtVertex;
+  'invalid-condition-field': { field: unknown; type: unknown } & AtVertex;
   'invalid-rule-condition': RuleField;
   'invalid-rule-field': RuleField & { type: unknown };
   'never-firing-row': RuleRow;

@@ -1,5 +1,5 @@
 {
-  "cliVersion": "2.1.353 (Claude Code)",
+  "cliVersion": "2.1.355 (Claude Code)",
   "scenario": "example-red",
   "purpose": "call 1 of the example's first-visit pass, recorded through gg (#486)",
   "launchProfile": {
@@ -47,26 +47,27 @@
   "signal": null,
   "killed": null,
   "lineTimesMs": [
-    1736,
-    3019,
-    3032,
-    5151,
-    6030,
-    6934,
-    6936,
-    7843,
-    7979,
-    8033,
-    10237,
-    12925,
-    13033,
-    13035,
-    14711,
-    14735,
-    14741
+    572,
+    1333,
+    1368,
+    1570,
+    1581,
+    1589,
+    2348,
+    2365,
+    3122,
+    3336,
+    3337,
+    4174,
+    4266,
+    4376,
+    5702,
+    7538,
+    7541,
+    7548
   ],
   "stderr": "",
   "changes": {
-    "add.test.js": "const { test } = require('node:test');\nconst assert = require('node:assert');\n\ntest('add.js exports an add function via module.exports', () => {\n  const mod = require('./add.js');\n  assert.strictEqual(typeof mod.add, 'function');\n});\n\ntest('add(2, 3) returns 5', () => {\n  const { add } = require('./add.js');\n  assert.strictEqual(add(2, 3), 5);\n});\n\ntest('add(-4, 10) returns 6', () => {\n  const { add } = require('./add.js');\n  assert.strictEqual(add(-4, 10), 6);\n});\n"
+    "add.test.js": "const { test } = require('node:test');\nconst assert = require('node:assert');\n\ntest('add returns the sum of two positive numbers', () => {\n  const { add } = require('./add.js');\n  assert.strictEqual(add(2, 3), 5);\n});\n\ntest('add handles negative numbers and zero', () => {\n  const { add } = require('./add.js');\n  assert.strictEqual(add(-4, 1), -3);\n  assert.strictEqual(add(0, 0), 0);\n});\n"
   }
 }

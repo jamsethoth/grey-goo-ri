@@ -209,6 +209,40 @@ export const findingsHash = (findings: Record<string, unknown>[], fields = ['fil
       .join('\n'),
   );
 
+type Item = Record<string, unknown>;
+// A `repeat` Check's comparison (R4c, #334): the item `fields` that make two items the same, how the lists are matched
+// (the whole list when not given), and, with `where`, which items count.
+export interface RepeatCondition {
+  fields: string[];
+  match?: procedures.RepeatMatch;
+  where?: Record<string, unknown>;
+}
+// What the Vertex's earlier Visits left to compare with: the Findings Hashes this Check recorded, and every item its
+// list held.
+export interface EarlierLists {
+  hashes: string[];
+  items: Item[];
+}
+// Whether `list` repeats what earlier Visits listed, with the Findings Hash of the items of it that count.
+export function repeatCheck(
+  { fields, match = 'list', where = {} }: RepeatCondition,
+  list: Item[],
+  earlier: EarlierLists,
+): { passed: boolean; findingsHash: string } {
+  const counted = list.filter((item) => matches(item, where));
+  const hash = findingsHash(counted, fields);
+  // Kept apart by JSON, so a field holding the hash's separator makes no two items the same.
+  const keyOf = (item: Item) => JSON.stringify(fields.map((field) => normalise(item[field])));
+  const known = new Set(earlier.items.filter((item) => matches(item, where)).map(keyOf));
+  const isKnown = (item: Item) => known.has(keyOf(item));
+  const repeats = {
+    list: earlier.hashes.includes(hash),
+    any: counted.some(isKnown),
+    all: counted.length > 0 && counted.every(isKnown),
+  };
+  return { passed: !repeats[match], findingsHash: hash };
+}
+
 // A `response` Check's condition (R4a, P5d): all of several, a field's value, or how many items of a list match
 // `where`, as none, any, all or a count compared by one operator.
 export interface ResponseCondition extends Partial<Record<procedures.Operator, number>> {

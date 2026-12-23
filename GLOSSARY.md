@@ -322,15 +322,18 @@ _Avoid_: stop claim, advance claim
 
 **Verdict**:
 A reviewer's Claim about the change: ok, changes or blocked. The derived repeat, from a repeated Findings Hash,
-routes in place of changes and is never claimed. Every Claim and Outcome token is lowercase.
+and class-repeat, from a Finding's class that came back, route in place of changes and are never claimed. Every Claim
+and Outcome token is lowercase.
 _Avoid_: review result, judgement
 
 **Finding**:
-One item a reviewer reports: a severity, a file, an issue and a fix.
+One item a reviewer reports: a severity, a file, an issue, a fix and a class. Its class is the reviewer's short name for
+the rule it breaks or the kind of gap it shows, the same for each Finding of that kind; it is not a Failure Class.
 _Avoid_: comment, issue (for this)
 
 **Findings Hash**:
-The normalised fingerprint of a review's Findings, used to recognise a repeated review.
+The normalised fingerprint of a review's Findings, used to recognise a repeated review. It matches whole lists; a
+`repeat` Check's `match` compares single Findings instead.
 _Avoid_: review hash, signature
 
 **Harness Result**:

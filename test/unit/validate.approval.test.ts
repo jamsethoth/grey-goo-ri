@@ -205,7 +205,7 @@ function findingsWithIds() {
   const files = exampleSource.schemas();
   const items = ['properties', 'findings', 'items'];
   exampleSource.putAt(files['review.schema.json'], [...items, 'properties', 'id'], { type: 'string' });
-  exampleSource.putAt(files['review.schema.json'], [...items, 'required', '5'], 'id');
+  files['review.schema.json']!.properties!.findings!.items!.required!.push('id');
   return files;
 }
 const REPLY = { ids: ['inputs.findings'], outcomes: ['approved'] };

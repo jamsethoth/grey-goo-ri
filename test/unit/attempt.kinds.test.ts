@@ -310,6 +310,8 @@ test('a Check opens one bracket when its kind reads the tree and none otherwise,
     { place: 'reviewer/review-pass recovery 0', kind: 'response', brackets: 0 },
     { place: 'reviewer/repeat recovery 0', kind: 'repeat', brackets: 0 },
     { place: 'reviewer/kept recovery 0', kind: 'items-kept', brackets: 0 },
+    { place: 'reviewer/class-repeat recovery 0', kind: 'repeat', brackets: 0 },
+    { place: 'reviewer/new-findings recovery 0', kind: 'repeat', brackets: 0 },
     { place: 'publish/test recovery 0', kind: 'command', brackets: 1 },
   ]);
   assert.deepEqual(recovered, [

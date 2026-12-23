@@ -7,6 +7,7 @@ import * as cleanupHold from './cleanup-hold.ts';
 import * as commandCleanup from './command-cleanup.ts';
 import * as integrity from './integrity.ts';
 import * as itemsKept from './items-kept.ts';
+import type * as marker from './marker.ts';
 import type * as procedures from './procedures.ts';
 import type * as record from './record.ts';
 import * as referencePaths from './reference-paths.ts';
@@ -119,6 +120,28 @@ async function testsFailCheck(runContext: RunContext, { actionIdentity, action, 
   };
 }
 
+// What this Vertex's earlier Visits in this Execution put out, each Action's last pass (visitScope.recordOutput).
+const earlierOutputs = (runContext: RunContext, { vertex, visit: current }: marker.ActionIdentity) =>
+  runContext.record.outputs.filter((output) => output.vertex === vertex && output.visit !== current);
+
+const itemsAt = (scope: unknown, path: unknown) =>
+  (referencePaths.read(scope, path) as Record<string, unknown>[] | undefined) ?? [];
+
+// What a `repeat` Check compares with: the hashes it recorded, and the items its `list` read in each earlier response,
+// which the path names as `response` or by its Action's id. No earlier inputs are kept, so the validator refuses to
+// match single items of one (#334).
+function earlierLists(runContext: RunContext, { actionIdentity, action }: visitScope.Running): checks.EarlierLists {
+  const outputs = earlierOutputs(runContext, actionIdentity);
+  return {
+    hashes: outputs.flatMap(({ action: id, value }) =>
+      id === actionIdentity.action && value.findingsHash !== undefined ? [value.findingsHash] : [],
+    ),
+    items: outputs.flatMap(({ action: id, value }) =>
+      value.response === undefined ? [] : itemsAt({ response: value.response, [id]: value }, action.list),
+    ),
+  };
+}
+
 const CHECK_KINDS: Record<procedures.CheckKind, CheckKind> = {
   command: { tree: true, run: commandCheck },
   'tests-fail': { tree: true, run: testsFailCheck },
@@ -131,24 +154,18 @@ const CHECK_KINDS: Record<procedures.CheckKind, CheckKind> = {
       return { passed, ran: false, recoverable: true, reason: reasons.join('\n') || undefined };
     },
   },
-  // Fails when the list repeats one an earlier Visit of this Vertex recorded in this Execution (R4c); its hash is an
-  // output.
+  // Fails when the list, or by `match` any or all of its items, repeats what an earlier Visit of this Vertex listed in
+  // this Execution (R4c, #334); its hash is an output.
   repeat: {
     tree: false,
-    async run(runContext, { actionIdentity, action, state }) {
-      const list = referencePaths.read(visitScope.scopeOf(runContext.record, actionIdentity, state), action.list);
-      const hash = checks.findingsHash(
-        (list as Record<string, unknown>[] | undefined) ?? [],
-        action.fields as string[],
+    run(runContext, checking) {
+      const { actionIdentity, action, state } = checking;
+      const { passed, findingsHash } = checks.repeatCheck(
+        action as unknown as checks.RepeatCondition,
+        itemsAt(visitScope.scopeOf(runContext.record, actionIdentity, state), action.list),
+        earlierLists(runContext, checking),
       );
-      const repeat = runContext.record.outputs.some(
-        (output) =>
-          output.vertex === actionIdentity.vertex &&
-          output.action === actionIdentity.action &&
-          output.visit !== actionIdentity.visit &&
-          output.value.findingsHash === hash,
-      );
-      return { passed: !repeat, ran: false, outputs: { findingsHash: hash } };
+      return Promise.resolve({ passed, ran: false, outputs: { findingsHash } });
     },
   },
   // Each item an accepted response of an earlier Visit of this Vertex listed in this Execution is in the response as it
@@ -156,9 +173,9 @@ const CHECK_KINDS: Record<procedures.CheckKind, CheckKind> = {
   'items-kept': {
     tree: false,
     run(runContext, { actionIdentity, action, state }) {
-      const earlier = runContext.record.outputs
-        .filter(({ vertex, visit: number }) => vertex === actionIdentity.vertex && number !== actionIdentity.visit)
-        .flatMap(({ value }) => (value.response === undefined ? [] : [value.response]));
+      const earlier = earlierOutputs(runContext, actionIdentity).flatMap(({ value }) =>
+        value.response === undefined ? [] : [value.response],
+      );
       const misses = itemsKept.misses(action as unknown as itemsKept.ItemsKept, state.response, earlier);
       return Promise.resolve({
         passed: !misses.length,

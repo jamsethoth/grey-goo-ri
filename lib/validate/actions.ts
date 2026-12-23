@@ -204,9 +204,32 @@ function checkCheckAction(declaring: ProcedureContext, declared: DeclaredSoFar, 
   if (check.kind === 'command' && check.reuse !== undefined && check.reuse !== 'tree')
     report.error(problems, location, 'invalid-reuse', 'reuse may only be tree');
   if (check.kind === 'response' || check.kind === 'items-kept') declared.responseChecks.push([check, location]);
-  if (check.kind === 'repeat')
-    for (const finding of conditions.fieldsProblems(check.fields, 'a repeat Check'))
-      report.errorOf(problems, location, finding);
+  if (check.kind === 'repeat') checkRepeat(problems, check, location);
+}
+
+// What a repeat Check declares beyond its list, which references.ts types, with the item fields `where` names.
+function checkRepeat(problems: report.Report, { list, fields, match, where }: Value, location: string) {
+  for (const finding of conditions.fieldsProblems(fields, 'a repeat Check'))
+    report.errorOf(problems, location, finding);
+  if (match !== undefined && !(procedures.REPEAT_MATCHES as readonly unknown[]).includes(match))
+    report.error(
+      problems,
+      location,
+      'invalid-repeat-match',
+      `match must be one of ${procedures.REPEAT_MATCHES.join(', ')}`,
+    );
+  // The Execution Record keeps no earlier Visit's inputs, and gg does not work them out again from the saved outputs:
+  // matching their single items would never fail (#334).
+  else if (match !== undefined && match !== 'list' && referencePaths.parse(list).steps?.[0] === 'inputs')
+    report.error(
+      problems,
+      location,
+      'invalid-repeat-match',
+      'match any or all reads the items of earlier responses, and gg keeps no earlier inputs: ' +
+        'a list of inputs is matched only as a whole',
+    );
+  if (where !== undefined && !referencePaths.isRecord(where))
+    report.error(problems, location, 'not-an-object', 'where must be an object of item fields');
 }
 
 function checkEffectAction(problems: report.Report, action: Value, location: string) {

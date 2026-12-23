@@ -96,13 +96,22 @@
             { "none": "findings", "where": { "severity": ["blocker", "major"] } }
           ] },
         { "id": "repeat", "do": "check", "kind": "repeat", "list": "response.findings", "fields": ["file", "severity", "issue"] },
+        { "id": "class-repeat", "do": "check", "kind": "repeat", "list": "response.findings", "fields": ["class"],
+          "match": "any", "where": { "severity": ["blocker", "major"] } },
+        { "id": "new-findings", "do": "check", "kind": "repeat", "list": "response.findings",
+          "fields": ["file", "severity", "issue"], "match": "all" },
         { "id": "comment", "do": "comment", "target": "pr", "body": "review-comment.md" },
         { "id": "pr", "do": "pr-upsert", "body": "pr-body.md",
           "with": { "report": "inputs.report", "red": "inputs.red", "green": "inputs.green", "redReport": "inputs.redReport" } }
       ],
       "passed": [
         { "when": { "claim": "ok", "check.review-pass": "passed" }, "outcome": "ok" },
+        { "when": { "claim": "changes", "check.review-pass": "passed", "check.new-findings": "failed",
+          "response.needsTest": false }, "outcome": "ok" },
+        { "when": { "claim": "changes", "check.review-pass": "passed", "check.new-findings": "failed",
+          "response.needsTest": true }, "outcome": "retest" },
         { "when": { "check.repeat": "failed" }, "outcome": "repeat" },
+        { "when": { "check.class-repeat": "failed" }, "outcome": "class-repeat" },
         { "when": { "response.needsTest": true }, "outcome": "retest" }
       ],
       "otherwise": "changes",
@@ -185,13 +194,15 @@
               "report": { "from": ["green.green.response", "senior-green.green.response", "implementer-fix.fix.response", "senior-dev.fix.response"] },
               "red": { "from": ["red.red-check.evidence", "senior-red.red-check.evidence"], "optional": true },
               "redReport": { "from": ["red.red.response", "senior-red.red.response"] },
-              "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence"] }
+              "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence"] },
+              "earlier": { "from": "reviewer.review.response.findings", "optional": true }
             },
             "route": {
               "ok": "publish",
               "retest": { "to": "red", "max": 2, "exhausted": "senior-red" },
               "changes": { "to": "implementer-fix", "max": 2, "exhausted": "senior-dev" },
-              "repeat": { "to": "senior-dev", "max": 1, "exhausted": { "end": "needs-human" } }
+              "repeat": { "to": "senior-dev", "max": 1, "exhausted": { "end": "needs-human" } },
+              "class-repeat": { "to": "senior-dev", "max": 1, "exhausted": { "end": "needs-human" } }
             }
           },
           "senior-red": {
