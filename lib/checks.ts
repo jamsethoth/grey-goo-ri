@@ -254,6 +254,8 @@ export interface ResponseCondition extends Partial<Record<procedures.Operator, n
   all?: string;
   count?: string;
   where?: Record<string, unknown>;
+  // Counts only the items whose `id` no item of `list` names in its `field`, a list of ids (#802).
+  unnamedIn?: { list: string; field: string };
 }
 // Whether an item has each `where` field's value, or one of them where it names several.
 export const matches = (item: Record<string, unknown>, where: Record<string, unknown>) =>

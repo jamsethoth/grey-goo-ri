@@ -326,11 +326,15 @@ test("the default section of a Check that failed before its command ran gives th
   assert.doesNotMatch(recovery, EMPTY_BLOCK);
 });
 
-// What a Visit asks its agent when every pass answers two items, one right and one wrong, and the Check `gate` judges
-// the answer: the Brief of each pass. `changes` edits the Procedure, which else has one recovery pass and a Claim that
-// requires `gate`.
+// What a Visit asks its agent when every pass answers two items, one right and one wrong, and a question that names the
+// wrong one, and the Check `gate` judges the answer: the Brief of each pass. `changes` edits the Procedure, which else
+// has one recovery pass and a Claim that requires `gate`.
 async function gatedBriefs(t: TestContext, gate: object, changes: object = {}) {
-  const answer = { files: {}, response: { claim: 'ok', items: [{ kind: 'right' }, { kind: 'wrong' }] } };
+  const items = [
+    { id: 'I1', kind: 'right' },
+    { id: 'I2', kind: 'wrong' },
+  ];
+  const answer = { files: {}, response: { claim: 'ok', items, questions: [{ about: ['I2'] }] } };
   const pass = (recovery: number) => keys.responseKey({ vertex: 'list', visit: 1, action: 'ask', recovery });
   const fixture = await golden.fixture(t, {
     responses: { [pass(0)]: answer, [pass(1)]: answer, [pass(2)]: answer, [pass(3)]: answer },
@@ -344,8 +348,12 @@ async function gatedBriefs(t: TestContext, gate: object, changes: object = {}) {
           claim: { type: 'string', enum: ['ok', 'blocked'] },
           items: {
             type: 'array',
-            items: procedures.object({ kind: { type: 'string', enum: ['right', 'wrong', 'best'] } }),
+            items: procedures.object({
+              id: procedures.STRING,
+              kind: { type: 'string', enum: ['right', 'wrong', 'best'] },
+            }),
           },
+          questions: { type: 'array', items: procedures.object({ about: procedures.STRING_LIST }) },
         }),
       ),
     );
@@ -382,6 +390,10 @@ const FAILING_CONDITIONS = [
   {
     gate: { all: 'items', where: { kind: 'right' } },
     reasons: ['items has 1 of 2 items where kind is right; expected all'],
+  },
+  {
+    gate: { none: 'items', where: {}, unnamedIn: { list: 'questions', field: 'about' } },
+    reasons: ['items has 1 of 2 items that no questions item names in about (I1); expected none'],
   },
   { gate: { count: 'items', where: {}, '<': 2 }, reasons: ['items has 2 of 2 items; expected < 2'] },
   { gate: { count: 'items', where: {}, '<=': 1 }, reasons: ['items has 2 of 2 items; expected <= 1'] },

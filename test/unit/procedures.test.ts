@@ -28,7 +28,7 @@ test('the Check kinds and the keys each may declare', () => {
   assert.deepEqual(procedures.CHECK_KEYS, {
     command: ['command', 'reuse'],
     'tests-fail': ['command', 'testNames'],
-    response: ['field', 'is', 'none', 'any', 'all', 'count', 'where', '<', '<=', '>', '>=', '=', 'allOf'],
+    response: ['field', 'is', 'none', 'any', 'all', 'count', 'where', 'unnamedIn', '<', '<=', '>', '>=', '=', 'allOf'],
     repeat: ['list', 'fields', 'match', 'where'],
     'items-kept': ['lists', 'settled'],
   });
