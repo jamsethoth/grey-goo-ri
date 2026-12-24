@@ -255,15 +255,19 @@ test('gg init refuses a State Database it cannot read, telling the person to mov
   assert.deepEqual(readdirSync(join(commonDir, 'gg')), ['gg.db'], 'nothing is written beside it');
 });
 
-// The labels this repository's owner gates request, which the owner authorised creating before #613's hand-back (Q5 A).
+// The labels this repository's owner gates request, which the owner authorised creating before #613's hand-back (Q5 A);
+// the three `asked` ones came with #771.
 const OWNER_GATE_LABELS = [
   'gg:await:owner-questions',
   'gg:decide:owner-questions:answered',
+  'gg:decide:owner-questions:asked',
   'gg:decide:owner-questions:replan',
   'gg:await:owner-fix',
   'gg:decide:owner-fix:apply',
+  'gg:decide:owner-fix:asked',
   'gg:await:owner-review',
   'gg:decide:owner-review:apply',
+  'gg:decide:owner-review:asked',
   'gg:decide:owner-review:accept',
 ];
 

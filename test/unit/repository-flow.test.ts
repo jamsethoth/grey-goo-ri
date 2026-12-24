@@ -169,11 +169,12 @@ test('an accepted batch publishes with no further review', async (t) => {
 });
 
 // Q4 A: the bound only stops a Clarify that keeps asking; the owner is not meant to reach it.
-test('a Clarify that asks an eleventh round ends at needs-human after ten answered rounds', async (t) => {
+// The Bound counts answers, apart from the owner's own questions (#771 Q3 A), so the eleventh answer is what it stops.
+test('a Clarify that asks an eleventh round ends at needs-human once the owner answers it', async (t) => {
   const fixture = await repositoryFlow.repositoryFixture(t, repositoryFlow.clarifyKeepsAsking(11));
-  const { result } = await repositoryFlow.runAnswering(fixture, repositoryFlow.answersToRounds(10));
+  const { result } = await repositoryFlow.runAnswering(fixture, repositoryFlow.answersToRounds(11));
   assert.equal(result.outcome, 'needs-human', JSON.stringify(result));
-  assert.equal(exampleRun.visited(fixture).filter((vertex) => vertex === 'owner-questions').length, 10);
+  assert.equal(exampleRun.visited(fixture).filter((vertex) => vertex === 'clarify').length, 11);
 });
 
 // The most Attempts one Visit of `procedure` takes to end with `outcome`, with no Harness retry: one an Action, after
@@ -221,6 +222,13 @@ function longestPath(config: golden.GoldenConfig) {
       return [name, reached] as const;
     }),
   );
+  // Whether `next` leads only back to `name` or to an end, as a step answering the owner does, and neither has a `max`
+  // to spend. A longest path then loses nothing by taking that bounded Edge first, whose count grows no other state.
+  const detours = (name: string, next: string) => {
+    const targets = Object.values({ ...routes, ...vertices.get(next)?.route }) as (string | object)[];
+    if ([name, next].some((id) => vertices.get(id)?.max)) return false;
+    return targets.every((target) => (typeof target === 'string' ? target === name : 'end' in target));
+  };
   // The most Attempts from entering `name` on, after the bounded Visits and Edges counted so far. It ends, since every
   // loop gg admits passes a Bound.
   const from = (name: string, visits: Counts, traversals: Counts): number => {
@@ -241,8 +249,9 @@ function longestPath(config: golden.GoldenConfig) {
       traversals: new Map(Object.entries(traversals)),
     };
     const counted = { record, flow } as unknown as Parameters<typeof bounds.edge>[0];
-    const ways = vertex.outcomes.map((outcome) => {
-      const { next, key, count } = bounds.edge(counted, outcome);
+    const edges = vertex.outcomes.map((outcome) => ({ outcome, ...bounds.edge(counted, outcome) }));
+    const detour = edges.find(({ next, withinBound }) => withinBound && detours(name, next));
+    const ways = (detour ? [detour] : edges).map(({ outcome, next, key, count }) => {
       const taken = key ? { ...traversals, [key]: count! } : traversals;
       return attemptsOf(procedures[vertex.procedure]!, outcome) + from(next, entered, taken);
     });
@@ -406,12 +415,16 @@ test("each field a repository Agent's schemas hold is asked for by its Persona, 
 
 // An item a response gives as settled takes no answer, so a reply is not read beside it (#722).
 const asksOwner = (path: string) => !path.endsWith('.response.settled');
+// A step that answers the owner's question copies the items; a reader needs only its `kept` (#771 Q6 A, Q7 A).
+const neededOf = (shown: string[]) =>
+  [...new Set(shown.map((path) => path.replace(/^(answer-(?:owner|fix))[.].*/, '$1.answer.response.kept')))].sort();
 
 // Each Vertex that reads an owner's decision also reads what that Approval Request showed the owner, so a reply such
 // as "apply the second" reaches its Agent beside the items it answers (#613). gg pairs the two only on a Vertex entered
 // before what the gate showed runs again (D4 A): one every route into which comes from the gate or such a Vertex, or
 // the first producer of what it showed on a route from the gate, reading its own earlier output. A producer behind that
-// one, as QA is behind the review, reads what the step that applied the reply settled instead (#616 D2 A).
+// one, as QA is behind the review, reads what the step that applied the reply settled instead (#616 D2 A). A batch that
+// stops for a finding or question lists the choices made too (#699 Q2 A).
 test('an owner decision is read only where it pairs with what its Approval Request showed, beside that', () => {
   const vertices = repositoryFlow.source().flows.default!.ticket.vertices;
   const sources = (vertex: repositoryFlow.RepositoryVertex | undefined) =>
@@ -451,20 +464,21 @@ test('an owner decision is read only where it pairs with what its Approval Reque
   });
   assert.ok(gates.includes('owner-review.ask.decision'), `the batch decision is read: ${JSON.stringify(gates)}`);
   assert.deepEqual(misread, []);
-  // #699 Q2 A: a batch that stops for a finding or question lists the choices made too.
-  assert.deepEqual(sources(vertices['owner-review']).sort(), [
+  assert.deepEqual(neededOf(sources(vertices['owner-review'])), [
+    'answer-owner.answer.response.kept',
     'qa.qa.response.choices',
     'qa.qa.response.findings',
     'qa.qa.response.forOwner',
     'reviewer.review.response.choices',
     'reviewer.review.response.findings',
     'reviewer.review.response.forOwner',
+    'reviewer.review.response.kept',
   ]);
   const unread = readers.flatMap(([name, vertex]) => {
     const read = sources(vertex);
     const gates = sources(vertex).filter((path) => path.endsWith('.ask.decision'));
     return gates.flatMap((gate) =>
-      sources(vertices[gate.split('.')[0]!])
+      neededOf(sources(vertices[gate.split('.')[0]!]))
         .filter((shown) => !read.some((path) => shown === path || shown.startsWith(`${path}.`)))
         .map((shown) => `${name} does not read ${shown}`),
     );
@@ -750,6 +764,7 @@ test('every Agent is told never to run ci, and each that writes to run test-chan
     { name: 'reviewer-opus', neverCi: true, gateBeforeQa: true },
     { name: 'senior', ...writes },
     { name: 'clarifier', neverCi: true, gateBeforeQa: true },
+    { name: 'answerer', neverCi: true, gateBeforeQa: true },
     { name: 'qa', neverCi: true, gateBeforeQa: true },
   ]);
 });

@@ -1,6 +1,18 @@
 ### gg: decisions for the owner
 
 The review and QA passed. These items are yours to decide before the PR is marked ready. Each has an id to answer by.
+{{#inputs.replies.length}}
+
+**What you asked, answered**
+{{/inputs.replies.length}}
+{{#inputs.replies}}
+
+**{{item}}.** {{question}}
+
+{{answer}}
+
+Sources: {{sources}}
+{{/inputs.replies}}
 {{#inputs.findings.length}}
 
 **Minor findings**
@@ -239,6 +251,14 @@ Evidence: {{evidence}}
 
 </details>
 {{/inputs.qaChoices}}
+{{#inputs.kept.length}}
+
+{{/inputs.kept.length}}
+{{#inputs.kept}}
+{{#answer}}
+- Already answered, and kept: {{id}} "{{answer}}"
+{{/answer}}
+{{/inputs.kept}}
 {{#inputs.settled.length}}
 
 **Settled since an earlier batch, with no answer needed**
@@ -254,12 +274,14 @@ Evidence: {{evidence}}
 - {{id}} {{state}}: {{text}} Why: {{why}}
 {{/inputs.qaSettled}}
 
-Reply in a comment below with one answer for each id, on this line: a finding takes fix or leave, a question your
-answer, a choice keep or reverse.
+Reply in a comment below with one answer for each id still open, on this line: a finding takes fix or leave, a
+question your answer, a choice keep or reverse.
 
-`Reply:{{#inputs.findings}} {{id}} fix|leave;{{/inputs.findings}}{{#inputs.items}} {{id}} your answer;{{/inputs.items}}{{#inputs.choices}} {{id}} keep|reverse;{{/inputs.choices}}{{#inputs.qaFindings}} {{id}} fix|leave;{{/inputs.qaFindings}}{{#inputs.qaItems}} {{id}} your answer;{{/inputs.qaItems}}{{#inputs.qaChoices}} {{id}} keep|reverse;{{/inputs.qaChoices}}`
+`Reply:{{#inputs.findings}} {{id}} fix|leave;{{/inputs.findings}}{{#inputs.items}} {{id}} your answer;{{/inputs.items}}{{#inputs.choices}} {{id}} keep|reverse;{{/inputs.choices}}{{#inputs.qaFindings}} {{id}} fix|leave;{{/inputs.qaFindings}}{{#inputs.qaItems}} {{id}} your answer;{{/inputs.qaItems}}{{#inputs.qaChoices}} {{id}} keep|reverse;{{/inputs.qaChoices}}{{^inputs.findings}}{{^inputs.items}}{{^inputs.choices}}{{^inputs.qaFindings}}{{^inputs.qaItems}}{{^inputs.qaChoices}} nothing, since no id is open{{/inputs.qaChoices}}{{/inputs.qaItems}}{{/inputs.qaFindings}}{{/inputs.choices}}{{/inputs.items}}{{/inputs.findings}}`
 
-Answer with `apply`, to have the implementer apply your reply, or with `accept`, to publish as it is. With `apply`, a
-reply that leaves out an id comes back to you.
+Answer with `apply`, to have the implementer apply your reply and each answer kept above; a reply that leaves out an id
+still open comes back to you, and with none open `apply` needs no comment. To ask something about an item first (its id
+and your question), use `asked`: gg answers it here, keeps each answer the same reply gives, and asks again what is
+still open. With `accept`, gg publishes as it is, and carries out none of your answers.
 
 {{marker}}

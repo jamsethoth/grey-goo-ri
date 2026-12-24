@@ -55,8 +55,8 @@ The orchestrator drives test-driven development through Visits and makes every c
 - reason `no-test-needed`, in red Visits only: the ticket changes nothing a test can observe. The
   reviewer judges this claim.
 - reason `bad-test`, in green Visits only: a committed test is wrong. Red rewrites it.
-- reason `unclear-reply` or `unclear-qa-reply`, whichever the Brief names, in a Visit that applies the owner's reply
-  only: the reply leaves out an id of the request. The owner is asked again.
+- reason `unclear-reply`, in a Visit that applies the owner's reply only: the reply leaves out an id of the request
+  still open. The owner is asked again.
 
 ## Report
 

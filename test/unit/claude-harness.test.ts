@@ -204,7 +204,7 @@ function postToolUseHooks(launch: claude.Launch): string[] {
 // Every launch an Attempt makes, whatever else its call varies (a first Attempt, a retry, a recovery pass that resumes,
 // the fresh Attempt after a hand-off; a reader or a writer; either shell), carries the hand-off hook at its Agent's
 // contextBudget, and a launch of an Agent with none carries no hook (#430, rule 1 of its Clarify).
-const LAUNCH_SITES = [READER, WRITER, { ...WRITER, network: true }].flatMap((agent) =>
+const LAUNCH_SITES = [READER, WRITER, { ...READER, network: true }, { ...WRITER, network: true }].flatMap((agent) =>
   [null, 'session-7'].flatMap((resume) =>
     (['win32', 'linux'] as const).flatMap((platform) =>
       [undefined, 150000].map((contextBudget) => ({ agent, resume, platform, contextBudget })),
@@ -229,6 +229,21 @@ test('every launch of an Agent with a contextBudget carries the hand-off hook at
 
 test('a read-only call offers no Edit or Write tool', () => {
   assert.deepEqual(offered(launched({ agent: READER })), new Set(['Bash', 'Read', 'Grep', 'Glob']));
+});
+
+// A run answers no permission prompt, so a web tool offered without an allow rule is denied. A bare tool name allows
+// every page (#771 Q4 A).
+test('every launch with network allows WebFetch and WebSearch on any page, and no other launch allows either', () => {
+  const sites = LAUNCH_SITES.flatMap((site) => [null, SCRATCH[site.platform]].map((scratch) => ({ ...site, scratch })));
+  const wrong = sites.flatMap(({ agent, resume, platform, contextBudget, scratch }) => {
+    const budgeted = contextBudget === undefined ? agent : { ...agent, contextBudget };
+    const launch = launched({ agent: budgeted, call: { resume, scratch }, platform });
+    const found = settingsOf(launch).permissions.allow.filter((rule) => rule.startsWith('Web'));
+    return isDeepStrictEqual(found, agent.network === true ? ['WebFetch', 'WebSearch'] : [])
+      ? []
+      : [`${agent.access} network ${agent.network} on ${platform}, scratch ${scratch}: ${JSON.stringify(found)}`];
+  });
+  assert.deepEqual(wrong, []);
 });
 
 test('network false offers no web tool', () => {
@@ -320,6 +335,8 @@ test('on win32 a writer with network gets Edit, Write and the web tools, and sti
       'PowerShell(git log:*)',
       'PowerShell(git show:*)',
       'PowerShell(git status:*)',
+      'WebFetch',
+      'WebSearch',
     ],
     deny: ['PowerShell(git add:*)', 'PowerShell(git commit:*)', 'PowerShell(git push:*)', 'PowerShell(gh:*)'],
   });
@@ -337,6 +354,8 @@ test('on linux a read-only Agent with network gets the web tools and no file-wri
       'Bash(git log:*)',
       'Bash(git show:*)',
       'Bash(git status:*)',
+      'WebFetch',
+      'WebSearch',
     ],
     deny: ['Bash(git add:*)', 'Bash(git commit:*)', 'Bash(git push:*)', 'Bash(gh:*)'],
   });
@@ -664,9 +683,10 @@ test('a read-only call with a scratch directory may edit and write only there, u
 
 // A scratch call adds to the argv and the settings file, so the profile the Config Hash pins moves (ADR 0039 point 6).
 // The rename rule changes the settings file, which moves it again (#724), as the hand-off hook's arguments do (#730),
-// and the launch guard's PATH in a guarded call's environment (#743).
-test('the launch profile is claude-headless at version 7', () => {
-  assert.deepEqual(claude.launchProfile, { name: 'claude-headless', version: 7 });
+// and the launch guard's PATH in a guarded call's environment (#743). The web tools' allow rules change the settings
+// file of an Agent with network (#771).
+test('the launch profile is claude-headless at version 8', () => {
+  assert.deepEqual(claude.launchProfile, { name: 'claude-headless', version: 8 });
 });
 
 // --- Renames (#724)

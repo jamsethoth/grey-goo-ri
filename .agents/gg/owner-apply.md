@@ -106,12 +106,27 @@ and replied:
 ```
 {{inputs.reply.reply}}
 ```
+{{#inputs.kept.length}}
+
+They asked gg about some of these first. For each item that touched, what they had answered by then (`""` for one still
+open), what gg found and the options gg added to it:
+{{/inputs.kept.length}}
+{{#inputs.kept}}
+- {{id}} (owner: "{{answer}}")
+  gg found: {{found}}
+  Options added:
+{{#added}}
+  - {{id}}: {{text}}
+{{/added}}
+{{/inputs.kept}}
 
 Before any edit, hold the reply to the ids of these questions and choices. If it leaves out one, change nothing and
-claim blocked with reason
-`{{#inputs.qaFindings.length}}unclear-qa-reply{{/inputs.qaFindings.length}}{{^inputs.qaFindings.length}}unclear-reply{{/inputs.qaFindings.length}}`,
-saying in "diagnosis" which ids it leaves out: the owner is asked again with your diagnosis. An id the reply names that
-is not above is no matter.
+claim blocked with reason `unclear-reply`, saying in "diagnosis" which ids it leaves out: the owner is asked again with
+your diagnosis. An id the reply names that is not above is no matter.
+{{#inputs.kept.length}}
+An id with an answer listed before this counts as named: those answers and the reply together are the owner's reply, and
+the later wins where the two differ.
+{{/inputs.kept.length}}
 Then find, for each blocker or major finding whose `ownerDecides` is `true`, the question that asks for its fix: the
 question's evidence names the finding's id. If one has no such question and the reply does not decide it either, change
 nothing and claim blocked with reason needs-input, naming it in "diagnosis": never choose its fix yourself.
@@ -128,9 +143,10 @@ names stays as it is: name it in "notes" as not yet carried out; the next review
 answer.
 Give in `settled` each question and choice above that the reply decides, and a finding it decides by its own id: as its
 `item`, its line above without the dash, then, when the reply picks one of its options, that option's id and text,
-copied whole and word for word from its line above, since later Agents build from it; and as its `answer`, the owner's
-words for it. Leave out a finding the reply does not decide, a minor one included: the owner has not been asked about
-it. When you claim blocked, leave out all of these, since nothing was built.
+copied whole and word for word from its line above, one gg added included, since later Agents build from it, and after
+it, "gg found: " and what gg found for it, when it did; and as its `answer`, the owner's words for it. Leave out a
+finding the reply does not decide, a minor one included: the owner has not been asked about it. When you claim blocked,
+leave out all of these, since nothing was built.
 {{#inputs.settled.length}}
 Before those, whatever you claim, restate each entry already settled as it is, once:
 {{/inputs.settled.length}}
