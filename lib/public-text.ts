@@ -87,9 +87,6 @@ export const DETAIL_LIMIT = 3000;
 export const publicTail = (given: unknown, redact: Redact = publicText, limit = DETAIL_LIMIT): string =>
   lastLines(redact(String(given ?? '')), limit, (text) => text.slice(-limit));
 
-// Where a hold's whole list is kept when its comment cuts it: the worktree, which the hold keeps (#694 Q2).
-export const IN_WORKTREE = 'git status in the worktree lists them all';
-
 // The first characters of a text, with no half of a surrogate pair at the cut.
 export const firstCharacters = (text: string, limit: number): string =>
   text.slice(0, limit).replace(/[\ud800-\udbff]$/, '');
@@ -103,11 +100,4 @@ export function headLines(lines: string[], limit: number): { shown: string[]; mo
   // A first line too long to fit keeps its head, so the comment still names a surface and the start of a path (#670).
   const shown = kept || !lines.length ? lines.slice(0, kept) : [`${firstCharacters(lines[0]!, limit - 300)}...`];
   return { shown, more: lines.length - shown.length };
-}
-
-// A list past DETAIL_LIMIT keeps its first whole lines, or the head of a first line too long to fit, and says how many
-// it left out and `whole` keeps them all.
-export function listHead(lines: string[], whole = IN_WORKTREE): string {
-  const { shown, more } = headLines(lines, DETAIL_LIMIT);
-  return [...shown, ...(more ? [`and ${more} more; ${whole}`] : [])].join('\n');
 }

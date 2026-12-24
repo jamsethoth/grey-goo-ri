@@ -3,9 +3,9 @@
 import { homedir } from 'node:os';
 import { join, relative } from 'node:path';
 import * as codeSpan from './code-span.ts';
-import * as config from './config.ts';
+import type * as config from './config.ts';
+import * as corruptRecordHold from './corrupt-record-hold.ts';
 import * as effectErrors from './effect-errors.ts';
-import * as effects from './effects/index.ts';
 import type * as sideEffect from './effects/side-effect.ts';
 import type * as events from './events.ts';
 import type * as fallback from './fallback.ts';
@@ -13,8 +13,6 @@ import * as flow from './flow.ts';
 import type * as github from './github.ts';
 import * as interpreter from './interpreter.ts';
 import * as labels from './labels.ts';
-import * as leftFiles from './left-files.ts';
-import * as marker from './marker.ts';
 import * as model from './model.ts';
 import * as reconcile from './reconcile.ts';
 import * as configurationCheck from './configuration-check.ts';
@@ -54,7 +52,7 @@ type TicketResult = run.TicketResult;
 
 // One Ticket's admission as it goes: what it read before deciding, the record it decided on, and whether a label
 // update failed, which an Event of the Execution can still set.
-interface Admitting {
+export interface Admitting {
   issue: github.Issue;
   context: AdmissionContext;
   ticket: number;
@@ -128,43 +126,11 @@ async function openAdmission(issue: github.Issue, context: AdmissionContext) {
   return { admitting, corrupt, resumption };
 }
 
-// An unreadable row holds no intent, so the marker comes from the Ticket and the row itself: a comment that landed
-// before its label failed is found on the next Run, not posted again.
 async function holdCorruptRecord(admitting: Admitting, corrupt: record.RecordCorruptError): Promise<TicketResult> {
-  const { context, ticket, cwd, state } = admitting;
-  const { gh } = context.deps;
+  const { ticket, state } = admitting;
   if (labels.hasLabel(admitting.issueLabels, state(labels.NEEDS_HUMAN)))
     return skip(admitting, `it is labelled ${state(labels.NEEDS_HUMAN)}`);
-  const { reason } = await reconcile.reconcile({
-    corrupt,
-    flow: context.flow,
-    git: context.deps.git,
-    gh,
-    labelPrefix: context.config.labelPrefix,
-    cwd,
-    database: context.deps.database,
-  });
-  context.log(`#${ticket} hold: ${reason}`);
-  const rowHash = config.sha256(corrupt.raw ?? corrupt.message).slice(0, 12);
-  const actionMarker = marker.formatMarker({
-    execution: `${ticket}.corrupt`,
-    vertex: labels.NEEDS_HUMAN,
-    visit: 1,
-    action: 'hold-comment',
-    recovery: 0,
-    run: rowHash,
-    attempt: 1,
-  });
-  if (!(await gh.comments(ticket, cwd)).some((comment) => effects.carries(comment.body, actionMarker))) {
-    const reads = { ...context.deps, log: context.log, publicText: admitting.redact };
-    const keptIn = { record: { commonDir: context.repo.gitCommonDir }, run: context.runId };
-    const text = await leftFiles.needsHumanText(
-      { ...reads, ...keptIn, worktree: admitting.path, ticket },
-      `### gg: needs-human\n\nExecution Record ticket-${ticket} could not be read, so no agent ran and the record ` +
-        `was kept. ${admitting.recovery}\n`,
-    );
-    await gh.comment(ticket, `${text}\n${marker.markerComment(actionMarker)}\n`, cwd);
-  }
+  await corruptRecordHold.post(admitting, corrupt);
   await setLabels(admitting, { add: [state(labels.NEEDS_HUMAN)], remove: [state('in-progress')] });
   const { labelFailed } = admitting;
   return { ticket, outcome: labels.NEEDS_HUMAN, state: labels.NEEDS_HUMAN, held: true, labelFailed };
@@ -260,8 +226,8 @@ function dirtyHold(
     fresh,
     terminalReasonText: reconcile.namingInterrupted(admitting.executionRecord, reason + kept),
     advice: advise(admitting, fresh, next),
-    // One list, conflicts then stat: a long list keeps its first whole lines and counts the rest (#694 Q1).
-    detail: publicText.listHead(((conflicted ? `Conflicted paths:\n${paths}\n\n` : '') + held.stat).trim().split('\n')),
+    // One list, conflicts then stat, whole: its comment cuts it (#694 Q1).
+    detail: ((conflicted ? `Conflicted paths:\n${paths}\n\n` : '') + held.stat).trim(),
   };
 }
 

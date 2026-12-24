@@ -4,7 +4,6 @@ import { basename } from 'node:path';
 import * as codeSpan from './code-span.ts';
 import type * as integrity from './integrity.ts';
 import type * as marker from './marker.ts';
-import * as publicText from './public-text.ts';
 import type * as record from './record.ts';
 
 type SurfaceName = integrity.IntegrityViolation['surface'];
@@ -25,21 +24,16 @@ const wordsOf = (surface: string): string => SURFACE_WORDS[surface as SurfaceNam
 export const surfacesText = (surfaces: string[]): string => surfaces.map(wordsOf).join(' and ');
 
 // One line per file with its surface, and one per moved HEAD, index or tree; another worktree's surface names that
-// worktree by its directory's name, since the comment redacts local paths. A hold's list ends, if cut, by pointing to
-// the worktree it keeps; a stop's, to the deciding Action's Event.
-export const detailText = (
-  violations: integrity.IntegrityViolation[],
-  worktree: string,
-  whole = "the Action's Event keeps the whole list",
-): string => {
-  const lines = violations.flatMap(({ worktree: changed, surface, after }) => {
-    const where = changed === worktree ? '' : ` (worktree ${basename(changed)})`;
-    const words = wordsOf(surface);
-    if (!Array.isArray(after)) return [`${words} moved${where}`];
-    return after.map((path) => `${words}: ${codeSpan.quote(path)}${where}`);
-  });
-  return publicText.listHead(lines, whole);
-};
+// worktree by its directory's name, since the comment redacts local paths. The list is whole: its comment cuts it.
+export const detailText = (violations: integrity.IntegrityViolation[], worktree: string): string =>
+  violations
+    .flatMap(({ worktree: changed, surface, after }) => {
+      const where = changed === worktree ? '' : ` (worktree ${basename(changed)})`;
+      const words = wordsOf(surface);
+      if (!Array.isArray(after)) return [`${words} moved${where}`];
+      return after.map((path) => `${words}: ${codeSpan.quote(path)}${where}`);
+    })
+    .join('\n');
 
 // The stop's detail for an Integrity Violation, read from the deciding Action's Event: the violations are not on the
 // Resolution, which the Execution Record saves. A row gg cannot read is passed over and named in the log, as a run

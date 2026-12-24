@@ -4,6 +4,7 @@
 // kind's completeHeld does that.
 import * as attempt from './attempt.ts';
 import type * as commandCleanup from './command-cleanup.ts';
+import * as commentText from './comment-text.ts';
 import type * as effects from './effects/index.ts';
 import * as effectErrors from './effect-errors.ts';
 import * as labels from './labels.ts';
@@ -71,7 +72,7 @@ function commentBody(runContext: RunContext, held: HeldAction, report: commandCl
   const survivors = report.survivors
     .map(({ pid, created, commandLine, error }) => `pid ${pid}, started ${created}: ${commandLine} (${error})`)
     .join('\n');
-  return render.publicBody(
+  return render.publicComment(
     render.engineTemplate('cleanup-hold.md'),
     {
       action: terminal.actionText(held),
@@ -81,7 +82,7 @@ function commentBody(runContext: RunContext, held: HeldAction, report: commandCl
       advice: adviceOf(runContext, report),
     },
     runContext.markerOf(reportActionOf(held, 'comment', number)),
-    runContext.publicText,
+    { redact: runContext.publicText, keep: commentText.keepIn(runContext) },
   );
 }
 

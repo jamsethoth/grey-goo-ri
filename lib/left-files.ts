@@ -1,5 +1,5 @@
 // What an Agent left in the worktree at a stop at needs-human, named in the stop's comment so the person who takes the
-// Ticket over sees it. gg moves none of it (U10, #675 Q3). lib/terminal-report.ts and admission's corrupt-record hold
+// Ticket over sees it. gg moves none of it (U10, #675 Q3). lib/terminal-comment.ts and lib/corrupt-record-hold.ts
 // import it.
 import * as codeSpan from './code-span.ts';
 import * as commentText from './comment-text.ts';

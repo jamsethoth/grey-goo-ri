@@ -1,6 +1,5 @@
 // A Terminal's report: its comment and label Actions, each write-ahead with its Action Event, the stop it saves
 // first, and the state and ticket_end it lands with.
-import * as approvalAction from './approval-action.ts';
 import * as attempt from './attempt.ts';
 import * as config from './config.ts';
 import * as effectErrors from './effect-errors.ts';
@@ -18,9 +17,8 @@ import type * as model from './model.ts';
 import * as outcome from './outcome.ts';
 import * as record from './record.ts';
 import * as remoteEffects from './remote-effects.ts';
-import * as render from './render.ts';
-import * as leftFiles from './left-files.ts';
-import * as visitScope from './visit-scope.ts';
+import type * as leftFiles from './left-files.ts';
+import * as terminalComment from './terminal-comment.ts';
 import type * as writeAhead from './write-ahead.ts';
 
 type DiffStatsFile = Parameters<typeof events.diffStats>[0][number];
@@ -179,65 +177,14 @@ function tolerated<Result>(context: TerminalContext, stop: record.TerminalStop |
   });
 }
 
-// A stop token's comment replaces the end comment and carries the Terminal Reason, so the Ticket gets one comment (U6);
-// a token that names none posts the Terminal Reason comment.
-function commentBody(
-  context: TerminalContext,
-  { name, stop, reason }: Reporting,
-  actionMarker: string,
-): Promise<string> {
-  const { record: executionRecord } = context;
-  // A stop comment, the template the stop token names, reads the stopped Visit's outputs, inputs and response (audit
-  // 10). Its heading is gg's Outcome, never the response's claim: a route can reach replan with a response that failed
-  // validation.
-  if (stop?.stopped && stop.response && stop.commentTemplate)
-    return render.publicBody(
-      config.namedFile(executionRecord.configurationSnapshot!.files, stop.commentTemplate),
-      {
-        ...visitScope.visitScope(executionRecord, stop.actionRef!),
-        response: stop.response,
-        end: name,
-        outcome: stop.outcome,
-        reason: reason?.text,
-      },
-      actionMarker,
-      context.publicText,
-    );
-  // A hold's advice is for the human reading its comment, not part of its one-sentence Terminal Reason.
-  const shown = stop?.advice ? { ...reason, text: `${reason!.text}\n\n${stop.advice}` } : reason;
-  return render.terminalComment({
-    end: name,
-    reason: shown!,
-    marker: actionMarker,
-    detail: stop?.detail,
-    // A Decision's reply keeps every line (#499), in a fault's comment too, by the reason the fault interrupted.
-    detailHead: approvalAction.replyHead(stop?.interrupted?.terminalReason ?? reason, executionRecord.ticket),
-    error: stop?.error,
-    interrupted: stop?.interrupted,
-    redact: context.publicText,
-  });
-}
-
-// The Terminal being reported: its end state, its saved stop, and its Terminal Reason as the report began.
-interface Reporting {
-  name: string;
-  stop: record.TerminalStop | null;
-  reason: record.TerminalReason | null;
-}
-
 // A failure to render the body is not the report's to tolerate: only the comment Action is.
 async function postComment(
   context: TerminalContext,
-  reporting: Reporting,
+  reporting: terminalComment.Reporting,
   { number, effect }: { number: number; effect: string },
 ) {
   const actionIdentity = terminalActionIdentity(context, reporting.name, reporting.stop)(effect);
-  const { worktree, ticket } = context.record;
-  const body = await leftFiles.withLeftFiles(
-    context,
-    { name: reporting.name, worktree, ticket },
-    await commentBody(context, reporting, context.markerOf(actionIdentity)),
-  );
+  const body = await terminalComment.body(context, reporting, context.markerOf(actionIdentity));
   return tolerated(
     context,
     reporting.stop,
@@ -274,7 +221,7 @@ function interruptedEnds({ record: executionRecord, labelPrefix }: TerminalConte
 }
 
 // The end's State Label replaces in-progress; an abandonment, under the human's label, only takes labels down.
-async function setStateLabel(context: TerminalContext, { name, stop }: Reporting) {
+async function setStateLabel(context: TerminalContext, { name, stop }: terminalComment.Reporting) {
   const { record: executionRecord, labelPrefix } = context;
   const state = labels.labelsFor(labelPrefix).state;
   const others = [...interruptedEnds(context, name), ...asked(context)];
@@ -311,12 +258,8 @@ export async function resolve(
   executionRecord.terminalReason = reason;
   context.database.save(executionRecord);
   const commentAction = resolveActionIdentity(context, 'comment');
-  const body = await render.terminalComment({
-    end: labels.DONE,
-    reason,
-    marker: context.markerOf(commentAction),
-    redact: context.publicText,
-  });
+  const reporting = { name: labels.DONE, stop: null, reason };
+  const body = await terminalComment.body(context, reporting, context.markerOf(commentAction));
   await terminalAction(context, commentAction, {
     effect: comment.effect,
     payload: { target: { kind: 'issue', number: ticket }, body, bodyHash: config.sha256(body) },
@@ -360,7 +303,7 @@ export async function report(
 ): Promise<TerminalResult> {
   const { record: executionRecord } = context;
   const stop = await savedStop(context, given);
-  const reporting: Reporting = { name, stop, reason: executionRecord.terminalReason };
+  const reporting: terminalComment.Reporting = { name, stop, reason: executionRecord.terminalReason };
   // Read outside the report's effects, which a resumed Terminal does not run again, and before them, so a failed fetch
   // leaves no ready-for-qa comment.
   const diffStats = name === 'ready-for-qa' ? await diffStatsOf(context) : null;

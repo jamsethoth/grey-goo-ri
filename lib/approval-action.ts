@@ -13,7 +13,7 @@ import type * as model from './model.ts';
 import type * as record from './record.ts';
 import * as pendingReport from './pending-report.ts';
 import * as procedures from './procedures.ts';
-import type * as commentText from './comment-text.ts';
+import * as commentText from './comment-text.ts';
 import * as render from './render.ts';
 import type { RunContext } from './run-context.ts';
 import type * as visit from './visit.ts';
@@ -148,7 +148,7 @@ async function earlierLabels(runContext: RunContext, vertex: string): Promise<st
 function requestBody(runContext: RunContext, running: Running, instance: PendingInstance): Promise<string> {
   const { vertex } = running.actionIdentity;
   const names = namesOf(runContext);
-  return render.publicBody(
+  return render.publicComment(
     render.engineTemplate('approval-request.md'),
     {
       vertex,
@@ -158,7 +158,7 @@ function requestBody(runContext: RunContext, running: Running, instance: Pending
       replaces: Number(instance.nonce) > 1,
     },
     runContext.markerOf(reportActionOf(running, instance, 'comment')),
-    runContext.publicText,
+    { redact: runContext.publicText, keep: commentText.keepIn(runContext) },
   );
 }
 

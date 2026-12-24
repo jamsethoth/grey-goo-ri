@@ -257,6 +257,6 @@ export async function validateHeld(
     reason:
       `${integrityComment.surfacesText(surfaces)} changed while the Ticket waited for its cleanup, by a survivor ` +
       'or a human, so the Ticket is held and nothing was reset.',
-    detail: integrityComment.detailText(violations, runContext.record.worktree, publicText.IN_WORKTREE),
+    detail: integrityComment.detailText(violations, runContext.record.worktree),
   });
 }
