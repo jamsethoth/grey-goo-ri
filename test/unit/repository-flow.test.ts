@@ -194,6 +194,13 @@ function attemptsOf(procedure: repositoryFlow.RepositoryProcedure, outcome: stri
   return max * pass + (ended ? pass : procedure.actions.length);
 }
 
+// The Vertices a route value enters: a target, a Bound's `to` and its `exhausted`; an end enters none.
+const entered = (value: unknown): string[] => {
+  if (typeof value === 'string') return [value];
+  if (!value || typeof value !== 'object') return [];
+  return ['to', 'exhausted'].flatMap((key) => entered((value as Record<string, unknown>)[key]));
+};
+
 // The most Attempts the Bounds of `config`'s Flow allow a Ticket, each Edge taken as a Run takes it (lib/bounds.ts).
 function longestPath(config: golden.GoldenConfig) {
   type Counts = Record<string, number>;
@@ -201,22 +208,40 @@ function longestPath(config: golden.GoldenConfig) {
   const procedures = config.procedures as Record<string, repositoryFlow.RepositoryProcedure>;
   const { entry, routes, vertices } = flow.ticket;
   const known = new Map<string, number>();
+  // Each Vertex with every Vertex a walk from it may still enter, whatever the Bounds; a Set's loop also visits what it
+  // adds. A Bound of any other Vertex is behind the walk for good, so its count cannot change what is left.
+  const ahead = new Map(
+    [...vertices.keys()].map((name) => {
+      const reached = new Set([name]);
+      for (const current of reached) {
+        const { route, exhausted } = vertices.get(current) ?? {};
+        for (const target of [...Object.values({ ...routes, ...route }), exhausted].flatMap(entered))
+          reached.add(target);
+      }
+      return [name, reached] as const;
+    }),
+  );
   // The most Attempts from entering `name` on, after the bounded Visits and Edges counted so far. It ends, since every
   // loop gg admits passes a Bound.
   const from = (name: string, visits: Counts, traversals: Counts): number => {
     const vertex = vertices.get(name);
     if (!vertex) return 0;
-    const state = JSON.stringify([name, Object.entries(visits).sort(), Object.entries(traversals).sort()]);
+    const counts = [visits, traversals].map((bound) =>
+      Object.entries(bound)
+        .filter(([key]) => ahead.get(name)!.has(key.split('->')[0]!))
+        .sort(),
+    );
+    const state = JSON.stringify([name, counts]);
     const seen = known.get(state);
     if (seen !== undefined) return seen;
     const entered = vertex.max ? { ...visits, [name]: (visits[name] ?? 0) + 1 } : visits;
+    const record = {
+      configurationSnapshot: { vertex: name, outcomes: vertex.outcomes, route: vertex.route, routes },
+      visits: new Map(Object.entries(entered)),
+      traversals: new Map(Object.entries(traversals)),
+    };
+    const counted = { record, flow } as unknown as Parameters<typeof bounds.edge>[0];
     const ways = vertex.outcomes.map((outcome) => {
-      const record = {
-        configurationSnapshot: { vertex: name, outcomes: vertex.outcomes, route: vertex.route, routes },
-        visits: new Map(Object.entries(entered)),
-        traversals: new Map(Object.entries(traversals)),
-      };
-      const counted = { record, flow } as unknown as Parameters<typeof bounds.edge>[0];
       const { next, key, count } = bounds.edge(counted, outcome);
       const taken = key ? { ...traversals, [key]: count! } : traversals;
       return attemptsOf(procedures[vertex.procedure]!, outcome) + from(next, entered, taken);
@@ -378,13 +403,6 @@ test("each field a repository Agent's schemas hold is asked for by its Persona, 
     assert.deepEqual(asked, fields, `${name}'s Persona asks for its schemas' fields`);
   }
 });
-
-// The Vertices a route value enters: a target, a Bound's `to` and its `exhausted`; an end enters none.
-const entered = (value: unknown): string[] => {
-  if (typeof value === 'string') return [value];
-  if (!value || typeof value !== 'object') return [];
-  return ['to', 'exhausted'].flatMap((key) => entered((value as Record<string, unknown>)[key]));
-};
 
 // An item a response gives as settled takes no answer, so a reply is not read beside it (#722).
 const asksOwner = (path: string) => !path.endsWith('.response.settled');

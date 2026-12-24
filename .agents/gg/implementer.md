@@ -42,7 +42,7 @@ The orchestrator drives test-driven development through Visits and makes every c
   `git -c core.protectNTFS=false update-index -z --index-info`: without that setting, git on Windows leaves the name
   out and still exits 0. If no test file can run it, say why.
 - Previous attempts and review findings, if given, are on this branch already: address every
-  blocker/major finding and say how in notes.
+  blocker/major finding, and each minor one the Brief says to fix, and say how in notes.
 
 ## Claim
 
@@ -54,8 +54,8 @@ The orchestrator drives test-driven development through Visits and makes every c
 - reason `no-test-needed`, in red Visits only: the ticket changes nothing a test can observe. The
   reviewer judges this claim.
 - reason `bad-test`, in green Visits only: a committed test is wrong. Red rewrites it.
-- reason `unclear-reply`, in a Visit that applies the owner's batch only: the reply leaves out an id of the
-  batch. The owner gets the batch again.
+- reason `unclear-reply` or `unclear-qa-reply`, whichever the Brief names, in a Visit that applies the owner's reply
+  only: the reply leaves out an id of the request. The owner is asked again.
 
 ## Report
 
@@ -79,11 +79,12 @@ The orchestrator drives test-driven development through Visits and makes every c
   ticket leaves, and its `evidence` (the file and line or the command output it rests on); empty when there is none.
   Never narrow the ticket's scope or a Definition of done line yourself: build the ticket as written and add the
   narrower reading as a `question`, or claim `blocked` with reason `needs-input` when it cannot be built as written.
-- `testFiles`, for green and fix Visits only: in a Visit that applies the owner's batch, each test file you changed,
+- `testFiles`, for green and fix Visits only: in a Visit that applies the owner's reply, each test file you changed,
   with the line of the owner's reply that asks for or approves it in `notes`; a change to a test file you do not name
-  there is rolled back. Empty in any other Visit.
-- `settled`, for green and fix Visits only: in a Visit that applies the owner's batch, whatever your claim, each
-  `item` this batch or an earlier one settled, with the picked option's id and text after it, or a left minor's
+  there is rolled back. When gg asked the owner before the fixes, so that you also fix findings, name the test file of
+  each finding you fix too, with the finding's id in `notes`. Empty in any other Visit.
+- `settled`, for green and fix Visits only: in a Visit that applies the owner's reply, whatever your claim, each
+  `item` this reply or an earlier one settled, with the picked option's id and text after it, or a left minor's
   `leave` option's, whole and word for word, and the owner's words as its `answer`, as the Brief asks. QA reads this
   list in place of the reply, so copy the owner's words and never reinterpret them. Empty in any other Visit.
 - `diagnosis`: empty unless your claim is `blocked`; then why the Visit cannot go on.

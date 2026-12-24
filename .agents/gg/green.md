@@ -65,6 +65,7 @@ implement the ticket and keep the test command passing.
 {{#inputs.findings}}
 - {{id}} {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
+  `ownerDecides`: {{ownerDecides}}
   Evidence: {{evidence}}
 {{/inputs.findings}}
 {{#inputs.report.change}}
@@ -109,6 +110,12 @@ Read it with `git diff HEAD {{inputs.previous.ref}}` and keep what is right. The
 Write the smallest implementation that makes the committed tests pass and meets every definition-of-done item.
 Committed tests must not be changed. If one is wrong, claim blocked with reason bad-test and say in "diagnosis" what
 is wrong with it: red rewrites it. Finish with the test command passing.
+{{#inputs.findings.length}}
+Address every blocker and major finding above, and fix each minor finding whose `ownerDecides` is `false`: it is small,
+in scope and needs no decision. Leave a minor finding whose `ownerDecides` is `true`: the owner is asked about it later.
+Never build a blocker or major finding whose `ownerDecides` is `true` without the owner's answer to it: claim blocked
+with reason needs-input and name it in "diagnosis".
+{{/inputs.findings.length}}
 Return the Structured Response: claim ok with reason none; every definition-of-done item with evidence, QA
 instructions, and notes. If you cannot, claim blocked and say why in "diagnosis", with reason misscoped when the ticket
 itself is wrong or contradictory, or needs-input or environment when something outside the ticket is missing.

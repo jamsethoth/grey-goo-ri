@@ -2,7 +2,7 @@
   "type": "object",
   "properties": {
     "claim": { "type": "string", "enum": ["ok", "blocked"] },
-    "reason": { "type": "string", "enum": ["none", "misscoped", "needs-input", "environment", "bad-test", "unclear-reply"] },
+    "reason": { "type": "string", "enum": ["none", "misscoped", "needs-input", "environment", "bad-test", "unclear-reply", "unclear-qa-reply"] },
     "summary": { "type": "string" },
     "change": { "type": "string" },
     "definitionOfDone": {
