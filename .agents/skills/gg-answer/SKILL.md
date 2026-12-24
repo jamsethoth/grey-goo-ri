@@ -9,10 +9,12 @@ gg stops a Ticket at an Approval Request and waits for the owner. The owner answ
 request, give their answer to `gg work approve`, which posts it on the Ticket and adds the Decide Label the answer means,
 and run gg again. gg takes the label as the go-ahead and the route, and gives the comment's text to the next Agent. When gg stopped the Ticket instead, you
 hand it back as the owner says (step 7).
+When the owner asks something about the request, you post that the same way, and gg answers it: you never do.
 
 ## What you may write
 
 The owner's answer in this session is the approval: do not ask for a second one. It approves only what it says.
+A question about the request approves posting it.
 
 - **The answer:** one comment on the Ticket, in the owner's words, and one Decide Label, both through `gg work approve`.
   When the owner changes their mind, gg takes the label back (step 5, "A changed mind").
@@ -95,6 +97,10 @@ answer. When they say that it is their whole answer, skip step 2, do not post it
 
 Do this only at `owner-review`, before an answer is posted. A merge changes the branch, so an answer posted before it
 would be lost. A stopped Ticket is step 7's.
+
+Once gg has answered a question about a batch, as its request then shows, merge nothing until `apply` or `accept` has
+answered that batch, even when main has moved: go to step 3. The merge would drop the answers gg kept and the options it
+added.
 
 Find the Ticket's worktree, the one on a `ticket/<ticket>-` branch, and see whether main has moved:
 
@@ -188,16 +194,26 @@ their answer to it. Otherwise:
 With none of their words for the earlier batch in this session, ask about every item. An item that gg says a reply left
 out has no answer yet.
 
-Then wait, unless each item has its answer. Answer the owner's questions about the request here, reading the code or the
-PR as needed. None of that conversation is posted.
+A question about a dropped request that gg has not answered is carried the same way, in a reply posted at once as
+`asked`; tell the owner of one whose item is gone. An answer that came with a question ("B, but why not A?") is no
+answer yet: its item waits for the owner's word after gg's answer.
+
+Then wait, unless each item has its answer. When the request shows gg's answer to a question, wait for the owner's word
+even when no item is open: they have not read it before.
+
+When the owner asks something about the request, do not answer it, however quick the answer, and look nothing up for it:
+gg answers it, with its sources, and the Ticket keeps both (step 4, `asked`). You may only show them again what the
+request already says, its folded parts among it, and say what each answer does.
 
 ## 4. Read the answer
 
 | Waits at | The owner's answer | Decide Label |
 | --- | --- | --- |
 | `owner-questions` | answers the questions; Clarify reads it, and may ask again | `gg:decide:owner-questions:answered` |
+| `owner-questions` | asks something about the request, whether or not it answers items too; Clarify answers it, and asks again what is open | `gg:decide:owner-questions:asked` |
 | `owner-questions` | says the Ticket itself must be rewritten; gg ends it at needs-replan | `gg:decide:owner-questions:replan` |
 | `owner-review` | asks for a change to the branch; the implementer applies it, and a new review runs | `gg:decide:owner-review:apply` |
+| `owner-review` | asks something about the request, whether or not it answers items too; a read-only Agent answers it, and gg asks again what is open | `gg:decide:owner-review:asked` |
 | `owner-review` | asks for no change to the branch; gg publishes it as it is | `gg:decide:owner-review:accept` |
 
 An answer carried from an earlier batch (step 3) and the answers to what is new are one answer: when any of them asks
@@ -205,11 +221,19 @@ for a change to the branch, the label is `apply`.
 
 A follow-up issue is not a change to the branch: "accept, and file the second one" is `accept` with one issue.
 
+A message that both answers and asks is one reply, `asked`. gg keeps each answer in it that has no question on it, and
+asks the other items again, so the reply need not name every item, and the next one need not repeat what gg kept. Send
+all that the owner has asked so far in one reply: the Bounds on the `asked` routes in `.agents/gg/gg.json` limit how
+many such replies a Ticket takes, and one past them stops it with the question unanswered.
+
+At `owner-review`, an answer gg kept counts with the new ones: when it asks for a change to the branch, the label is
+`apply`, since `accept` carries out no answer.
+
 Ask before you post when:
 
-- the message asks something, or both asks and answers;
-- it fits two labels, or none;
-- it leaves a question out without saying so, or could mean two of its options;
+- the message asks something, but not clearly what about, or it may be meant for you and not about the request;
+- it asks nothing, and fits two labels, or none;
+- it asks nothing and leaves an open item out without saying so, or could mean two of an item's options;
 - it wants a follow-up issue, but not clearly which one or what it should say.
 
 Ask so that the reply stands alone on the Ticket: "Q2: A or B?", not "did you mean B?", since a bare "yes" tells the
@@ -222,11 +246,12 @@ Do not check main again here: a merge now would lose the answer.
 Write the owner's answer to a file in the system's temporary directory, since a file in a worktree would make gg hold a
 Ticket. Use your file-writing tool, not a shell, which may change quotes and backslashes. The file holds the owner's
 words as they typed them, from each message that is part of the answer, oldest first, those of an answer step 3 carries
-among them. Leave out their questions about the request, your own words and any summary. One addition is yours: before
+among them, and each question about the request that gg has not answered. Leave out each answer the request shows as
+kept, unless they change it, your own words and any summary. One addition is yours: before
 carried words that name no id, write the ids of the items they answer, such as `R1, R2, A1: accept`, since gg's Agents
-read an answer by its ids.
+read an answer by its ids. Do the same before a question that names none, such as `Q2: why not B?`.
 
-Give it to gg with the outcome the answer's Decide Label ends in (step 4's table: `answered`, `replan`, `apply` or
+Give it to gg with the outcome the answer's Decide Label ends in (step 4: `answered`, `asked`, `replan`, `apply` or
 `accept`). gg posts the file's text as a comment and then adds the label, under your login, only while the Ticket waits
 on a request that declares that outcome, has no Decide Label yet and has no `gg:state:` label a person set:
 
@@ -236,6 +261,8 @@ node bin/gg.ts work approve <ticket> <outcome> --reply-file <answer-file>
 
 When the owner's own comment is already the whole answer (step 1), write no file and run
 `node bin/gg.ts work approve <ticket> <outcome>`, which adds only the label.
+Never do that for `asked` unless that comment holds the question: gg takes `asked` with no text, and its Agent then has
+nothing to answer.
 
 gg prints the request it answered: when it is not the one you showed, tell the owner that the answer went to a newer
 request. When gg refuses, it posted nothing: tell the owner what it said and go back to step 1. When it names a comment
