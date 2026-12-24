@@ -26,6 +26,7 @@ import * as fakeGh from '../support/fake-gh.ts';
 import * as golden from '../support/golden.ts';
 import * as keys from '../support/keys.ts';
 import * as remoteFailures from '../support/remote-failures.ts';
+import { REPORT_ACTIONS } from '../support/report-actions.ts';
 import * as runFixture from '../support/run-fixture.ts';
 import * as stoppedTicket from '../support/stopped-ticket.ts';
 
@@ -267,11 +268,6 @@ function resumed({ context, executionRecord, fakeGh }: Awaited<ReturnType<typeof
   fakeGh.labels.add(support.IN_PROGRESS_LABEL);
 }
 
-// Each Action a report may make, as docs/interfaces/events.md lists them: resolve is gg work done's, the rest a stop's.
-const REPORT_ACTIONS = /^```text list:report-actions\n([\s\S]*?)^```$/m
-  .exec(readFileSync(new URL('../../docs/interfaces/events.md', import.meta.url), 'utf8').replaceAll('\r\n', '\n'))![1]!
-  .split('\n')
-  .filter(Boolean);
 const STOP_ACTIONS = REPORT_ACTIONS.filter((id) => !id.startsWith('resolve-'));
 const DONE_ACTIONS = REPORT_ACTIONS.filter((id) => id.startsWith('resolve-'));
 

@@ -7,6 +7,7 @@ import * as marker from '../../lib/marker.ts';
 import * as render from '../../lib/render.ts';
 import * as golden from '../support/golden.ts';
 import * as effectFixture from '../support/effect-fixture.ts';
+import * as keptText from '../support/kept-text.ts';
 
 // A comment on the Ticket whose body carries `actionMarker`, as every comment Action renders it.
 const onTicket = (actionMarker: string): comment.Payload => {
@@ -129,6 +130,25 @@ test('a comment whose one line is past the limit keeps the start of the line, cu
   // A half of a surrogate pair is a character of its own under the u flag.
   assert.doesNotMatch(posted, /[\ufffd\ud800-\udfff]/u, 'no character is split');
   assert.ok(posted.endsWith(markerLine), `it ends with: ${posted.slice(-200)}`);
+});
+
+// Q3 A of #774: the comment names a file on the owner's machine that keeps what it left out.
+test('the file each cut comment of a Run names keeps that comment whole (#774)', async (t) => {
+  const given = await effectFixture.effectFixture(t);
+  const { commonDir } = given.executionRecord;
+  const bodies = ['first', 'second'].map(
+    (name) => `### ${name}\n\n${numberedLines(3000)}\n${marker.markerComment(given.markerOf(name))}`,
+  );
+  for (const body of bodies) {
+    const payload = { target: { kind: 'issue', number: golden.TICKET }, body, bodyHash: config.sha256(body) };
+    await comment.effect.perform(given.context, payload, { redo: false });
+  }
+  const kept = given.fixture.gh.comments.map((posted) => keptText.keptText(posted.body, commonDir));
+  assert.deepEqual(
+    bodies.map((body, index) => kept[index]!.includes(body)),
+    [true, true],
+    'whether the file each comment names keeps it whole',
+  );
 });
 
 // Each place in lib and bin that takes gh's comment verb, called, handed on or destructured, or posts to the comments

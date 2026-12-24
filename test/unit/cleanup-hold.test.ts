@@ -15,6 +15,7 @@ import { actionEvent, attemptsOf, intents, loadTicket } from '../support/executi
 import { firstVisitWith } from '../support/first-visit.ts';
 import * as golden from '../support/golden.ts';
 import * as heldList from '../support/held-list.ts';
+import * as keptText from '../support/kept-text.ts';
 import * as keys from '../support/keys.ts';
 import { editRuns } from '../support/suite-runs.ts';
 
@@ -360,13 +361,30 @@ const CHANGED_HELD = [
   'a Protected File: .github/workflows/module-050.yml',
   'a Protected File: .github/workflows/module-051.yml',
   'a Protected File: .github/workflows/module-052.yml',
-  'and 97 more; git status in the worktree lists them all',
+  'and 97 more',
 ];
 
 // eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
 test("a changed-while-held hold's long list keeps its first lines, each surface in words, and says how many more (#694)", async (t) => {
-  const { body } = await changedWhileHeld(t);
-  assert.deepEqual(heldList.fencedLines(body), CHANGED_HELD);
+  const { fixture, body } = await changedWhileHeld(t);
+  assert.deepEqual(heldList.cutLines(body), CHANGED_HELD);
+  const kept = keptText.keptText(body, fixture.commonDir);
+  assert.ok(kept.includes(WORKFLOWS.at(-1)!), 'the file it names keeps the whole list (#774)');
+});
+
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test("a cleanup hold's comment that cuts its survivors says what to do next and names the file that keeps them (#774)", async (t) => {
+  const survivors = Array.from({ length: 100 }, (_, index) => ({
+    ...UNCONFIRMED.survivors[0]!,
+    pid: 5000 + index,
+  }));
+  const fixture = await heldCheck(t, { ...UNCONFIRMED, survivors });
+  await interpreter.runExecution(fixture.options);
+  const [body = '(no hold comment)'] = holdComments(fixture);
+  assert.ok(body.includes('goes on once process group 4242 is empty'), body);
+  assert.ok(!body.includes('pid 5000,'), 'the first survivor is cut');
+  const kept = keptText.keptText(body, fixture.commonDir);
+  assert.ok(kept.includes('pid 5000,') && kept.includes('pid 5099,'), 'the file it names keeps every survivor');
 });
 
 test('a committed test changed while the Ticket waited fails Test Immutability on resume, and is kept', async (t) => {

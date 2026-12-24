@@ -8,3 +8,9 @@ export function fencedLines(body: string): string[] {
   assert.ok(fenced, `a fenced detail: ${body}`);
   return fenced[2]!.split('\n');
 }
+
+// Those of a list its comment cut, the last line up to its count: where the whole list is kept follows it.
+export const cutLines = (body: string): string[] =>
+  fencedLines(body).map((line, index, { length }) =>
+    index === length - 1 ? line.replace(/^(and \d+ more)\b.*/, '$1') : line,
+  );

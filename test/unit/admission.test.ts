@@ -8,6 +8,7 @@ import * as executionReads from '../support/execution-reads.ts';
 import * as golden from '../support/golden.ts';
 import * as goldenRun from '../support/golden-run.ts';
 import * as heldList from '../support/held-list.ts';
+import * as keptText from '../support/kept-text.ts';
 import * as keys from '../support/keys.ts';
 import * as runFixture from '../support/run-fixture.ts';
 
@@ -93,7 +94,8 @@ const PATHS = Array.from({ length: 100 }, (_, index) => `src/module-${String(ind
 // git's diff stat over PATHS, as diffSummary gives it.
 const STAT = `${PATHS.map((path) => ` ${path} | 4 ++--\n`).join('')} ${PATHS.length} files changed\n`;
 
-// A fresh dirty Ticket whose git reports `conflicts` and STAT, held at admission; the hold's comment.
+// A fresh dirty Ticket whose git reports `conflicts` and STAT, held at admission; the hold's comment, and what the file
+// it names keeps.
 async function admissionHoldComment(t: TestContext, conflicts: string[]) {
   const { runFixture: fixture } = await runFixture.dirtyTicket(t, false);
   const git = fixture.options.deps.git;
@@ -102,7 +104,7 @@ async function admissionHoldComment(t: TestContext, conflicts: string[]) {
   await run.runTarget(fixture.options);
   const comments = fixture.comments();
   assert.equal(comments.length, 1, 'the hold comment');
-  return comments[0]!;
+  return { body: comments[0]!, kept: keptText.keptText(comments[0]!, fixture.commonDir) };
 }
 
 // A fresh dirty Ticket whose git reports these paths and no diff stat, held at admission; the hold's comment. Integrity
@@ -261,13 +263,14 @@ const CONFLICT_HELD = [
   ' src/module-008/index.ts | 4 ++--',
   ' src/module-009/index.ts | 4 ++--',
   ' src/module-010/index.ts | 4 ++--',
-  'and 91 more; git status in the worktree lists them all',
+  'and 91 more',
 ];
 
 test("a merge-conflict hold's long list keeps its header and first paths and says how many more (#694)", async (t) => {
-  const body = await admissionHoldComment(t, PATHS);
+  const { body, kept } = await admissionHoldComment(t, PATHS);
   assert.match(body, /merge conflict/);
-  assert.deepEqual(heldList.fencedLines(body), CONFLICT_HELD);
+  assert.deepEqual(heldList.cutLines(body), CONFLICT_HELD);
+  assert.ok(kept.includes(STAT.trim()), 'the file it names keeps the whole list (#774)');
 });
 
 // The dirty-worktree hold's fenced lines: 82 stat lines fit, the first without its leading space; 18 stat lines, the
@@ -355,11 +358,12 @@ const DIRTY_HELD = [
   ' src/module-079/index.ts | 4 ++--',
   ' src/module-080/index.ts | 4 ++--',
   ' src/module-081/index.ts | 4 ++--',
-  'and 20 more; git status in the worktree lists them all',
+  'and 20 more',
 ];
 
 test("a dirty-worktree hold's long diff stat keeps its first lines and says how many more (#694)", async (t) => {
-  const body = await admissionHoldComment(t, []);
+  const { body, kept } = await admissionHoldComment(t, []);
   assert.match(body, /uncommitted changes the Execution Record does not account for/);
-  assert.deepEqual(heldList.fencedLines(body), DIRTY_HELD);
+  assert.deepEqual(heldList.cutLines(body), DIRTY_HELD);
+  assert.ok(kept.includes(STAT.trim()), 'the file it names keeps the whole list (#774)');
 });

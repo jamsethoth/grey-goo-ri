@@ -10,9 +10,11 @@ import * as runContextModule from '../../lib/run-context.ts';
 import type * as visit from '../../lib/visit.ts';
 import type * as visitScope from '../../lib/visit-scope.ts';
 import * as crashResume from '../support/crash-resume.ts';
+import * as decisionReply from '../support/decision-reply.ts';
 import * as exampleRun from '../support/example-run.ts';
 import * as executionReads from '../support/execution-reads.ts';
 import * as golden from '../support/golden.ts';
+import * as keptText from '../support/kept-text.ts';
 import * as keys from '../support/keys.ts';
 import * as remoteFailures from '../support/remote-failures.ts';
 
@@ -185,3 +187,24 @@ test("a transient failure of pr-upsert's PR lookup for its check is retried and 
   await remoteFailures.retriedOnce(fixture, result, prUpsert, marker);
   assert.equal(remoteFailures.prCalls(fixture, 'create').length, 1, 'one create, after the retried lookup');
 });
+
+// A review's comment and a QA comment fence what an Agent wrote, and a fenced text is cut before the comment is posted.
+for (const target of ['ticket', 'pr'])
+  // eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+  test(`a Flow's comment on a ${target} that cuts a fenced text names the file that keeps the text (#774)`, async (t) => {
+    const { fixture, context } = await ticketBranch(t);
+    context.record.pr = 7;
+    const template = '### note\n\n```\n{{response.summary}}\n```\n\n{{marker}}\n';
+    context.record.configurationSnapshot!.files = { 'note.md': golden.sourceFile(template) };
+    const summary = decisionReply.numberedLines(100).join('\n');
+    await effectActions.EFFECT_KINDS.comment(context, {
+      actionIdentity: { vertex: 'green', visit: 1, procedure: 'implement', action: 'note', recovery: 0 },
+      action: { id: 'note', do: 'comment', target, body: 'note.md' } as procedures.Action,
+      state: { ...runningVisit(), response: { claim: 'ok', summary } } as visitScope.RunningVisit,
+    });
+    const [posted] = fixture.gh.comments;
+    assert.equal(posted?.number, target === 'pr' ? 7 : golden.TICKET);
+    assert.ok(!posted.body.includes(summary), 'the summary is cut');
+    const kept = keptText.keptText(posted.body, fixture.commonDir);
+    assert.ok(kept.includes(summary), `the file it names keeps the summary whole: ${posted.body.slice(-300)}`);
+  });
