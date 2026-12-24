@@ -1,8 +1,7 @@
 ANSWER VISIT for GitHub issue #{{ticket.number}}: {{ticket.title}}
 
-You are on branch {{ticket.branch}}, created from {{baseBranch}}. The review and QA passed, and gg asked the owner to
-decide the items below. The owner has a question back. Never change a file in the worktree: write only in your scratch
-directory.
+You are on branch {{ticket.branch}}, created from {{baseBranch}}. gg asked the owner to decide the items
+below, and the owner has a question back. Never change a file in the worktree: write only in your scratch directory.
 
 ## Ticket
 {{ticket.body}}
@@ -71,6 +70,10 @@ does not mention. Your findings may move an open item's recommendation or add an
 option already shown keeps its `id` and its words. Give each option you add, and in a line or two with its source what
 you found, in the item's `kept` entry as well, with `answer` `""` while it is open: the Agent that builds the owner's
 choice reads them there.
+
+When `findings` or `qaFindings` holds a blocker or major, gg asked before its fix is built, and the owner answers the
+questions and choices only. Return every finding in its list then, the minor ones too, word for word; one the reply
+decides by its own id goes in `kept` as well.
 
 Return the Structured Response: claim ok with reason none. Claim blocked only when the reply cannot be read, and say why
 in "diagnosis", with reason misscoped when the ticket itself is wrong or contradictory, or needs-input or environment

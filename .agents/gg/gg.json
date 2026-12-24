@@ -103,7 +103,7 @@
         {
           "id": "ask",
           "do": "await-approval",
-          "decisions": ["apply"],
+          "decisions": ["apply", "asked"],
           "reply": {
             "ids": ["inputs.items", "inputs.choices", "inputs.qaItems", "inputs.qaChoices"],
             "outcomes": ["apply"]
@@ -364,7 +364,7 @@
   },
   "flows": {
     "default": {
-      "actionCap": 704,
+      "actionCap": 734,
       "ticket": {
         "entry": "baseline",
         "routes": {
@@ -464,7 +464,7 @@
               "qa": { "from": "qa.qa.response", "optional": true },
               "settled": { "from": ["owner-apply.fix.response.settled", "apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
               "reply": { "from": ["owner-review.ask.decision", "owner-fix.ask.decision"], "once": true },
-              "kept": { "from": ["answer-owner.answer.response.kept", "reviewer.review.response.kept"], "optional": true }
+              "kept": { "from": ["answer-owner.answer.response.kept", "answer-fix.answer.response.kept", "reviewer.review.response.kept"], "optional": true }
             },
             "route": {
               "ok": "ci-check",
@@ -555,23 +555,43 @@
           },
           "owner-fix": {
             "procedure": "ask-fix",
-            "max": 3,
-            "exhausted": { "end": "needs-human" },
             "inputs": {
-              "findings": { "from": "reviewer.review.response.findings" },
-              "items": { "from": "reviewer.review.response.forOwner" },
-              "choices": { "from": "reviewer.review.response.choices" },
-              "qaFindings": { "from": "qa.qa.response.findings", "once": true },
-              "qaItems": { "from": "qa.qa.response.forOwner", "once": true },
-              "qaChoices": { "from": "qa.qa.response.choices", "once": true }
+              "findings": { "from": ["reviewer.review.response.findings", "answer-fix.answer.response.findings"] },
+              "items": { "from": ["reviewer.review.response.forOwner", "answer-fix.answer.response.items"] },
+              "choices": { "from": ["reviewer.review.response.choices", "answer-fix.answer.response.choices"] },
+              "qaFindings": { "from": ["qa.qa.response.findings", "answer-fix.answer.response.qaFindings"], "once": true },
+              "qaItems": { "from": ["qa.qa.response.forOwner", "answer-fix.answer.response.qaItems"], "once": true },
+              "qaChoices": { "from": ["qa.qa.response.choices", "answer-fix.answer.response.qaChoices"], "once": true },
+              "replies": { "from": "answer-fix.answer.response.replies", "optional": true, "once": true },
+              "kept": { "from": ["answer-fix.answer.response.kept", "reviewer.review.response.kept"] }
             },
-            "route": { "apply": "owner-apply" }
+            "route": {
+              "apply": { "to": "owner-apply", "max": 3, "exhausted": { "end": "needs-human" } },
+              "asked": { "to": "answer-fix", "max": 10, "exhausted": { "end": "needs-human" } }
+            }
+          },
+          "answer-fix": {
+            "use": "answerer",
+            "procedure": "answer",
+            "inputs": {
+              "answers": { "from": "clarify.clarify.response", "optional": true },
+              "reply": { "from": "owner-fix.ask.decision" },
+              "findings": { "from": ["reviewer.review.response.findings", "answer-fix.answer.response.findings"] },
+              "items": { "from": ["reviewer.review.response.forOwner", "answer-fix.answer.response.items"] },
+              "choices": { "from": ["reviewer.review.response.choices", "answer-fix.answer.response.choices"] },
+              "qaFindings": { "from": ["qa.qa.response.findings", "answer-fix.answer.response.qaFindings"], "once": true },
+              "qaItems": { "from": ["qa.qa.response.forOwner", "answer-fix.answer.response.qaItems"], "once": true },
+              "qaChoices": { "from": ["qa.qa.response.choices", "answer-fix.answer.response.qaChoices"], "once": true },
+              "kept": { "from": ["answer-fix.answer.response.kept", "reviewer.review.response.kept"] }
+            },
+            "route": { "ok": "owner-fix" }
           },
           "fix-unclear": {
             "procedure": "say-unclear",
             "inputs": {
               "why": { "from": "owner-apply.fix.response" },
               "reply": { "from": "owner-fix.ask.decision" },
+              "kept": { "from": ["answer-fix.answer.response.kept", "reviewer.review.response.kept"] },
               "findings": { "from": "reviewer.review.response.findings" },
               "items": { "from": "reviewer.review.response.forOwner" },
               "choices": { "from": "reviewer.review.response.choices" },
@@ -586,6 +606,7 @@
             "inputs": {
               "why": { "from": "owner-apply.fix.response" },
               "reply": { "from": "owner-fix.ask.decision" },
+              "kept": { "from": ["answer-fix.answer.response.kept", "reviewer.review.response.kept"] },
               "findings": { "from": "reviewer.review.response.findings" },
               "items": { "from": "reviewer.review.response.forOwner" },
               "choices": { "from": "reviewer.review.response.choices" },
@@ -606,6 +627,7 @@
               "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence", "owner-apply.test.evidence", "apply-decisions.test.evidence", "senior-apply.test.evidence"] },
               "findings": { "from": "reviewer.review.response.findings" },
               "reply": { "from": "owner-fix.ask.decision" },
+              "kept": { "from": ["answer-fix.answer.response.kept", "reviewer.review.response.kept"] },
               "items": { "from": "reviewer.review.response.forOwner" },
               "qaFindings": { "from": "qa.qa.response.findings", "once": true },
               "qaItems": { "from": "qa.qa.response.forOwner", "once": true },

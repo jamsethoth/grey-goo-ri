@@ -99,7 +99,7 @@ answer. When they say that it is their whole answer, skip step 2, do not post it
 
 Do this only at `owner-review`, before an answer is posted. A merge changes the branch, so an answer posted before it
 would be lost. At `owner-fix`, merge nothing even when main has moved: a new review follows the answer anyway, and a
-merge would drop the request and use up one of the few the Flow allows. A stopped Ticket is step 7's.
+merge would drop the request with any answer gg kept. A stopped Ticket is step 7's.
 
 Once gg has answered a question about a batch, as its request then shows, merge nothing until `apply` or `accept` has
 answered that batch, even when main has moved: go to step 3. The merge would drop the answers gg kept and the options it
@@ -118,8 +118,8 @@ git -C <worktree> rev-list --count HEAD..origin/main
 - **The count is 0:** main has not moved. Go to step 3.
 - **Otherwise:** show the owner the request first (step 3), and say that main has moved, so this request is dropped and
   a new review runs. Whether gg then asks again, publishes or holds the Ticket for a person, the Bounds on
-  `owner-fix` and on QA's route into `owner-review` in `.agents/gg/gg.json` decide; do not predict it from the Pending
-  Instance's visit number, which counts each re-ask after a question or an unclear reply too. Keep what
+  `owner-fix`'s `apply` route and on QA's route into `owner-review` in `.agents/gg/gg.json` decide; do not predict it
+  from the Pending Instance's visit number, which counts each re-ask after a question or an unclear reply too. Keep what
   they answer to the dropped request, now or while gg runs: step 3 carries it to the new one.
 
 See first that the request still waits and that nobody has taken the Ticket or answered on GitHub, since
@@ -216,6 +216,7 @@ request already says, its folded parts among it, and say what each answer does.
 | `owner-questions` | asks something about the request, whether or not it answers items too; Clarify answers it, and asks again what is open | `gg:decide:owner-questions:asked` |
 | `owner-questions` | says the Ticket itself must be rewritten; gg ends it at needs-replan | `gg:decide:owner-questions:replan` |
 | `owner-fix` | answers the questions and choices, whatever it picks; the implementer builds it with the other fixes, and a new review runs | `gg:decide:owner-fix:apply` |
+| `owner-fix` | asks something about the request, whether or not it answers items too; a read-only Agent answers it, and gg asks again what is open | `gg:decide:owner-fix:asked` |
 | `owner-review` | asks for a change to the branch; the implementer applies it, and a new review runs | `gg:decide:owner-review:apply` |
 | `owner-review` | asks something about the request, whether or not it answers items too; a read-only Agent answers it, and gg asks again what is open | `gg:decide:owner-review:asked` |
 | `owner-review` | asks for no change to the branch; gg publishes it as it is | `gg:decide:owner-review:accept` |
@@ -228,7 +229,8 @@ A follow-up issue is not a change to the branch: "accept, and file the second on
 A message that both answers and asks is one reply, `asked`. gg keeps each answer in it that has no question on it, and
 asks the other items again, so the reply need not name every item, and the next one need not repeat what gg kept. Send
 all that the owner has asked so far in one reply: the Bounds on the `asked` routes in `.agents/gg/gg.json` limit how
-many such replies a Ticket takes, and one past them stops it with the question unanswered.
+many such replies a Ticket takes, and one past them stops it with the question unanswered. The Bound on `owner-fix`'s
+`apply` route limits its answers the same way: gg takes one past it, then stops the Ticket with that answer not built.
 
 At `owner-review`, an answer gg kept counts with the new ones: when it asks for a change to the branch, the label is
 `apply`, since `accept` carries out no answer.

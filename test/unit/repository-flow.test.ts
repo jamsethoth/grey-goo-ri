@@ -222,12 +222,12 @@ function longestPath(config: golden.GoldenConfig) {
       return [name, reached] as const;
     }),
   );
-  // Whether `next` leads only back to `name` or to an end, as a step that answers the owner's question does. A longest
-  // path loses nothing by spending a bounded Edge to it first, and its count then multiplies no other state.
+  // Whether `next` leads only back to `name` or to an end, as a step answering the owner does, and neither has a `max`
+  // to spend. A longest path then loses nothing by taking that bounded Edge first, whose count grows no other state.
   const detours = (name: string, next: string) => {
-    const { max, route } = vertices.get(next) ?? {};
-    const targets = Object.values({ ...routes, ...route }) as (string | object)[];
-    return !max && targets.every((target) => (typeof target === 'string' ? target === name : 'end' in target));
+    const targets = Object.values({ ...routes, ...vertices.get(next)?.route }) as (string | object)[];
+    if ([name, next].some((id) => vertices.get(id)?.max)) return false;
+    return targets.every((target) => (typeof target === 'string' ? target === name : 'end' in target));
   };
   // The most Attempts from entering `name` on, after the bounded Visits and Edges counted so far. It ends, since every
   // loop gg admits passes a Bound.
@@ -415,9 +415,9 @@ test("each field a repository Agent's schemas hold is asked for by its Persona, 
 
 // An item a response gives as settled takes no answer, so a reply is not read beside it (#722).
 const asksOwner = (path: string) => !path.endsWith('.response.settled');
-// The step that answers the owner's question copies the items; a reader needs only its `kept` (#771 Q6 A, Q7 A).
+// A step that answers the owner's question copies the items; a reader needs only its `kept` (#771 Q6 A, Q7 A).
 const neededOf = (shown: string[]) =>
-  [...new Set(shown.map((path) => path.replace(/^answer-owner[.].*/, 'answer-owner.answer.response.kept')))].sort();
+  [...new Set(shown.map((path) => path.replace(/^(answer-(?:owner|fix))[.].*/, '$1.answer.response.kept')))].sort();
 
 // Each Vertex that reads an owner's decision also reads what that Approval Request showed the owner, so a reply such
 // as "apply the second" reaches its Agent beside the items it answers (#613). gg pairs the two only on a Vertex entered

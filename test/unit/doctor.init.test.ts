@@ -256,7 +256,7 @@ test('gg init refuses a State Database it cannot read, telling the person to mov
 });
 
 // The labels this repository's owner gates request, which the owner authorised creating before #613's hand-back (Q5 A);
-// the two `asked` ones came with #771.
+// the three `asked` ones came with #771.
 const OWNER_GATE_LABELS = [
   'gg:await:owner-questions',
   'gg:decide:owner-questions:answered',
@@ -264,6 +264,7 @@ const OWNER_GATE_LABELS = [
   'gg:decide:owner-questions:replan',
   'gg:await:owner-fix',
   'gg:decide:owner-fix:apply',
+  'gg:decide:owner-fix:asked',
   'gg:await:owner-review',
   'gg:decide:owner-review:apply',
   'gg:decide:owner-review:asked',
