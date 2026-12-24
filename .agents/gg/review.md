@@ -79,6 +79,7 @@ Each item it gave, whole. Copy or settle each one as the rules on an `id` below 
 {{#inputs.earlier.forOwner}}
 - {{id}} {{kind}}: {{text}}
   Evidence: {{evidence}}
+  `findings`: [{{findings}}]
   Options: {{options}}
   Recommended: {{recommendation}}
   Case against: {{caseAgainst}}
@@ -265,7 +266,7 @@ says so in its `probe` and `fullProbe`. When the options are equally unproven, r
 code, and say so in `evidence`. A minor finding's options are `fix` and `leave` at least, a choice's `keep` and
 `reverse`, and a question's `A`, `B` and on.
 Write each option field on one line with no `|`, save in a full one: the owner compares the short ones in a table.
-An example, a question with its `id`, `kind` and other options left out:
+An example, a question with its `id`, `kind`, `findings` and other options left out:
 
 ```json
 {
@@ -315,9 +316,9 @@ An owner's answer that was not carried out is `false`: the owner has chosen. Wha
   not carried out, which keeps its `options`.
 - A blocker or major finding, `true`: gg builds nothing until the owner answers. Give the finding `[]` and `""`, and ask
   for its fix in `forOwner`: one `question` with its own `id`, whose `options` are the workable fixes, each `text` whole
-  enough to build from. Start that question's `evidence` with the finding's `id`, and name the question's `id` in the
-  finding's `fix`. One question may cover several findings. Never leave the question out: without it a person has to
-  step in.
+  enough to build from. Give in that question's `findings` the finding's `id`, and name the question's `id` in the
+  finding's `fix`. One question may cover several findings: list each. A question about no such finding has `[]`. gg
+  sends the response back when a marked blocker or major is in no question's `findings`.
 - A minor finding, `false`: only when its fix is small, in scope and needs no decision. The next round that fixes a
   blocker or major finding fixes it too, so its `fix` says exactly what to change, never as a question. It keeps its
   `options`: when no such round comes, the owner decides it at the end.

@@ -67,6 +67,7 @@ anything. The owner read each such blocker or major finding, and the questions a
 {{#inputs.items}}
 - {{id}} {{kind}}: {{text}}
   Evidence: {{evidence}}
+  `findings`: [{{findings}}]
   Options:
 {{#options}}
   - {{id}}: {{text}}
@@ -85,6 +86,7 @@ anything. The owner read each such blocker or major finding, and the questions a
 {{#inputs.qaItems}}
 - {{id}} {{kind}}: {{text}}
   Evidence: {{evidence}}
+  `findings`: [{{findings}}]
   Options:
 {{#options}}
   - {{id}}: {{text}}
@@ -128,7 +130,7 @@ An id with an answer listed before this counts as named: those answers and the r
 the later wins where the two differ.
 {{/inputs.kept.length}}
 Then find, for each blocker or major finding whose `ownerDecides` is `true`, the question that asks for its fix: the
-question's evidence names the finding's id. If one has no such question and the reply does not decide it either, change
+question's `findings` names the finding's id. If one has no such question and the reply does not decide it either, change
 nothing and claim blocked with reason needs-input, naming it in "diagnosis": never choose its fix yourself.
 
 Do all of this in this one Visit, since no other step does:

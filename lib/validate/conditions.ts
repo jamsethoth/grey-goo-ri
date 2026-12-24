@@ -14,6 +14,9 @@ export const isObjectList = (type: referencePaths.FieldType | null | undefined) 
 export const isStringType = (type: referencePaths.FieldType | null | undefined) =>
   type?.kind === 'string' || type?.kind === 'enum';
 
+const isStringList = (type: referencePaths.FieldType) =>
+  type.kind === 'list' && isStringType((type as { of: referencePaths.FieldType | null }).of);
+
 // A field of each item of a list, as checks reads it (item[field] in a where or a repeat Check's fields): one key, not
 // a path.
 export function itemField(items: referencePaths.SchemaNode | undefined, field: string) {
@@ -82,9 +85,10 @@ function objectListAt(
 }
 
 function listProblems(condition: Value, form: string, schema: referencePaths.SchemaNode): report.Finding[] {
-  const list = objectListAt(schema, form, condition[form]);
+  const { unnamedIn } = condition;
+  const list = itemListAt(schema, form, condition[form], unnamedIn === undefined ? [] : ['id']);
   if (list.finding) return [list.finding];
-  const problems: report.Finding[] = [];
+  const problems = unnamedIn === undefined ? [] : unnamedInProblems(unnamedIn, schema);
   if (form === 'count') {
     const ops = procedures.OPERATORS.filter((op) => Object.hasOwn(condition, op));
     if (ops.length !== 1 || !Number.isInteger(condition[ops[0]]))
@@ -99,6 +103,35 @@ function listProblems(condition: Value, form: string, schema: referencePaths.Sch
       report.absentOr(condition.where, 'where', 'not-an-object', 'where must be an object of item fields'),
     ];
   return [...problems, ...whereProblems(condition.where, list.node)];
+}
+
+const unknownKeys = (value: Value, known: string[]) =>
+  Object.keys(value)
+    .filter((key) => !known.includes(key))
+    .map((key): report.Finding => {
+      return { code: 'unknown-key', message: `unknown key ${JSON.stringify(key)}`, params: { key } };
+    });
+
+const UNNAMED_IN_KEYS = ['list', 'field'];
+// The problems of a condition's `unnamedIn`: it names a list of the response and the field, a list of strings, in which
+// each item names the counted ones by id (#802).
+function unnamedInProblems(unnamedIn: unknown, schema: referencePaths.SchemaNode): report.Finding[] {
+  if (!referencePaths.isRecord(unnamedIn))
+    return [{ code: 'not-an-object', message: `unnamedIn must be an object of ${UNNAMED_IN_KEYS.join(', ')}` }];
+  const { field } = unnamedIn;
+  const problems = unknownKeys(unnamedIn, UNNAMED_IN_KEYS);
+  const list = itemListAt(schema, 'list', unnamedIn.list, []);
+  if (list.finding) problems.push(list.finding);
+  if (!report.isName(field))
+    problems.push(report.absentOr(field, 'field', 'invalid-name', 'field must be a field name'));
+  else if (!list.finding) {
+    const { type, error } = fieldOfItems(list.node, field);
+    const message = `field must name a list of strings; ${JSON.stringify(field)} is ${JSON.stringify(type)}`;
+    if (error) problems.push({ code: 'unknown-item-field', message: `field: ${error}`, params: { field } });
+    else if (type && !isStringList(type))
+      problems.push({ code: 'not-a-list-of-strings', message, params: { path: field, type } });
+  }
+  return problems.map((problem) => ({ ...problem, message: `unnamedIn: ${problem.message}` }));
 }
 
 // A field of a list's items, untyped when the schema could not be read.
@@ -141,8 +174,8 @@ export function fieldsProblems(fields: unknown, what: string): report.Finding[] 
   });
 }
 
-// A list an items-kept Check compares by item, so each item has every one of the `texts` fields, a string: its id and,
-// in the settled list, its why.
+// A list a Check reads by item, so each item has every one of the `texts` fields, a string: its id, where the Check
+// compares items by it, and its why, in an items-kept Check's settled list.
 function itemListAt(schema: referencePaths.SchemaNode, key: string, path: unknown, texts: string[]) {
   if (path === undefined) {
     const message = `${key} must name a list of the response`;
@@ -171,12 +204,7 @@ function heldListProblems(held: unknown, schema: referencePaths.SchemaNode): rep
     return [{ code: 'not-an-object', message: `a held list must be an object of ${HELD_KEYS.join(', ')}` }];
   const { fields, where } = held;
   const list = itemListAt(schema, 'list', held.list, ['id']);
-  const problems: report.Finding[] = [
-    ...Object.keys(held)
-      .filter((key) => !HELD_KEYS.includes(key))
-      .map((key) => ({ code: 'unknown-key' as const, message: `unknown key ${JSON.stringify(key)}`, params: { key } })),
-    ...fieldsProblems(fields, 'a held list'),
-  ];
+  const problems: report.Finding[] = [...unknownKeys(held, HELD_KEYS), ...fieldsProblems(fields, 'a held list')];
   if (where !== undefined && !referencePaths.isRecord(where))
     problems.push({ code: 'not-an-object', message: 'where must be an object of item fields' });
   if (list.finding) return [...problems, list.finding];

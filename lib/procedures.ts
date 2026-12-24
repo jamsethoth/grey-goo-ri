@@ -105,7 +105,7 @@ export const COMPARISONS = {
 };
 export type Operator = keyof typeof COMPARISONS;
 export const OPERATORS = Object.keys(COMPARISONS) as Operator[];
-export const CONDITION_KEYS = ['field', 'is', 'none', 'any', 'all', 'count', 'where', ...OPERATORS];
+export const CONDITION_KEYS = ['field', 'is', 'none', 'any', 'all', 'count', 'where', 'unnamedIn', ...OPERATORS];
 // How a `repeat` Check compares its list with those of the Vertex's earlier Visits (#334): the whole list, its default;
 // any one of its items; or all of them, so that none is new.
 export const REPEAT_MATCHES = ['list', 'any', 'all'] as const;

@@ -254,18 +254,26 @@ export interface ResponseCondition extends Partial<Record<procedures.Operator, n
   all?: string;
   count?: string;
   where?: Record<string, unknown>;
+  // Counts only the items whose `id` no item of `list` names in its `field`, a list of ids (#802).
+  unnamedIn?: { list: string; field: string };
 }
 // Whether an item has each `where` field's value, or one of them where it names several.
 export const matches = (item: Record<string, unknown>, where: Record<string, unknown>) =>
   Object.entries(where).every(([field, value]) => [value].flat().includes(item[field]));
 const QUANTIFIERS = { none: (count: number) => count === 0, any: (count: number) => count > 0 };
 
+const namedIds = (response: unknown, { list, field }: { list: string; field: string }) =>
+  ((referencePaths.read(response, list) ?? []) as Record<string, unknown>[]).flatMap((item) => item[field]);
+
 // A quantified condition's reasons: how many items matched `where`, against what was expected.
 function quantifierFailures(response: unknown, condition: ResponseCondition) {
   const [form] = (['none', 'any', 'all', 'count'] as const).filter((key) => Object.hasOwn(condition, key));
   const items = (referencePaths.read(response, condition[form]) ?? []) as Record<string, unknown>[];
   const where = Object.entries(condition.where ?? {});
-  const matching = items.filter((item) => matches(item, condition.where ?? {})).length;
+  const { unnamedIn } = condition;
+  const named = new Set(unnamedIn && namedIds(response, unnamedIn));
+  const counted = items.filter((item) => matches(item, condition.where ?? {}) && !named.has(item.id));
+  const matching = counted.length;
   const operator = procedures.OPERATORS.find((key) => Object.hasOwn(condition, key));
   // The validator rejects a count with no comparison; one that slips through fails rather than throws.
   if (form === 'count' && !operator) return [`the count of ${condition.count} names no comparison`];
@@ -284,7 +292,11 @@ function quantifierFailures(response: unknown, condition: ResponseCondition) {
   const described = where.length
     ? ` where ${where.map(([field, value]) => `${field} is ${[value].flat().join(' or ')}`).join(' and ')}`
     : '';
-  return held ? [] : [`${condition[form]} has ${matching} of ${items.length} items${described}; expected ${expected}`];
+  const unnamed = unnamedIn ? ` that no ${unnamedIn.list} item names in ${unnamedIn.field}` : '';
+  const ids = unnamedIn && matching ? ` (${counted.map(({ id }) => id as string).join(', ')})` : '';
+  return held
+    ? []
+    : [`${condition[form]} has ${matching} of ${items.length} items${described}${unnamed}${ids}; expected ${expected}`];
 }
 
 // One condition of a `response` Check (R4a, P5d): the reasons it fails, empty when it holds.

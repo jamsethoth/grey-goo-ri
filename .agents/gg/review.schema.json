@@ -63,6 +63,7 @@
         "properties": {
           "id": { "type": "string" },
           "kind": { "type": "string", "enum": ["question"] },
+          "findings": { "type": "array", "items": { "type": "string" } },
           "text": { "type": "string" },
           "whatGoesWrong": { "type": "string" },
           "whenItHappens": { "type": "string" },
@@ -95,7 +96,7 @@
           "caseAgainst": { "type": "string" },
           "evidence": { "type": "string" }
         },
-        "required": ["id", "kind", "text", "whatGoesWrong", "whenItHappens", "whyItMatters", "howWeKnow",
+        "required": ["id", "kind", "findings", "text", "whatGoesWrong", "whenItHappens", "whyItMatters", "howWeKnow",
           "options", "recommendation", "caseAgainst", "evidence"],
         "additionalProperties": false
       }
@@ -238,6 +239,7 @@
         "properties": {
           "id": { "type": "string" },
           "kind": { "type": "string", "enum": ["question"] },
+          "findings": { "type": "array", "items": { "type": "string" } },
           "text": { "type": "string" },
           "whatGoesWrong": { "type": "string" },
           "whenItHappens": { "type": "string" },
@@ -270,7 +272,7 @@
           "caseAgainst": { "type": "string" },
           "evidence": { "type": "string" }
         },
-        "required": ["id", "kind", "text", "whatGoesWrong", "whenItHappens", "whyItMatters", "howWeKnow",
+        "required": ["id", "kind", "findings", "text", "whatGoesWrong", "whenItHappens", "whyItMatters", "howWeKnow",
           "options", "recommendation", "caseAgainst", "evidence"],
         "additionalProperties": false
       }
