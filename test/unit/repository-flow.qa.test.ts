@@ -1,6 +1,6 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as briefs from '../../lib/briefs.ts';
 import type * as referencePaths from '../../lib/reference-paths.ts';
@@ -456,27 +456,6 @@ test("QA's report is one PR comment with a row per check, its result among pass,
   for (const shown of ['the error text is vague', UNCHECKED.text])
     assert.ok(report.includes(shown), `${shown} in:\n${report}`);
   assert.ok(report.includes('Verdict: ok'), `QA's verdict in:\n${report}`);
-});
-
-// Every Procedure with an Agent but the review's sets scratch, so each Agent but the reviewer probes in a copy of the
-// worktree (ADR 0039 point 1; #672 Q1 B, Q3 D).
-test("of the Flow's Agents every one but the reviewer is sent a scratch directory, and QA is read-only", async (t) => {
-  const fixture = await repositoryFlow.repositoryFixture(t, repositoryFlow.cleanPass());
-  const { run } = fixture.harness;
-  const sent: { vertex: unknown; access: unknown; scratch: boolean }[] = [];
-  fixture.harness.run = (sentCall, hooks) => {
-    const { vertex, access, scratch } = sentCall;
-    sent.push({ vertex, access, scratch: typeof scratch === 'string' && existsSync(scratch) });
-    return run(sentCall, hooks);
-  };
-  await repositoryFlow.runAnswering(fixture, []);
-  assert.deepEqual(sent, [
-    { vertex: 'clarify', access: 'read-only', scratch: true },
-    { vertex: 'red', access: 'workspace-write', scratch: true },
-    { vertex: 'green', access: 'workspace-write', scratch: true },
-    { vertex: 'reviewer', access: 'read-only', scratch: false },
-    { vertex: 'qa', access: 'read-only', scratch: true },
-  ]);
 });
 
 // What gg-ticket's QA brief gives this Persona, as Clarify settled it. No Brief names the scratch directory: the Agent

@@ -225,6 +225,7 @@
     },
     "review": {
       "access": "read-only",
+      "scratch": true,
       "claimTokens": {
         "ok": { "requires": ["items-kept"] },
         "changes": { "requires": ["items-kept"] },

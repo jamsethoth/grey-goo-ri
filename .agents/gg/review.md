@@ -1,5 +1,5 @@
 Review the change on branch {{ticket.branch}} (against {{baseBranch}}) for GitHub issue #{{ticket.number}}: {{ticket.title}}
-Read-only: do not modify files.
+Read-only: write only in your scratch directory, never in this worktree.
 
 ## Ticket (includes the definition of done)
 {{ticket.body}}
