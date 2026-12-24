@@ -121,10 +121,8 @@ open), what gg found and the options gg added to it:
 {{/inputs.kept}}
 
 Before any edit, hold the reply to the ids of these questions and choices. If it leaves out one, change nothing and
-claim blocked with reason
-`{{#inputs.qaFindings.length}}unclear-qa-reply{{/inputs.qaFindings.length}}{{^inputs.qaFindings.length}}unclear-reply{{/inputs.qaFindings.length}}`,
-saying in "diagnosis" which ids it leaves out: the owner is asked again with your diagnosis. An id the reply names that
-is not above is no matter.
+claim blocked with reason `unclear-reply`, saying in "diagnosis" which ids it leaves out: the owner is asked again with
+your diagnosis. An id the reply names that is not above is no matter.
 {{#inputs.kept.length}}
 An id with an answer listed before this counts as named: those answers and the reply together are the owner's reply, and
 the later wins where the two differ.

@@ -237,7 +237,6 @@
       "failed": [],
       "stopped": [
         { "when": { "response.reason": "misscoped" }, "outcome": "misscoped" },
-        { "when": { "response.reason": "unclear-qa-reply" }, "outcome": "unclear-qa-reply" },
         { "when": { "response.reason": "unclear-reply" }, "outcome": "unclear-reply" }
       ]
     },
@@ -601,21 +600,6 @@
             },
             "route": { "ok": "owner-fix" }
           },
-          "qa-fix-unclear": {
-            "procedure": "say-unclear",
-            "inputs": {
-              "why": { "from": "owner-apply.fix.response" },
-              "reply": { "from": "owner-fix.ask.decision" },
-              "kept": { "from": ["answer-fix.answer.response.kept", "reviewer.review.response.kept"] },
-              "findings": { "from": "reviewer.review.response.findings" },
-              "items": { "from": "reviewer.review.response.forOwner" },
-              "choices": { "from": "reviewer.review.response.choices" },
-              "qaFindings": { "from": ["qa.qa.response.findings", "reviewer.review.response.qaFindings"] },
-              "qaItems": { "from": ["qa.qa.response.forOwner", "reviewer.review.response.qaItems"] },
-              "qaChoices": { "from": ["qa.qa.response.choices", "reviewer.review.response.qaChoices"] }
-            },
-            "route": { "ok": "qa" }
-          },
           "owner-apply": {
             "use": "senior",
             "procedure": "owner-apply",
@@ -638,8 +622,7 @@
             },
             "route": {
               "ok": "reviewer",
-              "unclear-reply": "fix-unclear",
-              "unclear-qa-reply": "qa-fix-unclear"
+              "unclear-reply": "fix-unclear"
             }
           },
           "owner-review": {
