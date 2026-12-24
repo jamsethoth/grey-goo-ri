@@ -13,7 +13,7 @@ import type * as model from './model.ts';
 import type * as record from './record.ts';
 import * as pendingReport from './pending-report.ts';
 import * as procedures from './procedures.ts';
-import type * as publicText from './public-text.ts';
+import type * as commentText from './comment-text.ts';
 import * as render from './render.ts';
 import type { RunContext } from './run-context.ts';
 import type * as visit from './visit.ts';
@@ -241,11 +241,11 @@ export function replyDetail(executionRecord: record.ExecutionRecord, actionIdent
   return `${decision.actor ? `Reply from ${decision.actor}:` : 'Reply:'}\n${decision.reply}`;
 }
 
-// A reply is posted whole, where any other detail is cut to its last lines: up to what a GitHub comment holds beside
-// the rest of gg's. Null for a Terminal Reason no Decision decided.
-export const replyHead = (reason: record.TerminalReason | null, ticket: number): publicText.Head | null =>
+// A reply past the limit keeps its first lines, where any other detail keeps its last. Null for a Terminal Reason no
+// Decision decided.
+export const replyHead = (reason: record.TerminalReason | null, ticket: number): commentText.Head | null =>
   reason?.rule?.table === 'fixed' && reason.rule.row === 'decision'
-    ? { limit: 60_000, whole: `the approver's comments on #${ticket} after gg's request hold them all` }
+    ? { labelled: true, whole: `the approver's comments on #${ticket} after gg's request hold them all` }
     : null;
 
 function consumptionOf(

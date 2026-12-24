@@ -156,8 +156,10 @@ async function holdCorruptRecord(admitting: Admitting, corrupt: record.RecordCor
     attempt: 1,
   });
   if (!(await gh.comments(ticket, cwd)).some((comment) => effects.carries(comment.body, actionMarker))) {
+    const reads = { ...context.deps, log: context.log, publicText: admitting.redact };
+    const keptIn = { record: { commonDir: context.repo.gitCommonDir }, run: context.runId };
     const text = await leftFiles.needsHumanText(
-      { ...context.deps, log: context.log, publicText: admitting.redact, worktree: admitting.path, ticket },
+      { ...reads, ...keptIn, worktree: admitting.path, ticket },
       `### gg: needs-human\n\nExecution Record ticket-${ticket} could not be read, so no agent ran and the record ` +
         `was kept. ${admitting.recovery}\n`,
     );

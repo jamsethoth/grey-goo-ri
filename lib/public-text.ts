@@ -81,9 +81,8 @@ export function lastLines(text: string, limit: number, fallback: (text: string) 
   return newline >= 0 && newline < text.length - 1 ? text.slice(newline + 1) : fallback(text);
 }
 
-// The tail every stop comment's detail is cut to (publicTail's default): a list held under it keeps its head in
-// whichever comment carries it, the stop's or a fault's.
-const DETAIL_LIMIT = 3000;
+// The characters a comment shows of one long text: an error, a detail, a quoted reply, a list of files (#774 Q2 A).
+export const DETAIL_LIMIT = 3000;
 
 export const publicTail = (given: unknown, redact: Redact = publicText, limit = DETAIL_LIMIT): string =>
   lastLines(redact(String(given ?? '')), limit, (text) => text.slice(-limit));
@@ -91,37 +90,24 @@ export const publicTail = (given: unknown, redact: Redact = publicText, limit = 
 // Where a hold's whole list is kept when its comment cuts it: the worktree, which the hold keeps (#694 Q2).
 export const IN_WORKTREE = 'git status in the worktree lists them all';
 
-// The first whole lines that fit under `limit`, or the head of a first line too long to fit, then `left`'s line for
-// the count left out, with room kept for that last line.
-function headLines(lines: string[], limit: number, left: (more: number) => string): string {
+// The first characters of a text, with no half of a surrogate pair at the cut.
+export const firstCharacters = (text: string, limit: number): string =>
+  text.slice(0, limit).replace(/[\ud800-\udbff]$/, '');
+
+// The first whole lines that fit under `limit`, or the head of a first line too long to fit, and the count left out,
+// with room kept for a last line that says so.
+export function headLines(lines: string[], limit: number): { shown: string[]; more: number } {
   let kept = 0;
   for (let size = 0; kept < lines.length && size + lines[kept]!.length + 1 <= limit - 200; kept++)
     size += lines[kept]!.length + 1;
   // A first line too long to fit keeps its head, so the comment still names a surface and the start of a path (#670).
-  const shown = kept || !lines.length ? lines.slice(0, kept) : [`${lines[0]!.slice(0, limit - 300)}...`];
-  const more = lines.length - shown.length;
-  if (more) shown.push(left(more));
-  return shown.join('\n');
+  const shown = kept || !lines.length ? lines.slice(0, kept) : [`${firstCharacters(lines[0]!, limit - 300)}...`];
+  return { shown, more: lines.length - shown.length };
 }
 
 // A list past DETAIL_LIMIT keeps its first whole lines, or the head of a first line too long to fit, and says how many
 // it left out and `whole` keeps them all.
-export const listHead = (lines: string[], whole = IN_WORKTREE): string =>
-  headLines(lines, DETAIL_LIMIT, (more) => `and ${more} more; ${whole}`);
-
-// A cut that keeps a text's head: the characters it may run to once redacted, and where the lines left out are kept.
-export interface Head {
-  limit: number;
-  whole: string;
-}
-
-// Text posted whole, every line, while it is within its limit once redacted; past it, its first whole lines (#499).
-// The first line is the label its caller always gives (`Reply from <actor>:` or `Reply:`), kept apart and counted
-// toward the limit, so the cut is of the lines under it and an over-long first line of those keeps its head.
-export function publicHead(given: unknown, redact: Redact, { limit, whole }: Head): string {
-  const text = redact(String(given ?? ''));
-  if (text.length <= limit) return text;
-  const left = (more: number) => `and ${more} more lines; ${whole}`;
-  const [label, ...lines] = text.split('\n');
-  return `${label!}\n${headLines(lines, limit - label!.length - 1, left)}`;
+export function listHead(lines: string[], whole = IN_WORKTREE): string {
+  const { shown, more } = headLines(lines, DETAIL_LIMIT);
+  return [...shown, ...(more ? [`and ${more} more; ${whole}`] : [])].join('\n');
 }
