@@ -76,6 +76,10 @@ major findings, the definition of done is met and the TDD evidence holds; otherw
   owner reads it, so none is dropped without a word; empty when there is none.
 - `kept`: always `[]`. gg fills it when the owner asks something about a batch, and an empty one here ends what an
   earlier batch kept.
+- `qaFindings`: always `[]`, whatever QA found. gg reads QA's items from QA, and an empty list here ends an earlier
+  request's.
+- `qaItems`: always `[]`, for the same reason.
+- `qaChoices`: always `[]`, for the same reason.
 - `diagnosis`: empty unless your claim is `blocked`; then why the review cannot go on.
 
 An `id` names one item for the life of the ticket: the owner answers the batch by it. Give each new finding, question

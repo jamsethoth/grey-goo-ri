@@ -182,8 +182,144 @@
         "additionalProperties": false
       }
     },
+    "qaFindings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "class": { "type": "string" },
+          "severity": { "type": "string", "enum": ["blocker", "major", "minor"] },
+          "file": { "type": "string" },
+          "issue": { "type": "string" },
+          "fix": { "type": "string" },
+          "ownerDecides": { "type": "boolean" },
+          "testFile": { "type": "string" },
+          "whatGoesWrong": { "type": "string" },
+          "whenItHappens": { "type": "string" },
+          "whyItMatters": { "type": "string" },
+          "howWeKnow": { "type": "string" },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "name": { "type": "string" },
+                "how": { "type": "string" },
+                "why": { "type": "string" },
+                "benefit": { "type": "string" },
+                "cost": { "type": "string" },
+                "probe": { "type": "string" },
+                "text": { "type": "string" },
+                "fullWhy": { "type": "string" },
+                "fullBenefit": { "type": "string" },
+                "fullCost": { "type": "string" },
+                "fullProbe": { "type": "string" }
+              },
+              "required": ["id", "name", "how", "why", "benefit", "cost", "probe",
+                "text", "fullWhy", "fullBenefit", "fullCost", "fullProbe"],
+              "additionalProperties": false
+            }
+          },
+          "recommendation": { "type": "string" },
+          "caseAgainst": { "type": "string" },
+          "evidence": { "type": "string" }
+        },
+        "required": ["id", "class", "severity", "file", "issue", "fix", "ownerDecides", "testFile", "whatGoesWrong", "whenItHappens", "whyItMatters",
+          "howWeKnow", "options", "recommendation", "caseAgainst", "evidence"],
+        "additionalProperties": false
+      }
+    },
+    "qaItems": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "kind": { "type": "string", "enum": ["question"] },
+          "text": { "type": "string" },
+          "whatGoesWrong": { "type": "string" },
+          "whenItHappens": { "type": "string" },
+          "whyItMatters": { "type": "string" },
+          "howWeKnow": { "type": "string" },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "name": { "type": "string" },
+                "how": { "type": "string" },
+                "why": { "type": "string" },
+                "benefit": { "type": "string" },
+                "cost": { "type": "string" },
+                "probe": { "type": "string" },
+                "text": { "type": "string" },
+                "fullWhy": { "type": "string" },
+                "fullBenefit": { "type": "string" },
+                "fullCost": { "type": "string" },
+                "fullProbe": { "type": "string" }
+              },
+              "required": ["id", "name", "how", "why", "benefit", "cost", "probe",
+                "text", "fullWhy", "fullBenefit", "fullCost", "fullProbe"],
+              "additionalProperties": false
+            }
+          },
+          "recommendation": { "type": "string" },
+          "caseAgainst": { "type": "string" },
+          "evidence": { "type": "string" }
+        },
+        "required": ["id", "kind", "text", "whatGoesWrong", "whenItHappens", "whyItMatters", "howWeKnow",
+          "options", "recommendation", "caseAgainst", "evidence"],
+        "additionalProperties": false
+      }
+    },
+    "qaChoices": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "text": { "type": "string" },
+          "whatGoesWrong": { "type": "string" },
+          "whenItHappens": { "type": "string" },
+          "whyItMatters": { "type": "string" },
+          "howWeKnow": { "type": "string" },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "name": { "type": "string" },
+                "how": { "type": "string" },
+                "why": { "type": "string" },
+                "benefit": { "type": "string" },
+                "cost": { "type": "string" },
+                "probe": { "type": "string" },
+                "text": { "type": "string" },
+                "fullWhy": { "type": "string" },
+                "fullBenefit": { "type": "string" },
+                "fullCost": { "type": "string" },
+                "fullProbe": { "type": "string" }
+              },
+              "required": ["id", "name", "how", "why", "benefit", "cost", "probe",
+                "text", "fullWhy", "fullBenefit", "fullCost", "fullProbe"],
+              "additionalProperties": false
+            }
+          },
+          "recommendation": { "type": "string" },
+          "caseAgainst": { "type": "string" },
+          "evidence": { "type": "string" }
+        },
+        "required": ["id", "text", "whatGoesWrong", "whenItHappens", "whyItMatters", "howWeKnow",
+          "options", "recommendation", "caseAgainst", "evidence"],
+        "additionalProperties": false
+      }
+    },
     "diagnosis": { "type": "string" }
   },
-  "required": ["claim", "reason", "summary", "definitionOfDoneMet", "redGreenEvidenceOk", "needsTest", "findings", "diagnosis", "forOwner", "choices", "settled", "kept"],
+  "required": ["claim", "reason", "summary", "definitionOfDoneMet", "redGreenEvidenceOk", "needsTest", "findings", "diagnosis", "forOwner", "choices", "settled", "kept", "qaFindings", "qaItems", "qaChoices"],
   "additionalProperties": false
 }

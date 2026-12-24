@@ -181,7 +181,13 @@ export const greenResponse = (
 ) => exampleRun.greenResponse({ forOwner: items, testFiles, settled: ownerSettled });
 
 export const reviewResponse = (claim: string, lists: batchDecisions.BatchLists = {}) =>
-  exampleRun.reviewResponse(claim, { ...batchDecisions.numbered('R', lists), kept: [] });
+  exampleRun.reviewResponse(claim, {
+    ...batchDecisions.numbered('R', lists),
+    kept: [],
+    qaFindings: [],
+    qaItems: [],
+    qaChoices: [],
+  });
 export const minor = (issue: string) => ({
   class: 'naming',
   severity: 'minor',
