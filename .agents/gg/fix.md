@@ -53,8 +53,22 @@ Each finding or item of the review or QA that the owner decided, with the option
 {{#inputs.findings}}
 - {{id}} {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
+  `ownerDecides`: {{ownerDecides}}
   Evidence: {{evidence}}
 {{/inputs.findings}}
+{{#inputs.reviewFindings.length}}
+
+## Minor findings of the last review to fix in this round
+Those that need no decision and no change to a test file, whether the review or QA sent you here:
+{{/inputs.reviewFindings.length}}
+{{#inputs.reviewFindings}}
+{{^ownerDecides}}
+{{^testFile}}
+- {{id}} {{severity}} in {{file}}: {{issue}}
+  Fix: {{fix}}
+{{/testFile}}
+{{/ownerDecides}}
+{{/inputs.reviewFindings}}
 {{#inputs.report.change}}
 
 ## The change so far
@@ -94,7 +108,11 @@ Read it with `git diff HEAD {{inputs.previous.ref}}` and keep what is right. The
 ```
 {{/inputs.previous}}
 
-The branch already holds the previous work. Address every blocker and major finding above.
+The branch already holds the previous work.
+Address every blocker and major finding above, and fix each minor finding whose `ownerDecides` is `false`: it is small,
+in scope and needs no decision. Leave a minor finding whose `ownerDecides` is `true`: the owner is asked about it later.
+Never build a blocker or major finding whose `ownerDecides` is `true` without the owner's answer to it: claim blocked
+with reason needs-input and name it in "diagnosis".
 A finding under the id of an item the owner settled is that answer not carried out: build the option it names, whole.
 A finding names a rule: fix every like case of it in the change, not only the places it names, and give in "notes" each
 place you changed. A like case in a test file no finding names stays as it is: name it in "notes" as not yet carried

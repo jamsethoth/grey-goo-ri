@@ -18,6 +18,7 @@
           "file": { "type": "string" },
           "issue": { "type": "string" },
           "fix": { "type": "string" },
+          "ownerDecides": { "type": "boolean" },
           "testFile": { "type": "string" },
           "whatGoesWrong": { "type": "string" },
           "whenItHappens": { "type": "string" },
@@ -50,7 +51,7 @@
           "caseAgainst": { "type": "string" },
           "evidence": { "type": "string" }
         },
-        "required": ["id", "class", "severity", "file", "issue", "fix", "testFile", "whatGoesWrong", "whenItHappens", "whyItMatters",
+        "required": ["id", "class", "severity", "file", "issue", "fix", "ownerDecides", "testFile", "whatGoesWrong", "whenItHappens", "whyItMatters",
           "howWeKnow", "options", "recommendation", "caseAgainst", "evidence"],
         "additionalProperties": false
       }

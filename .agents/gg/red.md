@@ -54,6 +54,7 @@ The reviewer asked for a test. Its findings:
 {{#inputs.findings}}
 - {{id}} {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
+  `ownerDecides`: {{ownerDecides}}
   Evidence: {{evidence}}
 {{/inputs.findings}}
 {{#inputs.previous.diagnosis}}
@@ -72,6 +73,11 @@ If it is right, rewrite the test so that it tests what the ticket asks. If it is
 Write the failing tests that prove this ticket's definition of done (start from "Tests to write first").
 Do NOT write any implementation code. Run the test command and confirm the new tests fail for the right reason.
 Load the code under test inside each test, not at the top of the file, so each test fails by its own name.
+{{#inputs.findings.length}}
+Test the behaviour the findings above ask for too. Green then fixes each minor finding whose `ownerDecides` is `false`:
+write a test for one only when its fix changes behaviour. Write none for a finding whose `ownerDecides` is `true` and
+that the owner has not answered.
+{{/inputs.findings.length}}
 Return the Structured Response: claim ok with reason none; in "tests", the exact names of the failing tests you
 wrote, as the test runner prints them; in "notes", why they fail.
 If the ticket changes nothing a test can observe, claim blocked with reason no-test-needed and say why in "notes" and

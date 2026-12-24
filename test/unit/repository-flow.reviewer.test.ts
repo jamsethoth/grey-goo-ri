@@ -230,6 +230,7 @@ test("every comment that prints QA's forOwner titles it for all it holds", () =>
     .map((name) => ({ name, onlyUnchecked: /could not check\*\*/.test(repositoryFlow.text(name)) }));
   assert.deepEqual(sites, [
     { name: 'batch-comment.md', onlyUnchecked: false },
+    { name: 'owner-fix-comment.md', onlyUnchecked: false },
     { name: 'qa-comment.md', onlyUnchecked: false },
   ]);
 });

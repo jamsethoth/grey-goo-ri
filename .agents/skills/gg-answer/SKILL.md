@@ -44,12 +44,14 @@ of this step nor step 2: gg checks the request itself.
 
 When the last `gg run` or `gg work resume` of the Ticket in this session left it waiting and printed its request, and
 `gg work approve` has refused no answer to that request, take only this step's last paragraph, then go to step 2 at
-`owner-review` or step 3 at `owner-questions`: `gg work approve` checks the labels and gg's record itself.
+`owner-review` or step 3 at `owner-questions` or `owner-fix`: `gg work approve` checks the labels and gg's record
+itself.
 
 With no Ticket number from the owner, list the Tickets that wait, and ask which one when there are several:
 
 ```
 gh issue list --label gg:await:owner-questions
+gh issue list --label gg:await:owner-fix
 gh issue list --label gg:await:owner-review
 ```
 
@@ -77,7 +79,7 @@ Take the first row that fits:
 | `needs-human`, `held` or `fault` | `gg:state:needs-human`, with no other `gg:state:` label and no Await Label; or no `gg:state:` label but `gg:state:in-progress` | gg stopped it, even when an Await Label is there: step 7. |
 | `needs-replan` | `gg:state:needs-replan`, with no other `gg:state:` label and no Await Label; or no `gg:state:` label but `gg:state:in-progress` | The same. |
 | any | a `gg:state:` label other than `gg:state:in-progress` | Leave it alone, even with an Await Label: take the label as set by a person, so the Ticket is theirs to take further. Tell the owner. |
-| `active`, with no reason | `gg:await:owner-questions` | Step 3. |
+| `active`, with no reason | `gg:await:owner-questions` or `gg:await:owner-fix` | Step 3. |
 | `active`, with no reason | `gg:await:owner-review` | Step 2, then step 3. |
 | any | any | Nothing waits for an answer. Tell the owner what the record and the labels say, and end. |
 
@@ -94,7 +96,8 @@ answer. When they say that it is their whole answer, skip step 2, do not post it
 ## 2. Merge main when it has moved
 
 Do this only at `owner-review`, before an answer is posted. A merge changes the branch, so an answer posted before it
-would be lost. A stopped Ticket is step 7's.
+would be lost. At `owner-fix`, merge nothing even when main has moved: a new review follows the answer anyway, and a
+merge would drop the request and use up one of the few the Flow allows. A stopped Ticket is step 7's.
 
 Find the Ticket's worktree, the one on a `ticket/<ticket>-` branch, and see whether main has moved:
 
@@ -109,9 +112,9 @@ git -C <worktree> rev-list --count HEAD..origin/main
 - **The count is 0:** main has not moved. Go to step 3.
 - **Otherwise:** show the owner the request first (step 3), and say that main has moved, so this request is dropped and
   a new review runs. Whether gg then asks again, publishes or holds the Ticket for a person, the Bounds on
-  `owner-review` and on QA's route into it in `.agents/gg/gg.json` decide; do not predict it from the Pending Instance's
-  visit number, which counts each re-ask after an unclear reply too. Keep what they answer to the dropped request, now
-  or while gg runs: step 3 carries it to the new one.
+  `owner-fix`, on `owner-review` and on QA's route into `owner-review` in `.agents/gg/gg.json` decide; do not
+  predict it from the Pending Instance's visit number, which counts each re-ask after an unclear reply too. Keep what
+  they answer to the dropped request, now or while gg runs: step 3 carries it to the new one.
 
 See first that the request still waits and that nobody has taken the Ticket or answered on GitHub, since
 `gg work approve` is not reached here:
@@ -157,11 +160,11 @@ gives one (step 3).
 ## 3. Show the request
 
 Show the owner, whole, what `gg run` or `gg work resume` printed when it left the Ticket waiting at the request: the
-Flow's comments to the owner since the last Decision (the questions at `owner-questions`, the decisions batch at
-`owner-review`, after any reason a reply did not fit), then the `gg work approve` line with the outcomes the
-request takes. Keep their ids, options and recommendations, and say what each answer does (the table in step 4). Leave
-out each folded part, from `<details>` to `</details>`, but say that it holds the evidence, and show it when the owner
-asks.
+Flow's comments to the owner since the last Decision (the questions at `owner-questions`, the fixes to choose and what
+else is open at `owner-fix`, the decisions batch at `owner-review`, after any reason a reply did not fit), then the
+`gg work approve` line with the outcomes the request takes. Keep their ids, options and recommendations, and say what
+each answer does (the table in step 4). Leave out each folded part, from `<details>` to `</details>`, but say that it
+holds the evidence, and show it when the owner asks.
 
 With no such printout in this session, run gg, which prints a waiting request again and writes nothing to GitHub:
 
@@ -171,14 +174,14 @@ node bin/gg.ts run <ticket>
 
 When it prints no `gg work approve` line, the Ticket no longer waits for an answer: go back to step 1.
 
-**At `owner-review`, carry the owner's earlier answers.** An item keeps its id and its words in every batch of the
-Ticket. When the owner answered an earlier batch in this session, an item the new batch shows under the same id, in the
-same words and with the same options keeps the latest answer they gave it. That holds when gg dropped that request
-without taking the answer, as after step 2's merge or when step 6 found it retired, and when gg took the answer. An
-`accept` of the whole batch answers each of its items. An item under a "Settled" heading takes no answer. Once gg has
-taken an answer back (step 5, "A changed mind") and been given no new one, carry no answer from before the request it
-asks next, at `owner-questions` either, not even the new one the owner had ready: show that request whole, and wait for
-their answer to it. Otherwise:
+**At `owner-fix` and `owner-review`, carry the owner's earlier answers.** Each of these requests is a batch, and an item
+keeps its id and its words in every batch of the Ticket. When the owner answered an earlier batch in this session, an
+item the new batch shows under the same id, in the same words and with the same options keeps the latest answer they
+gave it. That holds when gg dropped that request without taking the answer, as after step 2's merge or when step 6 found
+it retired, and when gg took the answer. An `accept` of the whole batch answers each of its items. An item under a
+"Settled" heading takes no answer. Once gg has taken an answer back (step 5, "A changed mind") and been given no new
+one, carry no answer from before the request it asks next, at `owner-questions` either, not even the new one the owner
+had ready: show that request whole, and wait for their answer to it. Otherwise:
 
 - **Some items have no answer yet:** show the request whole, say which items keep which answer, and ask only about the
   others.
@@ -197,11 +200,12 @@ PR as needed. None of that conversation is posted.
 | --- | --- | --- |
 | `owner-questions` | answers the questions; Clarify reads it, and may ask again | `gg:decide:owner-questions:answered` |
 | `owner-questions` | says the Ticket itself must be rewritten; gg ends it at needs-replan | `gg:decide:owner-questions:replan` |
+| `owner-fix` | answers the questions and choices, whatever it picks; the implementer builds it with the other fixes, and a new review runs | `gg:decide:owner-fix:apply` |
 | `owner-review` | asks for a change to the branch; the implementer applies it, and a new review runs | `gg:decide:owner-review:apply` |
 | `owner-review` | asks for no change to the branch; gg publishes it as it is | `gg:decide:owner-review:accept` |
 
-An answer carried from an earlier batch (step 3) and the answers to what is new are one answer: when any of them asks
-for a change to the branch, the label is `apply`.
+An answer carried from an earlier batch (step 3) and the answers to what is new are one answer: at `owner-review`, when
+any of them asks for a change to the branch, the label is `apply`.
 
 A follow-up issue is not a change to the branch: "accept, and file the second one" is `accept` with one issue.
 

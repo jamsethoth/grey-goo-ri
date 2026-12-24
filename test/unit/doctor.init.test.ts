@@ -260,6 +260,8 @@ const OWNER_GATE_LABELS = [
   'gg:await:owner-questions',
   'gg:decide:owner-questions:answered',
   'gg:decide:owner-questions:replan',
+  'gg:await:owner-fix',
+  'gg:decide:owner-fix:apply',
   'gg:await:owner-review',
   'gg:decide:owner-review:apply',
   'gg:decide:owner-review:accept',

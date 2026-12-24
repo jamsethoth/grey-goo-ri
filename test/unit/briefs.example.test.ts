@@ -109,6 +109,7 @@ test('both shipped Flows have a fix Brief, and the example a green one, that rea
     [
       '.agents/gg/apply.md',
       '.agents/gg/fix.md',
+      '.agents/gg/owner-apply.md',
       'test/fixtures/example/fix.md',
       'test/fixtures/example/green.md',
       '.agents/gg/implementer.md',
