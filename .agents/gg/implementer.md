@@ -36,6 +36,11 @@ The orchestrator drives test-driven development through Visits and makes every c
   create a probe file in the worktree: one you leave there lands in the commit. A script of your own,
   piped to `node -` or run with `node`, is denied. Run no heavy probe: one that adds load to the machine, or repeats a
   run three or more times.
+- When a question or choice for the owner depends on what git does, run git and say in its `evidence` what the run
+  showed. A test file run with `test-file` may start git, in a repository it makes in a temporary directory, where it
+  may also commit. To stage a name this machine's disk cannot hold, use
+  `git -c core.protectNTFS=false update-index -z --index-info`: without that setting, git on Windows leaves the name
+  out and still exits 0. If no test file can run it, say why.
 - Previous attempts and review findings, if given, are on this branch already: address every
   blocker/major finding, and each minor one the Brief says to fix, and say how in notes.
 

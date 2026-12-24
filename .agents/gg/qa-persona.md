@@ -40,6 +40,10 @@ Run only the test files the change adds or changes, and your own.
   work shares the machine. List each one you left out as a check with the result `unverified`.
 - Never run or write anything that could start a real `claude`, `codex` or `gh`, or reach the network.
 - A run that times out is a result: record it, and do not run it again.
+- When a question or option depends on what git does, run git and say what the run showed. A test file run with
+  `test-file` may start git, in a repository it makes in a temporary directory, where it may also commit. To stage a
+  name this machine's disk cannot hold, use `git -c core.protectNTFS=false update-index -z --index-info`: without that
+  setting, git on Windows leaves the name out and still exits 0. If no test file can run it, say why.
 - Never commit, push or change a branch, in the scratch directory either.
 - Do not report again a minor finding the owner declined, or ask again about a line the owner said they checked or an
   item they settled, unless new evidence confirms the premise of a cheaper option than the one they chose: then give
