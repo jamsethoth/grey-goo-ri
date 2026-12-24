@@ -13,18 +13,19 @@ When the owner asks something about the request, you post that the same way, and
 
 ## What you may write
 
-The owner's answer in this session is the approval: do not ask for a second one. It approves only what it says.
-A question about the request approves posting it.
+The owner's answer in this session is the approval: do not ask for a second one, except for a follow-up on an open
+ticket (step 4). It approves only what it says. A question about the request approves posting it.
 
 - **The answer:** one comment on the Ticket, in the owner's words, and one Decide Label, both through `gg work approve`.
   When the owner changes their mind, gg takes the label back (step 5, "A changed mind").
 - **Follow-up issues:** each one the answer approves, and no other.
+- **Follow-ups on an open ticket:** one comment for each that the owner said yes to, in the exact text they were shown.
 - **A merge of main:** pushed to the Ticket's branch, where step 2 or 7 says so. The owner approved this for every
   Ticket.
 - **A Resume Note:** the owner's words for a stopped Ticket's Agents, or the items their `accept` answered, given to gg
   in step 7; you post it nowhere.
 
-Write nothing else to GitHub: no edit of the Ticket's title or body (a changed body makes the request stale), no other
+Write nothing else to GitHub: no edit of any ticket's title or body (a changed body makes a request stale), no other
 label, no change to a PR, no merge of one. What gg writes when you run it is gg's own.
 
 **When it is not clear whether the owner has answered, or which label the answer means, ask, and post nothing until it
@@ -224,7 +225,8 @@ request already says, its folded parts among it, and say what each answer does.
 An answer carried from an earlier batch (step 3) and the answers to what is new are one answer: at `owner-review`, when
 any of them asks for a change to the branch, the label is `apply`.
 
-A follow-up issue is not a change to the branch: "accept, and file the second one" is `accept` with one issue.
+A follow-up, whether a new issue or a comment on an open ticket, is not a change to the branch: "accept, and file the
+second one" is `accept` with one follow-up.
 
 A message that both answers and asks is one reply, `asked`. gg keeps each answer in it that has no question on it, and
 asks the other items again, so the reply need not name every item, and the next one need not repeat what gg kept. Send
@@ -240,10 +242,28 @@ Ask before you post when:
 - the message asks something, but not clearly what about, or it may be meant for you and not about the request;
 - it asks nothing, and fits two labels, or none;
 - it asks nothing and leaves an open item out without saying so, or could mean two of an item's options;
-- it wants a follow-up issue, but not clearly which one or what it should say.
+- it wants a follow-up, but not clearly which one, what it should say or, after the search below, where it goes.
 
 Ask so that the reply stands alone on the Ticket: "Q2: A or B?", not "did you mean B?", since a bare "yes" tells the
 next Agent nothing.
+
+**Look for an open ticket before you file a new issue.** Do this for each follow-up the answer wants, before you post
+the answer. Search by words of the area it touches, not by a title, and read each ticket that may fit. When the owner
+named the ticket it goes on, skip the search and read that one:
+
+```
+gh issue list --state open --search "<words>"
+gh issue view <number> --json number,title,state,labels,body,comments
+```
+
+Take only an open ticket with no `gg:` label: gg reads the owner's comments on a Ticket that waits or was stopped as
+their words to it. When the owner named another, say why it cannot take the follow-up, and ask where it goes: on another
+open ticket, or in a new issue.
+
+When one fits, or the owner named one, show its number and title and the exact comment, which ends with
+`From #<ticket>`, and wait for the owner's yes, even when they named the ticket. One yes covers the comment and the
+answer, and it stands for the same comment when step 3 carries the answer. When none fits, or the owner says no, file
+the new issue their answer approves in step 5; when it approves none, ask where the follow-up goes.
 
 ## 5. Give the answer and run gg
 
@@ -306,15 +326,28 @@ Then run gg as in step 3, which asks again, before you give it any other answer.
 - **It says that another process holds the lock:** gg may be running and take the answer. Tell the owner, and stop no run
   they did not ask you to stop.
 
-Follow-up issues already filed for the old answer stay as they are: tell the owner which they are.
+Follow-up issues and comments already posted for the old answer stay as they are: tell the owner which they are.
 
-Then file each follow-up issue the answer approves, and only those; with none, skip this. First see that no issue has it
-already (`gh issue list --state all --search "<title>"`). The body gives the problem and the change as the request and
-the answer state them, adds nothing else, and ends with `Related: #<ticket>`:
+Then file each follow-up issue the answer approves, and only those, leaving out each that goes on an open ticket; with
+none, skip this. First see that no issue has it already (`gh issue list --state all --search "<title>"`). The body gives
+the problem and the change as the request and the answer state them, adds nothing else, and ends with
+`Related: #<ticket>`:
 
 ```
 gh issue create --title "<title>" --body-file <issue-file>
 ```
+
+Post each follow-up the owner said yes to on its open ticket; with none, skip this. First see that the ticket is still
+open, has no `gg:` label and does not have the comment already. When it is closed or has such a label, post nothing
+there, and ask the owner where the follow-up goes:
+
+```
+gh issue view <number> --json state,labels,comments
+gh issue comment <number> --body-file <comment-file>
+```
+
+Tell the owner to add the follow-up to that ticket's body before gg runs it: gg gives its Agents a ticket's body, never
+its comments.
 
 Then run gg:
 
@@ -322,7 +355,7 @@ Then run gg:
 node bin/gg.ts run <ticket>
 ```
 
-Delete the files you wrote, and give the owner the links to the comment and to each issue.
+Delete the files you wrote, and give the owner the links to the comment, to each issue and to each follow-up comment.
 
 ## 6. While gg runs, and after
 
