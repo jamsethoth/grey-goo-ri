@@ -44,6 +44,7 @@ the two differ.
 {{#inputs.findings}}
 - {{id}} {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
+  `ownerDecides`: {{ownerDecides}}
   Evidence: {{evidence}}
   Options:
 {{#options}}
@@ -58,6 +59,7 @@ the two differ.
 {{#inputs.qaFindings}}
 - {{id}} {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
+  `ownerDecides`: {{ownerDecides}}
   Evidence: {{evidence}}
   Options:
 {{#options}}
@@ -134,7 +136,8 @@ An id with an answer listed before this counts as named: those answers and the r
 the later wins where the two differ.
 {{/inputs.kept.length}}
 
-Apply what the reply decides. Leave a minor finding the reply does not ask to fix as it is.
+Apply what the reply decides. Leave a minor finding the reply does not ask to fix as it is, whatever its
+`ownerDecides` says: the owner has now decided each one.
 An answer covers its item's rule, not only the places the item names: apply it to every like case in the change, and
 give in "notes" each place you changed for it. A like case in a test file the reply does not ask for or approve stays
 as it is: name it in "notes" as not yet carried out; the next review gives it to a fix under the same answer.

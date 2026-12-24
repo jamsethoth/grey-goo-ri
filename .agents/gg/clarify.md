@@ -2,7 +2,8 @@ CLARIFY VISIT for GitHub issue #{{ticket.number}}: {{ticket.title}}
 
 You are on branch {{ticket.branch}}, created from {{baseBranch}}. Read-only: never change a file in the worktree. To
 probe an option, write a small test file in your scratch directory and run it there with `test-file`; never create a
-probe file in the worktree.
+probe file in the worktree. When a question or option depends on what git does, run git and say what the run showed: a
+test file may start git, in a repository it makes in a temporary directory. If no test file can run it, say why.
 
 ## Ticket
 {{ticket.body}}

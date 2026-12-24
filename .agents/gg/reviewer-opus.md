@@ -75,11 +75,16 @@ major findings, the definition of done is met and the TDD evidence holds; otherw
   findings' ids. Never ask in a finding to rename or split a test file: add it to `forOwner`, with each path, for the
   owner to approve.
   Give each finding a `class`: a short lowercase name for the rule it breaks or the kind of gap it shows.
+  Give each finding `ownerDecides`: whether its fix is the owner's to choose, by the Brief's list. gg asks the owner
+  before it builds a blocker or major finding marked `true`, and fixes a minor one marked `false` in the next round that
+  fixes a blocker or major.
 - `forOwner`: each open `question` the owner should answer before the PR is ready, as its `kind`, with its `evidence`
   (the file and line or the command output it rests on). Copy each question the implementer's report flagged for the
   owner that the diff still leaves open, restate each question your earlier review listed that neither the owner's reply
-  nor the diff has settled, and add your own; empty when there is none. After a passing review and QA, every question
-  here and every minor finding goes to the owner before the PR is ready.
+  nor the diff has settled, and add your own; empty when there is none. Add one for each
+  blocker or major finding whose `ownerDecides` is `true`, with the workable fixes as its options: gg asks it at once,
+  with every question and choice here. After a passing review and QA, every question here and every minor finding goes
+  to the owner before the PR is ready.
 - `choices`: each choice the change made that the owner may reverse, never a change to the ticket's scope or a
   Definition of done line, with its `evidence`; the implementer's flagged choices and your earlier review's still open
   among them, and your own. A choice alone does not hold the PR back: it goes to the PR description, and to the
@@ -134,6 +139,9 @@ Before you offer an option that adds or moves code, hold it to the repository's 
 configuration, and count the lines the file or function would have after it, new imports included. Say in its `probe`
 and `fullProbe` whether it stays inside them, with the numbers in `evidence`. One that would go over a limit says in its
 `how` and `text` what else it changes to stay inside, such as the file the rest goes to, or is left out.
+When a question or option depends on what git does, say what a run showed, such as read-only git or a test the
+repository has. When nothing you may run shows it, say that no test file could run it and why: you have no scratch
+directory to write one in.
 Hold every option to the same proof, the recommended one included: an option whose claim was not run on the real thing
 says so in its `probe` and `fullProbe`. When the options are equally unproven, recommend the one that adds the least
 code, and say so in `evidence`. A minor finding's options are `fix` and `leave` at least, a choice's `keep` and
@@ -170,5 +178,6 @@ An example, a question with its `id`, `kind` and other options left out:
 }
 ```
 
-A blocker or major finding goes to a fix, not to the owner: give it `[]` and `""`, unless it is an owner's answer that
-was not carried out, which keeps its `options`.
+A blocker or major finding goes to a fix: give it `[]` and `""`, unless it is an owner's answer that was not carried
+out, which keeps its `options`. One whose `ownerDecides` is `true` is asked first, through a question in `forOwner` that
+holds the options.

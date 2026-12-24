@@ -61,7 +61,10 @@ export function numbered(prefix: string, { findings = [], items = [], choices = 
       return { id, ...decision(id, list), ...item };
     });
   return {
-    findings: number('findings', findings),
+    findings: number(
+      'findings',
+      findings.map((finding) => ({ ownerDecides: false, ...finding })),
+    ),
     forOwner: number('forOwner', items),
     choices: number('choices', choices),
     settled,

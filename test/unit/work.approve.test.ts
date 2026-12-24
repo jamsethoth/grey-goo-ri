@@ -506,6 +506,21 @@ const CHECKED_ASKS: Record<
     missing: ['R3'],
     extra: 'R1 fix; R2 ten; R3 keep; R4 fix',
   },
+  'owner-fix': {
+    responses: {
+      [call('clarify', 1, 'clarify')]: { files: {}, response: clarifyResponse([]) },
+      ...repositoryFlow.buildPass(
+        reviewResponse('changes', {
+          findings: [{ ...minor('floats sum wrong'), severity: 'major', ownerDecides: true }],
+          items: [forOwner('question', 'which rounding?')],
+          choices: [choice('kept add in one file')],
+        }),
+      ),
+    },
+    partial: 'R2 A',
+    missing: ['R3'],
+    extra: 'R2 A; R3 keep; R4 fix',
+  },
 };
 
 // This repository's Flow, its first Run pending at `vertex`'s request.
@@ -532,7 +547,7 @@ test('at every ask that declares a reply check, approve refuses only a reply mis
   const asks = checkedAsks();
   assert.deepEqual(
     asks.map(({ vertex }) => vertex),
-    ['owner-questions', 'owner-review'],
+    ['owner-questions', 'owner-fix', 'owner-review'],
     'the asks are found from the Flow',
   );
   const problems: string[] = [];
@@ -597,9 +612,15 @@ test('at every ask, gg work withdraw takes back each outcome the ask declares', 
   const answers = declaredAnswers();
   assert.deepEqual(
     answers.map(({ vertex, decision }) => `${vertex} ${decision}`),
-    ['answered', 'asked', 'replan']
-      .map((decision) => `owner-questions ${decision}`)
-      .concat(['apply', 'asked', 'accept'].map((decision) => `owner-review ${decision}`)),
+    [
+      'owner-questions answered',
+      'owner-questions asked',
+      'owner-questions replan',
+      'owner-fix apply',
+      'owner-review apply',
+      'owner-review asked',
+      'owner-review accept',
+    ],
     'the answers are found from the Flow',
   );
   const problems: string[] = [];

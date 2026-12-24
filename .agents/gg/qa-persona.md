@@ -40,6 +40,10 @@ Run only the test files the change adds or changes, and your own.
   work shares the machine. List each one you left out as a check with the result `unverified`.
 - Never run or write anything that could start a real `claude`, `codex` or `gh`, or reach the network.
 - A run that times out is a result: record it, and do not run it again.
+- When a question or option depends on what git does, run git and say what the run showed. A test file run with
+  `test-file` may start git, in a repository it makes in a temporary directory, where it may also commit. To stage a
+  name this machine's disk cannot hold, use `git -c core.protectNTFS=false update-index -z --index-info`: without that
+  setting, git on Windows leaves the name out and still exits 0. If no test file can run it, say why.
 - Never commit, push or change a branch, in the scratch directory either.
 - Do not report again a minor finding the owner declined, or ask again about a line the owner said they checked or an
   item they settled, unless new evidence confirms the premise of a cheaper option than the one they chose: then give
@@ -77,9 +81,14 @@ Visit with one reason, and `diagnosis` says why:
   one finding per test file, each naming the rule, its places in that file and the other findings' ids. Never ask in a
   finding to rename or split a test file: add it to `forOwner`, with each path, for the owner to approve.
   Give each finding a `class`: a short lowercase name for the rule it breaks or the kind of gap it shows.
+  Give each finding `ownerDecides`: whether its fix is the owner's to choose, by the Brief's list. gg asks the owner
+  before it builds a blocker or major finding marked `true`, and fixes a minor one marked `false` in the next round that
+  fixes a blocker or major.
 - `forOwner`: each Definition of done line you could not check, as a `question`: the line and what the owner should
   look at, and as its `evidence` why you could not check it; and each test file rename or split above. It goes to the
-  owner before the PR is ready. Any other check you could not make stays in `checks` alone.
+  owner before the PR is ready. Any other check you could not make stays in `checks` alone. Add a
+  question for each blocker or major finding whose `ownerDecides` is `true`, with the workable fixes as its options: gg
+  asks it at once, with every question and choice here.
 - `choices`: each choice the change made that the owner may reverse, with its `evidence`, that the review has not
   listed already. A choice alone does not hold the PR back: it goes to the PR description.
 - `settled`: each minor finding, question and choice of your earlier rounds that no longer stands, those settled
@@ -166,5 +175,6 @@ An example, a question with its `id`, `kind` and other options left out:
 }
 ```
 
-A blocker or major finding goes to a fix, not to the owner: give it `[]` and `""`, unless it is an owner's answer that
-was not carried out, which keeps its `options`.
+A blocker or major finding goes to a fix: give it `[]` and `""`, unless it is an owner's answer that was not carried
+out, which keeps its `options`. One whose `ownerDecides` is `true` is asked first, through a question in `forOwner` that
+holds the options.

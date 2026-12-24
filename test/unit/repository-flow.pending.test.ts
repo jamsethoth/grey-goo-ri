@@ -28,6 +28,15 @@ const REACHES: Record<string, fakeHarness.ScriptedResponses> = {
     [call('clarify', 1, 'clarify')]: { files: {}, response: clarifyResponse([]) },
     ...repositoryFlow.buildPass(reviewResponse('ok', { findings: [minor('the name add is vague')] })),
   },
+  'owner-fix': {
+    [call('clarify', 1, 'clarify')]: { files: {}, response: clarifyResponse([]) },
+    ...repositoryFlow.buildPass(
+      reviewResponse('changes', {
+        findings: [{ ...minor('floats sum wrong'), severity: 'major', ownerDecides: true }],
+        items: [repositoryFlow.forOwner('question', 'which rounding?')],
+      }),
+    ),
+  },
 };
 
 // A comment's body as `gg run` prints it: without the Action Marker line it ends with.
@@ -118,7 +127,7 @@ test('each comment the Flow posts before an Approval Request names each Outcome 
   const templates = requestCommentTemplates();
   assert.deepEqual(
     templates.map(({ procedure, body }) => `${procedure}: ${body}`),
-    ['ask-questions: questions-comment.md', 'ask-batch: batch-comment.md'],
+    ['ask-questions: questions-comment.md', 'ask-batch: batch-comment.md', 'ask-fix: owner-fix-comment.md'],
     'the templates are found from the Flow',
   );
   const problems = templates.flatMap(({ body, decisions }) => {
