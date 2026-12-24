@@ -57,6 +57,14 @@ for (const [what, unnamedIn, code] of MALFORMED) {
   });
 }
 
+test('a problem in an unnamedIn names it, since the condition has a list of its own', () => {
+  const source = exampleSource.config();
+  const gate = { id: 'review-pass', do: 'check', kind: 'response', ...conditionWith({ ...NAMED, list: 'missing' }) };
+  exampleSource.putAt(source.procedures.review.actions, ['1'], gate);
+  const [problem] = exampleSource.check(source, schemasWith()).errors;
+  assert.ok(problem!.message.includes('unnamedIn'), problem!.message);
+});
+
 const UNTYPED: [string, ReturnType<typeof schemasWith>, string][] = [
   ['counted items with no id', schemasWith({ text: procedures.STRING }), 'unknown-item-field'],
   ['counted items whose id is an integer', schemasWith({ id: INTEGER }), 'not-a-string'],
