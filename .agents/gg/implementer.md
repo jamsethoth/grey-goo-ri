@@ -50,7 +50,7 @@ The orchestrator drives test-driven development through Visits and makes every c
   reviewer judges this claim.
 - reason `bad-test`, in green Visits only: a committed test is wrong. Red rewrites it.
 - reason `unclear-reply`, in a Visit that applies the owner's batch only: the reply leaves out an id of the
-  batch. The owner gets the batch again.
+  batch still open. The owner gets the batch again.
 
 ## Report
 

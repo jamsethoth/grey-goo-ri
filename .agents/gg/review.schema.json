@@ -156,8 +156,33 @@
         "additionalProperties": false
       }
     },
+    "kept": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "answer": { "type": "string" },
+          "added": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "text": { "type": "string" }
+              },
+              "required": ["id", "text"],
+              "additionalProperties": false
+            }
+          },
+          "found": { "type": "string" }
+        },
+        "required": ["id", "answer", "added", "found"],
+        "additionalProperties": false
+      }
+    },
     "diagnosis": { "type": "string" }
   },
-  "required": ["claim", "reason", "summary", "definitionOfDoneMet", "redGreenEvidenceOk", "needsTest", "findings", "diagnosis", "forOwner", "choices", "settled"],
+  "required": ["claim", "reason", "summary", "definitionOfDoneMet", "redGreenEvidenceOk", "needsTest", "findings", "diagnosis", "forOwner", "choices", "settled", "kept"],
   "additionalProperties": false
 }

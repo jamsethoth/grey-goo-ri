@@ -144,6 +144,20 @@ review or QA round is made, so it covers no item you raise now:
 ```
 {{inputs.reply.reply}}
 ```
+{{#inputs.kept.length}}
+
+They asked gg about some items first. For each item that touched, what they had answered by then (`""` for one still
+open), what gg found and the options gg added to it. These answers are part of the reply, and the later wins where the
+two differ:
+{{/inputs.kept.length}}
+{{#inputs.kept}}
+- {{id}} (owner: "{{answer}}")
+  gg found: {{found}}
+  Options added:
+{{#added}}
+  - {{id}}: {{text}}
+{{/added}}
+{{/inputs.kept}}
 
 A test file the step that applied this reply changed that the reply does not ask for or approve is a major finding; a
 minor's test file counts only when the reply asks to fix that minor, and a line of the reply declining a change wins.

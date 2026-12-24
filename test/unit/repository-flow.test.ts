@@ -169,11 +169,12 @@ test('an accepted batch publishes with no further review', async (t) => {
 });
 
 // Q4 A: the bound only stops a Clarify that keeps asking; the owner is not meant to reach it.
-test('a Clarify that asks an eleventh round ends at needs-human after ten answered rounds', async (t) => {
+// The Bound counts answers, apart from the owner's own questions (#771 Q3 A), so the eleventh answer is what it stops.
+test('a Clarify that asks an eleventh round ends at needs-human once the owner answers it', async (t) => {
   const fixture = await repositoryFlow.repositoryFixture(t, repositoryFlow.clarifyKeepsAsking(11));
-  const { result } = await repositoryFlow.runAnswering(fixture, repositoryFlow.answersToRounds(10));
+  const { result } = await repositoryFlow.runAnswering(fixture, repositoryFlow.answersToRounds(11));
   assert.equal(result.outcome, 'needs-human', JSON.stringify(result));
-  assert.equal(exampleRun.visited(fixture).filter((vertex) => vertex === 'owner-questions').length, 10);
+  assert.equal(exampleRun.visited(fixture).filter((vertex) => vertex === 'clarify').length, 11);
 });
 
 // The most Attempts one Visit of `procedure` takes to end with `outcome`, with no Harness retry: one an Action, after
@@ -194,6 +195,13 @@ function attemptsOf(procedure: repositoryFlow.RepositoryProcedure, outcome: stri
   return max * pass + (ended ? pass : procedure.actions.length);
 }
 
+// The Vertices a route value enters: a target, a Bound's `to` and its `exhausted`; an end enters none.
+const entered = (value: unknown): string[] => {
+  if (typeof value === 'string') return [value];
+  if (!value || typeof value !== 'object') return [];
+  return ['to', 'exhausted'].flatMap((key) => entered((value as Record<string, unknown>)[key]));
+};
+
 // The most Attempts the Bounds of `config`'s Flow allow a Ticket, each Edge taken as a Run takes it (lib/bounds.ts).
 function longestPath(config: golden.GoldenConfig) {
   type Counts = Record<string, number>;
@@ -201,23 +209,49 @@ function longestPath(config: golden.GoldenConfig) {
   const procedures = config.procedures as Record<string, repositoryFlow.RepositoryProcedure>;
   const { entry, routes, vertices } = flow.ticket;
   const known = new Map<string, number>();
+  // Each Vertex with every Vertex a walk from it may still enter, whatever the Bounds; a Set's loop also visits what it
+  // adds. A Bound of any other Vertex is behind the walk for good, so its count cannot change what is left.
+  const ahead = new Map(
+    [...vertices.keys()].map((name) => {
+      const reached = new Set([name]);
+      for (const current of reached) {
+        const { route, exhausted } = vertices.get(current) ?? {};
+        for (const target of [...Object.values({ ...routes, ...route }), exhausted].flatMap(entered))
+          reached.add(target);
+      }
+      return [name, reached] as const;
+    }),
+  );
+  // Whether `next` leads only back to `name` or to an end, as a step that answers the owner's question does. A longest
+  // path loses nothing by spending a bounded Edge to it first, and its count then multiplies no other state.
+  const detours = (name: string, next: string) => {
+    const { max, route } = vertices.get(next) ?? {};
+    const targets = Object.values({ ...routes, ...route }) as (string | object)[];
+    return !max && targets.every((target) => (typeof target === 'string' ? target === name : 'end' in target));
+  };
   // The most Attempts from entering `name` on, after the bounded Visits and Edges counted so far. It ends, since every
   // loop gg admits passes a Bound.
   const from = (name: string, visits: Counts, traversals: Counts): number => {
     const vertex = vertices.get(name);
     if (!vertex) return 0;
-    const state = JSON.stringify([name, Object.entries(visits).sort(), Object.entries(traversals).sort()]);
+    const counts = [visits, traversals].map((bound) =>
+      Object.entries(bound)
+        .filter(([key]) => ahead.get(name)!.has(key.split('->')[0]!))
+        .sort(),
+    );
+    const state = JSON.stringify([name, counts]);
     const seen = known.get(state);
     if (seen !== undefined) return seen;
     const entered = vertex.max ? { ...visits, [name]: (visits[name] ?? 0) + 1 } : visits;
-    const ways = vertex.outcomes.map((outcome) => {
-      const record = {
-        configurationSnapshot: { vertex: name, outcomes: vertex.outcomes, route: vertex.route, routes },
-        visits: new Map(Object.entries(entered)),
-        traversals: new Map(Object.entries(traversals)),
-      };
-      const counted = { record, flow } as unknown as Parameters<typeof bounds.edge>[0];
-      const { next, key, count } = bounds.edge(counted, outcome);
+    const record = {
+      configurationSnapshot: { vertex: name, outcomes: vertex.outcomes, route: vertex.route, routes },
+      visits: new Map(Object.entries(entered)),
+      traversals: new Map(Object.entries(traversals)),
+    };
+    const counted = { record, flow } as unknown as Parameters<typeof bounds.edge>[0];
+    const edges = vertex.outcomes.map((outcome) => ({ outcome, ...bounds.edge(counted, outcome) }));
+    const detour = edges.find(({ next, withinBound }) => withinBound && detours(name, next));
+    const ways = (detour ? [detour] : edges).map(({ outcome, next, key, count }) => {
       const taken = key ? { ...traversals, [key]: count! } : traversals;
       return attemptsOf(procedures[vertex.procedure]!, outcome) + from(next, entered, taken);
     });
@@ -379,21 +413,18 @@ test("each field a repository Agent's schemas hold is asked for by its Persona, 
   }
 });
 
-// The Vertices a route value enters: a target, a Bound's `to` and its `exhausted`; an end enters none.
-const entered = (value: unknown): string[] => {
-  if (typeof value === 'string') return [value];
-  if (!value || typeof value !== 'object') return [];
-  return ['to', 'exhausted'].flatMap((key) => entered((value as Record<string, unknown>)[key]));
-};
-
 // An item a response gives as settled takes no answer, so a reply is not read beside it (#722).
 const asksOwner = (path: string) => !path.endsWith('.response.settled');
+// The step that answers the owner's question copies the items; a reader needs only its `kept` (#771 Q6 A, Q7 A).
+const neededOf = (shown: string[]) =>
+  [...new Set(shown.map((path) => path.replace(/^answer-owner[.].*/, 'answer-owner.answer.response.kept')))].sort();
 
 // Each Vertex that reads an owner's decision also reads what that Approval Request showed the owner, so a reply such
 // as "apply the second" reaches its Agent beside the items it answers (#613). gg pairs the two only on a Vertex entered
 // before what the gate showed runs again (D4 A): one every route into which comes from the gate or such a Vertex, or
 // the first producer of what it showed on a route from the gate, reading its own earlier output. A producer behind that
-// one, as QA is behind the review, reads what the step that applied the reply settled instead (#616 D2 A).
+// one, as QA is behind the review, reads what the step that applied the reply settled instead (#616 D2 A). A batch that
+// stops for a finding or question lists the choices made too (#699 Q2 A).
 test('an owner decision is read only where it pairs with what its Approval Request showed, beside that', () => {
   const vertices = repositoryFlow.source().flows.default!.ticket.vertices;
   const sources = (vertex: repositoryFlow.RepositoryVertex | undefined) =>
@@ -433,20 +464,21 @@ test('an owner decision is read only where it pairs with what its Approval Reque
   });
   assert.ok(gates.includes('owner-review.ask.decision'), `the batch decision is read: ${JSON.stringify(gates)}`);
   assert.deepEqual(misread, []);
-  // #699 Q2 A: a batch that stops for a finding or question lists the choices made too.
-  assert.deepEqual(sources(vertices['owner-review']).sort(), [
+  assert.deepEqual(neededOf(sources(vertices['owner-review'])), [
+    'answer-owner.answer.response.kept',
     'qa.qa.response.choices',
     'qa.qa.response.findings',
     'qa.qa.response.forOwner',
     'reviewer.review.response.choices',
     'reviewer.review.response.findings',
     'reviewer.review.response.forOwner',
+    'reviewer.review.response.kept',
   ]);
   const unread = readers.flatMap(([name, vertex]) => {
     const read = sources(vertex);
     const gates = sources(vertex).filter((path) => path.endsWith('.ask.decision'));
     return gates.flatMap((gate) =>
-      sources(vertices[gate.split('.')[0]!])
+      neededOf(sources(vertices[gate.split('.')[0]!]))
         .filter((shown) => !read.some((path) => shown === path || shown.startsWith(`${path}.`)))
         .map((shown) => `${name} does not read ${shown}`),
     );
@@ -732,6 +764,7 @@ test('every Agent is told never to run ci, and each that writes to run test-chan
     { name: 'reviewer-opus', neverCi: true, gateBeforeQa: true },
     { name: 'senior', ...writes },
     { name: 'clarifier', neverCi: true, gateBeforeQa: true },
+    { name: 'answerer', neverCi: true, gateBeforeQa: true },
     { name: 'qa', neverCi: true, gateBeforeQa: true },
   ]);
 });

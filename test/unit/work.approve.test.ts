@@ -559,7 +559,8 @@ test('at every ask that declares a reply check, approve refuses only a reply mis
   assert.deepEqual(problems, []);
 });
 
-// #710 DoD 3: an outcome the check does not cover, in this Flow `replan` and `accept`, posts a reply naming no id.
+// #710 DoD 3: an outcome the check does not cover, in this Flow `asked`, `replan` and `accept`, posts a reply
+// naming no id.
 test('at every ask that declares a reply check, an outcome it does not cover posts without the check', async (t) => {
   const uncovered = checkedAsks().flatMap(({ vertex, decisions, outcomes }) =>
     decisions.filter((decision) => !outcomes.includes(decision)).map((decision) => ({ vertex, decision })),
@@ -567,7 +568,9 @@ test('at every ask that declares a reply check, an outcome it does not cover pos
   assert.deepEqual(
     uncovered,
     [
+      { vertex: 'owner-questions', decision: 'asked' },
       { vertex: 'owner-questions', decision: 'replan' },
+      { vertex: 'owner-review', decision: 'asked' },
       { vertex: 'owner-review', decision: 'accept' },
     ],
     'the outcomes are found from the Flow',
@@ -594,7 +597,9 @@ test('at every ask, gg work withdraw takes back each outcome the ask declares', 
   const answers = declaredAnswers();
   assert.deepEqual(
     answers.map(({ vertex, decision }) => `${vertex} ${decision}`),
-    ['owner-questions answered', 'owner-questions replan', 'owner-review apply', 'owner-review accept'],
+    ['answered', 'asked', 'replan']
+      .map((decision) => `owner-questions ${decision}`)
+      .concat(['apply', 'asked', 'accept'].map((decision) => `owner-review ${decision}`)),
     'the answers are found from the Flow',
   );
   const problems: string[] = [];

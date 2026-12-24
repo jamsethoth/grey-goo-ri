@@ -173,7 +173,8 @@ test("QA's Brief lists the review's findings, questions and choices by id, to le
 });
 
 // #717: what an Agent that fills a list of the batch answers in and is told, found from gg.json: each list the Reply
-// line renders is an input of the Vertex that posts it, read from the response of another Vertex's agent Action.
+// line renders is an input of the Vertex that posts it, read from the responses of other Vertices' agent Actions: the
+// review's or QA's, and the one that answers the owner's question (#771).
 function batchSources() {
   const written = repositoryFlow.source();
   const { vertices } = written.flows.default!.ticket;
@@ -181,15 +182,16 @@ function batchSources() {
   const ask = Object.values(vertices).find(({ procedure }) =>
     written.procedures[procedure!]!.actions.some((action) => action.body === 'batch-comment.md'),
   )!;
-  return replyLists().map((rendered) => {
-    const path = ask.inputs![rendered.replace('inputs.', '')]!.from as string;
-    const [producer, actionId, , list] = path.split('.') as [string, string, string, string];
-    const { use, procedure } = vertices[producer]!;
-    const action = written.procedures[procedure!]!.actions.find(({ id }) => id === actionId)!;
-    const names = [use!, ...(agents[use!]!.fallback ?? []).map((entry) => entry.use)];
-    const prompts = [action.brief as string, ...names.map((name) => agents[name]!.persona)];
-    return { rendered, list, schema: action.schema!, prompts };
-  });
+  return replyLists().flatMap((rendered) =>
+    [ask.inputs![rendered.replace('inputs.', '')]!.from].flat().map((path) => {
+      const [producer, actionId, , list] = path.split('.') as [string, string, string, string];
+      const { use, procedure } = vertices[producer]!;
+      const action = written.procedures[procedure!]!.actions.find(({ id }) => id === actionId)!;
+      const names = [use!, ...(agents[use!]!.fallback ?? []).map((entry) => entry.use)];
+      const prompts = [action.brief as string, ...names.map((name) => agents[name]!.persona)];
+      return { rendered, list, schema: action.schema!, prompts };
+    }),
+  );
 }
 
 // #717 Done when (1): a field the schema does not require is one an Agent may leave out of the owner's table.
@@ -349,8 +351,9 @@ test('a passing review with minors after three applied batches publishes without
   ]);
 });
 
-// #699 D1 A: the batch Bound (3, then publish, #613 Q3 A) sits on QA's route into owner-review, and owner-review's own
-// Bound is the ask Bound, so an unclear reply to the last batch is asked again, and a spent ask holds for a person.
+// #699 D1 A: the batch Bound (3, then publish, #613 Q3 A) sits on QA's route into owner-review, and the ask Bound on
+// the route back from an unclear reply (3, #771 Q3 A), so an unclear reply to the last batch is asked again, and a
+// spent ask holds for a person.
 async function runUnclearThirdBatch(t: Parameters<typeof repositoryFlow.repositoryFixture>[0], replies: string[]) {
   const fixture = await repositoryFlow.repositoryFixture(t, {
     [call('clarify', 1, 'clarify')]: { files: {}, response: clarifyResponse([]) },
@@ -359,12 +362,19 @@ async function runUnclearThirdBatch(t: Parameters<typeof repositoryFlow.reposito
     ...minorReview(2, 'R2', 'second minor'),
     ...applies(2),
     ...minorReview(3, 'R3', 'third minor'),
-    [call('apply-decisions', 3, 'fix')]: { files: {}, response: unclearReply('The reply leaves out R3.') },
-    ...(replies.at(-1) === 'R3 fix'
-      ? applies(4)
-      : {
-          [call('apply-decisions', 4, 'fix')]: { files: {}, response: unclearReply('The reply still leaves out R3.') },
-        }),
+    ...Object.assign(
+      {},
+      ...replies.map((reply, index) =>
+        reply === 'R3 fix'
+          ? applies(index + 3)
+          : {
+              [call('apply-decisions', index + 3, 'fix')]: {
+                files: {},
+                response: unclearReply('The reply leaves out R3.'),
+              },
+            },
+      ),
+    ),
     [call('reviewer', 4, 'review')]: { files: {}, response: reviewResponse('ok') },
   });
   const { result } = await repositoryFlow.runAnswering(fixture, [
@@ -389,8 +399,8 @@ test('an unclear reply to the third batch is asked again and the clear one appli
   ]);
 });
 
-test('a second unclear reply to the third batch holds the Ticket for a person', async (t) => {
-  const { result, tail } = await runUnclearThirdBatch(t, ['R9 fix', 'R9 fix']);
+test('a fourth unclear reply to the third batch holds the Ticket for a person', async (t) => {
+  const { result, tail } = await runUnclearThirdBatch(t, ['R9 fix', 'R9 fix', 'R9 fix', 'R9 fix']);
   assert.equal(result.outcome, 'needs-human', JSON.stringify(result));
   assert.deepEqual(tail.slice(-4), ['owner-review', 'apply-decisions', 'reply-unclear', 'needs-human']);
 });

@@ -1,0 +1,320 @@
+{
+  "type": "object",
+  "properties": {
+    "claim": { "type": "string", "enum": ["ok", "blocked"] },
+    "reason": { "type": "string", "enum": ["none", "misscoped", "needs-input", "environment"] },
+    "summary": { "type": "string" },
+    "replies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "item": { "type": "string" },
+          "question": { "type": "string" },
+          "answer": { "type": "string" },
+          "sources": { "type": "string" }
+        },
+        "required": ["item", "question", "answer", "sources"],
+        "additionalProperties": false
+      }
+    },
+    "kept": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "answer": { "type": "string" },
+          "added": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "text": { "type": "string" }
+              },
+              "required": ["id", "text"],
+              "additionalProperties": false
+            }
+          },
+          "found": { "type": "string" }
+        },
+        "required": ["id", "answer", "added", "found"],
+        "additionalProperties": false
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "class": { "type": "string" },
+          "severity": { "type": "string", "enum": ["blocker", "major", "minor"] },
+          "file": { "type": "string" },
+          "issue": { "type": "string" },
+          "fix": { "type": "string" },
+          "testFile": { "type": "string" },
+          "whatGoesWrong": { "type": "string" },
+          "whenItHappens": { "type": "string" },
+          "whyItMatters": { "type": "string" },
+          "howWeKnow": { "type": "string" },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "name": { "type": "string" },
+                "how": { "type": "string" },
+                "why": { "type": "string" },
+                "benefit": { "type": "string" },
+                "cost": { "type": "string" },
+                "probe": { "type": "string" },
+                "text": { "type": "string" },
+                "fullWhy": { "type": "string" },
+                "fullBenefit": { "type": "string" },
+                "fullCost": { "type": "string" },
+                "fullProbe": { "type": "string" }
+              },
+              "required": ["id", "name", "how", "why", "benefit", "cost", "probe",
+                "text", "fullWhy", "fullBenefit", "fullCost", "fullProbe"],
+              "additionalProperties": false
+            }
+          },
+          "recommendation": { "type": "string" },
+          "caseAgainst": { "type": "string" },
+          "evidence": { "type": "string" }
+        },
+        "required": ["id", "class", "severity", "file", "issue", "fix", "testFile", "whatGoesWrong", "whenItHappens", "whyItMatters",
+          "howWeKnow", "options", "recommendation", "caseAgainst", "evidence"],
+        "additionalProperties": false
+      }
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "kind": { "type": "string", "enum": ["question"] },
+          "text": { "type": "string" },
+          "whatGoesWrong": { "type": "string" },
+          "whenItHappens": { "type": "string" },
+          "whyItMatters": { "type": "string" },
+          "howWeKnow": { "type": "string" },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "name": { "type": "string" },
+                "how": { "type": "string" },
+                "why": { "type": "string" },
+                "benefit": { "type": "string" },
+                "cost": { "type": "string" },
+                "probe": { "type": "string" },
+                "text": { "type": "string" },
+                "fullWhy": { "type": "string" },
+                "fullBenefit": { "type": "string" },
+                "fullCost": { "type": "string" },
+                "fullProbe": { "type": "string" }
+              },
+              "required": ["id", "name", "how", "why", "benefit", "cost", "probe",
+                "text", "fullWhy", "fullBenefit", "fullCost", "fullProbe"],
+              "additionalProperties": false
+            }
+          },
+          "recommendation": { "type": "string" },
+          "caseAgainst": { "type": "string" },
+          "evidence": { "type": "string" }
+        },
+        "required": ["id", "kind", "text", "whatGoesWrong", "whenItHappens", "whyItMatters", "howWeKnow",
+          "options", "recommendation", "caseAgainst", "evidence"],
+        "additionalProperties": false
+      }
+    },
+    "choices": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "text": { "type": "string" },
+          "whatGoesWrong": { "type": "string" },
+          "whenItHappens": { "type": "string" },
+          "whyItMatters": { "type": "string" },
+          "howWeKnow": { "type": "string" },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "name": { "type": "string" },
+                "how": { "type": "string" },
+                "why": { "type": "string" },
+                "benefit": { "type": "string" },
+                "cost": { "type": "string" },
+                "probe": { "type": "string" },
+                "text": { "type": "string" },
+                "fullWhy": { "type": "string" },
+                "fullBenefit": { "type": "string" },
+                "fullCost": { "type": "string" },
+                "fullProbe": { "type": "string" }
+              },
+              "required": ["id", "name", "how", "why", "benefit", "cost", "probe",
+                "text", "fullWhy", "fullBenefit", "fullCost", "fullProbe"],
+              "additionalProperties": false
+            }
+          },
+          "recommendation": { "type": "string" },
+          "caseAgainst": { "type": "string" },
+          "evidence": { "type": "string" }
+        },
+        "required": ["id", "text", "whatGoesWrong", "whenItHappens", "whyItMatters", "howWeKnow",
+          "options", "recommendation", "caseAgainst", "evidence"],
+        "additionalProperties": false
+      }
+    },
+    "qaFindings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "class": { "type": "string" },
+          "severity": { "type": "string", "enum": ["blocker", "major", "minor"] },
+          "file": { "type": "string" },
+          "issue": { "type": "string" },
+          "fix": { "type": "string" },
+          "testFile": { "type": "string" },
+          "whatGoesWrong": { "type": "string" },
+          "whenItHappens": { "type": "string" },
+          "whyItMatters": { "type": "string" },
+          "howWeKnow": { "type": "string" },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "name": { "type": "string" },
+                "how": { "type": "string" },
+                "why": { "type": "string" },
+                "benefit": { "type": "string" },
+                "cost": { "type": "string" },
+                "probe": { "type": "string" },
+                "text": { "type": "string" },
+                "fullWhy": { "type": "string" },
+                "fullBenefit": { "type": "string" },
+                "fullCost": { "type": "string" },
+                "fullProbe": { "type": "string" }
+              },
+              "required": ["id", "name", "how", "why", "benefit", "cost", "probe",
+                "text", "fullWhy", "fullBenefit", "fullCost", "fullProbe"],
+              "additionalProperties": false
+            }
+          },
+          "recommendation": { "type": "string" },
+          "caseAgainst": { "type": "string" },
+          "evidence": { "type": "string" }
+        },
+        "required": ["id", "class", "severity", "file", "issue", "fix", "testFile", "whatGoesWrong", "whenItHappens", "whyItMatters",
+          "howWeKnow", "options", "recommendation", "caseAgainst", "evidence"],
+        "additionalProperties": false
+      }
+    },
+    "qaItems": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "kind": { "type": "string", "enum": ["question"] },
+          "text": { "type": "string" },
+          "whatGoesWrong": { "type": "string" },
+          "whenItHappens": { "type": "string" },
+          "whyItMatters": { "type": "string" },
+          "howWeKnow": { "type": "string" },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "name": { "type": "string" },
+                "how": { "type": "string" },
+                "why": { "type": "string" },
+                "benefit": { "type": "string" },
+                "cost": { "type": "string" },
+                "probe": { "type": "string" },
+                "text": { "type": "string" },
+                "fullWhy": { "type": "string" },
+                "fullBenefit": { "type": "string" },
+                "fullCost": { "type": "string" },
+                "fullProbe": { "type": "string" }
+              },
+              "required": ["id", "name", "how", "why", "benefit", "cost", "probe",
+                "text", "fullWhy", "fullBenefit", "fullCost", "fullProbe"],
+              "additionalProperties": false
+            }
+          },
+          "recommendation": { "type": "string" },
+          "caseAgainst": { "type": "string" },
+          "evidence": { "type": "string" }
+        },
+        "required": ["id", "kind", "text", "whatGoesWrong", "whenItHappens", "whyItMatters", "howWeKnow",
+          "options", "recommendation", "caseAgainst", "evidence"],
+        "additionalProperties": false
+      }
+    },
+    "qaChoices": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "text": { "type": "string" },
+          "whatGoesWrong": { "type": "string" },
+          "whenItHappens": { "type": "string" },
+          "whyItMatters": { "type": "string" },
+          "howWeKnow": { "type": "string" },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "name": { "type": "string" },
+                "how": { "type": "string" },
+                "why": { "type": "string" },
+                "benefit": { "type": "string" },
+                "cost": { "type": "string" },
+                "probe": { "type": "string" },
+                "text": { "type": "string" },
+                "fullWhy": { "type": "string" },
+                "fullBenefit": { "type": "string" },
+                "fullCost": { "type": "string" },
+                "fullProbe": { "type": "string" }
+              },
+              "required": ["id", "name", "how", "why", "benefit", "cost", "probe",
+                "text", "fullWhy", "fullBenefit", "fullCost", "fullProbe"],
+              "additionalProperties": false
+            }
+          },
+          "recommendation": { "type": "string" },
+          "caseAgainst": { "type": "string" },
+          "evidence": { "type": "string" }
+        },
+        "required": ["id", "text", "whatGoesWrong", "whenItHappens", "whyItMatters", "howWeKnow",
+          "options", "recommendation", "caseAgainst", "evidence"],
+        "additionalProperties": false
+      }
+    },
+    "diagnosis": { "type": "string" }
+  },
+  "required": ["claim", "reason", "summary", "replies", "kept", "findings", "items", "choices", "qaFindings", "qaItems", "qaChoices", "diagnosis"],
+  "additionalProperties": false
+}

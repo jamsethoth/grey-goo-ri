@@ -24,7 +24,8 @@
       ] },
     "reviewer-opus": { "persona": "reviewer-opus.md", "access": "read-only", "harness": "claude", "model": "opus", "effort": "high" },
     "senior": { "persona": "implementer.md", "access": "workspace-write", "harness": "claude" },
-    "clarifier": { "persona": "clarifier.md", "access": "read-only", "harness": "claude" },
+    "clarifier": { "persona": "clarifier.md", "access": "read-only", "harness": "claude", "network": true },
+    "answerer": { "persona": "answerer.md", "access": "read-only", "harness": "claude", "network": true },
     "qa": { "persona": "qa-persona.md", "access": "read-only", "harness": "claude" }
   },
   "procedures": {
@@ -41,7 +42,7 @@
         { "id": "at-most-five", "do": "check", "kind": "response", "count": "questions", "where": {}, "<=": 5 }
       ],
       "recover": { "max": 1, "brief": "recover.md" },
-      "passed": [],
+      "passed": [{ "when": { "response.replies.length": { ">=": 1 } }, "outcome": "questions" }],
       "failed": [],
       "stopped": [
         { "when": { "response.reason": "misscoped" }, "outcome": "misscoped" }
@@ -53,7 +54,7 @@
         {
           "id": "ask",
           "do": "await-approval",
-          "decisions": ["answered", "replan"],
+          "decisions": ["answered", "asked", "replan"],
           "reply": { "ids": ["inputs.questions.questions"], "outcomes": ["answered"] }
         }
       ]
@@ -64,7 +65,7 @@
         {
           "id": "ask",
           "do": "await-approval",
-          "decisions": ["apply", "accept"],
+          "decisions": ["apply", "asked", "accept"],
           "reply": {
             "ids": [
               "inputs.findings",
@@ -77,6 +78,23 @@
             "outcomes": ["apply"]
           }
         }
+      ]
+    },
+    "answer": {
+      "access": "read-only",
+      "scratch": true,
+      "claimTokens": {
+        "ok": { "requires": [] },
+        "blocked": { "stop": true, "comment": "blocked.md" }
+      },
+      "actions": [
+        { "id": "answer", "do": "agent", "brief": "answer.md", "schema": "answer.schema.json" }
+      ],
+      "recover": { "max": 1, "brief": "recover.md" },
+      "passed": [],
+      "failed": [],
+      "stopped": [
+        { "when": { "response.reason": "misscoped" }, "outcome": "misscoped" }
       ]
     },
     "say-unclear": {
@@ -299,7 +317,7 @@
   },
   "flows": {
     "default": {
-      "actionCap": 451,
+      "actionCap": 555,
       "ticket": {
         "entry": "baseline",
         "routes": {
@@ -323,12 +341,14 @@
           },
           "owner-questions": {
             "procedure": "ask-questions",
-            "max": 10,
-            "exhausted": { "end": "needs-human" },
             "inputs": {
               "questions": { "from": "clarify.clarify.response" }
             },
-            "route": { "answered": "clarify", "replan": { "end": "needs-replan" } }
+            "route": {
+              "answered": { "to": "clarify", "max": 10, "exhausted": { "end": "needs-human" } },
+              "asked": { "to": "clarify", "max": 10, "exhausted": { "end": "needs-human" } },
+              "replan": { "end": "needs-replan" }
+            }
           },
           "red": {
             "use": "implementer",
@@ -396,7 +416,8 @@
               "earlier": { "from": "reviewer.review.response", "optional": true },
               "qa": { "from": "qa.qa.response", "optional": true },
               "settled": { "from": ["apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
-              "reply": { "from": "owner-review.ask.decision", "once": true }
+              "reply": { "from": "owner-review.ask.decision", "once": true },
+              "kept": { "from": ["answer-owner.answer.response.kept", "reviewer.review.response.kept"], "optional": true }
             },
             "route": {
               "ok": "ci-check",
@@ -483,25 +504,46 @@
           },
           "owner-review": {
             "procedure": "ask-batch",
-            "max": 4,
-            "exhausted": { "end": "needs-human" },
             "inputs": {
-              "findings": { "from": "reviewer.review.response.findings" },
-              "items": { "from": "reviewer.review.response.forOwner" },
-              "qaFindings": { "from": "qa.qa.response.findings" },
-              "qaItems": { "from": "qa.qa.response.forOwner" },
-              "choices": { "from": "reviewer.review.response.choices" },
-              "qaChoices": { "from": "qa.qa.response.choices" },
+              "findings": { "from": ["reviewer.review.response.findings", "answer-owner.answer.response.findings"] },
+              "items": { "from": ["reviewer.review.response.forOwner", "answer-owner.answer.response.items"] },
+              "qaFindings": { "from": ["qa.qa.response.findings", "answer-owner.answer.response.qaFindings"] },
+              "qaItems": { "from": ["qa.qa.response.forOwner", "answer-owner.answer.response.qaItems"] },
+              "choices": { "from": ["reviewer.review.response.choices", "answer-owner.answer.response.choices"] },
+              "qaChoices": { "from": ["qa.qa.response.choices", "answer-owner.answer.response.qaChoices"] },
               "settled": { "from": "reviewer.review.response.settled" },
-              "qaSettled": { "from": "qa.qa.response.settled" }
+              "qaSettled": { "from": "qa.qa.response.settled" },
+              "replies": { "from": "answer-owner.answer.response.replies", "optional": true, "once": true },
+              "kept": { "from": ["answer-owner.answer.response.kept", "reviewer.review.response.kept"] }
             },
-            "route": { "apply": "apply-decisions", "accept": "publish" }
+            "route": {
+              "apply": "apply-decisions",
+              "asked": { "to": "answer-owner", "max": 10, "exhausted": { "end": "needs-human" } },
+              "accept": "publish"
+            }
+          },
+          "answer-owner": {
+            "use": "answerer",
+            "procedure": "answer",
+            "inputs": {
+              "answers": { "from": "clarify.clarify.response", "optional": true },
+              "reply": { "from": "owner-review.ask.decision" },
+              "findings": { "from": ["reviewer.review.response.findings", "answer-owner.answer.response.findings"] },
+              "items": { "from": ["reviewer.review.response.forOwner", "answer-owner.answer.response.items"] },
+              "qaFindings": { "from": ["qa.qa.response.findings", "answer-owner.answer.response.qaFindings"] },
+              "qaItems": { "from": ["qa.qa.response.forOwner", "answer-owner.answer.response.qaItems"] },
+              "choices": { "from": ["reviewer.review.response.choices", "answer-owner.answer.response.choices"] },
+              "qaChoices": { "from": ["qa.qa.response.choices", "answer-owner.answer.response.qaChoices"] },
+              "kept": { "from": ["answer-owner.answer.response.kept", "reviewer.review.response.kept"] }
+            },
+            "route": { "ok": "owner-review" }
           },
           "reply-unclear": {
             "procedure": "say-unclear",
             "inputs": {
               "why": { "from": ["apply-decisions.fix.response", "senior-apply.fix.response"] },
               "reply": { "from": "owner-review.ask.decision" },
+              "kept": { "from": ["answer-owner.answer.response.kept", "reviewer.review.response.kept"] },
               "findings": { "from": "reviewer.review.response.findings" },
               "items": { "from": "reviewer.review.response.forOwner" },
               "qaFindings": { "from": "qa.qa.response.findings" },
@@ -509,7 +551,7 @@
               "choices": { "from": "reviewer.review.response.choices" },
               "qaChoices": { "from": "qa.qa.response.choices" }
             },
-            "route": { "ok": "owner-review" }
+            "route": { "ok": { "to": "owner-review", "max": 3, "exhausted": { "end": "needs-human" } } }
           },
           "apply-decisions": {
             "use": "implementer",
@@ -522,6 +564,7 @@
               "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence", "apply-decisions.test.evidence", "senior-apply.test.evidence"] },
               "findings": { "from": "reviewer.review.response.findings" },
               "reply": { "from": "owner-review.ask.decision" },
+              "kept": { "from": ["answer-owner.answer.response.kept", "reviewer.review.response.kept"] },
               "items": { "from": "reviewer.review.response.forOwner", "optional": true },
               "qaFindings": { "from": "qa.qa.response.findings" },
               "qaItems": { "from": "qa.qa.response.forOwner" },
@@ -545,6 +588,7 @@
               "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence", "apply-decisions.test.evidence", "senior-apply.test.evidence"] },
               "findings": { "from": "reviewer.review.response.findings" },
               "reply": { "from": "owner-review.ask.decision" },
+              "kept": { "from": ["answer-owner.answer.response.kept", "reviewer.review.response.kept"] },
               "items": { "from": "reviewer.review.response.forOwner", "optional": true },
               "qaFindings": { "from": "qa.qa.response.findings" },
               "qaItems": { "from": "qa.qa.response.forOwner" },

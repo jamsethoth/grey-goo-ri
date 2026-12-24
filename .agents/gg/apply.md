@@ -112,10 +112,27 @@ and replied:
 ```
 {{inputs.reply.reply}}
 ```
+{{#inputs.kept.length}}
+
+They asked gg about some of these first. For each item that touched, what they had answered by then (`""` for one still
+open), what gg found and the options gg added to it:
+{{/inputs.kept.length}}
+{{#inputs.kept}}
+- {{id}} (owner: "{{answer}}")
+  gg found: {{found}}
+  Options added:
+{{#added}}
+  - {{id}}: {{text}}
+{{/added}}
+{{/inputs.kept}}
 
 Before any edit, hold the reply to these ids. If it leaves out one that is above, change nothing and claim blocked
 with reason `unclear-reply`, saying in "diagnosis" which ids it leaves out: the owner gets the batch again with your
 diagnosis. An id the reply names that the batch lacks is no matter.
+{{#inputs.kept.length}}
+An id with an answer listed before this counts as named: those answers and the reply together are the owner's reply, and
+the later wins where the two differ.
+{{/inputs.kept.length}}
 
 Apply what the reply decides. Leave a minor finding the reply does not ask to fix as it is.
 An answer covers its item's rule, not only the places the item names: apply it to every like case in the change, and
@@ -123,8 +140,9 @@ give in "notes" each place you changed for it. A like case in a test file the re
 as it is: name it in "notes" as not yet carried out; the next review gives it to a fix under the same answer.
 Give in `settled` each finding and item above that the reply decides: as its `item`, its line above without the dash,
 then, when the reply picks one of its options, that option's id and text, copied whole and word for word from its line
-above, since later Agents build from it, or, for a minor the reply leaves as it is, those of its `leave` option; and as
-its `answer`, the owner's words for it. List a minor the reply leaves as it is too, with the words that decline it, or
+above, one gg added included, since later Agents build from it, or, for a minor the reply leaves as it is, those of its
+`leave` option, and after either, "gg found: " and what gg found for it, when it did; and as its `answer`, the owner's
+words for it. List a minor the reply leaves as it is too, with the words that decline it, or
 `""` when the reply does not mention it. Leave out a choice or question the reply does not answer.
 {{#inputs.settled.length}}
 Before those, restate each entry already settled as it is, once:

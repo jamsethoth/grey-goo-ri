@@ -159,6 +159,7 @@ export const clarifyResponse = (
   summary: questions.length ? `${questions.length} questions.` : 'Nothing to ask.',
   questions,
   settled: answers,
+  replies: [],
   diagnosis: '',
 });
 
@@ -180,7 +181,7 @@ export const greenResponse = (
 ) => exampleRun.greenResponse({ forOwner: items, testFiles, settled: ownerSettled });
 
 export const reviewResponse = (claim: string, lists: batchDecisions.BatchLists = {}) =>
-  exampleRun.reviewResponse(claim, batchDecisions.numbered('R', lists));
+  exampleRun.reviewResponse(claim, { ...batchDecisions.numbered('R', lists), kept: [] });
 export const minor = (issue: string) => ({
   class: 'naming',
   severity: 'minor',

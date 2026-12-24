@@ -62,8 +62,22 @@
         "additionalProperties": false
       }
     },
+    "replies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "item": { "type": "string" },
+          "question": { "type": "string" },
+          "answer": { "type": "string" },
+          "sources": { "type": "string" }
+        },
+        "required": ["item", "question", "answer", "sources"],
+        "additionalProperties": false
+      }
+    },
     "diagnosis": { "type": "string" }
   },
-  "required": ["claim", "reason", "summary", "questions", "settled", "diagnosis"],
+  "required": ["claim", "reason", "summary", "questions", "settled", "replies", "diagnosis"],
   "additionalProperties": false
 }

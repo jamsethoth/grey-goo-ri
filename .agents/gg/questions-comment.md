@@ -1,4 +1,16 @@
 ### gg: questions before red
+{{#inputs.questions.replies.length}}
+
+**What you asked, answered**
+{{/inputs.questions.replies.length}}
+{{#inputs.questions.replies}}
+
+**{{item}}.** {{question}}
+
+{{answer}}
+
+Sources: {{sources}}
+{{/inputs.questions.replies}}
 {{#inputs.questions.questions}}
 
 #### {{id}} - {{text}} Recommended: {{recommendation}}
@@ -36,19 +48,28 @@ Alternatives searched: {{alternatives}}
 
 </details>
 {{/inputs.questions.questions}}
+{{#inputs.questions.settled.length}}
+
+**Already answered, and kept**
+{{/inputs.questions.settled.length}}
+{{#inputs.questions.settled}}
+- {{id}} - {{question}}: "{{answer}}"
+{{/inputs.questions.settled}}
 
 <details>
-<summary>What Clarify checked, and what is settled so far</summary>
+<summary>What Clarify checked, and what each answer settled</summary>
 
 {{inputs.questions.summary}}
 
 {{#inputs.questions.settled}}
-- {{id}} - {{question}}: {{choice}} (owner: "{{answer}}")
+- {{id}}: {{choice}}
 {{/inputs.questions.settled}}
 
 </details>
 
-Answer by question id (`Q1: A`) with `answered`, which takes your answers back to clarify, or with `replan`, to have
-the Ticket rewritten.
+Answer by question id (`Q1: A`) with `answered`, which takes your answers back to clarify. To ask something about one
+first (`Q1: why not B?`), use `asked`: gg answers it here, keeps each answer the same reply gives, and asks again what
+is still open. With `replan`, the Ticket is rewritten.{{^inputs.questions.questions}} No question is open now:
+`answered` goes on.{{/inputs.questions.questions}}
 
 {{marker}}

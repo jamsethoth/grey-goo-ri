@@ -28,15 +28,35 @@ Settled before it:
 The questions you asked:
 {{#inputs.earlier.questions}}
 - {{id}}: {{text}}
-{{#options}}
-  - {{id}}: {{text}} (cost: {{fullCost}}; probe: {{fullProbe}})
-{{/options}}
+  Evidence: {{evidence}}
+  Options: {{options}}
+  Recommended: {{recommendation}}
+  Case against: {{caseAgainst}}
+  What goes wrong: {{whatGoesWrong}}
+  When it happens: {{whenItHappens}}
+  Why it matters: {{whyItMatters}}
+  How we know: {{howWeKnow}}
+  Alternatives: {{alternatives}}
 {{/inputs.earlier.questions}}
+{{#inputs.earlier.replies.length}}
+
+What the owner asked before, and what you answered, for you to build on and not to repeat in `replies`:
+{{/inputs.earlier.replies.length}}
+{{#inputs.earlier.replies}}
+- {{item}} - {{question}}: {{answer}} (sources: {{sources}})
+{{/inputs.earlier.replies}}
 {{/inputs.earlier}}
 {{#inputs.reply}}
 
 ## The owner's reply
 {{inputs.reply.reply}}
+
+Answer in `replies` each thing the owner asks here, and nothing else: `[]` when they ask nothing. A question they asked
+about stays open under its id, whatever answer came with it, and each option they saw keeps its `id` and its words;
+settle the others they answered. Give the `sources` of each answer: each page by title and address, each file by path
+and line, each run by its command, and "no web search was made" when you made none. Put what you found in the open
+question's `evidence`, and once they settle it, at the end of its `choice`, as "gg found: ", a line or two, and its
+source.
 {{/inputs.reply}}
 
 Ask only what changes what gets built, at most 5 questions; claim none when nothing is left to ask. Give each question
