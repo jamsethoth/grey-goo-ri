@@ -8,9 +8,9 @@ import * as executionContext from './execution-context.ts';
 
 // The label line a reply's detail starts with, under the approver's login.
 export const REPLY_LABEL = 'Reply from the-owner:';
-// The 995 characters that follow a numbered line's number and space.
-export const FILL = 'x'.repeat(995);
-// `count` lines of a reply, each 999 characters: its number from 000, a space, then FILL.
+// The 95 characters that follow a numbered line's number and space.
+export const FILL = 'x'.repeat(95);
+// `count` lines of a reply, each 99 characters: its number from 000, a space, then FILL.
 export const numberedLines = (count: number): string[] =>
   Array.from({ length: count }, (_, index) => `${String(index).padStart(3, '0')} ${FILL}`);
 

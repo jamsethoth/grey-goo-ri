@@ -34,3 +34,17 @@ test('a left path holding a double quote and a backtick is quoted inside one cod
   const lines = await leftLines({ untracked: ['say "hi"`.txt'], changed: [] });
   assert.ok(lines.includes('- `` "say \\"hi\\"`.txt" ``, untracked'), lines.join('\n'));
 });
+
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test('a list of left files past 3,000 characters names its first whole lines and says how many more there are (#774)', async () => {
+  const untracked = Array.from({ length: 6000 }, (_, index) => `build/file-${String(index).padStart(4, '0')}.txt`);
+  const lines = await leftLines({ untracked, changed: [] });
+  const list = lines.slice(lines.indexOf('- `build/file-0000.txt`, untracked'), lines.lastIndexOf(''));
+  const named = list.filter((line) => /^- `build\/file-\d{4}\.txt`, untracked$/.test(line));
+  assert.ok(list.join('\n').length <= 3000, `the list is ${list.join('\n').length} characters`);
+  assert.ok(named.length >= 60, `${named.length} files are named`);
+  assert.ok(
+    list.at(-1)!.startsWith(`and ${6000 - named.length} more`),
+    `${named.length} files named, then: ${list.at(-1)}`,
+  );
+});

@@ -252,6 +252,14 @@ test("gg work approve posts the reply file's text as a comment, then adds the ou
   assert.ok(text.includes(APPROVED_LABEL), `it prints the label it added: ${text}`);
 });
 
+// gg cuts the comments it writes at 262,144 bytes; the owner's own words are GitHub's to refuse (#774 Q4 A).
+test("gg work approve posts the owner's reply whole, past the limit gg's own comments are cut to (#774)", async (t) => {
+  const { fixture, options, replyFile } = await pendingApproval.pending(t);
+  const reply = 'My answer. '.repeat(30_000).trim();
+  await work.approve({ ...options, outcome: 'approved', replyFile: replyFile(reply) });
+  assert.ok(fixture.gh.comments.at(-1)?.body === reply, 'the reply is posted as it was given');
+});
+
 // The owner's own comment on GitHub can already be the whole answer (#708 Q2 A).
 test('gg work approve with no reply file adds only the Decide Label', async (t) => {
   const { fixture, options } = await pendingApproval.pending(t);
