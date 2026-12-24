@@ -42,8 +42,8 @@ you have checked what landed. Read what gg printed, and go on only where the ste
 ## 1. Find the request
 
 When the owner wants to change or take back an answer already given, and names the Ticket or this session has it, go
-straight to step 5's "A changed mind", with step 4's table for the outcome of a new answer. That needs neither the rest
-of this step nor step 2: gg checks the request itself.
+straight to step 5's "A changed mind". That needs neither the rest of this step nor step 2: gg checks the request
+itself.
 
 When the last `gg run` or `gg work resume` of the Ticket in this session left it waiting and printed its request, and
 `gg work approve` has refused no answer to that request, take only this step's last paragraph, then go to step 2 at
@@ -93,8 +93,8 @@ answer was given: skip step 2, tell the owner, and go to the gg run of step 5, o
 another answer or none.
 
 When the owner says they answered in a comment on the Ticket after the request, gg reads that comment as part of the
-answer. When they say that it is their whole answer, skip step 2, do not post it again, and give gg only the label
-(step 5).
+answer. When they say that it is their whole answer, skip step 2, read that comment as step 4 says, its follow-ups too,
+do not post it again, and give gg only the label (step 5).
 
 ## 2. Merge main when it has moved
 
@@ -192,8 +192,8 @@ had ready: show that request whole, and wait for their answer to it. Otherwise:
 
 - **Some items have no answer yet:** show the request whole, say which items keep which answer, and ask only about the
   others.
-- **Each item has one:** do not ask. Go on to step 4 and post at once, then tell the owner which request their earlier
-  answer went to, and that it held nothing new.
+- **Each item has one:** do not ask about the items. Go on to step 4 and post at once, unless a follow-up still needs
+  the owner's yes there, then tell the owner which request their earlier answer went to, and that it held nothing new.
 
 With none of their words for the earlier batch in this session, ask about every item. An item that gg says a reply left
 out has no answer yet.
@@ -256,9 +256,10 @@ gh issue list --state open --search "<words>"
 gh issue view <number> --json number,title,state,labels,body,comments
 ```
 
-Take only an open ticket with no `gg:` label: gg reads the owner's comments on a Ticket that waits or was stopped as
-their words to it. When the owner named another, say why it cannot take the follow-up, and ask where it goes: on another
-open ticket, or in a new issue.
+Take only an open ticket gg has not started: one with no `gg:` label, and for which step 1's record command prints
+`undefined` as the state, since a stopped Ticket can have lost its labels. gg reads the owner's comments on a Ticket that
+waits or was stopped as their words to it. When the owner named another, say why it cannot take the follow-up, and ask
+where it goes: on another open ticket, or in a new issue.
 
 When one fits, or the owner named one, show its number and title and the exact comment, which ends with
 `From #<ticket>`, and wait for the owner's yes, even when they named the ticket. One yes covers the comment and the
@@ -296,7 +297,8 @@ it posted and a label it could not add, do not run it again, which would post th
 stop.
 
 **A changed mind.** Until `gg run` takes the answer, the owner can change it or take it back. Do it only when they say
-so, and never by removing a label yourself. With a new answer ready, write the whole of it to a file as above, and run:
+so, and never by removing a label yourself. With a new answer ready, read it as step 4 says, its follow-ups too, then
+write the whole of it to a file as above, and run:
 
 ```
 node bin/gg.ts work approve <ticket> <outcome> --replace --reply-file <answer-file>
@@ -337,9 +339,9 @@ the problem and the change as the request and the answer state them, adds nothin
 gh issue create --title "<title>" --body-file <issue-file>
 ```
 
-Post each follow-up the owner said yes to on its open ticket; with none, skip this. First see that the ticket is still
-open, has no `gg:` label and does not have the comment already. When it is closed or has such a label, post nothing
-there, and ask the owner where the follow-up goes:
+Post each follow-up the owner said yes to on its open ticket; with none, skip this. First see, with step 1's record
+command too, that step 4 still takes the ticket and that it does not have the comment already. When step 4 no longer
+takes it, post nothing there, and ask the owner where the follow-up goes:
 
 ```
 gh issue view <number> --json state,labels,comments
