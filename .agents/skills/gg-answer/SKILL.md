@@ -193,7 +193,8 @@ had ready: show that request whole, and wait for their answer to it. Otherwise:
 - **Some items have no answer yet:** show the request whole, say which items keep which answer, and ask only about the
   others.
 - **Each item has one:** do not ask about the items. Go on to step 4 and post at once, unless a follow-up still needs
-  the owner's yes there, then tell the owner which request their earlier answer went to, and that it held nothing new.
+  the owner's yes there. Once it is posted, tell the owner which request their earlier answer went to, and that it held
+  nothing new.
 
 With none of their words for the earlier batch in this session, ask about every item. An item that gg says a reply left
 out has no answer yet.
@@ -257,9 +258,9 @@ gh issue view <number> --json number,title,state,labels,body,comments
 ```
 
 Take only an open ticket gg has not started: one with no `gg:` label, and for which step 1's record command prints
-`undefined` as the state, since a stopped Ticket can have lost its labels. gg reads the owner's comments on a Ticket that
-waits or was stopped as their words to it. When the owner named another, say why it cannot take the follow-up, and ask
-where it goes: on another open ticket, or in a new issue.
+`undefined` as the state, since a stopped Ticket can have lost its labels. gg reads the owner's comments on a Ticket
+that waits or was stopped as their words to it. When the owner named another, say why it cannot take the follow-up, and
+ask where it goes: on another open ticket, or in a new issue.
 
 When one fits, or the owner named one, show its number and title and the exact comment, which ends with
 `From #<ticket>`, and wait for the owner's yes, even when they named the ticket. One yes covers the comment and the
@@ -274,9 +275,10 @@ Write the owner's answer to a file in the system's temporary directory, since a 
 Ticket. Use your file-writing tool, not a shell, which may change quotes and backslashes. The file holds the owner's
 words as they typed them, from each message that is part of the answer, oldest first, those of an answer step 3 carries
 among them, and each question about the request that gg has not answered. Leave out each answer the request shows as
-kept, unless they change it, your own words and any summary. One addition is yours: before
-carried words that name no id, write the ids of the items they answer, such as `R1, R2, A1: accept`, since gg's Agents
-read an answer by its ids. Do the same before a question that names none, such as `Q2: why not B?`.
+kept, unless they change it, each message that is only about a follow-up's comment (step 4), even with a yes to the
+label, your own words and any summary. One addition is yours: before carried words that name no id, write the ids of the
+items they answer, such as `R1, R2, A1: accept`, since gg's Agents read an answer by its ids. Do the same before a
+question that names none, such as `Q2: why not B?`.
 
 Give it to gg with the outcome the answer's Decide Label ends in (step 4: `answered`, `asked`, `replan`, `apply` or
 `accept`). gg posts the file's text as a comment and then adds the label, under your login, only while the Ticket waits
