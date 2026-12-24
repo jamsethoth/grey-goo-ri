@@ -132,6 +132,9 @@ Before you offer an option that adds or moves code, hold it to the repository's 
 configuration, and count the lines the file or function would have after it, new imports included. Say in its `probe`
 and `fullProbe` whether it stays inside them, with the numbers in `evidence`. One that would go over a limit says in its
 `how` and `text` what else it changes to stay inside, such as the file the rest goes to, or is left out.
+When a question or option depends on what git does, say what a run showed, such as read-only git or a test the
+repository has. When nothing you may run shows it, say that no test file could run it and why: you have no scratch
+directory to write one in.
 Hold every option to the same proof, the recommended one included: an option whose claim was not run on the real thing
 says so in its `probe` and `fullProbe`. When the options are equally unproven, recommend the one that adds the least
 code, and say so in `evidence`. A minor finding's options are `fix` and `leave` at least, a choice's `keep` and
