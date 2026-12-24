@@ -15,9 +15,12 @@ Ticket's code changes only in its worktree, and only gg's `commit` Action commit
 worktree, is never committed, and is removed after the Visit.
 
 1. **A Procedure asks for it: `scratch: true` (Q1 A).** The key sits beside the Procedure's optional `access`, and
-   only that Procedure's Visits get a scratch directory, so the reviewer's Procedure, which sets none, stays as narrow
-   as today. A Vertex grants it, not an Agent, so an Agent's fallback (ADR 0037) gets the same scratch with no new
-   equality rule. The validator accepts only `true`, as `access` accepts only `read-only`: any other value is the new
+   only that Procedure's Visits get a scratch directory, so a Procedure that sets none stays as narrow as before.
+   Amended 2026-12-24 (grey-goo-ri issue #681; the owner's answer on #672, Q1 B): the review's Procedure in this
+   repository's Flow, which this point first left out, sets `scratch` too, so the reviewer can run a probe of its own.
+   Each review Visit now pays the copy (Consequences) and has the exposure point 7 accepts for QA.
+   A Vertex grants it, not an Agent, so an Agent's fallback (ADR 0037) gets the same scratch with no new equality
+   rule. The validator accepts only `true`, as `access` accepts only `read-only`: any other value is the new
    Problem code `invalid-procedure-scratch`, and the key on a Procedure with no agent Action is `needs-agent-action`.
    A writing Procedure may set it too. The Resolved Flow carries `scratch: true` only on a Procedure that sets it, so
    a Flow that sets none keeps its Config Hash.
@@ -77,7 +80,8 @@ worktree, is never committed, and is removed after the Visit.
   beside ADR 0037's `access`, a Capability field and so a frozen-interface change, and one Agent could not review
   without scratch and run QA with it.
 - Every read-only Visit gets one (Q1 C). Rejected: the reviewer would gain Edit, Write and unconfined commands it never
-  needs, and every review round would pay the copy.
+  needs, and every review round would pay the copy. Since #681 this repository's review takes both on (point 1), by
+  its own Procedure's key: a read-only Procedure without the key still gets none.
 - A plain copy without git (Q2 B). Rejected: a test command that reads git, such as this repository's `changed` stage,
   fails in it.
 - An empty directory (Q2 C). Rejected: a read-only Claude Agent has no copy command, and no test can run there.
