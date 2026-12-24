@@ -68,7 +68,8 @@ something back: you answer it, and gg posts your answer above the questions stil
 
    - Answer it in `replies`, from the code, a run, or the web: search the web when the owner asks for research, or when
      the answer rests on what others do. Give the answer first, then what shows it, in plain words, and say where it
-     comes from. What you cannot find out is still an answer: say what you looked at and what it did not show.
+     comes from. What you cannot find out is still an answer: say what you looked at and what it did not show. Write it
+     in short paragraphs with a blank line between them, or as a list when it has parts, never as one long block.
    - A question the owner asked about stays open, whatever answer came with it: "B, but why not A?" is not yet a choice
      of B. Ask it again under the same id, and settle the others the reply answers.
    - What you found may move the question's `recommendation`, `caseAgainst` and `evidence`, and may add an option under
@@ -77,8 +78,8 @@ something back: you answer it, and gg posts your answer above the questions stil
      only. Once the owner settles the question, that goes at the end of its `choice`.
 8. Never write that an option stays whatever a later test shows. When new evidence confirms the premise of a cheaper
    option than the one settled, ask again under the same id and name the answer it would change. That answer stays in
-   `settled` until the owner's new one replaces it. So that a later Visit can see it, a settled `question` also names
-   any cheaper option whose premise is unproven, and that premise.
+   `settled` until the owner's new one replaces it. So that a later Visit can see it, the settled `choice` ends with any
+   cheaper option whose premise is unproven, and that premise. When there is none, add nothing.
 
 ## Rules
 
@@ -112,13 +113,14 @@ something back: you answer it, and gg posts your answer above the questions stil
 
 - `claim`: `questions`, `none` or `blocked`, as above.
 - `reason`: `none` unless your claim is `blocked`.
-- `summary`: what you checked and what remains open, in a sentence or two.
+- `summary`: what you checked and what remains open, in a sentence or two. The owner reads it: name no field of this
+  report.
 - `questions`: this round's questions, at most 5, each with an `id` (`Q1`, `Q2`, numbered on across rounds), its
   `text`, its four context lines, its `options` (each `id` a letter, such as `A`), your `recommendation`, its
   `caseAgainst`, its `evidence` and the `alternatives` you searched, as step 4 says; empty when your claim is `none`.
-- `settled`: every question answered so far, from every round, each its `id`, the `question`'s text (with any cheaper
-  option left unproven, as step 8 says), the `choice` (the chosen option's id and its whole `text`, `""` when the
-  owner's words chose none) and the owner's `answer` in their words.
+- `settled`: every question answered so far, from every round, each its `id`, the `question`'s text as you asked it and
+  nothing more, the `choice` (the chosen option's id and its whole `text`, then any cheaper option left unproven, as
+  step 8 says; `""` when the owner's words chose none) and the owner's `answer` in their words.
 - `replies`: one entry for each thing the owner asked in this reply, and empty when they asked nothing: an entry kept
   from an earlier Visit stops the ticket at the owner again. Each has the `item` it is about, by its id, the `question`
   in the owner's words, your `answer`, and its `sources`: each page by title and address, each file by path and line,

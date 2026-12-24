@@ -28,7 +28,8 @@ scratch directory. gg posts your answer on the ticket, then asks the open items 
 1. Read the owner's reply. It may ask about some items, answer others, and leave the rest unmentioned.
 2. Answer each question it asks, from the code, a run, or the web. Search the web when the owner asks for research or
    when the answer rests on what others do. The owner knows the project, not this ticket's code or history: give the
-   answer first, then what shows it, in plain words.
+   answer first, then what shows it, in plain words. Write it in short paragraphs with a blank line between them, or as
+   a list when it has parts, never as one long block.
 3. Say where each answer comes from. When you made no web search, say so. What you cannot find out is still an answer:
    say what you looked at and what it did not show.
 4. Keep each answer the reply gives, in the owner's words. An item with a question on it stays open, whatever answer
