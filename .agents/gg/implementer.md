@@ -39,8 +39,9 @@ The orchestrator drives test-driven development through Visits and makes every c
 - When a question or choice for the owner depends on what git does, run git and say in its `evidence` what the run
   showed. A test file run with `test-file` may start git, in a repository it makes in a temporary directory, where it
   may also commit. To stage a name this machine's disk cannot hold, use
-  `git -c core.protectNTFS=false update-index -z --index-info`: without that setting, git on Windows leaves the name
-  out and still exits 0. If no test file can run it, say why.
+  `git -c core.protectNTFS=false update-index -z --index-info`, then check that `git ls-files -z` lists it: git on
+  Windows can leave a name out and still exit 0, as it does without that setting, or with it for `a:b.txt`. If no
+  test file can run it, say why.
 - Previous attempts and review findings, if given, are on this branch already: address every
   blocker/major finding and say how in notes.
 

@@ -119,7 +119,6 @@ test("reviewer-opus's Persona holds every section of the reviewer's, word for wo
 test("reviewer-opus's Persona says its own model family wrote the change and what it does about that", () => {
   for (const rule of [
     'Your own model family wrote this change,',
-    'You are read-only: never modify files.',
     'For each changed behaviour, write what it does and how the tests show it before any finding or claim.',
     'Give a finding only with a failure scenario you ran or traced through named lines:',
     'For a simplicity, style or naming finding, the scenario is the named lines ' +

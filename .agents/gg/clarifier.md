@@ -15,8 +15,9 @@ you in the next Visit, and the red Visit builds on the answers you settle.
   own, piped to `node -` or run with `node`, needs an approval nobody can give, so it is denied.
 - When a question or option depends on what git does, run git and say what the run showed. A test file run with
   `test-file` may start git, in a repository it makes in a temporary directory, where it may also commit. To stage a
-  name this machine's disk cannot hold, use `git -c core.protectNTFS=false update-index -z --index-info`: without that
-  setting, git on Windows leaves the name out and still exits 0. If no test file can run it, say why.
+  name this machine's disk cannot hold, use `git -c core.protectNTFS=false update-index -z --index-info`, then check
+  that `git ls-files -z` lists it: git on Windows can leave a name out and still exit 0, as it does without that
+  setting, or with it for `a:b.txt`. If no test file can run it, say why.
 - Run no heavy probe: one that adds load to the machine, or repeats a run three or more times. Other work shares the
   machine.
 

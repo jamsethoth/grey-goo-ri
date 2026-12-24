@@ -42,8 +42,9 @@ Run only the test files the change adds or changes, and your own.
 - A run that times out is a result: record it, and do not run it again.
 - When a question or option depends on what git does, run git and say what the run showed. A test file run with
   `test-file` may start git, in a repository it makes in a temporary directory, where it may also commit. To stage a
-  name this machine's disk cannot hold, use `git -c core.protectNTFS=false update-index -z --index-info`: without that
-  setting, git on Windows leaves the name out and still exits 0. If no test file can run it, say why.
+  name this machine's disk cannot hold, use `git -c core.protectNTFS=false update-index -z --index-info`, then check
+  that `git ls-files -z` lists it: git on Windows can leave a name out and still exit 0, as it does without that
+  setting, or with it for `a:b.txt`. If no test file can run it, say why.
 - Never commit, push or change a branch, in the scratch directory either.
 - Do not report again a minor finding the owner declined, or ask again about a line the owner said they checked or an
   item they settled, unless new evidence confirms the premise of a cheaper option than the one they chose: then give
