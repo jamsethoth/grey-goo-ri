@@ -164,8 +164,8 @@ test('each shipped Harness keeps its launch profile, and the fake declares none'
     },
     // The hand-off hook joined gg's settings file at version 3 (#430); a scratch directory moved both (ADR 0039), and
     // the rename rule Claude's to 5 (#724). Each hand-off hook's paths, kept from a shell, moved both again (#730), and
-    // the launch guard's PATH both (#743).
-    { claude: { name: 'claude-headless', version: 7 }, codex: { name: 'codex-exec', version: 5 }, fake: null },
+    // the launch guard's PATH both (#743). The web tools' allow rules moved Claude's (#771).
+    { claude: { name: 'claude-headless', version: 8 }, codex: { name: 'codex-exec', version: 5 }, fake: null },
   );
 });
 
