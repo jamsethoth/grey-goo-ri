@@ -152,12 +152,14 @@ Claude launch profile, validated on 2026-10-15 against claude 2.1.300 on this ma
 - `--setting-sources ""` so no user, project or local settings file is read: no hooks, no installed plugins, no
   `enabledPlugins`. `--strict-mcp-config` with gg's own `--mcp-config` or none. A gg-owned `--settings` file for
   permissions and gg hooks (the context-budget hook). For a workspace-write call rules allow its shell's renames and
-  copies, `mv` or `Move-Item`, `Rename-Item` and `Copy-Item` (ADR 0025 points 6 and 7). `--plugin-dir` per listed plugin. Environment
+  copies, `mv` or `Move-Item`, `Rename-Item` and `Copy-Item` (ADR 0025 points 6 and 7). For an Agent with network they
+  allow `WebSearch` and `WebFetch` on any page (#771). `--plugin-dir` per listed plugin. Environment
   `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1` and `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`. Verified: the init event listed only
   built-in plugins, a project `.claude/skills` entry was absent, and a CLAUDE.md instruction was not followed.
 - Read-only actions add `--restricted`, which confines file tools to the working directory and removes Bash and
-  WebFetch, plus `--disallowedTools "mcp__*"` unless the agent lists MCP. The review brief carries the diff text, so
-  the reviewer needs no shell. Verified: `--restricted -p` authenticates with the subscription.
+  WebFetch unless `--tools` names them, plus `--disallowedTools "mcp__*"` unless the agent lists MCP. The review
+  brief carries the diff text, so the reviewer needs no shell. Verified: `--restricted -p` authenticates with the
+  subscription.
 - Explicit `--permission-mode` and `--permission-prompts none`. `--system-prompt-snapshot off` on every call, with
   the persona supplied from the visit's pinned snapshot (3.5), written to a file in the run directory, never from
   the live configuration directories. A resumed call therefore sees exactly the persona the visit entered with, the hash
