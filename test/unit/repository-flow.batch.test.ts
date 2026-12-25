@@ -282,10 +282,12 @@ test("ask-questions' reply check covers answered over the questions asked", () =
 
 test('a reply the apply step finds unclear goes back to the owner with why; the next is applied', async (t) => {
   const why = 'The reply leaves out R1.';
+  const review = reviewResponse('ok', { findings: [minor('the name add is vague')] });
   const fixture = await repositoryFlow.repositoryFixture(t, {
     [call('clarify', 1, 'clarify')]: { files: {}, response: clarifyResponse([]) },
-    ...repositoryFlow.buildPass(reviewResponse('ok', { findings: [minor('the name add is vague')] })),
+    ...repositoryFlow.buildPass(review),
     [call('apply-decisions', 1, 'fix')]: { files: {}, response: unclearReply(why) },
+    ...batchDecisions.leavesOpen(1, review.findings),
     ...applies(2),
     [call('reviewer', 2, 'review')]: { files: {}, response: reviewResponse('ok') },
   });
@@ -298,6 +300,7 @@ test('a reply the apply step finds unclear goes back to the owner with why; the 
     'owner-review',
     'apply-decisions',
     'reply-unclear',
+    'answer-owner',
     'owner-review',
     'apply-decisions',
     'reviewer',
@@ -355,6 +358,7 @@ test('a passing review with minors after three applied batches publishes without
 // the route back from an unclear reply (3, #771 Q3 A), so an unclear reply to the last batch is asked again, and a
 // spent ask holds for a person.
 async function runUnclearThirdBatch(t: Parameters<typeof repositoryFlow.repositoryFixture>[0], replies: string[]) {
+  const third = reviewResponse('ok', { findings: [{ id: 'R3', ...minor('third minor') }] });
   const fixture = await repositoryFlow.repositoryFixture(t, {
     [call('clarify', 1, 'clarify')]: { files: {}, response: clarifyResponse([]) },
     ...repositoryFlow.buildPass(reviewResponse('ok', { findings: [minor('first minor')] })),
@@ -372,6 +376,7 @@ async function runUnclearThirdBatch(t: Parameters<typeof repositoryFlow.reposito
                 files: {},
                 response: unclearReply('The reply leaves out R3.'),
               },
+              ...batchDecisions.leavesOpen(index + 1, third.findings),
             },
       ),
     ),
@@ -382,7 +387,7 @@ async function runUnclearThirdBatch(t: Parameters<typeof repositoryFlow.reposito
     answer('owner-review', 'apply', 'R2 fix'),
     ...replies.map((reply) => answer('owner-review', 'apply', reply)),
   ]);
-  return { result, tail: exampleRun.visited(fixture).slice(-9) };
+  return { result, tail: exampleRun.visited(fixture).slice(-10) };
 }
 
 test('an unclear reply to the third batch is asked again and the clear one applied, not published', async (t) => {
@@ -390,6 +395,7 @@ test('an unclear reply to the third batch is asked again and the clear one appli
   assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
   assert.deepEqual(tail, [
     'reply-unclear',
+    'answer-owner',
     'owner-review',
     'apply-decisions',
     'reviewer',

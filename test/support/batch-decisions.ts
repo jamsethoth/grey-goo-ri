@@ -74,6 +74,27 @@ export function numbered(prefix: string, { findings = [], items = [], choices = 
   };
 }
 
+// answer-owner's Visit `visit` after a reply that decides nothing: `findings` stay open and nothing is kept (#805).
+export const leavesOpen = (visit: number, findings: object[]) => ({
+  [exampleRun.call('answer-owner', visit, 'answer')]: {
+    files: {},
+    response: {
+      claim: 'ok',
+      reason: 'none',
+      summary: 'The reply decides nothing.',
+      replies: [],
+      kept: [],
+      findings,
+      items: [],
+      choices: [],
+      qaFindings: [],
+      qaItems: [],
+      qaChoices: [],
+      diagnosis: '',
+    },
+  },
+});
+
 type Listed = { id: string; issue?: string; text?: string };
 // `scripted` with each later review's and QA's response also settling the earlier items it leaves out, as the Agent is
 // asked to (#722): a case whose subject is not the items' history scripts only the new ones.

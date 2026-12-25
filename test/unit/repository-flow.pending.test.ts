@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as approvalFlow from '../support/approval-flow.ts';
+import * as batchDecisions from '../support/batch-decisions.ts';
 import * as exampleRun from '../support/example-run.ts';
 import type * as fakeHarness from '../support/fake-harness.ts';
 import * as golden from '../support/golden.ts';
@@ -88,10 +89,12 @@ test("every Approval Request the Flow raises prints the Flow's comment, then the
 // before the last Decision does not.
 test('a request after an unclear reply prints why the reply did not fit, then the batch, then the line', async (t) => {
   const why = 'The reply leaves out R1.';
+  const review = reviewResponse('ok', { findings: [minor('the name add is vague')] });
   const fixture = await repositoryFlow.repositoryFixture(t, {
     [call('clarify', 1, 'clarify')]: { files: {}, response: clarifyResponse([]) },
-    ...repositoryFlow.buildPass(reviewResponse('ok', { findings: [minor('the name add is vague')] })),
+    ...repositoryFlow.buildPass(review),
     [call('apply-decisions', 1, 'fix')]: { files: {}, response: repositoryFlow.unclearReply(why) },
+    ...batchDecisions.leavesOpen(1, review.findings),
   });
   await repositoryFlow.runAnswering(fixture, []);
   fixture.gh.humanComments('R9 fix', approvalFlow.OWNER);
