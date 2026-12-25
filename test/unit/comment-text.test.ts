@@ -184,3 +184,25 @@ test('a cut comment counts the lines it does not show wherever its cut meets one
   });
   assert.deepEqual(wrong, []);
 });
+
+// Text an Agent writes can hold a fence inside a list item. gg takes none of those as the start of a text to cut.
+const PROSE = 'a line of the text\n'.repeat(400);
+const LIST_FENCES = {
+  'on a line of its own in a list item': '- item\n\n  ```\n  x\n  ```\n\n',
+  'on the line of a list item': '- ```\n  x\n  ```\n\n',
+  'long, on a line of its own in a numbered item': `1. item\n\n   ~~~\n${'   x\n'.repeat(1000)}   ~~~\n\n`,
+  'on a line of its own in a list item, never closed': '- item\n\n  ```\n  x\n\n',
+};
+
+test("a fence in a list item is left whole, and gg's own fence after it is still cut (#774 Q2 A)", () => {
+  const own = fence.fenceOf(`\n${'error line\n'.repeat(500)}`, { char: '`', ticks: 3 });
+  const cut = commentText.posted(own, KEPT);
+  assert.match(cut, /left out/);
+  const wrong = Object.entries(LIST_FENCES).filter(
+    ([, given]) => commentText.posted(`${given}${PROSE}\n${own}`, KEPT) !== `${given}${PROSE}\n${cut}`,
+  );
+  assert.deepEqual(
+    wrong.map(([place]) => place),
+    [],
+  );
+});
