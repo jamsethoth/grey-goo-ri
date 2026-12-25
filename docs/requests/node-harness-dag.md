@@ -387,6 +387,8 @@ it has one.
 A response sent back keeps its marks (#813, ADR 0045): on a later pass of the Visit, whichever Check sent the response
 back, a `none` condition with `unnamedIn` also fails for each item its `where` matched in a replaced response and no
 longer matches, by `id`. So an item unmarked, left out or given a new id fails the Check, though a question names it.
+Under `allOf` the ids are held for the Check, not for each condition: an id is kept while any such condition matches an
+item that has it. So give items of two such lists different ids, or give each list its own Check.
 
 How gg recognises a command that could not start, on each platform:
 

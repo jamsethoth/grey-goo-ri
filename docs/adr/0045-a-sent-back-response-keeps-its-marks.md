@@ -16,7 +16,7 @@ Clarify's Q1 A on 2026-12-25.
    Only the ids are held, not the response.
 2. **What the Check compares.** On a later pass, such a Check also fails for each held id it no longer matches, and its
    reason names them. An id is all it knows an item by, so an item given a new id counts as dropped. A pass that marks
-   the item again passes.
+   the item again passes. Under `allOf` an id is kept while any such condition matches an item that has it.
 3. **What follows a drop.** What follows any failure of the Check: a recovery pass while `recover` has one left, then
    the Procedure's `failed` row. The configuration gains no key.
 4. **Where it is kept.** `visitState.markedIds`, the ids by Check id, saved before the next pass's call starts, so a
@@ -36,5 +36,6 @@ Clarify's Q1 A on 2026-12-25.
 ## Consequences
 
 An Agent that rightly withdraws a mark after a send-back, or gives the Finding a new id, stops too, and a person
-decides. A mark the Agent never set in a response sent back is not caught. A gg from before version 9 refuses a row this
-one saved.
+decides. A mark the Agent never set in a response sent back is not caught, nor one dropped from an item whose id another
+such condition of the same `allOf` still matches in a second list; each list in its own Check avoids that. A gg from
+before version 9 refuses a row this one saved.
