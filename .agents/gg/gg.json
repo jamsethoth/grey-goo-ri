@@ -244,8 +244,8 @@
       "access": "read-only",
       "scratch": true,
       "claimTokens": {
-        "ok": { "requires": ["items-kept"] },
-        "changes": { "requires": ["items-kept"] },
+        "ok": { "requires": ["items-kept", "fix-asked"] },
+        "changes": { "requires": ["items-kept", "fix-asked"] },
         "blocked": { "stop": true, "comment": "blocked.md" }
       },
       "actions": [
@@ -258,6 +258,9 @@
           ] },
         { "id": "owner-fix", "do": "check", "kind": "response", "recoverBrief": "verdict-recovery.md",
           "none": "findings", "where": { "severity": ["blocker", "major"], "ownerDecides": true } },
+        { "id": "fix-asked", "do": "check", "kind": "response", "none": "findings",
+          "where": { "severity": ["blocker", "major"], "ownerDecides": true },
+          "unnamedIn": { "list": "forOwner", "field": "findings" } },
         { "id": "repeat", "do": "check", "kind": "repeat", "recoverBrief": "verdict-recovery.md",
           "list": "response.findings", "fields": ["file", "severity", "issue"] },
         { "id": "class-repeat", "do": "check", "kind": "repeat", "recoverBrief": "verdict-recovery.md",
@@ -279,8 +282,7 @@
       ],
       "recover": { "max": 1, "brief": "recover.md" },
       "passed": [
-        { "when": { "check.owner-fix": "failed", "response.forOwner.length": 0 }, "outcome": "not-asked" },
-        { "when": { "check.owner-fix": "failed", "response.forOwner.length": { ">=": 1 } }, "outcome": "ask" },
+        { "when": { "check.owner-fix": "failed" }, "outcome": "ask" },
         { "when": { "check.owner-fix": "passed", "claim": "ok", "check.review-pass": "passed" }, "outcome": "ok" },
         { "when": { "check.owner-fix": "passed", "claim": "changes", "check.review-pass": "passed", "check.new-findings": "failed",
           "response.needsTest": false }, "outcome": "ok" },
@@ -295,7 +297,10 @@
         { "when": { "check.owner-fix": "passed", "check.review-pass": "failed", "check.repeat": "passed", "check.class-repeat": "passed",
           "response.needsTest": true }, "outcome": "retest" }
       ],
-      "failed": [{ "when": { "check.items-kept": "failed" }, "outcome": "items-lost" }],
+      "failed": [
+        { "when": { "check.items-kept": "failed" }, "outcome": "items-lost" },
+        { "when": { "check.items-kept": "passed", "check.fix-asked": "failed" }, "outcome": "not-asked" }
+      ],
       "otherwise": "changes",
       "stopped": [
         { "when": { "response.reason": "misscoped" }, "outcome": "misscoped" }
@@ -305,8 +310,8 @@
       "access": "read-only",
       "scratch": true,
       "claimTokens": {
-        "ok": { "requires": ["items-kept"] },
-        "changes": { "requires": ["items-kept"] },
+        "ok": { "requires": ["items-kept", "fix-asked"] },
+        "changes": { "requires": ["items-kept", "fix-asked"] },
         "blocked": { "stop": true, "comment": "blocked.md" }
       },
       "actions": [
@@ -315,6 +320,9 @@
           "none": "findings", "where": { "severity": ["blocker", "major"] } },
         { "id": "owner-fix", "do": "check", "kind": "response", "recoverBrief": "verdict-recovery.md",
           "none": "findings", "where": { "severity": ["blocker", "major"], "ownerDecides": true } },
+        { "id": "fix-asked", "do": "check", "kind": "response", "none": "findings",
+          "where": { "severity": ["blocker", "major"], "ownerDecides": true },
+          "unnamedIn": { "list": "forOwner", "field": "findings" } },
         { "id": "repeat", "do": "check", "kind": "repeat", "recoverBrief": "verdict-recovery.md",
           "list": "response.findings", "fields": ["file", "severity", "issue"] },
         { "id": "items-kept", "do": "check", "kind": "items-kept",
@@ -328,8 +336,7 @@
       ],
       "recover": { "max": 1, "brief": "recover.md" },
       "passed": [
-        { "when": { "check.owner-fix": "failed", "response.forOwner.length": 0 }, "outcome": "not-asked" },
-        { "when": { "check.owner-fix": "failed", "response.forOwner.length": { ">=": 1 } }, "outcome": "ask" },
+        { "when": { "check.owner-fix": "failed" }, "outcome": "ask" },
         { "when": { "check.owner-fix": "passed", "claim": "changes", "check.repeat": "failed" }, "outcome": "repeat" },
         { "when": { "check.owner-fix": "passed", "claim": "changes", "check.repeat": "passed" }, "outcome": "changes" },
         { "when": { "check.owner-fix": "passed", "claim": "ok", "check.qa-pass": "failed", "check.repeat": "failed" }, "outcome": "repeat" },
@@ -337,7 +344,10 @@
         { "when": { "check.owner-fix": "passed", "claim": "ok", "check.qa-pass": "passed", "response.findings.length": 0, "response.forOwner.length": 0,
           "inputs.findings.length": 0, "inputs.items.length": 0 }, "outcome": "ok" }
       ],
-      "failed": [{ "when": { "check.items-kept": "failed" }, "outcome": "items-lost" }],
+      "failed": [
+        { "when": { "check.items-kept": "failed" }, "outcome": "items-lost" },
+        { "when": { "check.items-kept": "passed", "check.fix-asked": "failed" }, "outcome": "not-asked" }
+      ],
       "otherwise": "batch",
       "stopped": [
         { "when": { "response.reason": "misscoped" }, "outcome": "misscoped" }
@@ -364,7 +374,7 @@
   },
   "flows": {
     "default": {
-      "actionCap": 734,
+      "actionCap": 784,
       "ticket": {
         "entry": "baseline",
         "routes": {

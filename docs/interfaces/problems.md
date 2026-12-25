@@ -214,11 +214,11 @@ The rule each code names, and its severity: an error unless the row says "(warni
 | `template-unreadable` | a template cannot be read |
 | `malformed-reference` | a reference path is not of the reference form |
 | `not-a-list-of-objects` | a reference that must read a list of objects reads another type |
-| `not-a-list-of-strings` | a reference that must read a list of strings reads another type |
+| `not-a-list-of-strings` | a reference, or an item's field a Check reads, must give a list of strings and gives another type |
 | `reference-into-list` | a reference path reads into a list's items |
 | `source-types-differ` | an input's sources have different types |
 | `undefined-reference` | a reference path reads a field nothing defines |
-| `unknown-item-field` | a `where`, a Check's `fields`, or an `id` or `why` a Check reads, names a field a list's items do not have |
+| `unknown-item-field` | a Check reads a field that a list's items do not have |
 | `condition-value-mismatch` | a condition's value does not fit its field's type |
 | `invalid-condition-field` | a condition names a field of a type it cannot test |
 | `malformed-all-of` | `allOf` is not a non-empty list of conditions, alone |

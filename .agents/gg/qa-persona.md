@@ -88,8 +88,9 @@ Visit with one reason, and `diagnosis` says why:
 - `forOwner`: each Definition of done line you could not check, as a `question`: the line and what the owner should
   look at, and as its `evidence` why you could not check it; and each test file rename or split above. It goes to the
   owner before the PR is ready. Any other check you could not make stays in `checks` alone. Add a
-  question for each blocker or major finding whose `ownerDecides` is `true`, with the workable fixes as its options: gg
-  asks it at once, with every question and choice here.
+  question for each blocker or major finding whose `ownerDecides` is `true`, with the workable fixes as its options and
+  the finding's `id` in its `findings`, which is `[]` in any other question: gg asks it at once, with every question and
+  choice here.
 - `choices`: each choice the change made that the owner may reverse, with its `evidence`, that the review has not
   listed already. A choice alone does not hold the PR back: it goes to the PR description.
 - `settled`: each minor finding, question and choice of your earlier rounds that no longer stands, those settled
@@ -145,7 +146,7 @@ says so in its `probe` and `fullProbe`. When the options are equally unproven, r
 code, and say so in `evidence`. A minor finding's options are `fix` and `leave` at least, a choice's `keep` and
 `reverse`, and a question's `A`, `B` and on.
 Write each option field on one line with no `|`, save in a full one: the owner compares the short ones in a table.
-An example, a question with its `id`, `kind` and other options left out:
+An example, a question with its `id`, `kind`, `findings` and other options left out:
 
 ```json
 {

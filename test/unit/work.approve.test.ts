@@ -520,7 +520,7 @@ const CHECKED_ASKS: Record<
       ...repositoryFlow.buildPass(
         reviewResponse('changes', {
           findings: [{ ...minor('floats sum wrong'), severity: 'major', ownerDecides: true }],
-          items: [forOwner('question', 'which rounding?')],
+          items: [{ ...forOwner('question', 'which rounding?'), findings: ['R1'] }],
           choices: [choice('kept add in one file')],
         }),
       ),

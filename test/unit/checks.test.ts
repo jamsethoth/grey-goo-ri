@@ -538,3 +538,79 @@ test('an all condition fails when only some items match where', () => {
     reasons: ['findings has 1 of 2 items where severity is minor; expected all'],
   });
 });
+
+// Each blocker or major marked for the owner needs a question that names its id (#802).
+const FIX_ASKED = {
+  none: 'findings',
+  where: { severity: ['blocker', 'major'], ownerDecides: true },
+  unnamedIn: { list: 'forOwner', field: 'findings' },
+};
+const MARKED = [
+  { id: 'R1', severity: 'major', ownerDecides: true },
+  { id: 'R2', severity: 'blocker', ownerDecides: true },
+  { id: 'R3', severity: 'major', ownerDecides: true },
+];
+
+test('unnamedIn fails a marked finding beside a question that names it only in its evidence', () => {
+  const response = {
+    findings: [{ id: 'R1', severity: 'major', ownerDecides: true }],
+    forOwner: [{ id: 'R2', findings: [], evidence: 'R1: the write is lost' }],
+  };
+  assert.deepEqual(checks.responseCheck(response, FIX_ASKED), {
+    passed: false,
+    reasons: [
+      'findings has 1 of 1 items where severity is blocker or major and ownerDecides is true ' +
+        'that no forOwner item names in findings (R1); expected none',
+    ],
+  });
+});
+
+test('unnamedIn names every marked finding when the response asks no question', () => {
+  assert.deepEqual(checks.responseCheck({ findings: MARKED, forOwner: [] }, FIX_ASKED), {
+    passed: false,
+    reasons: [
+      'findings has 3 of 3 items where severity is blocker or major and ownerDecides is true ' +
+        'that no forOwner item names in findings (R1, R2, R3); expected none',
+    ],
+  });
+});
+
+test('unnamedIn finds the one marked finding left unasked, whichever it is', () => {
+  const leftUnasked = MARKED.map(({ id: unasked }) => {
+    const forOwner = MARKED.filter(({ id }) => id !== unasked).map(({ id }) => ({ findings: [id] }));
+    return checks.responseCheck({ findings: MARKED, forOwner }, FIX_ASKED).reasons;
+  });
+  const reason = (id: string) =>
+    'findings has 1 of 3 items where severity is blocker or major and ownerDecides is true ' +
+    `that no forOwner item names in findings (${id}); expected none`;
+  assert.deepEqual(leftUnasked, [[reason('R1')], [reason('R2')], [reason('R3')]]);
+});
+
+test('unnamedIn passes when one question names several marked findings and another the rest', () => {
+  const forOwner = [{ findings: ['R1', 'R3'] }, { findings: ['R2'] }];
+  assert.deepEqual(checks.responseCheck({ findings: MARKED, forOwner }, FIX_ASKED), { passed: true, reasons: [] });
+});
+
+test('unnamedIn asks nothing of a finding where leaves out', () => {
+  const response = {
+    findings: [
+      { id: 'R1', severity: 'major', ownerDecides: true },
+      { id: 'R2', severity: 'minor', ownerDecides: true },
+      { id: 'R3', severity: 'major', ownerDecides: false },
+    ],
+    forOwner: [{ findings: ['R1'] }],
+  };
+  assert.deepEqual(checks.responseCheck(response, FIX_ASKED), { passed: true, reasons: [] });
+});
+
+test('unnamedIn counts the unnamed items alone in every form of a list condition', () => {
+  const response = { items: [{ id: 'I1' }, { id: 'I2' }], questions: [{ about: ['I2'] }] };
+  const unnamedIn = { list: 'questions', field: 'about' };
+  const held = {
+    none: checks.responseCheck(response, { none: 'items', unnamedIn }).passed,
+    any: checks.responseCheck(response, { any: 'items', unnamedIn }).passed,
+    all: checks.responseCheck(response, { all: 'items', unnamedIn }).passed,
+    'count = 1': checks.responseCheck(response, { count: 'items', '=': 1, unnamedIn }).passed,
+  };
+  assert.deepEqual(held, { none: false, any: true, all: false, 'count = 1': true });
+});

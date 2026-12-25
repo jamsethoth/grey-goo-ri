@@ -33,7 +33,7 @@ const REACHES: Record<string, fakeHarness.ScriptedResponses> = {
     ...repositoryFlow.buildPass(
       reviewResponse('changes', {
         findings: [{ ...minor('floats sum wrong'), severity: 'major', ownerDecides: true }],
-        items: [repositoryFlow.forOwner('question', 'which rounding?')],
+        items: [{ ...repositoryFlow.forOwner('question', 'which rounding?'), findings: ['R1'] }],
       }),
     ),
   },
