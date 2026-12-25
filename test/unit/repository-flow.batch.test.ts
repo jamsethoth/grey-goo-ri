@@ -259,6 +259,32 @@ test("every Vertex that applies the owner's batch reply sends an unclear reply b
   );
 });
 
+// #805: only an answering step splits a reply into what is kept and what is still open, so an unclear reply passes
+// through its own request's before gg asks again.
+test('every Vertex an unclear reply goes to sends it to the answering step of the same request', () => {
+  const { vertices } = repositoryFlow.source().flows.default!.ticket;
+  const unclear = Object.keys(vertices).flatMap((name) => repositoryFlow.nextVertex(name, 'unclear-reply') ?? []);
+  const sent = [...new Set(unclear)].map((name) => {
+    const next = repositoryFlow.nextVertex(name, 'ok') ?? '';
+    const replies = [name, next].map((vertex) => vertices[vertex]?.inputs?.reply?.from);
+    return { name, next, procedure: vertices[next]?.procedure, replies };
+  });
+  assert.deepEqual(sent, [
+    {
+      name: 'fix-unclear',
+      next: 'answer-fix',
+      procedure: 'answer',
+      replies: ['owner-fix.ask.decision', 'owner-fix.ask.decision'],
+    },
+    {
+      name: 'reply-unclear',
+      next: 'answer-owner',
+      procedure: 'answer',
+      replies: ['owner-review.ask.decision', 'owner-review.ask.decision'],
+    },
+  ]);
+});
+
 // #710: each ask declares the reply check `gg work approve` runs. The reply check an ask's await-approval declares.
 const replyCheckOf = (procedure: string) =>
   repositoryFlow.source().procedures[procedure]?.actions.find((action) => action.do === 'await-approval')?.reply;
