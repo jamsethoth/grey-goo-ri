@@ -2,6 +2,6 @@
 
 {{inputs.why.diagnosis}}
 
-The batch follows again; reply to it by its ids.
+gg keeps each clear answer in your reply, and asks again only the items still open.
 
 {{marker}}

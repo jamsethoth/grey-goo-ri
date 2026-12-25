@@ -1,7 +1,8 @@
 ANSWER VISIT for GitHub issue #{{ticket.number}}: {{ticket.title}}
 
 You are on branch {{ticket.branch}}, created from {{baseBranch}}. gg asked the owner to decide the items
-below, and the owner has a question back. Never change a file in the worktree: write only in your scratch directory.
+below, and the owner has a question back, or their reply left an item undecided. Never change a file in the worktree:
+write only in your scratch directory.
 
 ## Ticket
 {{ticket.body}}
@@ -60,9 +61,9 @@ Return each entry in `kept`; an `answer` of `""` is an item still open:
 {{inputs.reply.reply}}
 ```
 
-Answer each question in the reply in `replies`, with its `sources`: each page by title and address, each file by path
-and line, each run by its command, and "no web search was made" when you made none. What you cannot find out is still an
-answer: say what you looked at.
+Answer each question in the reply in `replies`, which stays empty when it asks nothing, with its `sources`: each page by
+title and address, each file by path and line, each run by its command, and "no web search was made" when you made none.
+What you cannot find out is still an answer: say what you looked at.
 
 Then give the batch back. An item the reply answers, with no question on it, leaves its list and goes in `kept`, in the
 owner's words. An item with a question on it stays open, whatever answer came with it, and so does each item the reply
@@ -75,6 +76,7 @@ When `findings` or `qaFindings` holds a blocker or major, gg asked before its fi
 questions and choices only. Return every finding in its list then, the minor ones too, word for word; one the reply
 decides by its own id goes in `kept` as well.
 
-Return the Structured Response: claim ok with reason none. Claim blocked only when the reply cannot be read, and say why
-in "diagnosis", with reason misscoped when the ticket itself is wrong or contradictory, or needs-input or environment
-when something outside the ticket is missing.
+Return the Structured Response: claim ok with reason none, also when the reply decides nothing or cannot be made out:
+every item then stays open. Claim blocked only when the ticket stops you, and say why in "diagnosis", with reason
+misscoped when the ticket itself is wrong or contradictory, or needs-input or environment when something outside the
+ticket is missing.
