@@ -551,6 +551,37 @@ const MARKED = [
   { id: 'R3', severity: 'major', ownerDecides: true },
 ];
 
+test('markedIds gives each item a none condition with unnamedIn matches by where, asked about or not', () => {
+  const response = {
+    findings: [...MARKED, { id: 'R4', severity: 'minor', ownerDecides: true }],
+    risks: [{ id: 'K1', open: true }],
+    forOwner: [{ findings: ['R1'] }],
+  };
+  const { none: list, where, unnamedIn } = FIX_ASKED;
+  assert.deepEqual(
+    {
+      none: checks.markedIds(response, FIX_ASKED),
+      allOf: checks.markedIds(response, {
+        allOf: [FIX_ASKED, { none: 'risks', where: { open: true }, unnamedIn }, { field: 'claim', is: 'ok' }],
+      }),
+      'nothing matched': checks.markedIds({ findings: [], forOwner: [] }, FIX_ASKED),
+      'no unnamedIn': checks.markedIds(response, { none: list, where }),
+      any: checks.markedIds(response, { any: list, where, unnamedIn }),
+      all: checks.markedIds(response, { all: list, where, unnamedIn }),
+      count: checks.markedIds(response, { count: list, where, unnamedIn, '=': 0 }),
+    },
+    {
+      none: ['R1', 'R2', 'R3'],
+      allOf: ['R1', 'R2', 'R3', 'K1'],
+      'nothing matched': [],
+      'no unnamedIn': [],
+      any: [],
+      all: [],
+      count: [],
+    },
+  );
+});
+
 test('unnamedIn fails a marked finding beside a question that names it only in its evidence', () => {
   const response = {
     findings: [{ id: 'R1', severity: 'major', ownerDecides: true }],

@@ -326,18 +326,18 @@ test("the default section of a Check that failed before its command ran gives th
   assert.doesNotMatch(recovery, EMPTY_BLOCK);
 });
 
-// What a Visit asks its agent when every pass answers two items, one right and one wrong, and a question that names the
-// wrong one, and the Check `gate` judges the answer: the Brief of each pass. `changes` edits the Procedure, which else
-// has one recovery pass and a Claim that requires `gate`.
-async function gatedBriefs(t: TestContext, gate: object, changes: object = {}) {
-  const items = [
-    { id: 'I1', kind: 'right' },
-    { id: 'I2', kind: 'wrong' },
-  ];
-  const answer = { files: {}, response: { claim: 'ok', items, questions: [{ about: ['I2'] }] } };
+interface Answer {
+  items: { id: string; kind: 'right' | 'wrong' | 'best' }[];
+  questions: { about: string[] }[];
+}
+// A Visit whose agent gives one of `answers` a pass, each judged by the response Checks `gates`, all of which its Claim
+// requires. `changes` edits the Procedure, which else has one recovery pass.
+async function gatedFixture(t: TestContext, answers: Answer[], gates: Record<string, object>, changes: object = {}) {
   const pass = (recovery: number) => keys.responseKey({ vertex: 'list', visit: 1, action: 'ask', recovery });
   const fixture = await golden.fixture(t, {
-    responses: { [pass(0)]: answer, [pass(1)]: answer, [pass(2)]: answer, [pass(3)]: answer },
+    responses: Object.fromEntries(
+      answers.map((answer, recovery) => [pass(recovery), { files: {}, response: { claim: 'ok', ...answer } }]),
+    ),
   });
   golden.configure(fixture, (configured) => {
     configured.files['plain.md'] = golden.sourceFile('Do the work.\n');
@@ -360,9 +360,9 @@ async function gatedBriefs(t: TestContext, gate: object, changes: object = {}) {
     configured.procedures.list = {
       actions: [
         { id: 'ask', do: 'agent', brief: 'plain.md', schema: 'list.schema.json' },
-        { id: 'gate', do: 'check', kind: 'response', ...gate },
+        ...Object.entries(gates).map(([id, gate]) => ({ id, do: 'check', kind: 'response', ...gate })),
       ],
-      claimTokens: { ok: { requires: ['gate'] }, blocked: { stop: true } },
+      claimTokens: { ok: { requires: Object.keys(gates) }, blocked: { stop: true } },
       recover: { max: 1, brief: 'again.md' },
       ...changes,
     };
@@ -372,6 +372,20 @@ async function gatedBriefs(t: TestContext, gate: object, changes: object = {}) {
       vertices: { list: { use: 'implementer', procedure: 'list', access: 'read-only' } },
     };
   });
+  return fixture;
+}
+
+// What a Visit asks its agent when every pass answers two items, one right and one wrong, and a question that names the
+// wrong one, and the Check `gate` judges the answer: the Brief of each pass.
+async function gatedBriefs(t: TestContext, gate: object, changes: object = {}) {
+  const answer: Answer = {
+    items: [
+      { id: 'I1', kind: 'right' },
+      { id: 'I2', kind: 'wrong' },
+    ],
+    questions: [{ about: ['I2'] }],
+  };
+  const fixture = await gatedFixture(t, [answer, answer, answer, answer], { gate }, changes);
   await interpreter.runExecution(fixture.options);
   return fixture.harness.calls.map((made) => made.brief!);
 }
@@ -454,6 +468,80 @@ test('a failed response Check its Claim requires is recovered up to recover.max,
     'required, no recover': 1,
     'not required': 1,
   });
+});
+
+// The ids the saved record holds, by Check, as each pass's call starts, so a Run restarted from there has them (#813).
+async function savedMarks(t: TestContext, ...given: [Answer[], Record<string, object>, object?]) {
+  const fixture = await gatedFixture(t, ...given);
+  const saved: unknown[] = [];
+  const run = fixture.harness.run;
+  fixture.harness.run = (call) => {
+    const { markedIds } = loadTicket(fixture).visitState!;
+    saved.push(markedIds ? Object.fromEntries(markedIds) : 'none');
+    return run(call);
+  };
+  await interpreter.runExecution(fixture.options);
+  return saved;
+}
+const ASKED = { none: 'items', where: { kind: 'wrong' }, unnamedIn: { list: 'questions', field: 'about' } };
+const BEST_ASKED = { ...ASKED, where: { kind: 'best' } };
+const NONE_RIGHT = { none: 'items', where: { kind: 'right' } };
+
+test('a send-back saves the ids each Check marked in the response it replaces, whichever Check failed', async (t) => {
+  const wrong = [
+    { id: 'I1', kind: 'wrong' as const },
+    { id: 'I2', kind: 'wrong' as const },
+  ];
+  const right = { id: 'I3', kind: 'right' as const };
+  const best = { id: 'I4', kind: 'best' as const };
+  const twice = (answer: Answer) => [answer, answer];
+  const saved = {
+    'one of two left unasked': await savedMarks(t, twice({ items: wrong, questions: [{ about: ['I1'] }] }), {
+      asked: ASKED,
+    }),
+    'all asked, another Check failed': await savedMarks(
+      t,
+      twice({ items: [...wrong, right], questions: [{ about: ['I1', 'I2'] }] }),
+      { asked: ASKED, right: NONE_RIGHT },
+    ),
+    'two Checks that mark': await savedMarks(t, twice({ items: [...wrong, best], questions: [] }), {
+      asked: ASKED,
+      bestAsked: BEST_ASKED,
+    }),
+    'nothing marked': await savedMarks(t, twice({ items: [right], questions: [] }), {
+      asked: ASKED,
+      right: NONE_RIGHT,
+    }),
+  };
+  assert.deepEqual(saved, {
+    'one of two left unasked': ['none', { asked: ['I1', 'I2'] }],
+    'all asked, another Check failed': ['none', { asked: ['I1', 'I2'] }],
+    'two Checks that mark': ['none', { asked: ['I1', 'I2'], bestAsked: ['I4'] }],
+    'nothing marked': ['none', 'none'],
+  });
+});
+
+test('a second send-back keeps the ids the first one saved, each once', async (t) => {
+  const answers: Answer[] = [
+    { items: [{ id: 'I1', kind: 'wrong' }], questions: [] },
+    {
+      items: [
+        { id: 'I1', kind: 'right' },
+        { id: 'I2', kind: 'wrong' },
+      ],
+      questions: [],
+    },
+    {
+      items: [
+        { id: 'I1', kind: 'wrong' },
+        { id: 'I2', kind: 'wrong' },
+      ],
+      questions: [],
+    },
+    { items: [], questions: [] },
+  ];
+  const saved = await savedMarks(t, answers, { asked: ASKED }, { recover: { max: 3, brief: 'again.md' } });
+  assert.deepEqual(saved, ['none', { asked: ['I1'] }, { asked: ['I1', 'I2'] }, { asked: ['I1', 'I2'] }]);
 });
 
 test('Test Immutability is asserted after an agent Attempt of a write Vertex with no worktree Check', async (t) => {

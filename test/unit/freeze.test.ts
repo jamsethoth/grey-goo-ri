@@ -278,7 +278,7 @@ test('records and events carry the lowest version they read, named in record.md 
 });
 
 test('records and events carry the frozen version constants', (t) => {
-  assert.equal(record.RECORD_SCHEMA_VERSION, 8);
+  assert.equal(record.RECORD_SCHEMA_VERSION, 9);
   assert.equal(record.createExecutionRecord(START).schemaVersion, record.RECORD_SCHEMA_VERSION);
   assert.equal(record.createEpicRecord({ commonDir: 'C:/x', epic: 3 }).schemaVersion, record.RECORD_SCHEMA_VERSION);
   assert.equal(events.EVENT_SCHEMA_VERSION, 5);

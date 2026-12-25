@@ -299,6 +299,12 @@ function quantifierFailures(response: unknown, condition: ResponseCondition) {
     : [`${condition[form]} has ${matching} of ${items.length} items${described}${unnamed}${ids}; expected ${expected}`];
 }
 
+// The ids of the items a `none` condition with `unnamedIn` matches by `where`, named or not: what a sent-back response
+// must still mark (#813).
+export function markedIds(_response: unknown, _condition: ResponseCondition): string[] {
+  return [];
+}
+
 // One condition of a `response` Check (R4a, P5d): the reasons it fails, empty when it holds.
 function failures(response: unknown, condition: ResponseCondition): string[] {
   if (condition.allOf) return condition.allOf.flatMap((each) => failures(response, each));
