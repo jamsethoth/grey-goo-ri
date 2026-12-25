@@ -4,6 +4,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as commentText from '../../lib/comment-text.ts';
 import * as fence from '../../lib/fence.ts';
+import * as leftFiles from '../../lib/left-files.ts';
 import * as render from '../../lib/render.ts';
 import * as actionMarkerParts from '../support/action-marker-parts.ts';
 import * as keptText from '../support/kept-text.ts';
@@ -204,5 +205,138 @@ test("a fence in a list item is left whole, and gg's own fence after it is still
   assert.deepEqual(
     wrong.map(([place]) => place),
     [],
+  );
+});
+
+// Every way Agent text can open, close or hold a fence, each of which a reader of the finished comment can take wrong.
+// gg cuts the fences it signed as it wrote them, so none may move a cut (#774 D6 A).
+const TICKS = '```';
+const AGENT_TEXTS = {
+  'no fence': 'plain',
+  'in a list item': `- item\n\n  ${TICKS}\n  x\n  ${TICKS}`,
+  'on the line of a list item': `- ${TICKS}\n  x\n  ${TICKS}`,
+  'in a nested list item': `- a\n  - b\n\n    ${TICKS}\n    x\n    ${TICKS}`,
+  'on the line of a numbered item': `1. ${TICKS}\n   x\n   ${TICKS}`,
+  'in a list item, never closed': '- item\n\n  ~~~\n  x',
+  'in a list item, after a tab': `- item\n\n\t${TICKS}\n\tx\n\t${TICKS}`,
+  'in a quote': `> ${TICKS}\n> x\n> ${TICKS}`,
+  'in a quote, closed outside it': `> ${TICKS}\n> x\n${TICKS}`,
+  'in a list item, closed outside it': `- item\n\n  ${TICKS}\n  x\n${TICKS}`,
+  indented: ` ${TICKS}\nx\n ${TICKS}`,
+  'indented, closed at the start of a line': `  ${TICKS}\nx\n${TICKS}`,
+  'indented, never closed': `  ${TICKS}\nx`,
+  'never closed': `${TICKS}\nx`,
+  closed: `${TICKS}\nx\n${TICKS}`,
+  'closed by an indented line': `${TICKS}\nx\n   ${TICKS}`,
+  'closed by a longer line': `${TICKS}\nx\n${TICKS}\``,
+  'in a pre block': `<pre>\n${TICKS}\nx\n${TICKS}\n</pre>`,
+  'in a pre block, never closed': `<pre>\n${TICKS}\nx\n</pre>`,
+  'in an HTML comment, never closed': `<!--\n${TICKS}\n-->`,
+  'in a longer fence': `\`${TICKS}\n${TICKS}\nx\n\`${TICKS}`,
+  'in an indented longer fence': `  \`${TICKS}\n${TICKS}\nx\n  \`${TICKS}`,
+  'in a longer fence in a list item': `- a\n\n  \`${TICKS}\n  ${TICKS}\n  x\n  \`${TICKS}`,
+  'in an indented tilde fence': `  ~~~\n${TICKS}\n  ~~~`,
+  'after a line separator': `a\u2028${TICKS}`,
+  'long and closed': `${TICKS}\n${'agent line\n'.repeat(500)}${TICKS}`,
+};
+// The character gg ends the first line of its own fences with. An Agent can write it too.
+const SIGN = '\u2063';
+const ACTION_MARKER = marker.formatMarker(actionMarkerParts.parts);
+const LONG_TEXT = 'error line\n'.repeat(500);
+const flowComment = (template: string) => (agent: string) =>
+  render.publicComment(template, { agent, error: LONG_TEXT }, ACTION_MARKER, String);
+// Comments that hold Agent text, before and after gg's own, with the cuts each needs.
+const COMMENTS: Record<string, { cuts: number; made: (agent: string) => Promise<string> }> = {
+  'a Flow comment with no fence of its own': {
+    cuts: 0,
+    made: flowComment(`Evidence: {{agent}}\n\n${PROSE}\nEvidence:\n\n{{agent}}\n\n${PROSE}\n{{marker}}\n`),
+  },
+  'a Flow comment with a fence of its own': {
+    cuts: 1,
+    made: flowComment(`Evidence: {{agent}}\n\n${PROSE}\n~~~ts\n{{error}}\n~~~\n\n{{agent}}\n\n${PROSE}\n{{marker}}\n`),
+  },
+  'a Terminal Reason comment': {
+    cuts: 2,
+    made: (agent) =>
+      render.terminalComment({
+        end: 'needs-human',
+        reason: { text: `${agent}\n\n${PROSE}` },
+        error: LONG_TEXT,
+        interrupted: { terminal: 'replan', terminalReason: { text: agent } },
+        detail: LONG_TEXT,
+        marker: ACTION_MARKER,
+        redact: String,
+      }),
+  },
+};
+
+test("no fence an Agent writes, gg's sign in it or not, moves a cut (#774 D6 A)", async () => {
+  const wrong: string[] = [];
+  for (const [comment, { cuts, made }] of Object.entries(COMMENTS)) {
+    const plain = commentText.posted(await made('AGENT TEXT'), KEPT);
+    assert.equal(plain.match(/left out/g)?.length ?? 0, cuts, comment);
+    for (const [shape, agent] of Object.entries(AGENT_TEXTS)) {
+      const signed = agent.replace(/^.*(?:`{3}|~{3}).*$/gm, (line) => line + SIGN);
+      const expected = plain.replaceAll('AGENT TEXT', () => agent);
+      if (commentText.posted(await made(agent), KEPT) !== expected) wrong.push(`${comment}: ${shape}`);
+      if (commentText.posted(await made(signed), KEPT) !== expected) wrong.push(`${comment}: ${shape}, signed`);
+    }
+  }
+  assert.deepEqual(wrong, []);
+});
+
+test("no text gg posts, keeps or renders elsewhere carries the sign a saved comment does (#774 D6 A)", async () => {
+  const template = `{{agent}}\n\n${TICKS}\n{{error}}\n{{agent}}\n${TICKS}\n\n{{marker}}\n`;
+  const context = { agent: `${TICKS}${SIGN}\nx${SIGN}`, error: LONG_TEXT };
+  const saved = await render.publicComment(template, context, ACTION_MARKER, String);
+  assert.equal(saved.split(SIGN).length - 1, 1, 'the one fence gg wrote is signed');
+  let kept = '';
+  const keep = (text: string) => (kept = text) && 'the file';
+  const texts = {
+    'a posted comment': commentText.posted(saved, keep),
+    'its file': kept,
+    'a comment past the limit': commentText.posted(`${'x\n'.repeat(150_000)}${saved}`, keep),
+    'its own file': kept,
+    'a PR description': await render.publicBody(template, context, ACTION_MARKER, String),
+    'a Brief': await render.renderTemplate(template, { error: LONG_TEXT }),
+  };
+  const signed = Object.entries(texts).filter(([, text]) => !text || text.includes(SIGN));
+  assert.deepEqual(
+    signed.map(([name]) => name),
+    [],
+  );
+});
+
+test("gg's sign inside a local path does not hide the path from redaction (#774 D6 A)", async () => {
+  const redact = (text: string) => text.replaceAll('/home/alice', '[local]');
+  const path = `/home/${SIGN}alice/x`;
+  const template = `{{path}}\n\n${TICKS}\n{{path}}\n${TICKS}\n\n{{marker}}\n`;
+  const left = {
+    git: { statusPaths: async () => ({ untracked: [path], changed: [path] }) },
+    publicText: redact,
+    log: () => undefined,
+  };
+  const texts = [
+    await render.publicComment(template, { path }, ACTION_MARKER, redact),
+    await render.terminalComment({ end: 'e', reason: { text: path }, detail: path, marker: ACTION_MARKER, redact }),
+    await leftFiles.withLeftFiles(left, { name: 'needs-human', worktree: 'w', ticket: 1 }, 'It stopped.\n'),
+  ];
+  for (const text of texts) {
+    const posted = commentText.posted(text, KEPT);
+    assert.equal(posted.match(/^(?:\*\*Terminal Reason:\*\* )?\[local\]\/x\b/gm)?.length, 2, posted);
+  }
+});
+
+// A line of the fence that lost its indent would end the list item, and the closing line would then open a fence.
+test("a template's own fence in a list item is cut inside the item (#774 Q2 A, D6 A)", async () => {
+  const template = `- item\n\n  ${TICKS}\n  {{error}}\n  ${TICKS}\n\nReply: Q1A\n\n{{marker}}\n`;
+  const body = await render.publicComment(template, { error: 'x'.repeat(5000) }, ACTION_MARKER, String);
+  const posted = commentText.posted(body, KEPT);
+  const [start, end] = [`- item\n\n  ${TICKS}\n`, `\n  ${TICKS}\n\nReply: Q1A\n\n${MARKER_LINE}\n`];
+  assert.ok(posted.startsWith(start) && posted.endsWith(end), posted);
+  const lines = posted.slice(start.length, -end.length).split('\n');
+  assert.deepEqual(
+    lines.map((line) => line.slice(0, 7)),
+    ['  xxxxx', '  [... ', '  xxxxx'],
   );
 });
