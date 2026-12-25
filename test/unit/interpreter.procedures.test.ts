@@ -12,6 +12,7 @@ import { GREEN_FAIL_OUTPUT } from '../support/add-suite.ts';
 import * as caseDatabase from '../support/case-database.ts';
 import { actionEvent, loadTicket, subjects } from '../support/execution-reads.ts';
 import { firstVisitWith } from '../support/first-visit.ts';
+import { gatedFixture, type Answer } from '../support/gated-visit.ts';
 import * as golden from '../support/golden.ts';
 import { RIGHT_ADD, WRONG_ADD, greenFixture, greenTrace, greenWrites } from '../support/golden-run.ts';
 import * as keys from '../support/keys.ts';
@@ -327,51 +328,16 @@ test("the default section of a Check that failed before its command ran gives th
 });
 
 // What a Visit asks its agent when every pass answers two items, one right and one wrong, and a question that names the
-// wrong one, and the Check `gate` judges the answer: the Brief of each pass. `changes` edits the Procedure, which else
-// has one recovery pass and a Claim that requires `gate`.
+// wrong one, and the Check `gate` judges the answer: the Brief of each pass.
 async function gatedBriefs(t: TestContext, gate: object, changes: object = {}) {
-  const items = [
-    { id: 'I1', kind: 'right' },
-    { id: 'I2', kind: 'wrong' },
-  ];
-  const answer = { files: {}, response: { claim: 'ok', items, questions: [{ about: ['I2'] }] } };
-  const pass = (recovery: number) => keys.responseKey({ vertex: 'list', visit: 1, action: 'ask', recovery });
-  const fixture = await golden.fixture(t, {
-    responses: { [pass(0)]: answer, [pass(1)]: answer, [pass(2)]: answer, [pass(3)]: answer },
-  });
-  golden.configure(fixture, (configured) => {
-    configured.files['plain.md'] = golden.sourceFile('Do the work.\n');
-    configured.files['again.md'] = golden.sourceFile('{{#sections}}\n{{.}}\n{{/sections}}\n');
-    configured.files['list.schema.json'] = golden.sourceFile(
-      JSON.stringify(
-        procedures.object({
-          claim: { type: 'string', enum: ['ok', 'blocked'] },
-          items: {
-            type: 'array',
-            items: procedures.object({
-              id: procedures.STRING,
-              kind: { type: 'string', enum: ['right', 'wrong', 'best'] },
-            }),
-          },
-          questions: { type: 'array', items: procedures.object({ about: procedures.STRING_LIST }) },
-        }),
-      ),
-    );
-    configured.procedures.list = {
-      actions: [
-        { id: 'ask', do: 'agent', brief: 'plain.md', schema: 'list.schema.json' },
-        { id: 'gate', do: 'check', kind: 'response', ...gate },
-      ],
-      claimTokens: { ok: { requires: ['gate'] }, blocked: { stop: true } },
-      recover: { max: 1, brief: 'again.md' },
-      ...changes,
-    };
-    configured.flows.golden!.ticket = {
-      entry: 'list',
-      routes: { '*': { end: 'needs-human' } },
-      vertices: { list: { use: 'implementer', procedure: 'list', access: 'read-only' } },
-    };
-  });
+  const answer: Answer = {
+    items: [
+      { id: 'I1', kind: 'right' },
+      { id: 'I2', kind: 'wrong' },
+    ],
+    questions: [{ about: ['I2'] }],
+  };
+  const fixture = await gatedFixture(t, [answer, answer, answer, answer], { gate }, changes);
   await interpreter.runExecution(fixture.options);
   return fixture.harness.calls.map((made) => made.brief!);
 }

@@ -299,6 +299,16 @@ function quantifierFailures(response: unknown, condition: ResponseCondition) {
     : [`${condition[form]} has ${matching} of ${items.length} items${described}${unnamed}${ids}; expected ${expected}`];
 }
 
+// The ids of the items a `none` condition with `unnamedIn` matches by `where`, named or not: what a sent-back response
+// must still mark (#813).
+export function markedIds(response: unknown, condition: ResponseCondition): string[] {
+  const { allOf, none, where = {}, unnamedIn } = condition;
+  if (allOf) return allOf.flatMap((each) => markedIds(response, each));
+  if (none === undefined || !unnamedIn) return [];
+  const items = (referencePaths.read(response, none) ?? []) as Record<string, unknown>[];
+  return items.filter((item) => matches(item, where)).map(({ id }) => id as string);
+}
+
 // One condition of a `response` Check (R4a, P5d): the reasons it fails, empty when it holds.
 function failures(response: unknown, condition: ResponseCondition): string[] {
   if (condition.allOf) return condition.allOf.flatMap((each) => failures(response, each));
@@ -311,7 +321,12 @@ function failures(response: unknown, condition: ResponseCondition): string[] {
   return quantifierFailures(response, condition);
 }
 
-export function responseCheck(response: unknown, condition: ResponseCondition) {
+// `marked` is the ids the Check marked in the responses sent back before this one: it must still mark each (#813).
+export function responseCheck(response: unknown, condition: ResponseCondition, marked: string[] = []) {
   const reasons = failures(response, condition);
+  const still = new Set(markedIds(response, condition));
+  const dropped = marked.filter((id) => !still.has(id));
+  if (dropped.length)
+    reasons.push(`a response sent back in this Visit marked ${dropped.join(', ')}, and this one no longer does`);
   return { passed: reasons.length === 0, reasons };
 }

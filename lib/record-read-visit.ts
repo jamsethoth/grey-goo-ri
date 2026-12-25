@@ -257,13 +257,14 @@ export const callEvidence = (node: recordReadNode.Node) => {
   };
 };
 
-export const visitState = object((field) => ({
+export const visitState = object((field, has) => ({
   recovery: count(field('recovery')),
   firstAttemptBaseline: nullable(integrityBaseline)(field('firstAttemptBaseline')),
   call: nullable(agentCall)(field('call')),
   response: json(field('response')),
   runs: keyed(checkRun)(field('runs')),
   checks: keyed(checkSignal)(field('checks')),
+  ...(has('markedIds') && { markedIds: keyed(list(text))(field('markedIds')) }),
   checkFollows: flag(field('checkFollows')),
   settled: nullable(
     object((settled) => ({

@@ -211,7 +211,7 @@ function fixtureAt(version: number): Fixture {
 }
 
 // Written down apart from each older fixture, so a fixture that loses a row or a variant fails (#729 D2 A).
-const OLDER_ROWS: Record<number, number> = { 7: 43 };
+const OLDER_ROWS: Record<number, number> = { 7: 43, 8: 44 };
 
 test('a record saved at every version from the lowest to the current one reads', () => {
   for (const version of SUPPORTED) {
