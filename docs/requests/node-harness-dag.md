@@ -573,6 +573,25 @@ the output stream and transcript stop growing (default 15 min) and a wall clock 
 outcome. GitHub writes are idempotent by action identity: PR found by head branch before create, one marked comment
 updated in place, label adds that tolerate presence.
 
+Comment length (#774). One rule covers every comment gg writes, on a ticket or a PR: the comment is saved whole in its
+intent and cut once, as it is posted, so `gg run` prints a request whole. Each text that gg or a template puts in a code
+fence of its own, such as an error, a hand-off note, a quoted reply, a list of files or a value, shows at most 3,000
+characters: whole up to that, else its first and its last whole lines, about half each. gg tells its own fences from an
+Agent's by an invisible character, U+2063, which it writes at the end of a fence's first line in the saved comment. It
+takes that character out of every text it puts in a comment or a PR body, and out of a comment it posts, keeps in a file
+or prints, so a fence an Agent writes, whatever its shape, counts only toward the whole comment.
+The whole comment, its Action Marker counted, is at most 262,144 bytes of UTF-8. Past that it is shown as its
+source, in one code fence with the Action Marker after it, so nothing in it can hide its end: its first 20,000 and its
+last 60,000 characters, the end holding the next step. A last line longer than those 60,000 loses its start. Where text
+is left out, one line says how many lines and characters are missing and names the file, one for the comment, that keeps
+the comment whole: `<git common dir>/gg/runs/<run>/comment-<hash>.txt` on the machine gg ran on. For a long list of
+files this replaces its first files and a count (#670). The reply a human posts with `gg work approve --reply-file` is
+never cut, and a PR body is not counted. The limit is GitHub's own, met by a run on a sandbox issue on 2026-12-24: it
+accepted 262,144 bytes, both as 262,144 one-byte and as 65,536 four-byte characters, and refused 262,145 one-byte
+characters with HTTP 422, "Body is too long (maximum is 65536 characters)", a number that is not the limit the run met.
+The run does not show whether GitHub counts bytes or characters; counting bytes is safe either way. A comment GitHub
+still refuses fails as any refused gh write does.
+
 Remote retry cooldown. The Actions of one `gg run` share the latest retry deadline, and each Action's retry, with its
 deadline, is saved before it waits, so a resumed Execution waits out what is left of it. Separate Runs, and so two gg
 processes, do not share a cooldown, by decision: GitHub counts its quotas per credential and resource across every

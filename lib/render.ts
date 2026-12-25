@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import * as fences from './fence.ts';
 import * as marker from './marker.ts';
 import * as publicText from './public-text.ts';
 import type * as record from './record.ts';
@@ -12,11 +13,6 @@ export const engineTemplate = (name: string): string => readFileSync(new URL(nam
 
 const TAG = /\{\{([#^/]?)\s*([^}]*?)\s*\}\}/g;
 
-// A fence's character and the length of the run that opened it.
-interface FenceOpening {
-  char: string;
-  ticks: number;
-}
 // A parsed template: strings, names, sections over a name, and fences.
 export interface TemplateName {
   name: string;
@@ -27,43 +23,15 @@ export interface TemplateSection {
   children: TemplateNode[];
 }
 export interface TemplateFence {
-  fence: FenceOpening;
+  fence: fences.FenceOpening;
   children: TemplateNode[];
 }
 export type TemplateNode = string | TemplateName | TemplateSection | TemplateFence;
 type Container = { children: TemplateNode[] } & Partial<TemplateSection> & Partial<TemplateFence>;
-// Where a fence line's run starts and ends; an opening line carries its fence.
-interface FenceMark {
-  index: number;
-  end: number;
-  fence?: FenceOpening;
-  tag?: undefined;
-}
 // Where a tag starts, and its match.
 interface TagMark {
   index: number;
   tag: RegExpExecArray;
-}
-
-// A Markdown fence, found by line as Markdown finds it: a run of three or more backticks or tildes opens it (a backtick
-// fence's info string holds no backtick), and the first later line holding only a run of as many of that character
-// closes it. The template renders what the fence holds and fences it again past the runs in it (fenceOf).
-const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/gm;
-function fences(text: string): FenceMark[] {
-  const marks: FenceMark[] = [];
-  let open: FenceOpening | null = null;
-  for (const match of text.matchAll(FENCE)) {
-    const [line, run, rest] = match;
-    const index = match.index + line.indexOf(run);
-    if (!open && !(run[0] === '`' && rest.includes('`'))) {
-      open = { char: run[0], ticks: run.length };
-      marks.push({ index, end: index + run.length, fence: open });
-    } else if (open && run[0] === open.char && run.length >= open.ticks && /^[ \t]*\r?$/.test(rest)) {
-      marks.push({ index, end: index + run.length + rest.match(/^[ \t]*/)![0].length });
-      open = null;
-    }
-  }
-  return marks;
 }
 
 // A section tag alone on its line takes the whole line with it, as in Mustache, so a template reads like its output.
@@ -79,7 +47,7 @@ function tagSpan(text: string, { index, tag: [tag, sigil] }: TagMark): [number, 
 }
 
 // A fence line opens a fence, or closes the one open.
-function fenceLine(mark: FenceMark, open: Container[]) {
+function fenceLine(mark: fences.FenceMark, open: Container[]) {
   const node = open.at(-1)!;
   if (mark.fence) {
     const fence: TemplateFence = { fence: mark.fence, children: [] };
@@ -94,9 +62,9 @@ export function parseTemplate(text: string): TemplateNode[] {
   const root: Container = { children: [] };
   const open: Container[] = [root];
   let offset = 0;
-  const marks: (FenceMark | TagMark)[] = [
+  const marks: (fences.FenceMark | TagMark)[] = [
     ...[...text.matchAll(TAG)].map((tag) => ({ index: tag.index, tag })),
-    ...fences(text),
+    ...fences.fences(text),
   ].sort((first, second) => first.index - second.index);
   for (const mark of marks) {
     const node = open.at(-1)!;
@@ -136,11 +104,12 @@ export type Emit = (value: unknown, node: TemplateName, fenced: boolean, item: b
 // The Mustache subset of #105: {{name}}, {{#name}}…{{/name}} once per list item or once when present,
 // {{^name}}…{{/name}} when absent or empty, and {{.}} for the current item; no escaping, partials or helpers. A context
 // value may be a function, called (and awaited) only when the template names it, and at most once. Values keep their
-// types for lookup and sections; `emit` formats each value the template prints.
+// types for lookup and sections; `emit` formats each value the template prints, and `fenceOf` writes each fence.
 export async function renderTemplate(
   text: string,
   context: Record<string, unknown>,
   emit: Emit = (value) => value ?? '',
+  fenceOf = fences.fenceOf,
 ): Promise<string> {
   const nodes = parseTemplate(text);
   const computed = new Map<string, unknown>();
@@ -180,25 +149,10 @@ export async function renderTemplate(
   return walk(nodes, []);
 }
 
-// `held` is what the fence holds, its info string first. The fence outruns any run of its character in it so agent text
-// cannot close it early; an info string that came to hold a backtick takes a tilde fence, which Markdown allows it.
-function fenceOf(held: string, { char, ticks }: FenceOpening): string {
-  const used = char === '`' && held.split('\n', 1)[0].includes('`') ? '~' : char;
-  const runs = (held.match(used === '`' ? /`+/g : /~+/g) ?? []).map((run) => run.length + 1);
-  const fence = used.repeat(Math.max(ticks, ...runs));
-  return `${fence}${held}${fence}`;
-}
-// Cut to its last lines, or under `head` to its first; a head-kept text is posted as given, every line and space of it
-// (#499).
-export function fence(
-  given: unknown,
-  redact: publicText.Redact = publicText.publicText,
-  head?: publicText.Head | null,
-): string {
-  const text = String(given ?? '');
-  const shown = head ? publicText.publicHead(text, redact, head) : publicText.publicTail(text.trim(), redact);
-  return fenceOf(`\n${shown}\n`, { char: '`', ticks: 3 });
-}
+// A text in a fence of gg's own in a comment, whole, every line and space of it (#499): lib/comment-text.ts cuts it as
+// it is posted.
+export const fence = (given: unknown, redact: publicText.Redact = publicText.publicText): string =>
+  fences.signedFenceOf(`\n${redact(String(given ?? ''))}\n`, { char: '`', ticks: 3 });
 
 // What a commit message names: the Action's kind, the Ticket, the agent's summary, and the Vertex and Agent that made
 // it.
@@ -310,21 +264,40 @@ export function provenance(executionRecord: record.ExecutionRecord): ProvenanceR
 }
 
 // A public template's values are redacted once as each is emitted, and fenced past their own backticks where the
-// template fences them, so no template can publish a local path. The Action Marker line is gg's own and is never
-// redacted.
-export function publicBody(
+// template fences them, so no template can publish a local path. A fenced value keeps its last whole lines within
+// `limit` characters. The Action Marker line is gg's own and is never redacted.
+function publicTemplate(
+  text: string,
+  context: Record<string, unknown>,
+  actionMarker: string,
+  { redact, limit, fenceOf }: { redact: publicText.Redact; limit: number; fenceOf?: typeof fences.fenceOf },
+): Promise<string> {
+  const line = marker.markerComment(actionMarker);
+  const emit: Emit = (value, _node, fenced) => {
+    if (value === undefined) return '';
+    if (value === line) return value;
+    const given = fences.unsigned(String(value));
+    return fenced ? publicText.publicTail(given.trim(), redact, limit) : redact(given);
+  };
+  return renderTemplate(fences.unsigned(text), { ...context, marker: line }, emit, fenceOf);
+}
+
+// A comment's text, whole, its fences signed: lib/comment-text.ts cuts it as it is posted.
+export const publicComment = (
   text: string,
   context: Record<string, unknown>,
   actionMarker: string,
   redact: publicText.Redact = publicText.publicText,
-): Promise<string> {
-  const line = marker.markerComment(actionMarker);
-  return renderTemplate(text, { ...context, marker: line }, (value, _node, fenced) => {
-    if (value === undefined) return '';
-    if (value === line) return value;
-    return fenced ? publicText.publicTail(String(value).trim(), redact) : redact(String(value));
-  });
-}
+): Promise<string> =>
+  publicTemplate(text, context, actionMarker, { redact, limit: Infinity, fenceOf: fences.signedFenceOf });
+
+// A PR's description, which is not posted as a comment is (#774 Q4 A), so each fenced value is cut here.
+export const publicBody = (
+  text: string,
+  context: Record<string, unknown>,
+  actionMarker: string,
+  redact: publicText.Redact = publicText.publicText,
+): Promise<string> => publicTemplate(text, context, actionMarker, { redact, limit: publicText.DETAIL_LIMIT });
 
 // What a Terminal's comment reports: its end state and Terminal Reason, the Action Marker, the fault's detail, and the
 // Terminal an earlier Run reached but did not finish reporting.
@@ -333,8 +306,6 @@ export interface TerminalCommentFields {
   reason: { text: string };
   marker: string;
   detail?: string | null;
-  // The limit a detail posted from its head is held to, in place of the default cut to its last lines.
-  detailHead?: publicText.Head | null;
   error?: string | null;
   interrupted?: { terminal: string; terminalReason: { text: string } } | null;
   redact?: publicText.Redact;
@@ -345,16 +316,16 @@ export function terminalComment({
   reason,
   marker: actionMarker,
   detail,
-  detailHead,
   error,
   interrupted,
-  redact = publicText.publicText,
+  redact: given = publicText.publicText,
 }: TerminalCommentFields): Promise<string> {
+  const redact = (text: string) => given(fences.unsigned(text));
   return renderTemplate(engineTemplate('terminal.md'), {
     end: redact(end),
     reason: redact(reason.text),
-    detail: detail ? fence(detail, redact, detailHead) : '',
-    error: error ? fence(error, redact) : '',
+    detail: detail ? fence(detail, redact) : '',
+    error: error ? fence(error.trim(), redact) : '',
     interrupted: interrupted && { end: redact(interrupted.terminal), reason: redact(interrupted.terminalReason.text) },
     marker: marker.markerComment(actionMarker),
   });

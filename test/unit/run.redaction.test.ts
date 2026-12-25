@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import * as fence from '../../lib/fence.ts';
 import * as record from '../../lib/record.ts';
 import * as run from '../../lib/run.ts';
 import * as caseEnv from '../support/case-env.ts';
@@ -50,7 +51,7 @@ function greenPrints(fixture: RunFixture, output: string) {
 }
 
 // Every published body that names no part of the temp directory, and every saved comment and PR intent whose hash and
-// body are what was published.
+// body are what was published, less gg's sign.
 async function assertBodiesMatchIntents(fixture: RunFixture, bodies: string[]) {
   assert.deepEqual(
     bodies.filter((body) => body.includes(basename(fixture.root))),
@@ -69,7 +70,7 @@ async function assertBodiesMatchIntents(fixture: RunFixture, bodies: string[]) {
     'each stored hash is of its body',
   );
   assert.deepEqual(
-    intents.filter((entry) => !bodies.includes(payloadOf(entry).body)),
+    intents.filter((entry) => !bodies.includes(fence.unsigned(payloadOf(entry).body))),
     [],
     'the stored body is the body sent',
   );

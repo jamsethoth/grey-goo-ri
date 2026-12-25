@@ -16,6 +16,7 @@ import * as golden from '../support/golden.ts';
 import * as fakeHarness from '../support/fake-harness.ts';
 import * as goldenRun from '../support/golden-run.ts';
 import * as interruptedCall from '../support/interrupted-call.ts';
+import * as keptText from '../support/kept-text.ts';
 import * as keys from '../support/keys.ts';
 import * as executionContext from '../support/execution-context.ts';
 import * as runFixture from '../support/run-fixture.ts';
@@ -218,6 +219,20 @@ test('a corrupt-record hold names in its comment a file left in the worktree, an
     `the hold's comment names the file: ${JSON.stringify(fixture.comments())}`,
   );
   assert.equal(readFileSync(join(fixture.worktree, 'probe-left.cjs'), 'utf8'), probe, 'the file stays');
+});
+
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test("a corrupt-record hold that cuts its list of left files keeps its advice and names the list's file (#774)", async (t) => {
+  const fixture = await corruptTicket(t);
+  const untracked = Array.from({ length: 6000 }, (_, index) => `build/file-${String(index).padStart(4, '0')}.txt`);
+  fixture.options.deps.git.statusPaths = async () => ({ untracked, changed: [] });
+  await run.runTarget(fixture.options);
+  const [hold, ...others] = fixture.comments();
+  assert.deepEqual(others, [], 'one comment is posted');
+  assert.ok(hold?.includes(ABANDON_ADVICE), `the hold's comment says what to do next: ${hold?.slice(-600)}`);
+  const kept = keptText.keptText(hold, fixture.commonDir);
+  const missing = untracked.filter((path) => !kept.includes(path));
+  assert.equal(missing.length, 0, 'the file it names keeps the whole list');
 });
 
 test('a corrupt record found at admission is held through reconcile', async (t) => {

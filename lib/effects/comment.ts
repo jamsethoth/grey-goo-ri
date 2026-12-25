@@ -1,4 +1,5 @@
 // The comment Effect: a comment on an issue or PR whose body carries its Action Marker.
+import * as commentText from '../comment-text.ts';
 import type * as record from '../record.ts';
 import * as recordReadNode from '../record-read-node.ts';
 import * as writeAhead from '../write-ahead.ts';
@@ -14,14 +15,15 @@ export const readPayload: recordReadNode.Read<Payload> = object((field) => ({
 }));
 export type Evidence = { id: number };
 
-// The gh verb a comment is posted with (lib/github.ts).
-export interface Context {
+// The gh verb a comment is posted with (lib/github.ts), and where the Run keeps one too long to post whole.
+export interface Context extends commentText.KeepContext {
   gh: { comment(issue: number, body: string, cwd?: string): Promise<{ id: number }> };
   cwd?: string;
 }
 
-const perform: effects.Effect<Payload, Context>['perform'] = async ({ gh, cwd }, { target, body }) => ({
-  id: (await gh.comment(target.number, body, cwd)).id,
+// Cut here and not in its intent, so gg run still prints a request whole.
+const perform: effects.Effect<Payload, Context>['perform'] = async (context, { target, body }) => ({
+  id: (await context.gh.comment(target.number, commentText.posted(body, commentText.keepIn(context)), context.cwd)).id,
 });
 
 const find: effects.FindEffect = async (entry, { gh, cwd }) => {

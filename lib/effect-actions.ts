@@ -216,7 +216,7 @@ function postComment(runContext: RunContext, { actionIdentity, action, state, se
     actionIdentity,
     settle,
     prepare: (actionMarker) =>
-      render.publicBody(
+      render.publicComment(
         config.namedFile(executionRecord.configurationSnapshot!.files, action.body),
         {
           ...visitScope.scopeOf(executionRecord, actionIdentity, state),

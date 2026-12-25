@@ -71,7 +71,7 @@ function commentBody(runContext: RunContext, held: HeldAction, report: commandCl
   const survivors = report.survivors
     .map(({ pid, created, commandLine, error }) => `pid ${pid}, started ${created}: ${commandLine} (${error})`)
     .join('\n');
-  return render.publicBody(
+  return render.publicComment(
     render.engineTemplate('cleanup-hold.md'),
     {
       action: terminal.actionText(held),

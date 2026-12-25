@@ -8,6 +8,7 @@ import * as executionReads from '../support/execution-reads.ts';
 import * as golden from '../support/golden.ts';
 import * as goldenRun from '../support/golden-run.ts';
 import * as heldList from '../support/held-list.ts';
+import * as keptText from '../support/kept-text.ts';
 import * as keys from '../support/keys.ts';
 import * as runFixture from '../support/run-fixture.ts';
 
@@ -93,7 +94,8 @@ const PATHS = Array.from({ length: 100 }, (_, index) => `src/module-${String(ind
 // git's diff stat over PATHS, as diffSummary gives it.
 const STAT = `${PATHS.map((path) => ` ${path} | 4 ++--\n`).join('')} ${PATHS.length} files changed\n`;
 
-// A fresh dirty Ticket whose git reports `conflicts` and STAT, held at admission; the hold's comment.
+// A fresh dirty Ticket whose git reports `conflicts` and STAT, held at admission; the hold's comment, and what the file
+// it names keeps.
 async function admissionHoldComment(t: TestContext, conflicts: string[]) {
   const { runFixture: fixture } = await runFixture.dirtyTicket(t, false);
   const git = fixture.options.deps.git;
@@ -102,7 +104,7 @@ async function admissionHoldComment(t: TestContext, conflicts: string[]) {
   await run.runTarget(fixture.options);
   const comments = fixture.comments();
   assert.equal(comments.length, 1, 'the hold comment');
-  return comments[0]!;
+  return { body: comments[0]!, kept: keptText.keptText(comments[0]!, fixture.commonDir) };
 }
 
 // A fresh dirty Ticket whose git reports these paths and no diff stat, held at admission; the hold's comment. Integrity
@@ -122,14 +124,13 @@ async function heldPathsComment(t: TestContext, { conflicts = [] as string[], un
 }
 
 // The detail is fenced, so `*` and `_` are no emphasis there, and the list under it names each path in a code span.
-// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
-test("a dirty-worktree hold shows a path holding * and _ only in its fence and in the list's code span (#687)", async (t) => {
+test('a dirty-worktree hold shows a path holding * and _ only inside its fences (#687)', async (t) => {
   const path = '*bold*_it_.txt';
   const lines = (await heldPathsComment(t, { untracked: [path] })).split('\n');
   assert.deepEqual(heldList.fencedLines(lines.join('\n')), [`${path} (untracked)`]);
   assert.deepEqual(
     lines.filter((line) => line.includes(path)),
-    [`- \`${path}\`, untracked`, `${path} (untracked)`],
+    [`${path}, untracked`, `${path} (untracked)`],
   );
 });
 
@@ -145,8 +146,8 @@ test("a merge-conflict hold's conflicted path holding a line ending keeps its on
   assert.deepEqual(heldList.fencedLines(body), ['Conflicted paths:', '"c\\nd.txt"', 'plain.txt']);
 });
 
-// The merge-conflict hold's fenced lines: the header, all 100 paths, the blank line and 11 stat lines fit; 89 stat
-// lines, the stat's total and human.txt do not.
+// The merge-conflict hold's fenced lines: the header and the first 60 paths fit, and at the end 41 stat lines, the
+// stat's total and human.txt; 40 paths, the blank line and 59 stat lines do not.
 const CONFLICT_HELD = [
   'Conflicted paths:',
   'src/module-000/index.ts',
@@ -209,69 +210,62 @@ const CONFLICT_HELD = [
   'src/module-057/index.ts',
   'src/module-058/index.ts',
   'src/module-059/index.ts',
-  'src/module-060/index.ts',
-  'src/module-061/index.ts',
-  'src/module-062/index.ts',
-  'src/module-063/index.ts',
-  'src/module-064/index.ts',
-  'src/module-065/index.ts',
-  'src/module-066/index.ts',
-  'src/module-067/index.ts',
-  'src/module-068/index.ts',
-  'src/module-069/index.ts',
-  'src/module-070/index.ts',
-  'src/module-071/index.ts',
-  'src/module-072/index.ts',
-  'src/module-073/index.ts',
-  'src/module-074/index.ts',
-  'src/module-075/index.ts',
-  'src/module-076/index.ts',
-  'src/module-077/index.ts',
-  'src/module-078/index.ts',
-  'src/module-079/index.ts',
-  'src/module-080/index.ts',
-  'src/module-081/index.ts',
-  'src/module-082/index.ts',
-  'src/module-083/index.ts',
-  'src/module-084/index.ts',
-  'src/module-085/index.ts',
-  'src/module-086/index.ts',
-  'src/module-087/index.ts',
-  'src/module-088/index.ts',
-  'src/module-089/index.ts',
-  'src/module-090/index.ts',
-  'src/module-091/index.ts',
-  'src/module-092/index.ts',
-  'src/module-093/index.ts',
-  'src/module-094/index.ts',
-  'src/module-095/index.ts',
-  'src/module-096/index.ts',
-  'src/module-097/index.ts',
-  'src/module-098/index.ts',
-  'src/module-099/index.ts',
-  '',
-  ' src/module-000/index.ts | 4 ++--',
-  ' src/module-001/index.ts | 4 ++--',
-  ' src/module-002/index.ts | 4 ++--',
-  ' src/module-003/index.ts | 4 ++--',
-  ' src/module-004/index.ts | 4 ++--',
-  ' src/module-005/index.ts | 4 ++--',
-  ' src/module-006/index.ts | 4 ++--',
-  ' src/module-007/index.ts | 4 ++--',
-  ' src/module-008/index.ts | 4 ++--',
-  ' src/module-009/index.ts | 4 ++--',
-  ' src/module-010/index.ts | 4 ++--',
-  'and 91 more; git status in the worktree lists them all',
+  '[... 100 lines, 2968 characters left out',
+  ' src/module-059/index.ts | 4 ++--',
+  ' src/module-060/index.ts | 4 ++--',
+  ' src/module-061/index.ts | 4 ++--',
+  ' src/module-062/index.ts | 4 ++--',
+  ' src/module-063/index.ts | 4 ++--',
+  ' src/module-064/index.ts | 4 ++--',
+  ' src/module-065/index.ts | 4 ++--',
+  ' src/module-066/index.ts | 4 ++--',
+  ' src/module-067/index.ts | 4 ++--',
+  ' src/module-068/index.ts | 4 ++--',
+  ' src/module-069/index.ts | 4 ++--',
+  ' src/module-070/index.ts | 4 ++--',
+  ' src/module-071/index.ts | 4 ++--',
+  ' src/module-072/index.ts | 4 ++--',
+  ' src/module-073/index.ts | 4 ++--',
+  ' src/module-074/index.ts | 4 ++--',
+  ' src/module-075/index.ts | 4 ++--',
+  ' src/module-076/index.ts | 4 ++--',
+  ' src/module-077/index.ts | 4 ++--',
+  ' src/module-078/index.ts | 4 ++--',
+  ' src/module-079/index.ts | 4 ++--',
+  ' src/module-080/index.ts | 4 ++--',
+  ' src/module-081/index.ts | 4 ++--',
+  ' src/module-082/index.ts | 4 ++--',
+  ' src/module-083/index.ts | 4 ++--',
+  ' src/module-084/index.ts | 4 ++--',
+  ' src/module-085/index.ts | 4 ++--',
+  ' src/module-086/index.ts | 4 ++--',
+  ' src/module-087/index.ts | 4 ++--',
+  ' src/module-088/index.ts | 4 ++--',
+  ' src/module-089/index.ts | 4 ++--',
+  ' src/module-090/index.ts | 4 ++--',
+  ' src/module-091/index.ts | 4 ++--',
+  ' src/module-092/index.ts | 4 ++--',
+  ' src/module-093/index.ts | 4 ++--',
+  ' src/module-094/index.ts | 4 ++--',
+  ' src/module-095/index.ts | 4 ++--',
+  ' src/module-096/index.ts | 4 ++--',
+  ' src/module-097/index.ts | 4 ++--',
+  ' src/module-098/index.ts | 4 ++--',
+  ' src/module-099/index.ts | 4 ++--',
+  ' 100 files changed',
+  ' human.txt (untracked)',
 ];
 
-test("a merge-conflict hold's long list keeps its header and first paths and says how many more (#694)", async (t) => {
-  const body = await admissionHoldComment(t, PATHS);
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test("a merge-conflict hold's long list keeps its header, first and last lines and counts the rest (#694)", async (t) => {
+  const { body, kept } = await admissionHoldComment(t, PATHS);
   assert.match(body, /merge conflict/);
-  assert.deepEqual(heldList.fencedLines(body), CONFLICT_HELD);
+  assert.deepEqual(heldList.cutLines(body), CONFLICT_HELD);
+  assert.ok(kept.includes(STAT.trim()), 'the file it names keeps the whole list (#774)');
 });
 
-// The dirty-worktree hold's fenced lines: 82 stat lines fit, the first without its leading space; 18 stat lines, the
-// stat's total and human.txt do not.
+// The dirty-worktree hold's fenced lines: the first 43 stat lines fit, the first without its leading space, and at the
+// end 41, the stat's total and human.txt; 16 stat lines do not.
 const DIRTY_HELD = [
   'src/module-000/index.ts | 4 ++--',
   ' src/module-001/index.ts | 4 ++--',
@@ -316,22 +310,7 @@ const DIRTY_HELD = [
   ' src/module-040/index.ts | 4 ++--',
   ' src/module-041/index.ts | 4 ++--',
   ' src/module-042/index.ts | 4 ++--',
-  ' src/module-043/index.ts | 4 ++--',
-  ' src/module-044/index.ts | 4 ++--',
-  ' src/module-045/index.ts | 4 ++--',
-  ' src/module-046/index.ts | 4 ++--',
-  ' src/module-047/index.ts | 4 ++--',
-  ' src/module-048/index.ts | 4 ++--',
-  ' src/module-049/index.ts | 4 ++--',
-  ' src/module-050/index.ts | 4 ++--',
-  ' src/module-051/index.ts | 4 ++--',
-  ' src/module-052/index.ts | 4 ++--',
-  ' src/module-053/index.ts | 4 ++--',
-  ' src/module-054/index.ts | 4 ++--',
-  ' src/module-055/index.ts | 4 ++--',
-  ' src/module-056/index.ts | 4 ++--',
-  ' src/module-057/index.ts | 4 ++--',
-  ' src/module-058/index.ts | 4 ++--',
+  '[... 16 lines, 545 characters left out',
   ' src/module-059/index.ts | 4 ++--',
   ' src/module-060/index.ts | 4 ++--',
   ' src/module-061/index.ts | 4 ++--',
@@ -355,11 +334,31 @@ const DIRTY_HELD = [
   ' src/module-079/index.ts | 4 ++--',
   ' src/module-080/index.ts | 4 ++--',
   ' src/module-081/index.ts | 4 ++--',
-  'and 20 more; git status in the worktree lists them all',
+  ' src/module-082/index.ts | 4 ++--',
+  ' src/module-083/index.ts | 4 ++--',
+  ' src/module-084/index.ts | 4 ++--',
+  ' src/module-085/index.ts | 4 ++--',
+  ' src/module-086/index.ts | 4 ++--',
+  ' src/module-087/index.ts | 4 ++--',
+  ' src/module-088/index.ts | 4 ++--',
+  ' src/module-089/index.ts | 4 ++--',
+  ' src/module-090/index.ts | 4 ++--',
+  ' src/module-091/index.ts | 4 ++--',
+  ' src/module-092/index.ts | 4 ++--',
+  ' src/module-093/index.ts | 4 ++--',
+  ' src/module-094/index.ts | 4 ++--',
+  ' src/module-095/index.ts | 4 ++--',
+  ' src/module-096/index.ts | 4 ++--',
+  ' src/module-097/index.ts | 4 ++--',
+  ' src/module-098/index.ts | 4 ++--',
+  ' src/module-099/index.ts | 4 ++--',
+  ' 100 files changed',
+  ' human.txt (untracked)',
 ];
 
-test("a dirty-worktree hold's long diff stat keeps its first lines and says how many more (#694)", async (t) => {
-  const body = await admissionHoldComment(t, []);
+test("a dirty-worktree hold's long diff stat keeps its first and last lines and counts the rest (#694)", async (t) => {
+  const { body, kept } = await admissionHoldComment(t, []);
   assert.match(body, /uncommitted changes the Execution Record does not account for/);
-  assert.deepEqual(heldList.fencedLines(body), DIRTY_HELD);
+  assert.deepEqual(heldList.cutLines(body), DIRTY_HELD);
+  assert.ok(kept.includes(STAT.trim()), 'the file it names keeps the whole list (#774)');
 });

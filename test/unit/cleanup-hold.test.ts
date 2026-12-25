@@ -15,6 +15,7 @@ import { actionEvent, attemptsOf, intents, loadTicket } from '../support/executi
 import { firstVisitWith } from '../support/first-visit.ts';
 import * as golden from '../support/golden.ts';
 import * as heldList from '../support/held-list.ts';
+import * as keptText from '../support/kept-text.ts';
 import * as keys from '../support/keys.ts';
 import { editRuns } from '../support/suite-runs.ts';
 
@@ -303,7 +304,8 @@ test('a changed-while-held hold names each surface in words, not its code name (
   assert.ok(!text.includes('head and index'), text);
 });
 
-// The changed-while-held hold's fenced lines: two moved surfaces and 53 paths fit; 97 paths do not.
+// The changed-while-held hold's fenced lines: two moved surfaces and the first 27 paths fit, and the last 28; 95 paths
+// do not.
 const CHANGED_HELD = [
   "the branch's commit (HEAD) moved",
   'the staged changes (the index) moved',
@@ -334,39 +336,58 @@ const CHANGED_HELD = [
   'a Protected File: .github/workflows/module-024.yml',
   'a Protected File: .github/workflows/module-025.yml',
   'a Protected File: .github/workflows/module-026.yml',
-  'a Protected File: .github/workflows/module-027.yml',
-  'a Protected File: .github/workflows/module-028.yml',
-  'a Protected File: .github/workflows/module-029.yml',
-  'a Protected File: .github/workflows/module-030.yml',
-  'a Protected File: .github/workflows/module-031.yml',
-  'a Protected File: .github/workflows/module-032.yml',
-  'a Protected File: .github/workflows/module-033.yml',
-  'a Protected File: .github/workflows/module-034.yml',
-  'a Protected File: .github/workflows/module-035.yml',
-  'a Protected File: .github/workflows/module-036.yml',
-  'a Protected File: .github/workflows/module-037.yml',
-  'a Protected File: .github/workflows/module-038.yml',
-  'a Protected File: .github/workflows/module-039.yml',
-  'a Protected File: .github/workflows/module-040.yml',
-  'a Protected File: .github/workflows/module-041.yml',
-  'a Protected File: .github/workflows/module-042.yml',
-  'a Protected File: .github/workflows/module-043.yml',
-  'a Protected File: .github/workflows/module-044.yml',
-  'a Protected File: .github/workflows/module-045.yml',
-  'a Protected File: .github/workflows/module-046.yml',
-  'a Protected File: .github/workflows/module-047.yml',
-  'a Protected File: .github/workflows/module-048.yml',
-  'a Protected File: .github/workflows/module-049.yml',
-  'a Protected File: .github/workflows/module-050.yml',
-  'a Protected File: .github/workflows/module-051.yml',
-  'a Protected File: .github/workflows/module-052.yml',
-  'and 97 more; git status in the worktree lists them all',
+  '[... 95 lines, 4846 characters left out',
+  'a Protected File: .github/workflows/module-122.yml',
+  'a Protected File: .github/workflows/module-123.yml',
+  'a Protected File: .github/workflows/module-124.yml',
+  'a Protected File: .github/workflows/module-125.yml',
+  'a Protected File: .github/workflows/module-126.yml',
+  'a Protected File: .github/workflows/module-127.yml',
+  'a Protected File: .github/workflows/module-128.yml',
+  'a Protected File: .github/workflows/module-129.yml',
+  'a Protected File: .github/workflows/module-130.yml',
+  'a Protected File: .github/workflows/module-131.yml',
+  'a Protected File: .github/workflows/module-132.yml',
+  'a Protected File: .github/workflows/module-133.yml',
+  'a Protected File: .github/workflows/module-134.yml',
+  'a Protected File: .github/workflows/module-135.yml',
+  'a Protected File: .github/workflows/module-136.yml',
+  'a Protected File: .github/workflows/module-137.yml',
+  'a Protected File: .github/workflows/module-138.yml',
+  'a Protected File: .github/workflows/module-139.yml',
+  'a Protected File: .github/workflows/module-140.yml',
+  'a Protected File: .github/workflows/module-141.yml',
+  'a Protected File: .github/workflows/module-142.yml',
+  'a Protected File: .github/workflows/module-143.yml',
+  'a Protected File: .github/workflows/module-144.yml',
+  'a Protected File: .github/workflows/module-145.yml',
+  'a Protected File: .github/workflows/module-146.yml',
+  'a Protected File: .github/workflows/module-147.yml',
+  'a Protected File: .github/workflows/module-148.yml',
+  'a Protected File: .github/workflows/module-149.yml',
 ];
 
 // eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
-test("a changed-while-held hold's long list keeps its first lines, each surface in words, and says how many more (#694)", async (t) => {
-  const { body } = await changedWhileHeld(t);
-  assert.deepEqual(heldList.fencedLines(body), CHANGED_HELD);
+test("a changed-while-held hold's long list keeps its first and last lines, each surface in words, and counts the rest (#694)", async (t) => {
+  const { fixture, body } = await changedWhileHeld(t);
+  assert.deepEqual(heldList.cutLines(body), CHANGED_HELD);
+  const kept = keptText.keptText(body, fixture.commonDir);
+  assert.ok(kept.includes(WORKFLOWS.join('\na Protected File: ')), 'the file it names keeps the whole list (#774)');
+});
+
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test("a cleanup hold's comment that cuts its survivors says what to do next and names the file that keeps them (#774)", async (t) => {
+  const survivors = Array.from({ length: 100 }, (_, index) => ({
+    ...UNCONFIRMED.survivors[0]!,
+    pid: 5000 + index,
+  }));
+  const fixture = await heldCheck(t, { ...UNCONFIRMED, survivors });
+  await interpreter.runExecution(fixture.options);
+  const [body = '(no hold comment)'] = holdComments(fixture);
+  assert.ok(body.includes('goes on once process group 4242 is empty'), body);
+  assert.ok(!body.includes('pid 5050,'), 'a survivor in the middle is cut');
+  const kept = keptText.keptText(body, fixture.commonDir);
+  assert.ok(kept.includes('pid 5000,') && kept.includes('pid 5050,'), 'the file it names keeps every survivor');
 });
 
 test('a committed test changed while the Ticket waited fails Test Immutability on resume, and is kept', async (t) => {

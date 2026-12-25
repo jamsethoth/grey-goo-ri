@@ -111,9 +111,10 @@ export async function stoppedAndResumed(fixture: runFixture.RunFixture) {
   return ran(fixture, { vertex: 'review' });
 }
 
-// The batch comments on the Ticket, and each Brief the review's Visit `visit` received, one a pass.
+// The batch comments on the Ticket, a cut one starting with its fence line, and each Brief the review's Visit `visit`
+// received, one a pass.
 export const batches = (fixture: runFixture.RunFixture) =>
-  fixture.comments().filter((body) => body.startsWith('### The batch'));
+  fixture.comments().filter((body) => body.includes('### The batch'));
 export const briefs = (fixture: runFixture.RunFixture, visit: number) =>
   fixture.harness.calls
     .filter((made) => {

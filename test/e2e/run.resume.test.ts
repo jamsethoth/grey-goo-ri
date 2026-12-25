@@ -246,7 +246,9 @@ test('a stop names every path each worktree state leaves, and how (#675)', async
       .run(TICKET, '{ "schemaVersion": 1, "log": [');
     await run.runTarget(fixture.options);
     const [hold = ''] = fixture.comments();
-    named[state] = [...hold.matchAll(/^- `(.+)`, (.+)$/gm)].map(([, path, how]) => [path!, how!]).sort();
+    named[state] = [...hold.matchAll(/^(.+), (untracked|changed and not committed)$/gm)]
+      .map(([, path, how]) => [path!, how!])
+      .sort();
   }
   assert.deepEqual(named, expected);
 });

@@ -19,6 +19,7 @@ export async function effectFixture(t: TestContext) {
     git,
     gh,
     cwd: fixture.mainRoot,
+    run: 'run-1',
     log: (line: string) => fixture.logs.push(line),
     events: (_type: 'label_failed', fields: unknown) => labelFailures.push(fields),
     // The real Integrity Assertions over the fake git: a worktree proof reads the worktree as it is.

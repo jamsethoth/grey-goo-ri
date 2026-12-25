@@ -7,6 +7,7 @@ import * as record from '../../lib/record.ts';
 import * as terminal from '../../lib/terminal.ts';
 import * as terminalReport from '../../lib/terminal-report.ts';
 import * as support from '../support/execution-context.ts';
+import * as keptText from '../support/kept-text.ts';
 import * as surfaceWords from '../support/surface-words.ts';
 
 const IDENTITY = { vertex: 'reviewer', visit: 1, action: 'review', recovery: 0 };
@@ -75,13 +76,6 @@ test('a violated path holding a line ending keeps its one line, quoted as git qu
   ]);
 });
 
-test("a first file whose line alone passes the comment limit keeps its line's head, then the count (#670)", () => {
-  const first = `${'deep/'.repeat(600)}a.ts`;
-  const line = `${surfaceWords.SURFACE_WORDS.protected}: ${first}`;
-  const detail = violationDetail([first, 'AGENTS.md'], 'protected');
-  assert.equal(detail, `${line.slice(0, 2700)}...\nand 1 more; the Action's Event keeps the whole list`);
-});
-
 const violationReason = {
   decidedBy: { hold: null },
   outcome: 'integrity-violation',
@@ -90,19 +84,20 @@ const violationReason = {
 };
 
 // Each comment that carries an Integrity Violation's list: the stop's own, and the fault's when that stop's comment
-// fails to post (lib/terminal.ts fault carries the stop's detail).
+// fails to post (lib/terminal.ts fault carries the stop's detail). Each with what the file it names keeps.
 const CARRIERS = {
-  stop: async (t: TestContext, paths: string[]): Promise<string> => {
-    const { context, executionRecord, fakeGh } = await support.executionContext(t);
+  stop: async (t: TestContext, paths: string[]) => {
+    const { context, executionRecord, fakeGh, commonDir } = await support.executionContext(t);
     executionRecord.terminalReason = violationReason;
     await terminalReport.report(context, 'needs-human', {
       outcome: 'integrity-violation',
       detail: violationDetail(paths),
     });
-    return fakeGh.comments[0].body;
+    const { body } = fakeGh.comments[0];
+    return { body, kept: keptText.keptText(body, commonDir) };
   },
-  fault: async (t: TestContext, paths: string[]): Promise<string> => {
-    const { context, executionRecord, fakeGh } = await support.executionContext(t);
+  fault: async (t: TestContext, paths: string[]) => {
+    const { context, executionRecord, fakeGh, commonDir } = await support.executionContext(t);
     executionRecord.cursor = record.terminalCursor('needs-human');
     executionRecord.terminalReason = violationReason;
     executionRecord.terminalStop = terminalReport.declaredStop({
@@ -110,7 +105,8 @@ const CARRIERS = {
       detail: violationDetail(paths),
     });
     await terminal.fault(context, new Error('comment post failed'));
-    return fakeGh.comments[0].body;
+    const { body } = fakeGh.comments[0];
+    return { body, kept: keptText.keptText(body, commonDir) };
   },
 };
 
@@ -118,20 +114,35 @@ const CARRIERS = {
 const violationComment = CARRIERS.stop;
 
 // eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
-test("every comment that carries a long Integrity Violation's list names its first files and how many more (#670)", async (t) => {
+test("a first file whose line alone passes the comment limit keeps its line's head, then the next file (#670)", async (t) => {
+  const first = `${'deep/'.repeat(600)}a.ts`;
+  const line = `${surfaceWords.SURFACE_WORDS['committed tests']}: ${first}`;
+  const { body, kept } = await violationComment(t, [first, 'AGENTS.md']);
+  assert.ok(body.includes(`\n${line.slice(0, 1460)}\n[... `), body);
+  assert.match(body, /\n[^\n]*: AGENTS\.md\n```/);
+  assert.ok(kept.includes(first) && kept.includes('AGENTS.md'), 'the file it names keeps both files (#774)');
+});
+
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test("every comment that carries a long Integrity Violation's list names its first and last files and counts the rest (#670)", async (t) => {
   const paths = committedTests(120);
   for (const [carrier, comment] of Object.entries(CARRIERS)) {
-    const body = await comment(t, paths);
+    const { body, kept } = await comment(t, paths);
     assert.ok(body.includes(paths[0]!), `${carrier}: the first file`);
-    assert.ok(!body.includes(paths.at(-1)!), `${carrier}: not the last file`);
-    assert.ok(body.includes("and 60 more; the Action's Event keeps the whole list"), `${carrier}: ${body}`);
+    assert.ok(body.includes(paths.at(-1)!), `${carrier}: the last file`);
+    assert.ok(!body.includes(paths[60]!), `${carrier}: not one in the middle`);
+    assert.ok(body.includes('\n[... 58 lines, '), `${carrier}: ${body}`);
+    assert.ok(kept.includes(paths[60]!), `${carrier}: the file it names keeps the whole list (#774)`);
   }
 });
 
-test('an Integrity Violation past the comment limit keeps its first files and says how many more (#670)', async (t) => {
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test('an Integrity Violation past the comment limit keeps its first and last files and counts the rest (#670)', async (t) => {
   const paths = committedTests(2000);
-  const body = await violationComment(t, paths);
+  const { body, kept } = await violationComment(t, paths);
   assert.ok(body.includes(paths[0]!), 'the first file');
-  assert.ok(!body.includes(paths.at(-1)!), 'not the last file');
-  assert.match(body, /and \d+ more; the Action's Event keeps the whole list/);
+  assert.ok(body.includes(paths.at(-1)!), 'the last file');
+  assert.ok(!body.includes(paths[1000]!), 'not one in the middle');
+  assert.match(body, /\n\[\.\.\. 1938 lines, /);
+  assert.ok(kept.includes(paths[1000]!), 'the file it names keeps the whole list (#774)');
 });

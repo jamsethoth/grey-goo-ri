@@ -1,8 +1,9 @@
 // What an Agent left in the worktree at a stop at needs-human, named in the stop's comment so the person who takes the
-// Ticket over sees it. gg moves none of it (U10, #675 Q3). lib/terminal-report.ts and admission's corrupt-record hold
+// Ticket over sees it. gg moves none of it (U10, #675 Q3). lib/terminal-comment.ts and lib/corrupt-record-hold.ts
 // import it.
 import * as codeSpan from './code-span.ts';
 import * as effectErrors from './effect-errors.ts';
+import * as fence from './fence.ts';
 import * as labels from './labels.ts';
 
 export interface LeftFilesContext {
@@ -13,9 +14,6 @@ export interface LeftFilesContext {
   log: (line: string) => void;
 }
 
-// A path whole in one code span, quoted as git quotes it: git allows a backtick, a space or a line ending in a path.
-const code = (text: string) => codeSpan.span(codeSpan.quote(text));
-
 // A stop with no worktree yet, such as an admission hold, has nothing to read, so a failed read names nothing.
 async function leftFilesSection(context: LeftFilesContext, worktree: string, ticket: number): Promise<string> {
   let paths = { untracked: [] as string[], changed: [] as string[] };
@@ -25,11 +23,15 @@ async function leftFilesSection(context: LeftFilesContext, worktree: string, tic
     if (effectErrors.fatal(err)) throw err;
     context.log(`#${ticket} worktree not read for its stop: ${effectErrors.errorText(err)}`);
   }
+  // Quoted as git quotes it: git allows a line ending in a path.
+  const shown = (path: string) => codeSpan.quote(context.publicText(fence.unsigned(path)));
   const lines = [
-    ...paths.untracked.map((path) => `- ${code(context.publicText(path))}, untracked`),
-    ...paths.changed.map((path) => `- ${code(context.publicText(path))}, changed and not committed`),
+    ...paths.untracked.map((path) => `${shown(path)}, untracked`),
+    ...paths.changed.map((path) => `${shown(path)}, changed and not committed`),
   ];
-  return lines.length ? `**Left in the worktree**, which gg moved none of:\n\n${lines.join('\n')}` : '';
+  if (!lines.length) return '';
+  const list = fence.signedFenceOf(`\n${lines.join('\n')}\n`, { char: '`', ticks: 3 });
+  return `**Left in the worktree**, which gg moved none of:\n\n${list}`;
 }
 
 // The comment `body` of the end `name`, with the section after its heading, its first line, whichever template rendered

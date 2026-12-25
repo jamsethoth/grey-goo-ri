@@ -7,13 +7,13 @@ import * as bounds from './bounds.ts';
 import * as comment from './effects/comment.ts';
 import * as label from './effects/label.ts';
 import * as sideEffect from './effects/side-effect.ts';
+import * as fence from './fence.ts';
 import * as labels from './labels.ts';
 import * as marker from './marker.ts';
 import type * as model from './model.ts';
 import type * as record from './record.ts';
 import * as pendingReport from './pending-report.ts';
 import * as procedures from './procedures.ts';
-import type * as publicText from './public-text.ts';
 import * as render from './render.ts';
 import type { RunContext } from './run-context.ts';
 import type * as visit from './visit.ts';
@@ -101,7 +101,7 @@ function flowComments(executionRecord: record.ExecutionRecord, flow: model.Resol
     else if (entry.step === 'intent' && entry.effect === comment.effect.name) {
       const { target, body } = writeAhead.payloadOf(entry, comment.readPayload);
       const declared = actionsAt(flow, vertex).some(({ id, do: kind }) => id === action && kind === 'comment');
-      if (declared && target.kind === 'issue') posting.set(entry.actionMarker, body);
+      if (declared && target.kind === 'issue') posting.set(entry.actionMarker, fence.unsigned(body));
     } else if (entry.step === 'complete' && posting.has(entry.actionMarker)) {
       const commenting = `${vertex}.${action}`;
       // Deleted first, so the newer one takes its own place in the order.
@@ -148,7 +148,7 @@ async function earlierLabels(runContext: RunContext, vertex: string): Promise<st
 function requestBody(runContext: RunContext, running: Running, instance: PendingInstance): Promise<string> {
   const { vertex } = running.actionIdentity;
   const names = namesOf(runContext);
-  return render.publicBody(
+  return render.publicComment(
     render.engineTemplate('approval-request.md'),
     {
       vertex,
@@ -240,13 +240,6 @@ export function replyDetail(executionRecord: record.ExecutionRecord, actionIdent
   if (decision?.reply == null) return null;
   return `${decision.actor ? `Reply from ${decision.actor}:` : 'Reply:'}\n${decision.reply}`;
 }
-
-// A reply is posted whole, where any other detail is cut to its last lines: up to what a GitHub comment holds beside
-// the rest of gg's. Null for a Terminal Reason no Decision decided.
-export const replyHead = (reason: record.TerminalReason | null, ticket: number): publicText.Head | null =>
-  reason?.rule?.table === 'fixed' && reason.rule.row === 'decision'
-    ? { limit: 60_000, whole: `the approver's comments on #${ticket} after gg's request hold them all` }
-    : null;
 
 function consumptionOf(
   runContext: RunContext,
