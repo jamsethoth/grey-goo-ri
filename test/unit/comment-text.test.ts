@@ -20,8 +20,8 @@ test('a text gg cannot keep in a file is still cut, and its comment says it was 
   writeFileSync(join(commonDir, 'gg'), '');
   const keep = commentText.keepIn({ record: { commonDir }, run: 'run-1' });
   const posted = commentText.posted(`It stopped.\n${'x'.repeat(300_000)}\nRun gg run 15.\n`, keep);
-  assert.ok(posted.startsWith('It stopped.\n'), posted.slice(0, 100));
-  assert.ok(posted.endsWith('\nRun gg run 15.\n'), posted.slice(-100));
+  assert.ok(posted.startsWith('```\nIt stopped.\n'), posted.slice(0, 100));
+  assert.ok(posted.endsWith('\nRun gg run 15.\n```'), posted.slice(-100));
   assert.match(posted, /gg could not keep the rest in a file \(E[A-Z]+\)/);
 });
 
@@ -61,49 +61,74 @@ test('a comment whose fence line is near the limit is still cut to the limit (#7
   assert.deepEqual(marker.parseMarker(posted), marker.parseMarker(body));
 });
 
-// The line that tells a person how to reply, in the last place each shape of an over-long comment can put it.
+// The line that tells a person how to reply, in the last place each shape of an over-long comment can put it. The case
+// knows no HTML, so it cannot share a wrong idea of what closes a block with the code.
 const EVIDENCE = 'evidence line\n'.repeat(22_000);
 const REPLY = 'Reply: Q1A';
 const SHAPES = {
   'after plain text': `${EVIDENCE}\n${REPLY}\n`,
   'after a details block': `<details>\n${EVIDENCE}\n</details>\n\n${REPLY}\n`,
-  'after a fence': `~~~\n${EVIDENCE}~~~\n\n${REPLY}\n`,
   'inside the last details block': `<details>\n${EVIDENCE}\n${REPLY}\n</details>\n`,
-  'inside the last fence': `~~~\n${EVIDENCE}${REPLY}\n~~~\n`,
-  'after two details blocks opened on one line': `<details><details>\n${EVIDENCE}\n</details></details>\n\n${REPLY}\n`,
-  'on a line past 32,768 bytes': `${EVIDENCE}\n${'Q0A '.repeat(12_000)}${REPLY}\n`,
+  'after two details blocks on one line': `<details><details>\n${EVIDENCE}\n</details></details>\n\n${REPLY}\n`,
+  'at the end of a line of 48,000 characters': `${EVIDENCE}\n${'Q0A '.repeat(12_000)}${REPLY}\n`,
+  'at the start of a line of 48,000 characters': `${EVIDENCE}\n${REPLY} ${'x'.repeat(48_000)}\n`,
   'after a details tag in a fence': `~~~\n<details>\n~~~\n${EVIDENCE}\n${REPLY}\n`,
   'after a details tag named in a sentence': `The \`<details>\` tag.\n${EVIDENCE}\n${REPLY}\n`,
+  'after a closing tag in a sentence': `<details>\n\nThe \`</details>\` tag.\n${EVIDENCE}\n</details>\n\n${REPLY}\n`,
+  'after a closing tag in a comment': `<details>\n\n<!-- </details> -->\n${EVIDENCE}\n</details>\n\n${REPLY}\n`,
+  'after an indented closing tag': `<details>\n\n    </details>\n\n${EVIDENCE}\n</details>\n\n${REPLY}\n`,
+  'after an HTML comment closed in the middle': `<!--\n${EVIDENCE}\n-->\n${EVIDENCE}\n${REPLY}\n`,
+  'after a script closed in the middle': `<script>\n${EVIDENCE}\n</script>\n${EVIDENCE}\n${REPLY}\n`,
 };
 
-// What is wrong with the comment a shape is posted as: its Reply line is lost or in a block still closed to the
-// reader, or a closing details tag has no block to close.
-function wrongWith(posted: string): string[] {
-  const place = posted.indexOf(REPLY);
-  if (place < 0) return ['the line is lost'];
-  const marks = fence.fences(posted);
-  let open = 0;
-  let stray = 0;
-  for (const { index, 0: tag } of posted.slice(0, place).matchAll(/<\/?details\b/g)) {
-    if (marks.findLast((mark) => mark.index < index)?.fence) continue;
-    if (tag === '<details') open++;
-    else if (open) open--;
-    else stray++;
-  }
-  return [
-    ...(Buffer.byteLength(posted) <= 262_144 ? [] : ['it is past the limit']),
-    ...(open ? ['the line is hidden in a details block'] : []),
-    ...(stray ? ['a closing tag closes no block'] : []),
-  ];
-}
-
-test('a cut comment shows the line that says how to reply, whatever block or line holds it (#774 D4 A)', () => {
-  const wrong = Object.entries(SHAPES).flatMap(([shape, text]) =>
-    wrongWith(commentText.posted(`### gg: questions\n\n${text}\n${MARKER_LINE}\n`, KEPT)).map(
-      (problem) => `${shape}: ${problem}`,
-    ),
+test('a comment cut to the limit is one fence and its Action Marker, so nothing hides its end (#774 D4 A)', () => {
+  const wrong = Object.entries(SHAPES).filter(([, text]) => {
+    const posted = commentText.posted(`### gg: questions\n\n${text}\n${MARKER_LINE}\n`, KEPT);
+    const [opening, closing, ...more] = fence.fences(posted);
+    const outside = posted.slice(0, opening?.index) + posted.slice(closing?.end);
+    const inside = posted.slice(opening?.end, closing?.index);
+    return more.length || outside.trim() !== MARKER_LINE || !inside.includes(REPLY);
+  });
+  assert.deepEqual(
+    wrong.map(([shape]) => shape),
+    [],
   );
-  assert.deepEqual(wrong, []);
+});
+
+test('a comment that fits once its long fence is cut keeps its formatting and its Reply line (#774 D4 A)', () => {
+  const texts = [`~~~\n${EVIDENCE}~~~\n\n${REPLY}\n`, `~~~\n${EVIDENCE}${REPLY}\n~~~\n`];
+  for (const text of texts) {
+    const posted = commentText.posted(`### gg: questions\n\n${text}\n${MARKER_LINE}\n`, KEPT);
+    assert.ok(posted.startsWith('### gg: questions\n\n~~~\nevidence line\n'), posted.slice(0, 100));
+    assert.ok(posted.includes(`\n${REPLY}\n`), posted.slice(-200));
+    assert.ok(posted.length < 3300, `posted at ${posted.length} characters`);
+  }
+});
+
+test('a text of many runs of backticks is fenced and cut as any other (#774 D4 A)', () => {
+  let posted = '';
+  assert.doesNotThrow(() => {
+    const fenced = fence.fenceOf(`\n${'` '.repeat(150_000)}\n`, { char: '`', ticks: 3 });
+    posted = commentText.posted(`${fenced}\n${MARKER_LINE}\n`, KEPT);
+  });
+  assert.match(posted, /left out/);
+  assert.ok(posted.length < 3300, `posted at ${posted.length} characters`);
+});
+
+test('a comment whose Action Marker alone passes the limit is returned, for GitHub to refuse (#774 D4 A)', () => {
+  const line = marker.markerComment(marker.formatMarker({ ...actionMarkerParts.parts, vertex: 'v'.repeat(270_000) }));
+  const posted = commentText.posted(`It stopped.\n${line}\n`, KEPT);
+  assert.deepEqual(marker.parseMarker(posted), marker.parseMarker(line));
+});
+
+test('a cut comment stays within the limit whatever its characters weigh (#774 D4 A)', () => {
+  const texts = ['`'.repeat(400_000), '\u20ac'.repeat(400_000), '\u20ac'.repeat(200_000) + '`'.repeat(200_000)];
+  const bytes = texts.map((text) => Buffer.byteLength(commentText.posted(`${text}\n${MARKER_LINE}\n`, KEPT)));
+  assert.deepEqual(
+    bytes.map((count) => count <= 262_144),
+    [true, true, true],
+    `posted at ${bytes.join(', ')} bytes`,
+  );
 });
 
 test('a comment that cuts two long texts names one file, which holds the comment whole (#774 D4 A)', (t) => {
@@ -130,15 +155,32 @@ test('a long list shows its first and last lines and counts the lines between th
   assert.match(posted, /\n\[\.\.\. 62 lines, 3101 characters left out\b/);
 });
 
+const numbered = (name: string, count: number) =>
+  Array.from({ length: count }, (_, index) => `${name} ${String(index).padStart(5, '0')}`);
+
 test('a comment cut to the limit counts every line it does not show, those of a text cut in it too (#774 D4 A)', () => {
-  const lines = (name: string, count: number) =>
-    Array.from({ length: count }, (_, index) => `${name} ${String(index).padStart(5, '0')}`);
   // The end of the comment starts in the last lines, so the fenced list is left out with the lines around it.
-  const given = [lines('first', 25_000), lines('fenced', 1000), lines('last', 10_000)] as const;
+  const given = [numbered('first', 25_000), numbered('fenced', 1000), numbered('last', 10_000)] as const;
   const body = `${given[0].join('\n')}\n~~~\n${given[1].join('\n')}\n~~~\n${given[2].join('\n')}\n${MARKER_LINE}\n`;
   const posted = commentText.posted(body, KEPT);
   const shown = new Set(posted.split('\n'));
   const missing = body.split('\n').filter((line) => !shown.has(line)).length;
   assert.ok(missing > 1000 && !posted.includes('fenced 00000'), `the fenced list is left out, of ${missing} lines`);
   assert.equal(posted.match(/\[\.\.\. (\d+) lines, /)?.[1], String(missing));
+});
+
+test('a cut comment counts the lines it does not show wherever its cut meets one made in a fence (#774 D4 A)', () => {
+  // Every place, a line at a time, at which the end of the shown start meets the gap line of the fenced list, and one
+  // where a start four times as long would meet it.
+  const wrong = [18_986, ...Array.from({ length: 40 }, (_, index) => 1530 + index)].filter((first) => {
+    const [before, fenced, after] = [numbered('first', first), numbered('fenced', 1000), numbered('last', 30_000)];
+    const body = `${before.join('\n')}\n~~~\n${fenced.join('\n')}\n~~~\n${after.join('\n')}\n${MARKER_LINE}\n`;
+    const posted = commentText.posted(body, KEPT);
+    const shown = new Set(posted.split('\n'));
+    const missing = body.split('\n').filter((line) => /\d$/.test(line) && !shown.has(line)).length;
+    const said = [...posted.matchAll(/\[\.\.\. (\d+) lines, /g)].reduce((sum, [, count]) => sum + Number(count), 0);
+    // The two fence lines are counted when they are left out.
+    return said < missing || said > missing + 2;
+  });
+  assert.deepEqual(wrong, []);
 });

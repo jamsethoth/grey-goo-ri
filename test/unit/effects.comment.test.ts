@@ -4,7 +4,6 @@ import { readdirSync, readFileSync } from 'node:fs';
 import * as config from '../../lib/config.ts';
 import * as comment from '../../lib/effects/comment.ts';
 import * as marker from '../../lib/marker.ts';
-import * as render from '../../lib/render.ts';
 import * as golden from '../support/golden.ts';
 import * as effectFixture from '../support/effect-fixture.ts';
 import * as keptText from '../support/kept-text.ts';
@@ -97,28 +96,9 @@ test('a cut comment keeps its first lines, its Reply line and its Action Marker,
   const end = '`Reply: Q1 your answer; Q2 your answer;`\n\nAnswer with `answered`, or ask first with `asked`.\n';
   const { posted, markerLine } = await postedBody(t, `### gg: questions\n\n${numberedLines(3000)}\n${end}`);
   assert.ok(Buffer.byteLength(posted) <= 262_144, `posted at ${Buffer.byteLength(posted)} bytes`);
-  assert.ok(posted.startsWith(`### gg: questions\n\n${numberedLines(2000)}`), 'its first 2,000 lines are kept');
-  assert.ok(posted.endsWith(`\n${end}\n${markerLine}`), `it ends with: ${posted.slice(-400)}`);
+  assert.ok(posted.startsWith(`\`\`\`\n### gg: questions\n\n${numberedLines(199)}`), 'its first 199 lines are kept');
+  assert.ok(posted.endsWith(`\n${end}\`\`\`\n${markerLine}\n`), `it ends with: ${posted.slice(-400)}`);
   assert.match(posted.replaceAll(/^\d{4} x+\n/gm, ''), /left out/, 'it says that text was left out');
-});
-
-// A block left open would take the rest of the comment into it: a fence shows it as code, a details block hides it.
-test('a comment cut inside a fence closes the fence before the lines it ends with (#774)', async (t) => {
-  const text = `### gg review\n\n\`\`\`\`\`\n${numberedLines(3000)}\`\`\`\`\`\n\nVerdict: ready\n`;
-  const { posted } = await postedBody(t, text);
-  assert.ok(Buffer.byteLength(posted) <= 262_144, `posted at ${Buffer.byteLength(posted)} bytes`);
-  // The template reader finds fences as Markdown does, and throws on one left open.
-  const outside = render.parseTemplate(posted).filter((node) => typeof node === 'string');
-  assert.match(outside.join(''), /\nVerdict: ready\n/, `it ends with: ${posted.slice(-400)}`);
-});
-
-test('a comment cut inside a details block closes the block before the lines it ends with (#774)', async (t) => {
-  const block = `<details>\n<summary>Evidence</summary>\n\n${numberedLines(3000)}\n</details>\n`;
-  const { posted } = await postedBody(t, `### gg: questions\n\n${block}\n\`Reply: Q1 your answer;\`\n`);
-  assert.ok(Buffer.byteLength(posted) <= 262_144, `posted at ${Buffer.byteLength(posted)} bytes`);
-  assert.equal(posted.split('<details>').length, 2, 'the block is opened once');
-  assert.equal(posted.split('</details>').length, 2, `it is closed once, and it ends with: ${posted.slice(-400)}`);
-  assert.ok(posted.indexOf('</details>') < posted.indexOf('`Reply: Q1'), 'it is closed before the Reply line');
 });
 
 // eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
@@ -126,10 +106,10 @@ test('a comment whose one line is past the limit keeps the start of the line, cu
   // 8 bytes of 1, 3 and 4 a character, 320,000 in all, so a cut at a byte count is likely to split one.
   const { posted, markerLine } = await postedBody(t, 'a\u20ac\u{1f600}'.repeat(40_000));
   assert.ok(Buffer.byteLength(posted) <= 262_144, `posted at ${Buffer.byteLength(posted)} bytes`);
-  assert.ok(posted.startsWith('a\u20ac\u{1f600}'.repeat(25_000)), 'its first 200,000 bytes are kept');
+  assert.ok(posted.startsWith(`\`\`\`\n${'a\u20ac\u{1f600}'.repeat(5000)}`), 'its first 20,000 characters are kept');
   // A half of a surrogate pair is a character of its own under the u flag.
   assert.doesNotMatch(posted, /[\ufffd\ud800-\udfff]/u, 'no character is split');
-  assert.ok(posted.endsWith(markerLine), `it ends with: ${posted.slice(-200)}`);
+  assert.ok(posted.endsWith(`\n${markerLine}\n`), `it ends with: ${posted.slice(-200)}`);
 });
 
 // Q3 A of #774: the comment names a file on the owner's machine that keeps what it left out.
