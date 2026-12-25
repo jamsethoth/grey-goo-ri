@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import * as fences from '../../lib/fence.ts';
 import * as publicText from '../../lib/public-text.ts';
 import * as render from '../../lib/render.ts';
 import * as marker from '../../lib/marker.ts';
@@ -19,7 +20,8 @@ test('fence redacts a text and keeps it whole, since its comment is cut as it is
   const directory = '/private/' + 'person'.repeat(20);
   const raw = `${directory}/proj/file\n${'x'.repeat(3100)}\nlast line`;
   const redact = (text: string) => publicText.publicText(text, [directory]);
-  assert.equal(render.fence(raw, redact), '```\n[local]/proj/file\n' + 'x'.repeat(3100) + '\nlast line\n```');
+  const fence = fences.unsigned(render.fence(raw, redact));
+  assert.equal(fence, '```\n[local]/proj/file\n' + 'x'.repeat(3100) + '\nlast line\n```');
 });
 
 test("a PR description's fenced value keeps its last whole lines, or a character tail when none fits", async () => {
@@ -432,18 +434,16 @@ test(`the review comment template matches its builder's output`, async () => {
 
 test(`the Terminal Reason comment template matches its builder's output`, async () => {
   const interrupted = { terminal: 'ready-for-qa', terminalReason: { text: 'PR #3 is ready.' } };
-  assert.equal(
-    await render.terminalComment({
-      end: 'needs-human',
-      reason: { text: 'An unexpected fault stopped the Execution at test.' },
-      marker: fixtureMarker,
-      error: 'Error: boom',
-      interrupted,
-      // The interrupted Terminal's detail follows its reason (#567).
-      detail: 'note: the plan is in lib/add.mjs',
-    }),
-    fixture('terminal.txt'),
-  );
+  const comment = await render.terminalComment({
+    end: 'needs-human',
+    reason: { text: 'An unexpected fault stopped the Execution at test.' },
+    marker: fixtureMarker,
+    error: 'Error: boom',
+    interrupted,
+    // The interrupted Terminal's detail follows its reason (#567).
+    detail: 'note: the plan is in lib/add.mjs',
+  });
+  assert.equal(fences.unsigned(comment), fixture('terminal.txt'));
   assert.equal(
     await render.terminalComment({
       end: 'ready-for-qa',
@@ -554,8 +554,9 @@ test('a review comment fences a finding file so its text cannot leave the fence'
     provenance[1],
     actionMarker,
   );
-  assert.ok(injected.includes(render.fence(file)), `finding file is fenced: ${injected}`);
-  assert.doesNotMatch(injected.replace(render.fence(file), ''), /## Outside fence/);
+  const fence = fences.unsigned(render.fence(file));
+  assert.ok(injected.includes(fence), `finding file is fenced: ${injected}`);
+  assert.doesNotMatch(injected.replace(fence, ''), /## Outside fence/);
 });
 
 // Marking `gg` too shows that no builder passes its Action Marker through the redactor.

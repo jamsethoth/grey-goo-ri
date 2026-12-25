@@ -13,6 +13,8 @@ import * as marker from '../../lib/marker.ts';
 
 const MARKER_LINE = marker.markerComment(marker.formatMarker(actionMarkerParts.parts));
 const KEPT = () => 'the file keeps it all';
+// A fence as gg writes one in a comment it saves.
+const ggFence = (text: string, char = '~', ticks = 3) => fence.signedFenceOf(`\n${text}\n`, { char, ticks });
 
 // A comment that says why the Ticket stopped is worth more than the file that keeps the rest of it.
 test('a text gg cannot keep in a file is still cut, and its comment says it was not kept (#774)', (t) => {
@@ -36,7 +38,10 @@ test('a cut comment keeps an Action Marker its template put in the middle, insid
 });
 
 test('a cut comment that ends inside a fence longer than its end closes it once (#774)', () => {
-  const posted = commentText.posted(`Before.\n\n~~~~\n${'text\n'.repeat(60_000)}~~~~\n\n${MARKER_LINE}\n`, KEPT);
+  const posted = commentText.posted(
+    `Before.\n\n${ggFence('text\n'.repeat(60_000).trimEnd(), '~', 4)}\n\n${MARKER_LINE}\n`,
+    KEPT,
+  );
   assert.equal(posted.match(/^~~~$/gm)?.length, 2);
   assert.ok(posted.endsWith(`text\n~~~\n\n${MARKER_LINE}\n`), posted.slice(-200));
 });
@@ -97,7 +102,7 @@ test('a comment cut to the limit is one fence and its Action Marker, so nothing 
 });
 
 test('a comment that fits once its long fence is cut keeps its formatting and its Reply line (#774 D4 A)', () => {
-  const texts = [`~~~\n${EVIDENCE}~~~\n\n${REPLY}\n`, `~~~\n${EVIDENCE}${REPLY}\n~~~\n`];
+  const texts = [`${ggFence(EVIDENCE.trimEnd())}\n\n${REPLY}\n`, `${ggFence(EVIDENCE + REPLY)}\n`];
   for (const text of texts) {
     const posted = commentText.posted(`### gg: questions\n\n${text}\n${MARKER_LINE}\n`, KEPT);
     assert.ok(posted.startsWith('### gg: questions\n\n~~~\nevidence line\n'), posted.slice(0, 100));
@@ -109,8 +114,7 @@ test('a comment that fits once its long fence is cut keeps its formatting and it
 test('a text of many runs of backticks is fenced and cut as any other (#774 D4 A)', () => {
   let posted = '';
   assert.doesNotThrow(() => {
-    const fenced = fence.fenceOf(`\n${'` '.repeat(150_000)}\n`, { char: '`', ticks: 3 });
-    posted = commentText.posted(`${fenced}\n${MARKER_LINE}\n`, KEPT);
+    posted = commentText.posted(`${ggFence('` '.repeat(150_000), '`')}\n${MARKER_LINE}\n`, KEPT);
   });
   assert.match(posted, /left out/);
   assert.ok(posted.length < 3300, `posted at ${posted.length} characters`);
@@ -134,12 +138,12 @@ test('a cut comment stays within the limit whatever its characters weigh (#774 D
 
 test('a comment that cuts two long texts names one file, which holds the comment whole (#774 D4 A)', (t) => {
   const commonDir = tempDirectory.tempDirectory(t, 'gg-comment-text-');
-  const long = (name: string) => `~~~\n${`${name} line\n`.repeat(1000)}~~~\n`;
+  const long = (name: string) => `${ggFence(`${name} line\n`.repeat(1000).trimEnd())}\n`;
   const body = `### gg: needs-human\n\n${long('error')}\n${long('detail')}\n${MARKER_LINE}\n`;
   const posted = commentText.posted(body, commentText.keepIn({ record: { commonDir }, run: 'run-1' }));
   assert.equal(posted.match(/left out/g)?.length, 2, 'both texts are cut');
   assert.equal(new Set(posted.match(/comment-\w+\.txt/g)).size, 1, 'one file is named');
-  assert.ok(keptText.keptText(posted, commonDir).startsWith(body), 'the file holds the comment whole');
+  assert.ok(keptText.keptText(posted, commonDir).startsWith(fence.unsigned(body)), 'the file holds the comment whole');
 });
 
 const FILES = Array.from({ length: 120 }, (_, index) => {
@@ -148,7 +152,7 @@ const FILES = Array.from({ length: 120 }, (_, index) => {
 });
 
 test('a long list shows its first and last lines and counts the lines between them (#774 D4 A, #670 D2B)', () => {
-  const posted = commentText.posted(`~~~\n${FILES.join('\n')}\n~~~\n\n${MARKER_LINE}\n`, KEPT);
+  const posted = commentText.posted(`${ggFence(FILES.join('\n'))}\n\n${MARKER_LINE}\n`, KEPT);
   assert.deepEqual(
     posted.split('\n').filter((line) => FILES.includes(line)),
     [...FILES.slice(0, 29), ...FILES.slice(-29)],
@@ -162,7 +166,7 @@ const numbered = (name: string, count: number) =>
 test('a comment cut to the limit counts every line it does not show, those of a text cut in it too (#774 D4 A)', () => {
   // The end of the comment starts in the last lines, so the fenced list is left out with the lines around it.
   const given = [numbered('first', 25_000), numbered('fenced', 1000), numbered('last', 10_000)] as const;
-  const body = `${given[0].join('\n')}\n~~~\n${given[1].join('\n')}\n~~~\n${given[2].join('\n')}\n${MARKER_LINE}\n`;
+  const body = `${given[0].join('\n')}\n${ggFence(given[1].join('\n'))}\n${given[2].join('\n')}\n${MARKER_LINE}\n`;
   const posted = commentText.posted(body, KEPT);
   const shown = new Set(posted.split('\n'));
   const missing = body.split('\n').filter((line) => !shown.has(line)).length;
@@ -175,7 +179,7 @@ test('a cut comment counts the lines it does not show wherever its cut meets one
   // where a start four times as long would meet it.
   const wrong = [18_986, ...Array.from({ length: 40 }, (_, index) => 1530 + index)].filter((first) => {
     const [before, fenced, after] = [numbered('first', first), numbered('fenced', 1000), numbered('last', 30_000)];
-    const body = `${before.join('\n')}\n~~~\n${fenced.join('\n')}\n~~~\n${after.join('\n')}\n${MARKER_LINE}\n`;
+    const body = `${before.join('\n')}\n${ggFence(fenced.join('\n'))}\n${after.join('\n')}\n${MARKER_LINE}\n`;
     const posted = commentText.posted(body, KEPT);
     const shown = new Set(posted.split('\n'));
     const missing = body.split('\n').filter((line) => /\d$/.test(line) && !shown.has(line)).length;
@@ -196,7 +200,7 @@ const LIST_FENCES = {
 };
 
 test("a fence in a list item is left whole, and gg's own fence after it is still cut (#774 Q2 A)", () => {
-  const own = fence.fenceOf(`\n${'error line\n'.repeat(500)}`, { char: '`', ticks: 3 });
+  const own = ggFence('error line\n'.repeat(500).trimEnd(), '`');
   const cut = commentText.posted(own, KEPT);
   assert.match(cut, /left out/);
   const wrong = Object.entries(LIST_FENCES).filter(
@@ -285,10 +289,10 @@ test("no fence an Agent writes, gg's sign in it or not, moves a cut (#774 D6 A)"
   assert.deepEqual(wrong, []);
 });
 
-test("no text gg posts, keeps or renders elsewhere carries the sign a saved comment does (#774 D6 A)", async () => {
+test('no text gg posts, keeps or renders elsewhere carries the sign a saved comment does (#774 D6 A)', async () => {
   const template = `{{agent}}\n\n${TICKS}\n{{error}}\n{{agent}}\n${TICKS}\n\n{{marker}}\n`;
   const context = { agent: `${TICKS}${SIGN}\nx${SIGN}`, error: LONG_TEXT };
-  const saved = await render.publicComment(template, context, ACTION_MARKER, String);
+  const saved = await render.publicComment(SIGN + template, context, ACTION_MARKER, String);
   assert.equal(saved.split(SIGN).length - 1, 1, 'the one fence gg wrote is signed');
   let kept = '';
   const keep = (text: string) => (kept = text) && 'the file';
@@ -297,7 +301,7 @@ test("no text gg posts, keeps or renders elsewhere carries the sign a saved comm
     'its file': kept,
     'a comment past the limit': commentText.posted(`${'x\n'.repeat(150_000)}${saved}`, keep),
     'its own file': kept,
-    'a PR description': await render.publicBody(template, context, ACTION_MARKER, String),
+    'a PR description': await render.publicBody(SIGN + template, context, ACTION_MARKER, String),
     'a Brief': await render.renderTemplate(template, { error: LONG_TEXT }),
   };
   const signed = Object.entries(texts).filter(([, text]) => !text || text.includes(SIGN));

@@ -24,12 +24,13 @@ async function leftFilesSection(context: LeftFilesContext, worktree: string, tic
     context.log(`#${ticket} worktree not read for its stop: ${effectErrors.errorText(err)}`);
   }
   // Quoted as git quotes it: git allows a line ending in a path.
+  const shown = (path: string) => codeSpan.quote(context.publicText(fence.unsigned(path)));
   const lines = [
-    ...paths.untracked.map((path) => `${codeSpan.quote(context.publicText(path))}, untracked`),
-    ...paths.changed.map((path) => `${codeSpan.quote(context.publicText(path))}, changed and not committed`),
+    ...paths.untracked.map((path) => `${shown(path)}, untracked`),
+    ...paths.changed.map((path) => `${shown(path)}, changed and not committed`),
   ];
   if (!lines.length) return '';
-  const list = fence.fenceOf(`\n${lines.join('\n')}\n`, { char: '`', ticks: 3 });
+  const list = fence.signedFenceOf(`\n${lines.join('\n')}\n`, { char: '`', ticks: 3 });
   return `**Left in the worktree**, which gg moved none of:\n\n${list}`;
 }
 

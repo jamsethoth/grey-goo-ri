@@ -104,11 +104,12 @@ export type Emit = (value: unknown, node: TemplateName, fenced: boolean, item: b
 // The Mustache subset of #105: {{name}}, {{#name}}…{{/name}} once per list item or once when present,
 // {{^name}}…{{/name}} when absent or empty, and {{.}} for the current item; no escaping, partials or helpers. A context
 // value may be a function, called (and awaited) only when the template names it, and at most once. Values keep their
-// types for lookup and sections; `emit` formats each value the template prints.
+// types for lookup and sections; `emit` formats each value the template prints, and `fenceOf` writes each fence.
 export async function renderTemplate(
   text: string,
   context: Record<string, unknown>,
   emit: Emit = (value) => value ?? '',
+  fenceOf = fences.fenceOf,
 ): Promise<string> {
   const nodes = parseTemplate(text);
   const computed = new Map<string, unknown>();
@@ -131,7 +132,7 @@ export async function renderTemplate(
     let rendered = '';
     for (const node of list) {
       if (typeof node === 'string') rendered += node;
-      else if ('fence' in node) rendered += fences.fenceOf(await walk(node.children, scopes, true), node.fence);
+      else if ('fence' in node) rendered += fenceOf(await walk(node.children, scopes, true), node.fence);
       else if (!('children' in node)) {
         const { value, item } = await lookup(node.name, scopes);
         rendered += emit(value, node, fenced, item) as string;
@@ -148,9 +149,10 @@ export async function renderTemplate(
   return walk(nodes, []);
 }
 
-// A text in a fence of its own, whole, every line and space of it (#499): lib/comment-text.ts cuts it as it is posted.
+// A text in a fence of gg's own in a comment, whole, every line and space of it (#499): lib/comment-text.ts cuts it as
+// it is posted.
 export const fence = (given: unknown, redact: publicText.Redact = publicText.publicText): string =>
-  fences.fenceOf(`\n${redact(String(given ?? ''))}\n`, { char: '`', ticks: 3 });
+  fences.signedFenceOf(`\n${redact(String(given ?? ''))}\n`, { char: '`', ticks: 3 });
 
 // What a commit message names: the Action's kind, the Ticket, the agent's summary, and the Vertex and Agent that made
 // it.
@@ -268,24 +270,26 @@ function publicTemplate(
   text: string,
   context: Record<string, unknown>,
   actionMarker: string,
-  { redact, limit }: { redact: publicText.Redact; limit: number },
+  { redact, limit, fenceOf }: { redact: publicText.Redact; limit: number; fenceOf?: typeof fences.fenceOf },
 ): Promise<string> {
   const line = marker.markerComment(actionMarker);
   const emit: Emit = (value, _node, fenced) => {
     if (value === undefined) return '';
     if (value === line) return value;
-    return fenced ? publicText.publicTail(String(value).trim(), redact, limit) : redact(String(value));
+    const given = fences.unsigned(String(value));
+    return fenced ? publicText.publicTail(given.trim(), redact, limit) : redact(given);
   };
-  return renderTemplate(text, { ...context, marker: line }, emit);
+  return renderTemplate(fences.unsigned(text), { ...context, marker: line }, emit, fenceOf);
 }
 
-// A comment's text, whole: lib/comment-text.ts cuts it as it is posted.
+// A comment's text, whole, its fences signed: lib/comment-text.ts cuts it as it is posted.
 export const publicComment = (
   text: string,
   context: Record<string, unknown>,
   actionMarker: string,
   redact: publicText.Redact = publicText.publicText,
-): Promise<string> => publicTemplate(text, context, actionMarker, { redact, limit: Infinity });
+): Promise<string> =>
+  publicTemplate(text, context, actionMarker, { redact, limit: Infinity, fenceOf: fences.signedFenceOf });
 
 // A PR's description, which is not posted as a comment is (#774 Q4 A), so each fenced value is cut here.
 export const publicBody = (
@@ -314,8 +318,9 @@ export function terminalComment({
   detail,
   error,
   interrupted,
-  redact = publicText.publicText,
+  redact: given = publicText.publicText,
 }: TerminalCommentFields): Promise<string> {
+  const redact = (text: string) => given(fences.unsigned(text));
   return renderTemplate(engineTemplate('terminal.md'), {
     end: redact(end),
     reason: redact(reason.text),

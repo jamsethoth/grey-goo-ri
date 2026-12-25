@@ -7,6 +7,7 @@ import * as bounds from './bounds.ts';
 import * as comment from './effects/comment.ts';
 import * as label from './effects/label.ts';
 import * as sideEffect from './effects/side-effect.ts';
+import * as fence from './fence.ts';
 import * as labels from './labels.ts';
 import * as marker from './marker.ts';
 import type * as model from './model.ts';
@@ -100,7 +101,7 @@ function flowComments(executionRecord: record.ExecutionRecord, flow: model.Resol
     else if (entry.step === 'intent' && entry.effect === comment.effect.name) {
       const { target, body } = writeAhead.payloadOf(entry, comment.readPayload);
       const declared = actionsAt(flow, vertex).some(({ id, do: kind }) => id === action && kind === 'comment');
-      if (declared && target.kind === 'issue') posting.set(entry.actionMarker, body);
+      if (declared && target.kind === 'issue') posting.set(entry.actionMarker, fence.unsigned(body));
     } else if (entry.step === 'complete' && posting.has(entry.actionMarker)) {
       const commenting = `${vertex}.${action}`;
       // Deleted first, so the newer one takes its own place in the order.

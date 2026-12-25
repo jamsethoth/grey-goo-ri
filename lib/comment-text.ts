@@ -1,8 +1,7 @@
 // The one rule for a comment gg writes, on a Ticket or a PR (#774 D4 A). It is saved whole and cut once, as it is
 // posted: each long text that gg or a template puts in a code fence of its own, and the whole comment past what GitHub
-// takes, lose their middle, and one file in the Run directory, which the comment names, keeps the comment whole. A
-// fence, an Agent's own included, is cut when it starts at its line's first character; an indented or quoted one counts
-// only toward the whole comment.
+// takes, lose their middle, and one file in the Run directory, which the comment names, keeps the comment whole. gg
+// signs its own fences as it writes them (lib/fence.ts); one an Agent writes counts only toward the whole comment.
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -70,7 +69,7 @@ const leftOut = (text: string): LeftOut => ({
   lines: Math.max(0, text.split('\n').length - 2),
   characters: text.length,
 });
-// The line gg puts in its place.
+// The line gg puts in its place, with its line ending.
 type GapLine = (left: LeftOut) => string;
 
 // A cut made in a comment: where its gap line is, and what the comment lost there, less that line.
@@ -89,31 +88,29 @@ function middleOut(text: string, ends: typeof COMMENT_ENDS, gapLine: GapLine, ea
     characters: sum.characters + characters,
   }));
   const words = gapLine(left);
-  const held = `\n${text.slice(0, first)}\n${words}\n${text.slice(last)}\n`;
+  const held = `\n${text.slice(0, first)}\n${words}${text.slice(last)}\n`;
   return { held, cut: { index: first + 2, lines: left.lines - 1, characters: left.characters - words.length } };
 }
 
-// A comment with each long fenced text cut in its middle, in a fence of its own, since the text's runs of backticks may
-// be what was left out.
+// A comment without gg's signs, each long text gg fenced cut in its middle, in a fence of its own, since the text's
+// runs of backticks may be what was left out. Each line gg adds keeps the fence's indent, which may hold it in a list
+// item.
 function shortened(body: string, gapLine: GapLine): { short: string; cuts: Cut[] } {
-  const marks = fence.fences(body, false);
   const cuts: Cut[] = [];
   let short = '';
   let from = 0;
-  for (const [place, { index, end, fence: opening }] of marks.entries()) {
-    if (!opening) continue;
-    const close = marks[place + 1] ?? { index: body.length, end: body.length };
-    const [info, ...lines] = body.slice(end, close.index).split('\n');
-    const text = lines.join('\n').replace(/\n$/, '');
+  for (const match of body.matchAll(fence.SIGNED)) {
+    const [whole, indent, run, info, given] = match;
+    const text = given.replace(/\n {0,3}$/, '');
     if (text.length <= publicText.DETAIL_LIMIT) continue;
-    const { held, cut } = middleOut(text, EXCERPT_ENDS, gapLine);
-    const fenced = fence.fenceOf(info + held, { ...opening, ticks: 3 });
-    short += body.slice(from, index);
+    const { held, cut } = middleOut(text, EXCERPT_ENDS, (left) => indent + gapLine(left) + indent);
+    const fenced = indent + fence.fenceOf(info + held + indent, { char: run[0], ticks: 3 });
+    short += fence.unsigned(body.slice(from, match.index));
     cuts.push({ ...cut, index: short.length + fenced.indexOf(held) + cut.index });
     short += fenced;
-    from = close.end;
+    from = match.index + whole.length;
   }
-  return { short: short + body.slice(from), cuts };
+  return { short: short + fence.unsigned(body.slice(from)), cuts };
 }
 
 // The line that carries a comment's Action Marker, or '' when it has none.
@@ -135,7 +132,7 @@ export function posted(body: string, keep: Keep): string {
   let kept: string | undefined;
   const gapLine: GapLine = ({ lines, characters }) => {
     const counted = lines > 0 ? `${lines} line${lines === 1 ? '' : 's'}, ` : '';
-    return `[... ${counted}${characters} characters left out: ${(kept ??= keep(body))} ...]`;
+    return `[... ${counted}${characters} characters left out: ${(kept ??= keep(fence.unsigned(body)))} ...]\n`;
   };
   const { short, cuts } = shortened(body, gapLine);
   const whole = marked(short, body);

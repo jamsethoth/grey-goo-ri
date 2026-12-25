@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import * as fence from '../../lib/fence.ts';
 import * as leftFiles from '../../lib/left-files.ts';
 
 const BODY = '### gg: needs-human\n\nIt stopped.';
 
-// The lines of a stop at needs-human's comment whose worktree git reads as holding `paths`.
+// The lines of a stop at needs-human's comment whose worktree git reads as holding `paths`, less gg's sign.
 async function leftLines(paths: { untracked: string[]; changed: string[] }): Promise<string[]> {
   const context = {
     git: { statusPaths: async () => paths },
@@ -12,7 +13,7 @@ async function leftLines(paths: { untracked: string[]; changed: string[] }): Pro
     log: () => undefined,
   };
   const body = await leftFiles.withLeftFiles(context, { name: 'needs-human', worktree: '/repo', ticket: 15 }, BODY);
-  return body.split('\n');
+  return fence.unsigned(body).split('\n');
 }
 
 test('a left path that starts and ends with a space is named whole in the fenced list (#687)', async () => {
