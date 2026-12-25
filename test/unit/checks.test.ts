@@ -582,6 +582,64 @@ test('markedIds gives each item a none condition with unnamedIn matches by where
   );
 });
 
+// The ways a sent-back response can drop the mark of `id` (#813).
+const DROPS: Record<string, (id: string) => object[]> = {
+  'mark set to false': (id) => MARKED.map((item) => (item.id === id ? { ...item, ownerDecides: false } : item)),
+  'severity lowered': (id) => MARKED.map((item) => (item.id === id ? { ...item, severity: 'minor' } : item)),
+  'left out': (id) => MARKED.filter((item) => item.id !== id),
+  'given a new id': (id) => MARKED.map((item) => (item.id === id ? { ...item, id: 'R9' } : item)),
+};
+const MARKED_IDS = MARKED.map(({ id }) => id);
+
+test('a response fails for each id marked in one sent back that it no longer marks, asked about or not', () => {
+  const forOwner = [{ findings: [...MARKED_IDS, 'R9'] }];
+  const reasons = Object.fromEntries(
+    Object.entries(DROPS).map(([way, findings]) => [
+      way,
+      MARKED_IDS.map((id) => checks.responseCheck({ findings: findings(id), forOwner }, FIX_ASKED, MARKED_IDS).reasons),
+    ]),
+  );
+  const eachDropped = [
+    ['a response sent back in this Visit marked R1, and this one no longer does'],
+    ['a response sent back in this Visit marked R2, and this one no longer does'],
+    ['a response sent back in this Visit marked R3, and this one no longer does'],
+  ];
+  assert.deepEqual(reasons, {
+    'mark set to false': eachDropped,
+    'severity lowered': eachDropped,
+    'left out': eachDropped,
+    'given a new id': eachDropped,
+  });
+});
+
+test('a response that drops two marks and leaves the third unasked fails for both faults', () => {
+  const findings = [MARKED[0], { ...MARKED[1], ownerDecides: false }];
+  assert.deepEqual(checks.responseCheck({ findings, forOwner: [] }, FIX_ASKED, MARKED_IDS), {
+    passed: false,
+    reasons: [
+      'findings has 1 of 2 items where severity is blocker or major and ownerDecides is true ' +
+        'that no forOwner item names in findings (R1); expected none',
+      'a response sent back in this Visit marked R2, R3, and this one no longer does',
+    ],
+  });
+});
+
+test('under allOf an id marked in a response sent back fails only once no condition marks it', () => {
+  const { unnamedIn } = FIX_ASKED;
+  const bothLists = { allOf: [FIX_ASKED, { none: 'risks', where: { open: true }, unnamedIn }] };
+  const forOwner = [{ findings: ['R1', 'K1'] }];
+  const reasonsWith = (open: boolean) =>
+    checks.responseCheck({ findings: [MARKED[0]], risks: [{ id: 'K1', open }], forOwner }, bothLists, ['R1', 'K1'])
+      .reasons;
+  assert.deepEqual(
+    { 'both kept': reasonsWith(true), 'one dropped': reasonsWith(false) },
+    {
+      'both kept': [],
+      'one dropped': ['a response sent back in this Visit marked K1, and this one no longer does'],
+    },
+  );
+});
+
 test('unnamedIn fails a marked finding beside a question that names it only in its evidence', () => {
   const response = {
     findings: [{ id: 'R1', severity: 'major', ownerDecides: true }],

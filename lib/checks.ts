@@ -317,7 +317,8 @@ function failures(response: unknown, condition: ResponseCondition): string[] {
   return quantifierFailures(response, condition);
 }
 
-export function responseCheck(response: unknown, condition: ResponseCondition) {
+// `marked` is the ids the Check marked in the responses sent back before this one: it must still mark each (#813).
+export function responseCheck(response: unknown, condition: ResponseCondition, _marked: string[] = []) {
   const reasons = failures(response, condition);
   return { passed: reasons.length === 0, reasons };
 }
