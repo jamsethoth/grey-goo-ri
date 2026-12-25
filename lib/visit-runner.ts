@@ -229,6 +229,7 @@ async function runActions(runContext: RunContext, state: RunningVisit, resuming:
       runContext.runState.stop ??= { failureClass: resolution.failureClass!, ticket: executionRecord.ticket };
     last = { actionIdentity, resolution };
     if (resolution.row === 'recover') {
+      checkAction.holdMarks(state);
       state.recovery += 1;
       actionIndex = agentIndex - 1;
       continue;

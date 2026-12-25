@@ -7,11 +7,13 @@ here outside the Reserved section needs a new ADR under `docs/adr/` and a versio
 - Code source: `ExecutionRecord` and `EpicRecord` (`lib/record.ts`), saved as `ExecutionRecordJson` and `EpicRecordJson`
   (`lib/record-json.ts`), and read back field by field by `lib/record-read.ts`, which refuses any other shape. The
   types are the one declaration: tsc holds each reader to its type both ways (#402).
-- Version: `RECORD_SCHEMA_VERSION = 8`, saved as each row's `schemaVersion`. A row of every version from
+- Version: `RECORD_SCHEMA_VERSION = 9`, saved as each row's `schemaVersion`. A row of every version from
   `LOWEST_RECORD_SCHEMA_VERSION = 7` to the current one reads: each field a later version added is optional, so a row
   without it reads (ADR 0024, ADR 0044). Every save writes the current version, whichever version the row was read at.
   A row of any other version is a corrupt row, never read as this one. The lowest rises only when a version changes
   what a saved field means (ADR 0044).
+- Version 9 added `visitState.markedIds`, by Check id the ids each `response` Check marked in the responses recovery
+  passes replaced, absent until one marked an item (#813, ADR 0045).
 - Version 8 added the fixed row `faulted`, the evidence a Run that faults saves for its open call, whatever threw but a failed
   save (gg's own exit, `interrupted`), with null Usage (#739, ADR 0043).
 - Version 7 added, for an Agent's fallback (#611, ADR 0038), the Agent that ran each call, `agent` on every call's
@@ -40,7 +42,8 @@ here outside the Reserved section needs a new ADR under `docs/adr/` and a versio
   declared field out or adds an undeclared one, so a shape added later lives inside an existing field.
 - `null` means deliberately empty; a key a type marks optional (`?` below) may be left out of the row.
 - `commonDir` is where the row is, so the row does not hold it.
-- A Map in memory (`visits`, `traversals`, `visitState.runs`, `visitState.checks`) is saved as an object keyed by name.
+- A Map in memory (`visits`, `traversals`, `visitState.runs`, `visitState.checks`, `visitState.markedIds`) is saved as
+  an object keyed by name.
 - `ticket` always equals `owner.number`. Until request slice 7 only a Ticket owns an Execution (`owner.kind` is
   `ticket`); an Epic-owned planning Execution keeps the same row key, `('ticket', n)`, and the same id, `<n>.<hex>`
   (X3; GitHub numbers issues and pull requests in one sequence, so an Epic's number is never a Ticket's).
@@ -113,7 +116,7 @@ writeAheadLog
 | `worktree`, `branch`, `base`, `pr` | the Ticket's worktree, branch, base branch and pull request |
 | `approvalRequest` | the open Approval Request's Pending Instance (`await-approval`) |
 | `configurationSnapshot` | what the current Visit entered with: its Agent, Procedure, inputs, commands and pinned files |
-| `visitState` | the current Visit's progress: its call, Checks, settled Resolution and unconfirmed cleanup |
+| `visitState` | the current Visit's progress: its call, Checks, the ids marked in responses sent back, settled Resolution and unconfirmed cleanup |
 | `activity` | `{ busy, generation }`: whether an Attempt is touching the worktree, for the Integrity Assertions |
 | `heartbeat` | the time an Attempt last reported it was alive |
 | `writeAheadLog` | the intent, evidence and completion of every side effect (request 3.5) |
@@ -873,6 +876,9 @@ visitState.checks.*.id: string (visit.CheckSignal)
 visitState.checks.*.kind: string (visit.CheckSignal)
 visitState.checks.*.state: "passed" | "failed" (visit.CheckSignal)
 visitState.checks.*.tree: string | null (visit.CheckSignal)
+visitState.markedIds?: keyed (recordJson.VisitStateJson)
+visitState.markedIds.*: list
+visitState.markedIds.*[]: string
 visitState.unconfirmedCleanup: object | null (recordJson.VisitStateJson)
 visitState.unconfirmedCleanup.confirmed: boolean (commandCleanup.SavedCleanup)
 visitState.unconfirmedCleanup.survivors: list (commandCleanup.SavedCleanup)

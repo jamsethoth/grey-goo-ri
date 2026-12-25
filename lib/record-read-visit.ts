@@ -264,7 +264,7 @@ export const visitState = object((field, has) => ({
   response: json(field('response')),
   runs: keyed(checkRun)(field('runs')),
   checks: keyed(checkSignal)(field('checks')),
-  ...(has('markedIds') && { markedIds: keyed((): string[] => [])(field('markedIds')) }),
+  ...(has('markedIds') && { markedIds: keyed(list(text))(field('markedIds')) }),
   checkFollows: flag(field('checkFollows')),
   settled: nullable(
     object((settled) => ({

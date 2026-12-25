@@ -150,7 +150,8 @@ const CHECK_KINDS: Record<procedures.CheckKind, CheckKind> = {
   response: {
     tree: false,
     async run(_runContext, { action, state }) {
-      const { passed, reasons } = checks.responseCheck(state.response, action as checks.ResponseCondition);
+      const marked = state.markedIds?.get(action.id);
+      const { passed, reasons } = checks.responseCheck(state.response, action as checks.ResponseCondition, marked);
       return { passed, ran: false, recoverable: true, reason: reasons.join('\n') || undefined };
     },
   },
@@ -186,6 +187,18 @@ const CHECK_KINDS: Record<procedures.CheckKind, CheckKind> = {
     },
   },
 };
+
+// A recovery pass is about to replace the Visit's response, and the next one may rewrite the fields that marked an
+// item, so each `response` Check's marked ids are held with the Visit for its next runs (#813).
+export function holdMarks(state: visitScope.RunningVisit) {
+  for (const action of state.procedure.actions) {
+    if (action.do !== 'check' || action.kind !== 'response') continue;
+    const marked = checks.markedIds(state.response, action as checks.ResponseCondition);
+    if (!marked.length) continue;
+    state.markedIds ??= new Map();
+    state.markedIds.set(action.id, [...new Set([...(state.markedIds.get(action.id) ?? []), ...marked])]);
+  }
+}
 
 // Runs the Check on the tree it reads. A Check must leave the tree it checked as it found it (T1b).
 async function runCheck(runContext: RunContext, running: visitScope.Running): Promise<Checked> {

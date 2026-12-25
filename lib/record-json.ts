@@ -59,13 +59,13 @@ const visitStateToJson = ({ markedIds, ...visitState }: visit.VisitState): Visit
   ...visitState,
   runs: Object.fromEntries(visitState.runs),
   checks: Object.fromEntries(visitState.checks),
-  ...(markedIds && { markedIds: {} }),
+  ...(markedIds && { markedIds: Object.fromEntries(markedIds) }),
 });
 const visitStateFromJson = ({ markedIds, ...visitState }: VisitStateJson): visit.VisitState => ({
   ...visitState,
   runs: new Map(Object.entries(visitState.runs)),
   checks: new Map(Object.entries(visitState.checks)),
-  ...(markedIds && { markedIds: new Map<string, string[]>() }),
+  ...(markedIds && { markedIds: new Map(Object.entries(markedIds)) }),
 });
 
 // The record's only Map conversion. Object.fromEntries defines own keys, so a name such as __proto__ stays data, and a
