@@ -237,10 +237,7 @@ test("every Vertex that applies the batch reply is told to give the picked optio
 test("every Vertex that applies the owner's batch reply sends an unclear reply back to owner-review", () => {
   const written = repositoryFlow.source();
   const appliers = batchAppliers(written);
-  assert.deepEqual(
-    appliers.map(([name]) => name),
-    ['apply-decisions', 'senior-apply'],
-  );
+  assert.deepEqual(appliers.map(([name]) => name).sort(), ['apply-decisions', 'senior-apply']);
   const response = unclearReply('The reply leaves out R1.');
   const routed = appliers.map(([name, vertex]) => {
     const procedure = written.procedures[vertex.procedure!]!;
@@ -264,7 +261,7 @@ test("every Vertex that applies the owner's batch reply sends an unclear reply b
 test('every Vertex an unclear reply goes to sends it to the answering step of the same request', () => {
   const { vertices } = repositoryFlow.source().flows.default!.ticket;
   const unclear = Object.keys(vertices).flatMap((name) => repositoryFlow.nextVertex(name, 'unclear-reply') ?? []);
-  const sent = [...new Set(unclear)].map((name) => {
+  const sent = [...new Set(unclear)].sort().map((name) => {
     const next = repositoryFlow.nextVertex(name, 'ok') ?? '';
     const replies = [name, next].map((vertex) => vertices[vertex]?.inputs?.reply?.from);
     return { name, next, procedure: vertices[next]?.procedure, replies };
