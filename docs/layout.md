@@ -121,7 +121,7 @@
 | `lib/gh-answer.ts` | gh's JSON answers read field by field into the types `lib/github.ts` declares: a field of the wrong type fails the verb, naming its path (#354) |
 | `lib/render.ts` | the template renderer, commit messages, PR body, comments, provenance |
 | `lib/public-text.ts` | redaction of the local directories in text gg publishes, and the last whole lines of a long text |
-| `lib/comment-text.ts` | the one rule for a comment gg writes (#774): the one cut, made as it is posted, of each long text in a fence and of the whole comment, and the file in the Run directory that keeps the comment whole |
+| `lib/comment-text.ts` | the one rule for a comment gg writes (#774): the one cut, made as it is posted, of each long text gg or a template puts in a fence of its own and of the whole comment, and the file in the Run directory that keeps the comment whole |
 | `lib/fence.ts` | Markdown code fences: where a text's fences open and close, and a fence no text inside it can close; `lib/render.ts`, `lib/comment-text.ts` and `lib/left-files.ts` import it |
 | `lib/templates/` | gg's own templates, which no source declares: the Terminal Reason comment, the Approval Request and cleanup hold comments, the parse-retry nudge, the default recovery section, the hand-off section and the Resume Note section |
 | `lib/resume-note.ts` | the Resume Note in a Brief: the History entries `gg work resume` adds (why the Ticket stopped, with a stop token's diagnosis, and the Resume Note), and gg's section of them in every later Agent Brief, which a Brief's printed History leaves out (#675) |

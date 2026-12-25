@@ -574,11 +574,14 @@ outcome. GitHub writes are idempotent by action identity: PR found by head branc
 updated in place, label adds that tolerate presence.
 
 Comment length (#774). One rule covers every comment gg writes, on a ticket or a PR: the comment is saved whole in its
-intent and cut once, as it is posted, so `gg run` prints a request whole. Each text in a code fence, such as an error, a
-hand-off note, a quoted reply, a list of files or a value a template fences, shows at most 3,000 characters of its own:
-whole up to that, else its first and its last whole lines, about half each. The whole comment, its Action Marker
-counted, is at most 262,144 bytes of UTF-8; past that it too keeps its start and its end, which holds the next step.
-Where text is left out, one line says how many lines and characters are missing and names the file, one for the comment,
+intent and cut once, as it is posted, so `gg run` prints a request whole. Each text that gg or a template puts in a
+code fence of its own, such as an error, a hand-off note, a quoted reply, a list of files or a value, shows at most
+3,000 characters: whole up to that, else its first and its last whole lines, about half each. A fence an Agent writes is
+cut alike when it starts a line, after at most three spaces; any other, such as one in a quote, counts only toward the
+whole comment. The whole comment, its Action Marker counted, is at most 262,144 bytes of UTF-8. Past that it is shown as
+its source, in one code fence with the Action Marker after it, so nothing in it can hide its end: its first 20,000 and
+its last 60,000 characters, the end holding the next step. A last line longer than those 60,000 loses its start. Where
+text is left out, one line says how many lines and characters are missing and names the file, one for the comment,
 that keeps the comment whole: `<git common dir>/gg/runs/<run>/comment-<hash>.txt` on the machine gg ran on. For a long
 list of files this replaces its first files and a count (#670). The reply a human posts with `gg work approve
 --reply-file` is never cut, and a PR body is not counted. The limit is GitHub's own, met by a run on a sandbox issue on

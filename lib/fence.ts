@@ -38,7 +38,7 @@ export function fences(text: string): FenceMark[] {
 // cannot close it early; an info string that came to hold a backtick takes a tilde fence, which Markdown allows it.
 export function fenceOf(held: string, { char, ticks }: FenceOpening): string {
   const used = char === '`' && held.split('\n', 1)[0].includes('`') ? '~' : char;
-  const runs = (held.match(used === '`' ? /`+/g : /~+/g) ?? []).map((run) => run.length + 1);
-  const fence = used.repeat(Math.max(ticks, ...runs));
+  const runs = held.match(used === '`' ? /`+/g : /~+/g) ?? [];
+  const fence = used.repeat(runs.reduce((most, run) => Math.max(most, run.length + 1), ticks));
   return `${fence}${held}${fence}`;
 }
