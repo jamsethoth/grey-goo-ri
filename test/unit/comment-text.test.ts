@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as commentText from '../../lib/comment-text.ts';
+import * as fence from '../../lib/fence.ts';
 import * as render from '../../lib/render.ts';
 import * as actionMarkerParts from '../support/action-marker-parts.ts';
+import * as keptText from '../support/kept-text.ts';
 import * as tempDirectory from '../support/temp-directory.ts';
 import * as marker from '../../lib/marker.ts';
 
@@ -48,4 +50,86 @@ test('a comment names the file of a text it cut after its fence, and none for a 
     `\`\`\`\n${'x'.repeat(2990)}\nlast\n\`\`\`\n\nCut to its last lines: the file keeps it all.\n\n` +
       `\`\`\`\nshort\n\`\`\`\n\n${MARKER_LINE}\n`,
   );
+});
+
+// The line that tells a person how to reply, in the last place each shape of an over-long comment can put it.
+const EVIDENCE = 'evidence line\n'.repeat(22_000);
+const REPLY = 'Reply: Q1A';
+const SHAPES = {
+  'after plain text': `${EVIDENCE}\n${REPLY}\n`,
+  'after a details block': `<details>\n${EVIDENCE}\n</details>\n\n${REPLY}\n`,
+  'after a fence': `~~~\n${EVIDENCE}~~~\n\n${REPLY}\n`,
+  'inside the last details block': `<details>\n${EVIDENCE}\n${REPLY}\n</details>\n`,
+  'inside the last fence': `~~~\n${EVIDENCE}${REPLY}\n~~~\n`,
+  'after two details blocks opened on one line': `<details><details>\n${EVIDENCE}\n</details></details>\n\n${REPLY}\n`,
+  'on a line past 32,768 bytes': `${EVIDENCE}\n${'Q0A '.repeat(12_000)}${REPLY}\n`,
+  'after a details tag in a fence': `~~~\n<details>\n~~~\n${EVIDENCE}\n${REPLY}\n`,
+  'after a details tag named in a sentence': `The \`<details>\` tag.\n${EVIDENCE}\n${REPLY}\n`,
+};
+
+// What is wrong with the comment a shape is posted as: its Reply line is lost or in a block still closed to the
+// reader, or a closing details tag has no block to close.
+function wrongWith(posted: string): string[] {
+  const place = posted.indexOf(REPLY);
+  if (place < 0) return ['the line is lost'];
+  const marks = fence.fences(posted);
+  let open = 0;
+  let stray = 0;
+  for (const { index, 0: tag } of posted.slice(0, place).matchAll(/<\/?details\b/g)) {
+    if (marks.findLast((mark) => mark.index < index)?.fence) continue;
+    if (tag === '<details') open++;
+    else if (open) open--;
+    else stray++;
+  }
+  return [
+    ...(Buffer.byteLength(posted) <= 262_144 ? [] : ['it is past the limit']),
+    ...(open ? ['the line is hidden in a details block'] : []),
+    ...(stray ? ['a closing tag closes no block'] : []),
+  ];
+}
+
+test('a cut comment shows the line that says how to reply, whatever block or line holds it (#774 D4 A)', () => {
+  const wrong = Object.entries(SHAPES).flatMap(([shape, text]) =>
+    wrongWith(commentText.posted(`### gg: questions\n\n${text}\n${MARKER_LINE}\n`, KEPT)).map(
+      (problem) => `${shape}: ${problem}`,
+    ),
+  );
+  assert.deepEqual(wrong, []);
+});
+
+test('a comment that cuts two long texts names one file, which holds the comment whole (#774 D4 A)', (t) => {
+  const commonDir = tempDirectory.tempDirectory(t, 'gg-comment-text-');
+  const long = (name: string) => `~~~\n${`${name} line\n`.repeat(1000)}~~~\n`;
+  const body = `### gg: needs-human\n\n${long('error')}\n${long('detail')}\n${MARKER_LINE}\n`;
+  const posted = commentText.posted(body, commentText.keepIn({ record: { commonDir }, run: 'run-1' }));
+  assert.equal(posted.match(/left out/g)?.length, 2, 'both texts are cut');
+  assert.equal(new Set(posted.match(/comment-\w+\.txt/g)).size, 1, 'one file is named');
+  assert.ok(keptText.keptText(posted, commonDir).startsWith(body), 'the file holds the comment whole');
+});
+
+const FILES = Array.from({ length: 120 }, (_, index) => {
+  const number = String(index).padStart(3, '0');
+  return `the committed tests: test/unit/module-${number}.test.ts`;
+});
+
+test('a long list shows its first and last lines and counts the lines between them (#774 D4 A, #670 D2B)', () => {
+  const posted = commentText.posted(`~~~\n${FILES.join('\n')}\n~~~\n\n${MARKER_LINE}\n`, KEPT);
+  assert.deepEqual(
+    posted.split('\n').filter((line) => FILES.includes(line)),
+    [...FILES.slice(0, 29), ...FILES.slice(-29)],
+  );
+  assert.match(posted, /\n\[\.\.\. 62 lines, 3101 characters left out\b/);
+});
+
+test('a comment cut to the limit counts every line it does not show, those of a text cut in it too (#774 D4 A)', () => {
+  const lines = (name: string, count: number) =>
+    Array.from({ length: count }, (_, index) => `${name} ${String(index).padStart(5, '0')}`);
+  // The end of the comment starts in the last lines, so the fenced list is left out with the lines around it.
+  const given = [lines('first', 25_000), lines('fenced', 1000), lines('last', 10_000)] as const;
+  const body = `${given[0].join('\n')}\n~~~\n${given[1].join('\n')}\n~~~\n${given[2].join('\n')}\n${MARKER_LINE}\n`;
+  const posted = commentText.posted(body, KEPT);
+  const shown = new Set(posted.split('\n'));
+  const missing = body.split('\n').filter((line) => !shown.has(line)).length;
+  assert.ok(missing > 1000 && !posted.includes('fenced 00000'), `the fenced list is left out, of ${missing} lines`);
+  assert.equal(posted.match(/\[\.\.\. (\d+) lines, /)?.[1], String(missing));
 });
