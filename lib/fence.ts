@@ -15,15 +15,17 @@ export interface FenceMark {
 
 // A Markdown fence, found by line as Markdown finds it: a run of three or more backticks or tildes opens it (a backtick
 // fence's info string holds no backtick), and the first later line holding only a run of as many of that character
-// closes it. A template renders what the fence holds and fences it again past the runs in it (fenceOf).
+// closes it. A template renders what the fence holds and fences it again past the runs in it (fenceOf). Without
+// `indented`, only a run at its line's first character opens one, since an indented one may be in a list item, which
+// ends it where this finder does not see.
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/gm;
-export function fences(text: string): FenceMark[] {
+export function fences(text: string, indented = true): FenceMark[] {
   const marks: FenceMark[] = [];
   let open: FenceOpening | null = null;
   for (const match of text.matchAll(FENCE)) {
     const [line, run, rest] = match;
     const index = match.index + line.indexOf(run);
-    if (!open && !(run[0] === '`' && rest.includes('`'))) {
+    if (!open && (indented || line[0] !== ' ') && !(run[0] === '`' && rest.includes('`'))) {
       open = { char: run[0], ticks: run.length };
       marks.push({ index, end: index + run.length, fence: open });
     } else if (open && run[0] === open.char && run.length >= open.ticks && /^[ \t]*\r?$/.test(rest)) {

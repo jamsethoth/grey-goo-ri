@@ -1,8 +1,8 @@
 // The one rule for a comment gg writes, on a Ticket or a PR (#774 D4 A). It is saved whole and cut once, as it is
 // posted: each long text that gg or a template puts in a code fence of its own, and the whole comment past what GitHub
-// takes, lose their middle, and one file in the Run directory, which the comment names, keeps the comment whole. An
-// Agent's own fence is cut alike where fence.fences finds it; one it does not, as in a quote, counts only toward the
-// whole comment.
+// takes, lose their middle, and one file in the Run directory, which the comment names, keeps the comment whole. A
+// fence, an Agent's own included, is cut when it starts at its line's first character; an indented or quoted one counts
+// only toward the whole comment.
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -96,7 +96,7 @@ function middleOut(text: string, ends: typeof COMMENT_ENDS, gapLine: GapLine, ea
 // A comment with each long fenced text cut in its middle, in a fence of its own, since the text's runs of backticks may
 // be what was left out.
 function shortened(body: string, gapLine: GapLine): { short: string; cuts: Cut[] } {
-  const marks = fence.fences(body);
+  const marks = fence.fences(body, false);
   const cuts: Cut[] = [];
   let short = '';
   let from = 0;
