@@ -114,31 +114,35 @@ const CARRIERS = {
 const violationComment = CARRIERS.stop;
 
 // eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
-test("a first file whose line alone passes the comment limit keeps its line's head, then the count (#670)", async (t) => {
+test("a first file whose line alone passes the comment limit keeps its line's head, then the next file (#670)", async (t) => {
   const first = `${'deep/'.repeat(600)}a.ts`;
   const line = `${surfaceWords.SURFACE_WORDS['committed tests']}: ${first}`;
   const { body, kept } = await violationComment(t, [first, 'AGENTS.md']);
-  assert.ok(body.includes(`\n${line.slice(0, 2700)}...\nand 1 more`), body);
+  assert.ok(body.includes(`\n${line.slice(0, 1460)}\n[... `), body);
+  assert.match(body, /\n[^\n]*: AGENTS\.md\n```/);
   assert.ok(kept.includes(first) && kept.includes('AGENTS.md'), 'the file it names keeps both files (#774)');
 });
 
 // eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
-test("every comment that carries a long Integrity Violation's list names its first files and how many more (#670)", async (t) => {
+test("every comment that carries a long Integrity Violation's list names its first and last files and counts the rest (#670)", async (t) => {
   const paths = committedTests(120);
   for (const [carrier, comment] of Object.entries(CARRIERS)) {
     const { body, kept } = await comment(t, paths);
     assert.ok(body.includes(paths[0]!), `${carrier}: the first file`);
-    assert.ok(!body.includes(paths.at(-1)!), `${carrier}: not the last file`);
-    assert.ok(body.includes('\nand 60 more'), `${carrier}: ${body}`);
-    assert.ok(kept.includes(paths.at(-1)!), `${carrier}: the file it names keeps the whole list (#774)`);
+    assert.ok(body.includes(paths.at(-1)!), `${carrier}: the last file`);
+    assert.ok(!body.includes(paths[60]!), `${carrier}: not one in the middle`);
+    assert.ok(body.includes('\n[... 58 lines, '), `${carrier}: ${body}`);
+    assert.ok(kept.includes(paths[60]!), `${carrier}: the file it names keeps the whole list (#774)`);
   }
 });
 
-test('an Integrity Violation past the comment limit keeps its first files and says how many more (#670)', async (t) => {
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test('an Integrity Violation past the comment limit keeps its first and last files and counts the rest (#670)', async (t) => {
   const paths = committedTests(2000);
   const { body, kept } = await violationComment(t, paths);
   assert.ok(body.includes(paths[0]!), 'the first file');
-  assert.ok(!body.includes(paths.at(-1)!), 'not the last file');
-  assert.match(body, /\nand \d+ more/);
-  assert.ok(kept.includes(paths.at(-1)!), 'the file it names keeps the whole list (#774)');
+  assert.ok(body.includes(paths.at(-1)!), 'the last file');
+  assert.ok(!body.includes(paths[1000]!), 'not one in the middle');
+  assert.match(body, /\n\[\.\.\. 1938 lines, /);
+  assert.ok(kept.includes(paths[1000]!), 'the file it names keeps the whole list (#774)');
 });

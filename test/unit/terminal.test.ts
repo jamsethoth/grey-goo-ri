@@ -383,7 +383,7 @@ test('a fault that interrupts a saved Terminal stop posts its detail, fenced and
 
 // Which end is kept is known from the interrupted Terminal Reason's rule: a reply keeps its start, not its last lines.
 // eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
-test("a fault that interrupts a Decision's end cuts its reply to its first lines within 3,000 characters (#774)", async (t) => {
+test("a fault that interrupts a Decision's end cuts its reply to its first and last lines within 3,000 characters (#774)", async (t) => {
   const { context, executionRecord, fakeGh } = await support.executionContext(t);
   const reply = Array.from({ length: 20 }, (_, index) => `${String(index).padStart(3, '0')} ${'x'.repeat(995)}`);
   const detail = ['Reply from the-owner:', ...reply].join('\n');
@@ -403,8 +403,8 @@ test("a fault that interrupts a Decision's end cuts its reply to its first lines
     ),
     body.slice(0, 400),
   );
-  // The label line and two lines are 2,021 characters, and a third would pass 3,000.
-  const kept = `\n\`\`\`\nReply from the-owner:\n000 ${'x'.repeat(995)}\n001 ${'x'.repeat(995)}\nand 18 more`;
+  // The label line and one line are 1,022 characters, and a second would pass the half a cut text's start has.
+  const kept = `\n\`\`\`\nReply from the-owner:\n000 ${'x'.repeat(995)}\n[... 18 lines, `;
   assert.ok(body.includes(kept), `${body.slice(0, 400)} ... ${body.slice(-1200)}`);
 });
 

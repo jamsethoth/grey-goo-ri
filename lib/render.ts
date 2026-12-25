@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs';
-import * as commentText from './comment-text.ts';
 import * as fences from './fence.ts';
 import * as marker from './marker.ts';
 import * as publicText from './public-text.ts';
@@ -105,13 +104,11 @@ export type Emit = (value: unknown, node: TemplateName, fenced: boolean, item: b
 // The Mustache subset of #105: {{name}}, {{#name}}…{{/name}} once per list item or once when present,
 // {{^name}}…{{/name}} when absent or empty, and {{.}} for the current item; no escaping, partials or helpers. A context
 // value may be a function, called (and awaited) only when the template names it, and at most once. Values keep their
-// types for lookup and sections; `emit` formats each value the template prints, and `afterFence` gives what follows a
-// fence once its values are printed.
+// types for lookup and sections; `emit` formats each value the template prints.
 export async function renderTemplate(
   text: string,
   context: Record<string, unknown>,
   emit: Emit = (value) => value ?? '',
-  afterFence = () => '',
 ): Promise<string> {
   const nodes = parseTemplate(text);
   const computed = new Map<string, unknown>();
@@ -134,8 +131,7 @@ export async function renderTemplate(
     let rendered = '';
     for (const node of list) {
       if (typeof node === 'string') rendered += node;
-      else if ('fence' in node)
-        rendered += fences.fenceOf(await walk(node.children, scopes, true), node.fence) + afterFence();
+      else if ('fence' in node) rendered += fences.fenceOf(await walk(node.children, scopes, true), node.fence);
       else if (!('children' in node)) {
         const { value, item } = await lookup(node.name, scopes);
         rendered += emit(value, node, fenced, item) as string;
@@ -152,17 +148,9 @@ export async function renderTemplate(
   return walk(nodes, []);
 }
 
-// Cut to its last lines, or under `head` to its first; a head-kept text is posted as given, every line and space of it
-// (#499). Under `keep` a cut text is followed by the file that keeps it.
-export function fence(
-  given: unknown,
-  redact: publicText.Redact = publicText.publicText,
-  { head, keep }: { head?: commentText.Head | null; keep?: commentText.Keep } = {},
-): string {
-  const text = String(given ?? '');
-  const { shown, note } = commentText.excerpt(head ? text : text.trim(), redact, { head, keep });
-  return fences.fenceOf(`\n${shown}\n`, { char: '`', ticks: 3 }) + note;
-}
+// A text in a fence of its own, whole, every line and space of it (#499): lib/comment-text.ts cuts it as it is posted.
+export const fence = (given: unknown, redact: publicText.Redact = publicText.publicText): string =>
+  fences.fenceOf(`\n${redact(String(given ?? ''))}\n`, { char: '`', ticks: 3 });
 
 // What a commit message names: the Action's kind, the Ticket, the agent's summary, and the Vertex and Agent that made
 // it.
@@ -274,34 +262,38 @@ export function provenance(executionRecord: record.ExecutionRecord): ProvenanceR
 }
 
 // A public template's values are redacted once as each is emitted, and fenced past their own backticks where the
-// template fences them, so no template can publish a local path. A fenced value is cut. The Action Marker line is gg's
-// own and is never redacted.
+// template fences them, so no template can publish a local path. A fenced value keeps its last whole lines within
+// `limit` characters. The Action Marker line is gg's own and is never redacted.
+function publicTemplate(
+  text: string,
+  context: Record<string, unknown>,
+  actionMarker: string,
+  { redact, limit }: { redact: publicText.Redact; limit: number },
+): Promise<string> {
+  const line = marker.markerComment(actionMarker);
+  const emit: Emit = (value, _node, fenced) => {
+    if (value === undefined) return '';
+    if (value === line) return value;
+    return fenced ? publicText.publicTail(String(value).trim(), redact, limit) : redact(String(value));
+  };
+  return renderTemplate(text, { ...context, marker: line }, emit);
+}
+
+// A comment's text, whole: lib/comment-text.ts cuts it as it is posted.
+export const publicComment = (
+  text: string,
+  context: Record<string, unknown>,
+  actionMarker: string,
+  redact: publicText.Redact = publicText.publicText,
+): Promise<string> => publicTemplate(text, context, actionMarker, { redact, limit: Infinity });
+
+// A PR's description, which is not posted as a comment is (#774 Q4 A), so each fenced value is cut here.
 export const publicBody = (
   text: string,
   context: Record<string, unknown>,
   actionMarker: string,
   redact: publicText.Redact = publicText.publicText,
-): Promise<string> => publicComment(text, context, actionMarker, { redact });
-
-// The same for a comment: under `keep`, a fence whose value it cut is followed by the file that keeps the value.
-export function publicComment(
-  text: string,
-  context: Record<string, unknown>,
-  actionMarker: string,
-  { redact, keep }: { redact: publicText.Redact; keep?: commentText.Keep },
-): Promise<string> {
-  const line = marker.markerComment(actionMarker);
-  const notes: string[] = [];
-  const emit: Emit = (value, _node, fenced) => {
-    if (value === undefined) return '';
-    if (value === line) return value;
-    if (!fenced) return redact(String(value));
-    const { shown, note } = commentText.excerpt(String(value).trim(), redact, { keep });
-    notes.push(note);
-    return shown;
-  };
-  return renderTemplate(text, { ...context, marker: line }, emit, () => notes.splice(0).join(''));
-}
+): Promise<string> => publicTemplate(text, context, actionMarker, { redact, limit: publicText.DETAIL_LIMIT });
 
 // What a Terminal's comment reports: its end state and Terminal Reason, the Action Marker, the fault's detail, and the
 // Terminal an earlier Run reached but did not finish reporting.
@@ -310,13 +302,9 @@ export interface TerminalCommentFields {
   reason: { text: string };
   marker: string;
   detail?: string | null;
-  // How a detail keeps its first lines, in place of the default cut to its last.
-  detailHead?: commentText.Head | null;
   error?: string | null;
   interrupted?: { terminal: string; terminalReason: { text: string } } | null;
   redact?: publicText.Redact;
-  // Keeps an error or a detail the comment cuts.
-  keep?: commentText.Keep;
 }
 
 export function terminalComment({
@@ -324,17 +312,15 @@ export function terminalComment({
   reason,
   marker: actionMarker,
   detail,
-  detailHead,
   error,
   interrupted,
   redact = publicText.publicText,
-  keep,
 }: TerminalCommentFields): Promise<string> {
   return renderTemplate(engineTemplate('terminal.md'), {
     end: redact(end),
     reason: redact(reason.text),
-    detail: detail ? fence(detail, redact, { head: detailHead, keep }) : '',
-    error: error ? fence(error, redact, { keep }) : '',
+    detail: detail ? fence(detail, redact) : '',
+    error: error ? fence(error.trim(), redact) : '',
     interrupted: interrupted && { end: redact(interrupted.terminal), reason: redact(interrupted.terminalReason.text) },
     marker: marker.markerComment(actionMarker),
   });

@@ -4,7 +4,6 @@
 // kind's completeHeld does that.
 import * as attempt from './attempt.ts';
 import type * as commandCleanup from './command-cleanup.ts';
-import * as commentText from './comment-text.ts';
 import type * as effects from './effects/index.ts';
 import * as effectErrors from './effect-errors.ts';
 import * as labels from './labels.ts';
@@ -82,7 +81,7 @@ function commentBody(runContext: RunContext, held: HeldAction, report: commandCl
       advice: adviceOf(runContext, report),
     },
     runContext.markerOf(reportActionOf(held, 'comment', number)),
-    { redact: runContext.publicText, keep: commentText.keepIn(runContext) },
+    runContext.publicText,
   );
 }
 

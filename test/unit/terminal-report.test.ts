@@ -715,7 +715,7 @@ test('a stop at any other end names no file left in the worktree (#675)', async 
 });
 
 // CommonMark ends a code span at a backtick run as long as its fence, and git allows a backtick in a path.
-test('a path holding backticks is named in one code span (#675)', async (t) => {
+test('a path holding backticks is named whole in a fence it cannot close (#675)', async (t) => {
   const { context, executionRecord, fakeGh } = await support.executionContext(t);
   executionRecord.terminalReason = { decidedBy: { hold: null }, outcome: null, rule: null, text: 'It stopped.' };
   executionRecord.configurationSnapshot = {
@@ -731,8 +731,13 @@ test('a path holding backticks is named in one code span (#675)', async (t) => {
   Object.assign(context, { base: 'main', git });
   await terminalReport.report(context, labels.NEEDS_HUMAN, { outcome: 'needs-human', held: true });
   const lines = fakeGh.comments[0]!.body.split('\n');
-  assert.ok(lines.includes('- `` has`tick.txt ``, untracked'), lines.join('\n'));
-  assert.ok(lines.includes('- ``` two``ticks`.txt ```, changed and not committed'), lines.join('\n'));
+  const first = lines.indexOf('```');
+  assert.deepEqual(lines.slice(first, first + 4), [
+    '```',
+    'has`tick.txt, untracked',
+    'two``ticks`.txt, changed and not committed',
+    '```',
+  ]);
 });
 
 test("a blocked Agent's leftover files are named in its stop's comment and left in place (#675)", async (t) => {

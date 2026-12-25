@@ -90,14 +90,3 @@ export const publicTail = (given: unknown, redact: Redact = publicText, limit = 
 // The first characters of a text, with no half of a surrogate pair at the cut.
 export const firstCharacters = (text: string, limit: number): string =>
   text.slice(0, limit).replace(/[\ud800-\udbff]$/, '');
-
-// The first whole lines that fit under `limit`, or the head of a first line too long to fit, and the count left out,
-// with room kept for a last line that says so.
-export function headLines(lines: string[], limit: number): { shown: string[]; more: number } {
-  let kept = 0;
-  for (let size = 0; kept < lines.length && size + lines[kept]!.length + 1 <= limit - 200; kept++)
-    size += lines[kept]!.length + 1;
-  // A first line too long to fit keeps its head, so the comment still names a surface and the start of a path (#670).
-  const shown = kept || !lines.length ? lines.slice(0, kept) : [`${firstCharacters(lines[0]!, limit - 300)}...`];
-  return { shown, more: lines.length - shown.length };
-}

@@ -2,33 +2,16 @@
 // Ticket over sees it. gg moves none of it (U10, #675 Q3). lib/terminal-comment.ts and lib/corrupt-record-hold.ts
 // import it.
 import * as codeSpan from './code-span.ts';
-import * as commentText from './comment-text.ts';
 import * as effectErrors from './effect-errors.ts';
+import * as fence from './fence.ts';
 import * as labels from './labels.ts';
-import * as publicText from './public-text.ts';
 
-export interface LeftFilesContext extends commentText.KeepContext {
+export interface LeftFilesContext {
   git: {
     statusPaths(worktree: string): Promise<{ untracked: string[]; changed: string[] }>;
   };
   publicText: (text: string) => string;
   log: (line: string) => void;
-}
-
-// A path in one code span, quoted as git quotes it: git allows a backtick, a space or a line ending in a path. Past
-// `limit` characters it is cut before the span closes, or the span would run on to the comment's next backtick.
-const code = (text: string, limit: number) => {
-  const quoted = codeSpan.quote(text);
-  return codeSpan.span(quoted.length > limit ? `${publicText.firstCharacters(quoted, limit)}...` : quoted);
-};
-
-// The list whole, or past the limit its first files, how many more there are and the file that keeps them all. A path
-// is then cut at 2,000 characters, which leaves its line room for the longest fence a file name can take.
-function listOf(linesWith: (limit: number) => string[], keep: commentText.Keep): string {
-  const whole = linesWith(Infinity).join('\n');
-  if (whole.length <= publicText.DETAIL_LIMIT) return whole;
-  const { shown, more } = publicText.headLines(linesWith(2000), publicText.DETAIL_LIMIT);
-  return `${shown.join('\n')}\n\n${more ? `and ${more} more; ` : ''}${keep(whole)}`;
 }
 
 // A stop with no worktree yet, such as an admission hold, has nothing to read, so a failed read names nothing.
@@ -40,12 +23,14 @@ async function leftFilesSection(context: LeftFilesContext, worktree: string, tic
     if (effectErrors.fatal(err)) throw err;
     context.log(`#${ticket} worktree not read for its stop: ${effectErrors.errorText(err)}`);
   }
-  const linesWith = (limit: number) => [
-    ...paths.untracked.map((path) => `- ${code(context.publicText(path), limit)}, untracked`),
-    ...paths.changed.map((path) => `- ${code(context.publicText(path), limit)}, changed and not committed`),
+  // Quoted as git quotes it: git allows a line ending in a path.
+  const lines = [
+    ...paths.untracked.map((path) => `${codeSpan.quote(context.publicText(path))}, untracked`),
+    ...paths.changed.map((path) => `${codeSpan.quote(context.publicText(path))}, changed and not committed`),
   ];
-  const list = listOf(linesWith, commentText.keepIn(context));
-  return list && `**Left in the worktree**, which gg moved none of:\n\n${list}`;
+  if (!lines.length) return '';
+  const list = fence.fenceOf(`\n${lines.join('\n')}\n`, { char: '`', ticks: 3 });
+  return `**Left in the worktree**, which gg moved none of:\n\n${list}`;
 }
 
 // The comment `body` of the end `name`, with the section after its heading, its first line, whichever template rendered

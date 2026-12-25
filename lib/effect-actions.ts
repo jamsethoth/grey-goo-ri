@@ -3,7 +3,6 @@
 import * as branchTip from './branch-tip.ts';
 import * as attempt from './attempt.ts';
 import * as checks from './checks.ts';
-import * as commentText from './comment-text.ts';
 import * as config from './config.ts';
 import * as fallback from './fallback.ts';
 import * as comment from './effects/comment.ts';
@@ -224,7 +223,7 @@ function postComment(runContext: RunContext, { actionIdentity, action, state, se
           ...(ran && { agent: { ...ran, personaHash: ran.personaHash.slice(0, 12) } }),
         },
         actionMarker,
-        { redact: runContext.publicText, keep: commentText.keepIn(runContext) },
+        runContext.publicText,
       ),
     made: (body) => ({ effect: comment.effect, payload: { target, body, bodyHash: config.sha256(body) } }),
   });

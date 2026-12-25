@@ -1,5 +1,5 @@
 // A Decision's reply in its end comment: posted whole up to 3,000 characters, counted after redaction, and past that
-// cut to its first whole lines (#499, #774).
+// cut to its first and last whole lines (#499, #774 D4 A).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as decisionReply from '../support/decision-reply.ts';
@@ -14,7 +14,7 @@ test("a Decision's end comment posts its reply whole up to 3,000 characters, and
   const posted = await decisionReply.detailComment(t, whole);
   assert.ok(posted.includes(`\`\`\`\n${whole}\n\`\`\``), posted);
   const cut = await decisionReply.detailComment(t, `${whole}y`);
-  assert.ok(!cut.includes('yyy'), `one character more leaves the last line out: ${cut}`);
+  assert.ok(!cut.includes(`\n015 ${FILL}\n`), `one character more leaves a line in the middle out: ${cut}`);
 });
 
 test("a Decision's reply is measured against 3,000 characters after redaction (#499)", async (t) => {
@@ -29,31 +29,28 @@ test("a Decision's reply is measured against 3,000 characters after redaction (#
   assert.ok(body.includes(`\n[local]/025 ${FILL}\n[local]/026 ${FILL}\n\`\`\``), body);
 });
 
-// The label line is first, so the head-kept cut always keeps it.
-test('a reply past 3,000 characters keeps its first whole lines and says where the rest are (#774)', async (t) => {
-  // The label and 27 lines are 2,721 characters, and the cut keeps 200 for its last line.
+test('a reply past 3,000 characters keeps its first and last whole lines and counts the rest (#774)', async (t) => {
+  // The label and 14 lines are 1,422 characters, and the last 14 lines 1,400.
   const body = await decisionReply.detailComment(t, `${REPLY_LABEL}\n${decisionReply.numberedLines(70).join('\n')}`);
   assert.ok(body.includes(`\`\`\`\n${REPLY_LABEL}\n000 ${FILL}\n001 ${FILL}\n`), body);
-  assert.match(
-    body,
-    /\n026 x{95}\nand 43 more\b[^\n]*; the approver's comments on #15 after gg's request hold them all\n```/,
-  );
+  assert.match(body, /\n013 x{95}\n\[\.\.\. 42 lines, \d+ characters left out: [^\n]*\n056 x{95}\n/);
+  assert.ok(body.includes(`\n068 ${FILL}\n069 ${FILL}\n\`\`\``), body);
 });
 
-// The label line is kept apart, so the reply's own first line is the one that keeps its head (#499 review R15).
+// The reply's own first line keeps its head under the label, and not the label alone (#499 review R15).
 test('a reply whose first line is too long to fit keeps its head under the label line (#774)', async (t) => {
   const body = await decisionReply.detailComment(t, `${REPLY_LABEL}\n${'x'.repeat(70_000)}\nits second line`);
   assert.match(
     body,
-    /```\nReply from the-owner:\nx{2500,2978}\.\.\.\nand 1 more\b[^\n]*; the approver's comments on #15 [^\n]*\n```/,
+    /```\nReply from the-owner:\nx{1438}\n\[\.\.\. 67118 characters left out: [^\n]*\nx{1444}\nits second line\n```/,
   );
 });
 
-test("a detail no Decision's reason reports keeps the cut to its last 3,000 characters (#499)", async (t) => {
+test("a detail no Decision's reason reports is cut as a reply is (#774 D4 A)", async (t) => {
   const body = await decisionReply.detailComment(t, `${REPLY_LABEL}\n${decisionReply.numberedLines(70).join('\n')}`, {
     rule: { table: 'failed', row: 1 },
   });
-  assert.ok(body.includes(`\`\`\`\n040 ${FILL}\n041 ${FILL}\n`), body);
+  assert.match(body, /\n013 x{95}\n\[\.\.\. 42 lines, \d+ characters left out: [^\n]*\n056 x{95}\n/);
   assert.ok(body.includes(`\n068 ${FILL}\n069 ${FILL}\n\`\`\``), body);
 });
 
@@ -70,5 +67,6 @@ test('the spaces and blank lines a reply ends with count toward its 3,000 charac
   const posted = await decisionReply.detailComment(t, whole);
   assert.ok(posted.includes(`\`\`\`\n${whole}\n\`\`\``), JSON.stringify(posted));
   const cut = await decisionReply.detailComment(t, `${whole}\n`);
-  assert.ok(!cut.includes('yyy'), `one blank line more leaves the last lines out: ${JSON.stringify(cut)}`);
+  assert.ok(!cut.includes(`\n015 ${FILL}\n`), `one blank line more leaves a line out: ${JSON.stringify(cut)}`);
+  assert.ok(cut.includes(`\n${'y'.repeat(74)}  \n\n\n\n\`\`\``), 'the lines it ends with are kept');
 });

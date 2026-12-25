@@ -13,7 +13,6 @@ import type * as model from './model.ts';
 import type * as record from './record.ts';
 import * as pendingReport from './pending-report.ts';
 import * as procedures from './procedures.ts';
-import * as commentText from './comment-text.ts';
 import * as render from './render.ts';
 import type { RunContext } from './run-context.ts';
 import type * as visit from './visit.ts';
@@ -158,7 +157,7 @@ function requestBody(runContext: RunContext, running: Running, instance: Pending
       replaces: Number(instance.nonce) > 1,
     },
     runContext.markerOf(reportActionOf(running, instance, 'comment')),
-    { redact: runContext.publicText, keep: commentText.keepIn(runContext) },
+    runContext.publicText,
   );
 }
 
@@ -240,13 +239,6 @@ export function replyDetail(executionRecord: record.ExecutionRecord, actionIdent
   if (decision?.reply == null) return null;
   return `${decision.actor ? `Reply from ${decision.actor}:` : 'Reply:'}\n${decision.reply}`;
 }
-
-// A reply past the limit keeps its first lines, where any other detail keeps its last. Null for a Terminal Reason no
-// Decision decided.
-export const replyHead = (reason: record.TerminalReason | null, ticket: number): commentText.Head | null =>
-  reason?.rule?.table === 'fixed' && reason.rule.row === 'decision'
-    ? { labelled: true, whole: `the approver's comments on #${ticket} after gg's request hold them all` }
-    : null;
 
 function consumptionOf(
   runContext: RunContext,

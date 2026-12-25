@@ -35,13 +35,13 @@ export async function post(admitting: admission.Admitting, corrupt: record.Recor
     attempt: 1,
   });
   if ((await gh.comments(ticket, cwd)).some((posted) => effects.carries(posted.body, actionMarker))) return;
-  const kept = { record: { commonDir: context.repo.gitCommonDir }, run: context.runId };
   const text = await leftFiles.needsHumanText(
-    { ...kept, git, log: context.log, publicText: admitting.redact, worktree: admitting.path, ticket },
+    { git, log: context.log, publicText: admitting.redact, worktree: admitting.path, ticket },
     `### gg: needs-human\n\nExecution Record ticket-${ticket} could not be read, so no agent ran and the record ` +
       `was kept. ${admitting.recovery}\n`,
   );
   const body = `${text}\n${marker.markerComment(actionMarker)}\n`;
   const payload = { target: { kind: 'issue', number: ticket }, body, bodyHash: config.sha256(body) };
+  const kept = { record: { commonDir: context.repo.gitCommonDir }, run: context.runId };
   await comment.effect.perform({ ...kept, gh, cwd }, payload, { redo: false });
 }

@@ -15,21 +15,20 @@ const shipped = (name: string) => exampleSource.fixtureText(name);
 const { asText } = actionMarkerParts;
 const parts = { ...actionMarkerParts.parts, visit: 1, action: 'commit', recovery: 0 };
 
-test('fence redacts before truncating and prefers complete lines', () => {
+test('fence redacts a text and keeps it whole, since its comment is cut as it is posted (#774 D4 A)', () => {
   const directory = '/private/' + 'person'.repeat(20);
-  const raw = `${directory}/proj/file\n${'x'.repeat(2970)}`;
+  const raw = `${directory}/proj/file\n${'x'.repeat(3100)}\nlast line`;
   const redact = (text: string) => publicText.publicText(text, [directory]);
-  assert.equal(render.fence(raw, redact), '```\n[local]/proj/file\n' + 'x'.repeat(2970) + '\n```');
-  assert.equal(render.fence('x'.repeat(3100) + '\nlast line'), '```\nlast line\n```');
-  assert.equal(render.fence('x'.repeat(3100)), '```\n' + 'x'.repeat(3000) + '\n```');
+  assert.equal(render.fence(raw, redact), '```\n[local]/proj/file\n' + 'x'.repeat(3100) + '\nlast line\n```');
 });
 
-test('fence retains a character tail for JSON errors and overlong final lines', () => {
+test("a PR description's fenced value keeps its last whole lines, or a character tail when none fits", async () => {
+  const body = (value: string) => render.publicBody('```\n{{value}}\n```', { value }, marker.formatMarker(parts));
   const json = JSON.stringify({ error: 'x'.repeat(3100) });
   const http = 'gh: HTTP 422 Validation Failed\n' + 'y'.repeat(3100);
   assert.deepEqual(
-    [render.fence(json), render.fence(http)],
-    ['```\n' + 'x'.repeat(2998) + '"}\n```', '```\n' + 'y'.repeat(3000) + '\n```'],
+    [await body('x'.repeat(3100) + '\nlast line'), await body(json), await body(http)],
+    ['```\nlast line\n```', '```\n' + 'x'.repeat(2998) + '"}\n```', '```\n' + 'y'.repeat(3000) + '\n```'],
   );
 });
 

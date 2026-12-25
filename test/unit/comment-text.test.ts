@@ -36,20 +36,29 @@ test('a cut comment keeps an Action Marker its template put in the middle, insid
 
 test('a cut comment that ends inside a fence longer than its end closes it once (#774)', () => {
   const posted = commentText.posted(`Before.\n\n~~~~\n${'text\n'.repeat(60_000)}~~~~\n\n${MARKER_LINE}\n`, KEPT);
-  assert.equal(posted.match(/^~~~~$/gm)?.length, 2);
-  assert.ok(posted.endsWith(`the file keeps it all.\n\n\n${MARKER_LINE}\n`), posted.slice(-200));
+  assert.equal(posted.match(/^~~~$/gm)?.length, 2);
+  assert.ok(posted.endsWith(`text\n~~~\n\n${MARKER_LINE}\n`), posted.slice(-200));
 });
 
-test('a comment names the file of a text it cut after its fence, and none for a whole text (#774)', async () => {
+test('a comment names the file where it cut a text, and none for a whole text (#774)', async () => {
   const template = '```\n{{long}}\n```\n\n```\n{{short}}\n```\n\n{{marker}}\n';
   const context = { long: `first\n${'x'.repeat(2990)}\nlast`, short: 'short' };
   const actionMarker = marker.formatMarker(actionMarkerParts.parts);
-  const asked = { redact: String, keep: KEPT };
+  const body = await render.publicComment(template, context, actionMarker, String);
   assert.equal(
-    await render.publicComment(template, context, actionMarker, asked),
-    `\`\`\`\n${'x'.repeat(2990)}\nlast\n\`\`\`\n\nCut to its last lines: the file keeps it all.\n\n` +
-      `\`\`\`\nshort\n\`\`\`\n\n${MARKER_LINE}\n`,
+    commentText.posted(body, KEPT),
+    `\`\`\`\nfirst\n${'x'.repeat(1454)}\n` +
+      `[... 81 characters left out: the file keeps it all ...]\n${'x'.repeat(1455)}\nlast\n` +
+      `\`\`\`\n\n\`\`\`\nshort\n\`\`\`\n\n${MARKER_LINE}\n`,
   );
+});
+
+// Agent text can open a fence longer than the end of the comment, which then closes it nowhere.
+test('a comment whose fence line is near the limit is still cut to the limit (#774)', () => {
+  const body = `${'Before.\n'.repeat(3000)}${'`'.repeat(250_000)}\n${MARKER_LINE}\n`;
+  const posted = commentText.posted(body, KEPT);
+  assert.ok(Buffer.byteLength(posted) <= 262_144, `posted at ${Buffer.byteLength(posted)} bytes`);
+  assert.deepEqual(marker.parseMarker(posted), marker.parseMarker(body));
 });
 
 // The line that tells a person how to reply, in the last place each shape of an over-long comment can put it.
