@@ -237,10 +237,7 @@ test("every Vertex that applies the batch reply is told to give the picked optio
 test("every Vertex that applies the owner's batch reply sends an unclear reply back to owner-review", () => {
   const written = repositoryFlow.source();
   const appliers = batchAppliers(written);
-  assert.deepEqual(
-    appliers.map(([name]) => name),
-    ['apply-decisions', 'senior-apply'],
-  );
+  assert.deepEqual(appliers.map(([name]) => name).sort(), ['apply-decisions', 'senior-apply']);
   const response = unclearReply('The reply leaves out R1.');
   const routed = appliers.map(([name, vertex]) => {
     const procedure = written.procedures[vertex.procedure!]!;
@@ -257,6 +254,32 @@ test("every Vertex that applies the owner's batch reply sends an unclear reply b
     routed,
     appliers.map(([name]) => ({ name, held: null, next: 'reply-unclear', told: true })),
   );
+});
+
+// #805: only an answering step splits a reply into what is kept and what is still open, so an unclear reply passes
+// through its own request's before gg asks again.
+test('every Vertex an unclear reply goes to sends it to the answering step of the same request', () => {
+  const { vertices } = repositoryFlow.source().flows.default!.ticket;
+  const unclear = Object.keys(vertices).flatMap((name) => repositoryFlow.nextVertex(name, 'unclear-reply') ?? []);
+  const sent = [...new Set(unclear)].sort().map((name) => {
+    const next = repositoryFlow.nextVertex(name, 'ok') ?? '';
+    const replies = [name, next].map((vertex) => vertices[vertex]?.inputs?.reply?.from);
+    return { name, next, procedure: vertices[next]?.procedure, replies };
+  });
+  assert.deepEqual(sent, [
+    {
+      name: 'fix-unclear',
+      next: 'answer-fix',
+      procedure: 'answer',
+      replies: ['owner-fix.ask.decision', 'owner-fix.ask.decision'],
+    },
+    {
+      name: 'reply-unclear',
+      next: 'answer-owner',
+      procedure: 'answer',
+      replies: ['owner-review.ask.decision', 'owner-review.ask.decision'],
+    },
+  ]);
 });
 
 // #710: each ask declares the reply check `gg work approve` runs. The reply check an ask's await-approval declares.
@@ -282,10 +305,12 @@ test("ask-questions' reply check covers answered over the questions asked", () =
 
 test('a reply the apply step finds unclear goes back to the owner with why; the next is applied', async (t) => {
   const why = 'The reply leaves out R1.';
+  const review = reviewResponse('ok', { findings: [minor('the name add is vague')] });
   const fixture = await repositoryFlow.repositoryFixture(t, {
     [call('clarify', 1, 'clarify')]: { files: {}, response: clarifyResponse([]) },
-    ...repositoryFlow.buildPass(reviewResponse('ok', { findings: [minor('the name add is vague')] })),
+    ...repositoryFlow.buildPass(review),
     [call('apply-decisions', 1, 'fix')]: { files: {}, response: unclearReply(why) },
+    ...batchDecisions.leavesOpen(1, review.findings),
     ...applies(2),
     [call('reviewer', 2, 'review')]: { files: {}, response: reviewResponse('ok') },
   });
@@ -298,6 +323,7 @@ test('a reply the apply step finds unclear goes back to the owner with why; the 
     'owner-review',
     'apply-decisions',
     'reply-unclear',
+    'answer-owner',
     'owner-review',
     'apply-decisions',
     'reviewer',
@@ -355,6 +381,7 @@ test('a passing review with minors after three applied batches publishes without
 // the route back from an unclear reply (3, #771 Q3 A), so an unclear reply to the last batch is asked again, and a
 // spent ask holds for a person.
 async function runUnclearThirdBatch(t: Parameters<typeof repositoryFlow.repositoryFixture>[0], replies: string[]) {
+  const third = reviewResponse('ok', { findings: [{ id: 'R3', ...minor('third minor') }] });
   const fixture = await repositoryFlow.repositoryFixture(t, {
     [call('clarify', 1, 'clarify')]: { files: {}, response: clarifyResponse([]) },
     ...repositoryFlow.buildPass(reviewResponse('ok', { findings: [minor('first minor')] })),
@@ -372,6 +399,7 @@ async function runUnclearThirdBatch(t: Parameters<typeof repositoryFlow.reposito
                 files: {},
                 response: unclearReply('The reply leaves out R3.'),
               },
+              ...batchDecisions.leavesOpen(index + 1, third.findings),
             },
       ),
     ),
@@ -382,7 +410,7 @@ async function runUnclearThirdBatch(t: Parameters<typeof repositoryFlow.reposito
     answer('owner-review', 'apply', 'R2 fix'),
     ...replies.map((reply) => answer('owner-review', 'apply', reply)),
   ]);
-  return { result, tail: exampleRun.visited(fixture).slice(-9) };
+  return { result, tail: exampleRun.visited(fixture).slice(-10) };
 }
 
 test('an unclear reply to the third batch is asked again and the clear one applied, not published', async (t) => {
@@ -390,6 +418,7 @@ test('an unclear reply to the third batch is asked again and the clear one appli
   assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
   assert.deepEqual(tail, [
     'reply-unclear',
+    'answer-owner',
     'owner-review',
     'apply-decisions',
     'reviewer',

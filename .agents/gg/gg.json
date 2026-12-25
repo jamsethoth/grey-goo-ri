@@ -374,7 +374,7 @@
   },
   "flows": {
     "default": {
-      "actionCap": 784,
+      "actionCap": 787,
       "ticket": {
         "entry": "baseline",
         "routes": {
@@ -609,7 +609,7 @@
               "qaItems": { "from": ["qa.qa.response.forOwner", "reviewer.review.response.qaItems"] },
               "qaChoices": { "from": ["qa.qa.response.choices", "reviewer.review.response.qaChoices"] }
             },
-            "route": { "ok": "owner-fix" }
+            "route": { "ok": "answer-fix" }
           },
           "owner-apply": {
             "use": "senior",
@@ -685,7 +685,7 @@
               "choices": { "from": "reviewer.review.response.choices" },
               "qaChoices": { "from": "qa.qa.response.choices" }
             },
-            "route": { "ok": { "to": "owner-review", "max": 3, "exhausted": { "end": "needs-human" } } }
+            "route": { "ok": { "to": "answer-owner", "max": 3, "exhausted": { "end": "needs-human" } } }
           },
           "apply-decisions": {
             "use": "implementer",

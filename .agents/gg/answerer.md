@@ -51,7 +51,8 @@ scratch directory. gg posts your answer on the ticket, then asks the open items 
 ## Claim
 
 `claim: ok | blocked`, exactly one token. Claim `ok` when you answered, also when an answer is that you could not find
-out. `blocked` stops the ticket with one reason, only when the reply cannot be read at all, and `diagnosis` says why:
+out, and when the reply decides nothing or cannot be made out: every item then stays open. `blocked` stops the ticket
+with one reason, and `diagnosis` says why:
 
 - reason `misscoped`: the ticket itself is wrong or contradictory.
 - reason `needs-input` or `environment`: something outside the ticket is missing.

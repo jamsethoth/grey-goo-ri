@@ -129,7 +129,7 @@ open), what gg found and the options gg added to it:
 {{/inputs.kept}}
 
 Before any edit, hold the reply to these ids. If it leaves out one that is above, change nothing and claim blocked
-with reason `unclear-reply`, saying in "diagnosis" which ids it leaves out: the owner gets the batch again with your
+with reason `unclear-reply`, saying in "diagnosis" which ids it leaves out: the owner is asked again with your
 diagnosis. An id the reply names that the batch lacks is no matter.
 {{#inputs.kept.length}}
 An id with an answer listed before this counts as named: those answers and the reply together are the owner's reply, and
