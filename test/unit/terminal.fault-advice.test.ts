@@ -2,7 +2,8 @@
 // which follows its Terminal Reason in its comment and on the line gg run prints, and is never part of the reason.
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import * as effectErrors from '../../lib/effect-errors.ts';
 import * as eventRead from '../../lib/event-read.ts';
 import * as outcome from '../../lib/outcome.ts';
@@ -76,10 +77,12 @@ const FIXES: [kind: string, err: () => unknown, fix: string][] = [
   ['from a final remote failure of class rate-limited', () => refused('rate-limited'), READ_ERROR],
 ];
 
-// The fixture at the push Action of green, with the Ticket's worktree made, as a resume needs it.
+// The fixture at the push Action of green, with the Ticket's worktree made and its `.git` entry in it, as a resume
+// needs them.
 async function faultedAtGreen(t: TestContext) {
   const fixture = await support.executionContext(t);
   mkdirSync(fixture.executionRecord.worktree);
+  writeFileSync(join(fixture.executionRecord.worktree, '.git'), 'gitdir: elsewhere\n');
   fixture.executionRecord.cursor = { ...support.PUSH_ACTION_IDENTITY, attempt: 1 };
   return fixture;
 }
@@ -102,6 +105,34 @@ test('a fault at a Vertex whose worktree gg never made saves the abandon and run
     executionRecord.terminalStop?.advice,
     `${READ_ERROR} gg made no worktree for the Ticket, so there is nothing to resume: run ` +
       `\`gg work abandon ${TICKET}\`, which forgets its position, then run \`gg run ${TICKET}\` again.`,
+  );
+});
+
+// A leftover folder at the worktree path has no git for a resume to run in either, and stands in the way of a new one.
+test('a fault at a Vertex whose worktree path holds no git worktree saves the abandon and removal', async (t) => {
+  const { context, executionRecord } = await support.executionContext(t);
+  mkdirSync(executionRecord.worktree);
+  executionRecord.cursor = { ...support.PUSH_ACTION_IDENTITY, attempt: 1 };
+  await terminal.fault(context, new Error('git exploded'));
+  assert.equal(
+    executionRecord.terminalStop?.advice,
+    `${READ_ERROR} The folder at the Ticket's worktree path is not a git worktree, so there is nothing to resume: ` +
+      `run \`gg work abandon ${TICKET}\`, which forgets its position and prints that path, remove or move the ` +
+      `folder, then run \`gg run ${TICKET}\` again.`,
+  );
+});
+
+// gg work resume refuses a Vertex whose Visits have reached its Bound, so the next step says what makes it work.
+test('a fault at a Vertex that has used its Visit Bound saves the raise of its max, then the resume', async (t) => {
+  const { context, executionRecord } = await faultedAtGreen(t);
+  context.flow.ticket.vertices.get('green')!.max = 1;
+  executionRecord.visits.set('green', 1);
+  await terminal.fault(context, new Error('git exploded'));
+  assert.equal(
+    executionRecord.terminalStop?.advice,
+    `${READ_ERROR} Then commit or discard any changes in the worktree. green has used its Visit Bound, so raise its ` +
+      `\`max\` in the Flow first, then run \`gg work resume ${TICKET} --at green\`, which starts a new Visit of ` +
+      `green from the branch as it is now. ${ABANDON}`,
   );
 });
 

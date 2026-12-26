@@ -1,5 +1,5 @@
-// The comment a Terminal's report posts: its Terminal Reason and a hold's advice, and each long text behind them
-// in a fence, for lib/comment-text.ts to cut. lib/terminal-report.ts alone imports it.
+// The comment a Terminal's report posts: its Terminal Reason, a hold's advice or a fault's next step, and each long
+// text behind them in a fence, for lib/comment-text.ts to cut. lib/terminal-report.ts alone imports it.
 import * as config from './config.ts';
 import * as leftFiles from './left-files.ts';
 import type * as record from './record.ts';

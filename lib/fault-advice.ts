@@ -1,6 +1,8 @@
 // A fault's next step (#815): what its stop advises after its reason, for `lib/terminal.ts` alone: a fix sentence
 // chosen by the kind of fault, then the hand-back. The advice follows the reason in the fault's comment and log line,
 // and is never part of its Terminal Reason.
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import * as effectErrors from './effect-errors.ts';
 import * as effects from './effects/index.ts';
 import * as flow from './flow.ts';
@@ -48,39 +50,63 @@ function fix(err: unknown): string {
   return FIXES[failed.failureClass]({ spent, push: effects.lookup(failed.effect)?.remote === 'origin' });
 }
 
-// What a fault's hand-back reads: the Ticket's record, the Vertex or end state its Terminal Reason names, the end its
-// report interrupted, the pinned Flow, and whether the Ticket's worktree directory exists.
+// What a fault's hand-back reads: the Ticket's record, whose worktree path it checks on disk, the Vertex or end state
+// its Terminal Reason names, the end its report interrupted, and the pinned Flow, for a Vertex's Visit Bound.
 export interface Faulted {
-  record: Pick<record.ExecutionRecord, 'ticket' | 'visits'>;
+  record: Pick<record.ExecutionRecord, 'ticket' | 'visits' | 'worktree'>;
   vertex: string;
-  worktreeExists: boolean;
   interrupted: record.TerminalStop['interrupted'];
   flow: model.ResolvedFlow;
 }
 
-// The Vertex that led to the end a fault interrupted, when a resume takes it: the Flow still has it, and it has not
-// used its Visit Bound.
-function ledToEnd({ record: executionRecord, interrupted, flow: resolved }: Faulted): string | null {
-  const vertex = interrupted?.terminalReason.decidedBy.vertex;
-  if (vertex === undefined || flow.isEnd(vertex)) return null;
-  const target = resolved.ticket.vertices.get(vertex);
-  if (!target) return null;
-  return target.max === null || (executionRecord.visits.get(vertex) ?? 0) < target.max ? vertex : null;
+// Whether a Vertex the pinned Flow has has used its Visit Bound, so gg refuses a resume there.
+function boundUsed({ record: executionRecord, flow: resolved }: Faulted, vertex: string): boolean {
+  const max = resolved.ticket.vertices.get(vertex)?.max ?? null;
+  return max !== null && (executionRecord.visits.get(vertex) ?? 0) >= max;
 }
 
-// The commands that hand the Ticket back. A fault at a Vertex resumes there, or, when gg never made the worktree a
-// resume runs git in, starts over. One in an end's report had nothing of the Flow left to run: it resumes at the
-// Vertex that led to the end, or the person picks one the Flow has.
+// The Vertex that led to the end a fault interrupted, when a resume takes it: the Flow still has it, and it has not
+// used its Visit Bound.
+function ledToEnd(faulted: Faulted): string | null {
+  const vertex = faulted.interrupted?.terminalReason.decidedBy.vertex;
+  if (vertex === undefined || flow.isEnd(vertex) || !faulted.flow.ticket.vertices.has(vertex)) return null;
+  return boundUsed(faulted, vertex) ? null : vertex;
+}
+
+const abandonOf = (ticket: number) => `To forget its position instead, run \`gg work abandon ${ticket}\`.`;
+
+// The hand-back of a fault at a Vertex: a resume there, when one can work. It runs git in the Ticket's worktree, so
+// with none made, or a folder at its path that is no git worktree, the Ticket starts over; and gg refuses it at a
+// Vertex that has used its Visit Bound until its `max` is raised.
+function resumeAt(faulted: Faulted, vertex: string): string {
+  const { ticket, worktree } = faulted.record;
+  if (!existsSync(worktree))
+    return (
+      'gg made no worktree for the Ticket, so there is nothing to resume: run ' +
+      `\`gg work abandon ${ticket}\`, which forgets its position, then run \`gg run ${ticket}\` again.`
+    );
+  if (!existsSync(join(worktree, '.git')))
+    return (
+      "The folder at the Ticket's worktree path is not a git worktree, so there is nothing to resume: run " +
+      `\`gg work abandon ${ticket}\`, which forgets its position and prints that path, remove or move the folder, ` +
+      `then run \`gg run ${ticket}\` again.`
+    );
+  const resume =
+    `run \`gg work resume ${ticket} --at ${vertex}\`, which starts a new Visit of ${vertex} from the branch as it ` +
+    `is now. ${abandonOf(ticket)}`;
+  return boundUsed(faulted, vertex)
+    ? `Then commit or discard any changes in the worktree. ${vertex} has used its Visit Bound, so raise its ` +
+        `\`max\` in the Flow first, then ${resume}`
+    : `Then commit or discard any changes in the worktree, and ${resume}`;
+}
+
+// The commands that hand the Ticket back. A fault at a Vertex resumes there. One in an end's report had nothing of
+// the Flow left to run: it resumes at the Vertex that led to the end, or the person picks one the Flow has.
 function handBack(faulted: Faulted): string {
   const { vertex, interrupted } = faulted;
   const { ticket } = faulted.record;
-  const abandon = `To forget its position instead, run \`gg work abandon ${ticket}\`.`;
-  if (!flow.isEnd(vertex))
-    return faulted.worktreeExists
-      ? `Then commit or discard any changes in the worktree, and run \`gg work resume ${ticket} --at ${vertex}\`, ` +
-          `which starts a new Visit of ${vertex} from the branch as it is now. ${abandon}`
-      : 'gg made no worktree for the Ticket, so there is nothing to resume: run ' +
-          `\`gg work abandon ${ticket}\`, which forgets its position, then run \`gg run ${ticket}\` again.`;
+  const abandon = abandonOf(ticket);
+  if (!flow.isEnd(vertex)) return resumeAt(faulted, vertex);
   const reached = interrupted
     ? `The Ticket had already reached ${interrupted.terminal}, and only gg's report of it failed: what that end ` +
       'leaves to do is under Interrupted below. '
