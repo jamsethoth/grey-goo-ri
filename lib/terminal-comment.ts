@@ -1,5 +1,5 @@
-// The comment a Terminal's report posts: its Terminal Reason and a hold's advice, and each long text behind them
-// in a fence, for lib/comment-text.ts to cut. lib/terminal-report.ts alone imports it.
+// The comment a Terminal's report posts: its Terminal Reason, a hold's advice or a fault's next step, and each long
+// text behind them in a fence, for lib/comment-text.ts to cut. lib/terminal-report.ts alone imports it.
 import * as config from './config.ts';
 import * as leftFiles from './left-files.ts';
 import type * as record from './record.ts';
@@ -37,7 +37,7 @@ function rendered(context: CommentContext, { name, stop, reason }: Reporting, ac
       actionMarker,
       redact,
     );
-  // A hold's advice is for the human reading its comment, not part of its one-sentence Terminal Reason.
+  // A hold's advice or a fault's next step is for the human reading its comment, not part of its Terminal Reason.
   const shown = stop?.advice ? { ...reason, text: `${reason!.text}\n\n${stop.advice}` } : reason;
   return render.terminalComment({
     end: name,
