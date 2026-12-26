@@ -1,7 +1,8 @@
 // A fault's next step (#815): the advice its stop saves, a fix sentence by the kind of fault and then the hand-back,
 // which follows its Terminal Reason in its comment and on the line gg run prints, and is never part of the reason.
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, mkdirSync } from 'node:fs';
 import * as effectErrors from '../../lib/effect-errors.ts';
 import * as eventRead from '../../lib/event-read.ts';
 import * as outcome from '../../lib/outcome.ts';
@@ -75,21 +76,40 @@ const FIXES: [kind: string, err: () => unknown, fix: string][] = [
   ['from a final remote failure of class rate-limited', () => refused('rate-limited'), READ_ERROR],
 ];
 
+// The fixture at the push Action of green, with the Ticket's worktree made, as a resume needs it.
+async function faultedAtGreen(t: TestContext) {
+  const fixture = await support.executionContext(t);
+  mkdirSync(fixture.executionRecord.worktree);
+  fixture.executionRecord.cursor = { ...support.PUSH_ACTION_IDENTITY, attempt: 1 };
+  return fixture;
+}
+
 for (const [kind, err, fix] of FIXES) {
   test(`a fault ${kind} saves its fix sentence, then the hand-back at its Vertex (#815)`, async (t) => {
-    const { context, executionRecord } = await support.executionContext(t);
-    executionRecord.cursor = { ...support.PUSH_ACTION_IDENTITY, attempt: 1 };
+    const { context, executionRecord } = await faultedAtGreen(t);
     await terminal.fault(context, err());
     assert.equal(executionRecord.terminalStop?.advice, `${fix} ${handBackAt('green')}`);
   });
 }
 
+// An admission fault on a fresh Ticket saves a worktree path gg never made, where a resume has no git to run in.
+test('a fault at a Vertex whose worktree gg never made saves the abandon and run again (#815)', async (t) => {
+  const { context, executionRecord } = await support.executionContext(t);
+  executionRecord.cursor = { ...support.PUSH_ACTION_IDENTITY, attempt: 1 };
+  assert.ok(!existsSync(executionRecord.worktree), 'the fixture makes no worktree');
+  await terminal.fault(context, new Error('git exploded'));
+  assert.equal(
+    executionRecord.terminalStop?.advice,
+    `${READ_ERROR} gg made no worktree for the Ticket, so there is nothing to resume: run ` +
+      `\`gg work abandon ${TICKET}\`, which forgets its position, then run \`gg run ${TICKET}\` again.`,
+  );
+});
+
 const UNEXPECTED = 'An unexpected fault stopped the Execution at push; the error is in this comment and on ticket_end.';
 
 // eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
 test("a fault's comment and end line show its next step after its Terminal Reason, which stays as it was (#815)", async (t) => {
-  const { context, executionRecord, fakeGh, logs, commonDir } = await support.executionContext(t);
-  executionRecord.cursor = { ...support.PUSH_ACTION_IDENTITY, attempt: 1 };
+  const { context, executionRecord, fakeGh, logs, commonDir } = await faultedAtGreen(t);
   await terminal.fault(context, new Error('git exploded'));
   const advice = `${READ_ERROR} ${handBackAt('green')}`;
   const body = fakeGh.comments[0]!.body;
@@ -106,8 +126,7 @@ test("a fault's comment and end line show its next step after its Terminal Reaso
 });
 
 test('a fault comment whose error is cut past 3,000 characters keeps its whole next step (#815)', async (t) => {
-  const { context, executionRecord, fakeGh } = await support.executionContext(t);
-  executionRecord.cursor = { ...support.PUSH_ACTION_IDENTITY, attempt: 1 };
+  const { context, fakeGh } = await faultedAtGreen(t);
   const error = decisionReply.numberedLines(100).join('\n');
   assert.ok(error.length > 3000);
   await terminal.fault(context, new Error(error));

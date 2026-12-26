@@ -1,5 +1,6 @@
 // Terminals: the hold, abandonment, fault and run stops that end an Execution, the Terminal it ends at, and the
 // sentences of their Terminal Reasons. A Terminal's report is terminal-report's.
+import { existsSync } from 'node:fs';
 import * as approvalAction from './approval-action.ts';
 import * as briefs from './briefs.ts';
 import * as effectErrors from './effect-errors.ts';
@@ -162,7 +163,13 @@ export async function fault(context: TerminalContext, err: unknown): Promise<Ter
     text: faultText(err, { vertex, action, recovery }),
   };
   // The next step follows the reason in the comment and on the end line, and is no part of it (#815).
-  const advice = faultAdvice.nextStep(err, { record: executionRecord, vertex, interrupted, flow: context.flow });
+  const advice = faultAdvice.nextStep(err, {
+    record: executionRecord,
+    vertex,
+    worktreeExists: existsSync(executionRecord.worktree),
+    interrupted,
+    flow: context.flow,
+  });
   return terminal(context, labels.NEEDS_HUMAN, { outcome: 'fault', advice, detail, error, interrupted });
 }
 

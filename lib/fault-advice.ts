@@ -49,10 +49,11 @@ function fix(err: unknown): string {
 }
 
 // What a fault's hand-back reads: the Ticket's record, the Vertex or end state its Terminal Reason names, the end its
-// report interrupted, and the pinned Flow.
+// report interrupted, the pinned Flow, and whether the Ticket's worktree directory exists.
 export interface Faulted {
   record: Pick<record.ExecutionRecord, 'ticket' | 'visits'>;
   vertex: string;
+  worktreeExists: boolean;
   interrupted: record.TerminalStop['interrupted'];
   flow: model.ResolvedFlow;
 }
@@ -67,17 +68,19 @@ function ledToEnd({ record: executionRecord, interrupted, flow: resolved }: Faul
   return target.max === null || (executionRecord.visits.get(vertex) ?? 0) < target.max ? vertex : null;
 }
 
-// The commands that hand the Ticket back. A fault at a Vertex resumes there. One in an end's report had nothing of
-// the Flow left to run: it resumes at the Vertex that led to the end, or the person picks one the Flow has.
+// The commands that hand the Ticket back. A fault at a Vertex resumes there, or, when gg never made the worktree a
+// resume runs git in, starts over. One in an end's report had nothing of the Flow left to run: it resumes at the
+// Vertex that led to the end, or the person picks one the Flow has.
 function handBack(faulted: Faulted): string {
   const { vertex, interrupted } = faulted;
   const { ticket } = faulted.record;
   const abandon = `To forget its position instead, run \`gg work abandon ${ticket}\`.`;
   if (!flow.isEnd(vertex))
-    return (
-      `Then commit or discard any changes in the worktree, and run \`gg work resume ${ticket} --at ${vertex}\`, ` +
-      `which starts a new Visit of ${vertex} from the branch as it is now. ${abandon}`
-    );
+    return faulted.worktreeExists
+      ? `Then commit or discard any changes in the worktree, and run \`gg work resume ${ticket} --at ${vertex}\`, ` +
+          `which starts a new Visit of ${vertex} from the branch as it is now. ${abandon}`
+      : 'gg made no worktree for the Ticket, so there is nothing to resume: run ' +
+          `\`gg work abandon ${ticket}\`, which forgets its position, then run \`gg run ${ticket}\` again.`;
   const reached = interrupted
     ? `The Ticket had already reached ${interrupted.terminal}, and only gg's report of it failed: what that end ` +
       'leaves to do is under Interrupted below. '
