@@ -69,6 +69,10 @@ const FIXES: [kind: string, err: () => unknown, fix: string][] = [
   ['from a final remote failure of class budget', () => refused('budget'), READ_ERROR],
   ['from a final remote failure of class unknown', () => refused('unknown'), READ_ERROR],
   ['no remote Action explains', () => new Error('git exploded'), READ_ERROR],
+  // The wait sentences are for retries that ran out alone: a final failure of either class is every other fault.
+  ['from a final remote failure of class transient', () => refused('transient'), READ_ERROR],
+  ['from a final remote failure of class transient on a push', () => refused('transient', 'push'), READ_ERROR],
+  ['from a final remote failure of class rate-limited', () => refused('rate-limited'), READ_ERROR],
 ];
 
 for (const [kind, err, fix] of FIXES) {
