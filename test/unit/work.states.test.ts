@@ -7,6 +7,7 @@ import * as locks from '../../lib/locks.ts';
 import * as record from '../../lib/record.ts';
 import * as run from '../../lib/run.ts';
 import * as work from '../../lib/work.ts';
+import * as fakeGh from '../support/fake-gh.ts';
 import * as golden from '../support/golden.ts';
 import * as keys from '../support/keys.ts';
 import * as reviewFlow from '../support/review-flow.ts';
@@ -87,6 +88,35 @@ test('gg work resume takes a stopped or ready-for-qa Ticket and refuses the rest
     assert.equal(resumed.length, 0, `resume refuses ${state}`);
     assert.deepEqual(namedIn(refusal), [...RESUMABLE].sort(), `the refusal of ${state} names each state resume takes`);
   }
+});
+
+// GitHub refuses the ready-for-qa comment, so the Ticket stops at a fault with nothing of the Flow left to run. Its
+// comment names the Vertex whose Visit led to the end, and the resume it gives reports the end again (#815 Q2 D).
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test('the resume a fault at the ready-for-qa comment names ends the Ticket ready-for-qa, its comment and label set (#815)', async (t) => {
+  const fixture = runFixture.fixture(t);
+  fixture.gh.fail({ matches: (args) => fakeGh.isCommentPost(args, runFixture.TICKET), status: 422 });
+  const [first] = await run.runTarget(fixture.options);
+  assert.equal(first?.fault, true, JSON.stringify(first));
+  assert.equal(loaded(fixture).state, 'fault');
+  assert.equal(loaded(fixture).terminalStop?.interrupted?.terminal, 'ready-for-qa', 'the refused comment was its end');
+  const faultComment = fixture.comments().at(-1) ?? '';
+  assert.match(faultComment, /failed with class invalid \(HTTP 422\)/);
+  const named =
+    /To have gg go on, commit or discard any changes in the worktree, then run `gg work resume 15 --at ([\w-]+)`/.exec(
+      faultComment,
+    )?.[1];
+  assert.equal(named, 'publish', `the fault comment names the Vertex that led to the end: ${faultComment}`);
+  const calls = fixture.harness.calls.length;
+  const [second] = await run.runTarget({ ...fixture.options, resume: { vertex: named! } });
+  assert.equal(second?.outcome, 'ready-for-qa', String(second?.error));
+  assert.equal(loaded(fixture).state, 'ready-for-qa');
+  assert.equal(fixture.harness.calls.length, calls, 'the resume calls no agent');
+  assert.ok(
+    fixture.comments().some((body) => body.startsWith('### gg: ready-for-qa')),
+    'the ready-for-qa comment is posted',
+  );
+  assert.deepEqual(stateLabelsOf(fixture), ['gg:state:ready-for-qa'], 'ready-for-qa is on and needs-human is gone');
 });
 
 const reviewOk = (visit: number) => ({
