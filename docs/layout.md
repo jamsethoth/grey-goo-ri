@@ -46,7 +46,7 @@
 | `lib/remote-effects.ts` | a remote Effect's retries and backoff on a budget saved first, the effect lookup before a retry, the repo-lock guard, a remote read an Action makes before its launch (`remoteRead`), and origin's base fetched before each comparison of a Ticket's change with it (`latestBase`) |
 | `lib/terminal.ts` | Terminals: hold, abandonment, fault and run stops, the Terminal each ends at, Terminal Reason texts |
 | `lib/terminal-report.ts` | a Terminal's report: its comment and label Actions, the stop it saves first, its state and ticket_end, its run stop; `resolve`, gg work done's report |
-| `lib/terminal-comment.ts` | the comment a Terminal's report posts: its Terminal Reason, a hold's advice, and each long text behind them in a fence; only `lib/terminal-report.ts` imports it |
+| `lib/terminal-comment.ts` | the comment a Terminal's report posts: its Terminal Reason, a hold's advice or a fault's next step, and each long text behind them in a fence; only `lib/terminal-report.ts` imports it |
 | `lib/left-files.ts` | the files an Agent left in the worktree, untracked or changed, named in a stop at needs-human's comment, read from git status; `lib/terminal-comment.ts` and `lib/corrupt-record-hold.ts` import it |
 | `lib/code-span.ts` | a name from git, a path or a branch, shown whole in a stop's comment: git's quoting of a name holding a double quote, a backslash or a control character (`quote`), and the CommonMark code span around it (`span`); `lib/left-files.ts` and `lib/ticket-worktree.ts` share its span |
 | `lib/procedures.ts` | the Action and Check kinds a Procedure may declare: each kind's keys and outputs, and the keys that name a file (`FILE_KEYS`), which the loader and the validator both read, and the files a Procedure names (`procedureFiles`), which a Visit pins (Procedures themselves are configuration) |
@@ -71,6 +71,7 @@
 | `lib/marker.ts` | Action Marker format and parse |
 | `lib/reconcile.ts` | Reconciliation of a record against git and GitHub at resume, and admission's load of a record or its corrupt row |
 | `lib/hold-advice.ts` | what a hold Reconciliation decides advises after its reason, for `lib/reconcile.ts` alone: the `gg work resume` command that hands the Ticket back at its cursor's Vertex, and the `gg work abandon` that forgets its position |
+| `lib/fault-advice.ts` | a fault's next step, which its stop saves as its advice, for `lib/terminal.ts` alone: a fix sentence by Failure Class, then the `gg work resume`, `gg work done` and `gg work abandon` commands that hand the Ticket back |
 | `lib/events.ts` | event schema 2 (`EVENT_SCHEMA_VERSION`, frozen in `docs/interfaces/events.md`): each Event's declaration, its builders and the Event log that appends each through `database` |
 | `lib/event-declaration.ts` | how lib/events.ts declares and checks an Event's fields: required or optional, in their saved order, and a closed Usage; only lib/events.ts imports it |
 | `lib/event-read.ts` | the event log read back: each row `lib/state-database/` reads checked against its Event's declaration, its fields gg reads and its indexed columns, a refused row an `EventCorruptError` naming it |

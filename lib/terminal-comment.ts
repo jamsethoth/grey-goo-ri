@@ -37,7 +37,7 @@ function rendered(context: CommentContext, { name, stop, reason }: Reporting, ac
       actionMarker,
       redact,
     );
-  // A hold's advice is for the human reading its comment, not part of its one-sentence Terminal Reason.
+  // A hold's advice or a fault's next step is for the human reading its comment, not part of its Terminal Reason.
   const shown = stop?.advice ? { ...reason, text: `${reason!.text}\n\n${stop.advice}` } : reason;
   return render.terminalComment({
     end: name,

@@ -446,7 +446,7 @@ to its effective check list:
 | completed | valid, a stop token | all run and recorded | the `stopped` table, else the token, routed like any Outcome; passing checks never override this |
 | completed | valid, a token with `requires` | a required Check fails | recovery within the Procedure's `recover`; then the `failed` table, else `otherwise`, else the engine Outcome `failed`, whose route applies, default `end: needs-human`; edge and vertex bounds apply to the traversal as usual |
 | completed | valid, a token with `requires` | every required Check passed on the current tree | the `passed` table, else `otherwise`, else the token |
-| gg throws: bug, I/O error, a remote failure that ends only its Ticket | any | any | unexpected fault: ticket to needs-human with the error on its end event, record marked, exit code 1, never retried automatically; a fault that interrupts a Terminal posts its own comment, carrying the error and the interrupted Terminal's Terminal Reason, which its end event also carries as `interrupted` |
+| gg throws: bug, I/O error, a remote failure that ends only its Ticket | any | any | unexpected fault: ticket to needs-human with the error on its end event, record marked, exit code 1, never retried automatically; its comment carries a next step after its Terminal Reason, a fix by the kind of fault and the commands that hand the Ticket back (#815); a fault that interrupts a Terminal posts its own comment, carrying the error and the interrupted Terminal's Terminal Reason, which its end event also carries as `interrupted` |
 
 The Harness rows read one Failure Class table, and so do a remote Action's retries (the gh or git call of a comment,
 PR, push or ready Action), so a class means one thing whichever source reports it:

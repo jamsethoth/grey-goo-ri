@@ -4,6 +4,7 @@ import * as approvalAction from './approval-action.ts';
 import * as briefs from './briefs.ts';
 import * as effectErrors from './effect-errors.ts';
 import * as effects from './effects/index.ts';
+import * as faultAdvice from './fault-advice.ts';
 import type * as sideEffect from './effects/side-effect.ts';
 import * as flow from './flow.ts';
 import * as integrityComment from './integrity-comment.ts';
@@ -160,7 +161,9 @@ export async function fault(context: TerminalContext, err: unknown): Promise<Ter
     rule: null,
     text: faultText(err, { vertex, action, recovery }),
   };
-  return terminal(context, labels.NEEDS_HUMAN, { outcome: 'fault', detail, error, interrupted });
+  // The next step follows the reason in the comment and on the end line, and is no part of it (#815).
+  const advice = faultAdvice.nextStep(err, { record: executionRecord, vertex, interrupted, flow: context.flow });
+  return terminal(context, labels.NEEDS_HUMAN, { outcome: 'fault', advice, detail, error, interrupted });
 }
 
 // Another Execution's run stop ends this one at needs-human before it starts another Action or Attempt (request 3.4).
