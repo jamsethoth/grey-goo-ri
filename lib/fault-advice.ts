@@ -13,11 +13,20 @@ const READ_ERROR =
   'Read the error in this comment: fix what it names on this machine or in the repository; if it names nothing ' +
   'there, it may be a fault in gg.';
 
-// The fix sentence of each Failure Class. A spent push names it, as its Terminal Reason does; every other remote
-// Effect lands on GitHub.
-const FIXES: Record<outcome.FailureClass, (push: boolean) => string> = {
-  transient: (push) => (push ? 'Wait until the push goes through again.' : 'Wait until GitHub answers again.'),
-  'rate-limited': () => 'Wait until the rate limit resets.',
+// How a remote Action failed: whether its retries ran out, and whether its Effect is a push.
+interface Failed {
+  spent: boolean;
+  push: boolean;
+}
+
+// The fix sentence of each Failure Class. Waiting is the fix only when retries ran out: a final failure of a class gg
+// retries is unexpected. A spent push names it, as its Terminal Reason does; every other remote Effect lands on GitHub.
+const FIXES: Record<outcome.FailureClass, (failed: Failed) => string> = {
+  transient: ({ spent, push }) => {
+    if (!spent) return READ_ERROR;
+    return push ? 'Wait until the push goes through again.' : 'Wait until GitHub answers again.';
+  },
+  'rate-limited': ({ spent }) => (spent ? 'Wait until the rate limit resets.' : READ_ERROR),
   auth: () => 'Sign in again, with gh auth login or the git credential the error names.',
   quota: () => READ_ERROR,
   budget: () => READ_ERROR,
@@ -31,12 +40,12 @@ const FIXES: Record<outcome.FailureClass, (push: boolean) => string> = {
 // The fix sentence of a fault: by the class its retries ran out on, or its final remote failure's, else the unexpected
 // fault's.
 function fix(err: unknown): string {
-  const failed =
-    err instanceof effectErrors.RetriesExhaustedError
-      ? err.spent
-      : (err as { remoteFailure?: effectErrors.FinalRemoteFailure } | null | undefined)?.remoteFailure;
+  const spent = err instanceof effectErrors.RetriesExhaustedError;
+  const failed = spent
+    ? err.spent
+    : (err as { remoteFailure?: effectErrors.FinalRemoteFailure } | null | undefined)?.remoteFailure;
   if (!failed) return READ_ERROR;
-  return FIXES[failed.failureClass](effects.lookup(failed.effect)?.remote === 'origin');
+  return FIXES[failed.failureClass]({ spent, push: effects.lookup(failed.effect)?.remote === 'origin' });
 }
 
 // What a fault's hand-back reads: the Ticket's record, the Vertex or end state its Terminal Reason names, the end its
