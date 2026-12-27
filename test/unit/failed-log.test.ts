@@ -15,22 +15,36 @@ const MAIN_CHECKOUT = resolve('/code/shared/repository');
 const COMMON_DIRECTORY = resolve('/code/git-directories/repository.git');
 const printed = (log: string) => failedLog.failedJobs(log, [MAIN_CHECKOUT, COMMON_DIRECTORY]).join('\n');
 
-// Redaction no longer recognises a local path that a cut ends inside, so each cut comes after it (#829).
+const job = (lines: string[], name = 'suite') => fakeCi.jobLog(name, ['✖ failing tests:', ...lines]);
+
+// Redaction no longer recognises a local path that a cut ends inside, so each cut comes after it (#829). A directory
+// the gate is not given stays in the text, so there a cut must leave the whole path or none of it. A job name that
+// fills its room leaves none for the tests' names.
 for (const { local, path } of [
   { local: 'a local path', path: homedir() },
   { local: "the main checkout's path", path: MAIN_CHECKOUT },
   { local: "the shared .git's path", path: COMMON_DIRECTORY },
+  { local: 'a path the gate is not given', path: resolve('/code/tools/another-checkout') },
 ])
-  for (const { cut, lines } of [
-    { cut: "a failure's part", lines: (pad: string) => [LOCATION, NAME, pad, ...FRAMES.map(() => path)] },
-    { cut: 'one long line', lines: (pad: string) => [LOCATION, NAME, `${'x'.repeat(200)}${pad} ${path}`] },
-    { cut: "the failing tests' names", lines: (pad: string) => FRAMES.map((_, index) => `✖ ${index}${pad} ${path}`) },
+  for (const { cut, log, kept = '\n✖ ' } of [
+    { cut: "a failure's part", log: (pad: string) => job([LOCATION, NAME, pad, ...FRAMES.map(() => path)]) },
+    { cut: 'one long line', log: (pad: string) => job([LOCATION, NAME, `${'x'.repeat(200)}${pad} ${path}`]) },
+    {
+      cut: "the failing tests' names",
+      log: (pad: string) => job(FRAMES.map((_, index) => `✖ ${index}${pad} ${path}`)),
+    },
+    {
+      cut: "a job's name",
+      log: (pad: string) =>
+        Array.from({ length: 40 }, (_, index) => job([LOCATION, NAME, ERROR], `${index} ${pad} ${path}`)).join(''),
+      kept: '\nfailed job: 39 ',
+    },
   ])
     test(`no part of ${local} is left where the log's cut ends ${cut}`, () => {
-      const start = path.slice(0, -3);
+      const start = path.slice(0, 5);
       const wrong = Array.from({ length: 120 }, (_, length) => '.'.repeat(length)).filter((pad) => {
-        const text = printed(fakeCi.jobLog('suite', ['✖ failing tests:', ...lines(pad)]));
-        return text.includes(start) || !text.includes('\n✖ ');
+        const text = printed(log(pad)).replaceAll(path, '');
+        return text.includes(start) || !text.includes(kept);
       });
       assert.deepEqual(wrong, []);
     });
