@@ -24,13 +24,18 @@ export function failedJobs(log: string, directories: string[]) {
   const shown = publicText.publicText(stripVTControlCharacters(log), directories);
   const jobs = Map.groupBy(shown.split(/\r?\n/).filter(Boolean), (line) => line.split('\t')[0]!);
   const share = Math.floor(LOG_LIMIT / jobs.size);
-  const parts = [...jobs].map(([job, logged]) => {
+  const parts = [...jobs].map(([name, logged]) => {
+    // Both headings and the two newlines that join the parts come out of the share first, so a long job name is cut.
+    const job = publicText.firstCharacters(
+      name,
+      Math.max(0, Math.floor((share - 'failed job: end of the log of :\n'.length - 2) / 2)),
+    );
+    const room = Math.max(0, share - `end of the log of ${job}:\n`.length - 2);
     // Each line comes after its job, its step and its time, which a byte order mark precedes on a job's first line.
     const lines = logged.map((line) => line.replace(/^[^\t]*\t[^\t]*\t\ufeff?(\d[\d:.T-]*Z )?/, '').slice(0, 300));
     const tests = new Set(lines.filter((line) => line.startsWith('✖ ') && line !== '✖ failing tests:'));
-    const names = publicText.firstCharacters([`failed job: ${job}`, ...tests].join('\n'), share);
-    // The longer heading and the two newlines that join the parts.
-    const left = Math.max(0, share - names.length - `end of the log of ${job}:\n`.length - 2);
+    const names = publicText.firstCharacters([`failed job: ${job}`, ...tests].join('\n'), room);
+    const left = room - names.length;
     const why = reasons(lines, left);
     const end = publicText.lastLines(lines.join('\n'), left, () => '');
     return { why: why ? `failures of ${job}:\n${why}` : `end of the log of ${job}:\n${end}`, names };

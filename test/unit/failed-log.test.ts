@@ -28,10 +28,11 @@ for (const { local, path } of [
   ])
     test(`no part of ${local} is left where the log's cut ends ${cut}`, () => {
       const start = path.slice(0, -3);
-      const leaking = Array.from({ length: 120 }, (_, length) => '.'.repeat(length)).filter((pad) =>
-        printed(fakeCi.jobLog('suite', ['✖ failing tests:', ...lines(pad)])).includes(start),
-      );
-      assert.deepEqual(leaking, []);
+      const wrong = Array.from({ length: 120 }, (_, length) => '.'.repeat(length)).filter((pad) => {
+        const text = printed(fakeCi.jobLog('suite', ['✖ failing tests:', ...lines(pad)]));
+        return text.includes(start) || !text.includes('\n✖ ');
+      });
+      assert.deepEqual(wrong, []);
     });
 
 for (const { kind, log } of [
@@ -46,13 +47,20 @@ for (const { kind, log } of [
     assert.equal(lines.at(-1), NAME);
   });
 
-test("forty failed jobs' headings count toward the 5,000 characters", () => {
-  const logs = Array.from({ length: 40 }, (_, index) =>
-    fakeCi.jobLog(`job ${index}`, ['✖ failing tests:', LOCATION, NAME, ERROR, ...FRAMES]),
-  );
-  const { length } = printed(logs.join(''));
-  assert.ok(length <= 5000, `${length} characters`);
-});
+for (const { kind, name, failing } of [
+  { kind: 'one failing test each', name: 'job', failing: 1 },
+  { kind: 'more failing tests than fit', name: 'job', failing: 30 },
+  { kind: 'long names', name: 'a job with a long name '.repeat(3), failing: 1 },
+])
+  test(`the headings of forty failed jobs with ${kind} count toward the 5,000 characters`, () => {
+    const tests = Array.from({ length: failing }, (_, index) => [LOCATION, `✖ case ${index} (1ms)`, ERROR]).flat();
+    const logs = Array.from({ length: 40 }, (_, index) =>
+      fakeCi.jobLog(`${index} ${name}`, ['✖ failing tests:', ...tests, ...FRAMES]),
+    );
+    const text = printed(logs.join(''));
+    assert.ok(text.length <= 5000, `${text.length} characters`);
+    assert.equal(text.match(/^failed job: /gm)?.length, 40);
+  });
 
 // Three rules that hold today and had no test.
 const failures = (count: number) =>
