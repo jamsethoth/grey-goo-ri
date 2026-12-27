@@ -70,6 +70,8 @@ export interface FakeCiOptions {
   dispatchedRun?: FakeDispatchedRun | null;
   // The PR's alerts, listed only for a read that names the PR, and only the open ones for a read that asks for them.
   alerts?: FakeCiAlert[];
+  // What `gh run view <id> --log-failed` prints for any run (`jobLog` for each failed job).
+  failedLog?: string;
   fault?: FakeCiFault;
 }
 
@@ -89,6 +91,11 @@ export const ciRun = (overrides: Partial<FakeCiRun> = {}): FakeCiRun => ({
   conclusion: 'success',
   ...overrides,
 });
+
+// A failed job's part of `gh run view <id> --log-failed`: each line under its job and step, stamped, the first after a
+// byte order mark, as the three saved logs of #782's probes hold them.
+export const jobLog = (job: string, lines: string[]) =>
+  lines.map((line, index) => `${job}\tSuite\t${index ? '' : '\ufeff'}2026-12-22T15:46:47.9417784Z ${line}\n`).join('');
 
 // An open alert on the PR's merge ref, in the shape the probe of the repository's alerts listed.
 export const alert = (overrides: Partial<FakeCiAlert> = {}): FakeCiAlert => ({
@@ -124,7 +131,8 @@ const listed = (run: FakeCiRun, minute: number) => ({
 const FILTERS = ['--workflow', '-w', '--commit', '-c', '--branch', '-b', '--event', '-e', '--status', '-s'];
 
 // What the fake holds, which its answers read and change.
-function ciState({ pr = {}, prChanges = [], runs = [ciRun()], dispatchedRun, alerts = [] }: FakeCiOptions) {
+function ciState(options: FakeCiOptions) {
+  const { pr = {}, prChanges = [], runs = [ciRun()], dispatchedRun, alerts = [], failedLog = '' } = options;
   const time = { now: 0, sleeps: [] as number[] };
   const held = [...runs];
   const minute = () => time.now / MINUTE;
@@ -148,6 +156,7 @@ function ciState({ pr = {}, prChanges = [], runs = [ciRun()], dispatchedRun, ale
         .reduce<FakeCiPr>((viewed, change) => ({ ...viewed, ...change.pr }), first),
     dispatched: dispatchedRun === undefined ? { listedAfter: 1, takes: 10, conclusion: 'success' } : dispatchedRun,
     alerts,
+    failedLog,
     minute,
     // Newest first, as gh lists them.
     visible: () =>
@@ -165,6 +174,7 @@ function answerRun(state: CiState, args: string[]) {
     return JSON.stringify(runs.map((run) => picked(args, listed(run, state.minute()))));
   }
   const run = state.visible().find((candidate) => String(candidate.databaseId) === args[2]);
+  if (args[1] === 'view' && run && args.includes('--log-failed')) return state.failedLog;
   if (args[1] === 'view' && run) return JSON.stringify(picked(args, listed(run, state.minute())));
   return null;
 }

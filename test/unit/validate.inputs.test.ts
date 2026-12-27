@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import * as procedures from '../../lib/procedures.ts';
 import * as exampleSource from '../support/example-source.ts';
 
 // A case about a rule asserts which one fired and where: a Problem's `code` and `at` (lib/validate/report.ts).
@@ -416,6 +417,96 @@ test('a read-only Vertex leaves no rescue', () => {
         .warnings.filter((warning) => warning.at === `${VERTICES}.senior-green.inputs.previous`),
     ),
     [{ at: `${VERTICES}.senior-green.inputs.previous`, code: 'optional-input-unsure' }],
+  );
+});
+
+// A Check of each kind that leaves an output when it fails (#782), over the response CHECKED_SCHEMA types: a repeat
+// Check leaves none.
+const CHECKED_SCHEMA = procedures.object({
+  claim: { type: 'string', enum: ['ok', 'blocked'] },
+  done: { type: 'boolean' },
+  tests: procedures.STRING_LIST,
+  items: { type: 'array', items: procedures.object({ id: procedures.STRING, text: procedures.STRING }) },
+  settled: { type: 'array', items: procedures.object({ id: procedures.STRING, why: procedures.STRING }) },
+});
+const LEAVES_OUTPUT: Record<Exclude<procedures.CheckKind, 'repeat'>, object> = {
+  command: { command: 'test' },
+  'tests-fail': { command: 'test', testNames: 'response.tests' },
+  response: { field: 'done', is: true },
+  'items-kept': { lists: [{ list: 'items', fields: ['text'] }], settled: 'settled' },
+};
+// The Problems of a Flow whose entry runs those Checks, all required by ok, and routes ok and failed to a Vertex each,
+// which reads every Check's output under its kind's name.
+function readingOutputs(input: { optional?: true }) {
+  const config = exampleSource.config();
+  const kinds = Object.entries(LEAVES_OUTPUT);
+  exampleSource.putAt(config.procedures, ['judge'], {
+    access: 'read-only',
+    claimTokens: { ok: { requires: kinds.map(([kind]) => `${kind}-check`) }, blocked: { stop: true } },
+    actions: [
+      { id: 'judge', do: 'agent', brief: 'review.md', schema: 'judge.schema.json' },
+      ...kinds.map(([kind, keys]) => ({ id: `${kind}-check`, do: 'check', kind, ...keys })),
+    ],
+  });
+  const inputs = Object.fromEntries(kinds.map(([kind]) => [kind, { from: `judge.${kind}-check.output`, ...input }]));
+  exampleSource.putAt(config.flows.default, ['ticket'], {
+    entry: 'judge',
+    routes: UNROUTED_NEEDS_HUMAN,
+    vertices: {
+      judge: { use: 'reviewer', procedure: 'judge', route: { ok: 'after-pass', failed: 'after-failure' } },
+      'after-pass': { procedure: 'base-check', inputs },
+      'after-failure': { procedure: 'base-check', inputs },
+    },
+  });
+  return exampleSource.check(config, { ...exampleSource.schemas(), 'judge.schema.json': CHECKED_SCHEMA });
+}
+const inputsOf = (vertex: string, code: string) =>
+  Object.keys(LEAVES_OUTPUT).map((kind) => ({ at: `${VERTICES}.${vertex}.inputs.${kind}`, code }));
+
+// Another required Check may be the one that failed, and a pass on an older tree fails the Visit with no output (R1b),
+// so, like a rescue, an output never meets a required input alone.
+test("a failed Check's output may arrive by the route it fails by, never the other, and neither guarantees it", () => {
+  const optional = readingOutputs({ optional: true });
+  assert.deepEqual(optional.errors, []);
+  assert.deepEqual(
+    exampleSource.firedRules(optional.warnings).filter((warning) => warning.code === 'optional-input-unsure'),
+    inputsOf('after-pass', 'optional-input-unsure'),
+  );
+  assert.deepEqual(exampleSource.firedRules(readingOutputs({}).errors), [
+    ...inputsOf('after-pass', 'required-input-unsure'),
+    ...inputsOf('after-failure', 'required-input-unsure'),
+  ]);
+});
+
+// A Check may fail on a Visit that still passes, when its token does not require it, or in a pass before a stop (#782).
+test("a failed Check's output may arrive from a Visit that passed without requiring the Check, or stopped", () => {
+  const config = exampleSource.config();
+  exampleSource.putAt(config.procedures, ['judge'], {
+    access: 'read-only',
+    claimTokens: { ok: { requires: [] }, blocked: { stop: true } },
+    actions: [
+      { id: 'judge', do: 'agent', brief: 'review.md', schema: 'judge.schema.json' },
+      { id: 'done', do: 'check', kind: 'response', field: 'done', is: true },
+    ],
+  });
+  const inputs = { why: { from: 'judge.done.output', optional: true } };
+  exampleSource.putAt(config.flows.default, ['ticket'], {
+    entry: 'judge',
+    routes: UNROUTED_NEEDS_HUMAN,
+    vertices: {
+      judge: { use: 'reviewer', procedure: 'judge', route: { ok: 'after-pass', blocked: 'after-stop' } },
+      'after-pass': { procedure: 'base-check', inputs },
+      'after-stop': { procedure: 'base-check', inputs },
+    },
+  });
+  const { errors, warnings } = exampleSource.check(config, {
+    ...exampleSource.schemas(),
+    'judge.schema.json': CHECKED_SCHEMA,
+  });
+  assert.deepEqual(errors, []);
+  assert.deepEqual(
+    exampleSource.firedRules(warnings).filter((warning) => /unsure|unreachable/.test(warning.code)),
+    [],
   );
 });
 

@@ -6,6 +6,7 @@ import * as clockModule from '../lib/clock.ts';
 import * as exec from '../lib/exec.ts';
 import * as ghAnswer from '../lib/gh-answer.ts';
 import * as git from '../lib/git.ts';
+import * as failedLog from './failed-log.ts';
 
 export const USAGE = `usage: node scripts/ci-gate.ts [--workflow <name>] [--dispatch-after <minutes>]
        [--find-cap <minutes>] [--poll <minutes>] [--unstable-wait <minutes>] [--deadline <minutes>]`;
@@ -248,7 +249,7 @@ async function headRun(gate: Gate) {
   });
 }
 
-// Condition 3: the run, watched to its end, concluded success.
+// Condition 3: the run, watched to its end, concluded success; if not, its failed jobs' log comes before the reason.
 async function runPassed(gate: Gate, runId: number) {
   gate.step = 'condition 3, run passed';
   const run = `${gate.options.workflow} run ${runId}`;
@@ -258,7 +259,13 @@ async function runPassed(gate: Gate, runId: number) {
     if (ghAnswer.text(field('status')) === 'completed') return { done: ghAnswer.text(field('conclusion')) };
     return waiting(`${run} still running`, `watching ${run}`);
   });
-  if (conclusion !== 'success') throw new GateFailedError(`condition 3, run passed: ${run} concluded ${conclusion}`);
+  if (conclusion === 'success') return;
+  try {
+    gate.lines.push(...failedLog.failedJobs(await call(gate, ['run', 'view', String(runId), '--log-failed'])));
+  } catch (err) {
+    gate.lines.push(`the failed jobs' log could not be read: ${firstLine(err)}`);
+  }
+  throw new GateFailedError(`condition 3, run passed: ${run} concluded ${conclusion}`);
 }
 
 // Condition 4: no open code-scanning alert on the PR, since CodeQL's check passes with one (#481, #531).
@@ -314,13 +321,16 @@ async function conditions(gate: Gate) {
   return 'passed: every condition holds';
 }
 
+const firstLine = (err: unknown) => {
+  const message = err instanceof Error ? err.message : String(err);
+  return message.split('\n').find((line) => line.trim() !== '');
+};
+
 // An error the gate did not foresee (a failed gh or git, or an answer it cannot read) still ends on a line naming
 // the condition in progress, with the error's first line; the whole error goes to stderr (review r1 F3).
 function failedIn(lines: string[], step: string, err: unknown): GateResult {
   const whole = err instanceof Error ? (err.stack ?? err.message) : String(err);
-  const message = err instanceof Error ? err.message : String(err);
-  const first = message.split('\n').find((line) => line.trim() !== '') ?? whole;
-  return { code: 1, lines: [...lines, `failed: ${step}: ${first}`], detail: whole };
+  return { code: 1, lines: [...lines, `failed: ${step}: ${firstLine(err) ?? whole}`], detail: whole };
 }
 
 export async function main(argv: string[], deps: GateDeps): Promise<GateResult> {

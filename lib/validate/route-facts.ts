@@ -28,24 +28,25 @@ const PASSED_OUTPUTS = new Map<unknown, string>([
   ['await-approval', 'decision'],
 ]);
 
-// The outputs a Visit of Vertex `id` leaves when it ends in `ending` (H3): the agent's response on any Claim (N10);
-// effects, and the evidence of each Check the token requires (N9), only from the passed table (S4); and, when `rescued`
-// asks, the rescue when failing work moves on to a Vertex (R5a, W3).
-function leaves(id: string, { procedure, actions }: Held, ending: OutcomeCase, rescued: boolean) {
+// The outputs a Visit that ends in `ending` and takes `edge` leaves (H3): the agent's response on any Claim (N10);
+// effects, and the evidence of each Check the token requires (N9), only from the passed table (S4). Unless `every`
+// asks for the sure ones alone, also what may arrive: the output of each Check the ending does not show passed (#782),
+// and the rescue when failing work moves on to a Vertex (R5a, W3).
+function leaves(edge: graph.Edge, { procedure, actions }: Held, ending: OutcomeCase, every: boolean) {
+  const id = edge.from;
   const passed = ending.table === 'passed';
+  const required = passed ? checked.requiredCheckIds(procedure, ending.token as string) : [];
   const keys = [];
   for (const action of ending.table === null ? [] : actions) {
     if (action.do === 'agent') keys.push(`${id}.${action.id}.response`);
-    else if (
-      passed &&
-      action.do === 'check' &&
-      checked.requiredCheckIds(procedure, ending.token as string).includes(action.id)
-    )
-      keys.push(`${id}.${action.id}.evidence`);
-    else if (passed && PASSED_OUTPUTS.has(action.do)) keys.push(`${id}.${action.id}.${PASSED_OUTPUTS.get(action.do)}`);
+    else if (action.do === 'check') {
+      if (required.includes(action.id)) keys.push(`${id}.${action.id}.evidence`);
+      else if (!every) keys.push(`${id}.${action.id}.output`);
+    } else if (passed && PASSED_OUTPUTS.has(action.do))
+      keys.push(`${id}.${action.id}.${PASSED_OUTPUTS.get(action.do)}`);
     else if (passed && action.do === 'pr-ready') keys.push(PR_READY);
   }
-  return !passed && rescued ? [...keys, `${id}.rescue`] : keys;
+  return !passed && edge.write && !every ? [...keys, `${id}.rescue`] : keys;
 }
 
 // The facts the graph checks reason over: each input's sources, as the outputs that produce them, and pr-ready.
@@ -63,11 +64,11 @@ function groupsOf(resolved: Map<string, model.DeclaredVertexJson>) {
 // The facts an Outcome guarantees, the inputs it produces a source of and whether pr-ready ran, are those every way
 // of reaching it does; each way is judged on its own first, so a list input (T6) may be met differently by each (H3). A
 // rescue may arrive, so it counts for an input on some route (`every` false), but a worktree with nothing to rescue
-// leaves none (N4), so it never guarantees one.
+// leaves none (N4), so it never guarantees one. Nor does a failed Check's output, since another Check may have failed.
 function gained(facts: Facts, groups: Map<string, string[]>, edge: graph.Edge, every: boolean) {
   const ways = edge.cases.map((ending) => {
     // Only a mapped Vertex is the start of an edge, and every mapped Vertex is whole.
-    const keys = leaves(edge.from, facts.whole.get(edge.from) as Held, ending, edge.write && !every);
+    const keys = leaves(edge, facts.whole.get(edge.from) as Held, ending, every);
     const found = [...groups]
       .filter(([, sources]) => sources.some((key) => keys.includes(key)))
       .map(([group]) => group);

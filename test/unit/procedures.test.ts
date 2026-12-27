@@ -65,14 +65,26 @@ test('a repeat Check gives its Findings Hash', () => {
   assert.deepEqual(actionOutputs({ do: 'check', kind: 'repeat' }).properties.findingsHash, { type: 'string' });
 });
 
-// A response or repeat Check runs no command, so it has no evidence and no process cleanup to declare.
+// A response, repeat or items-kept Check runs no command, so it has no evidence and no process cleanup to declare. A
+// repeat Check gives no reason either, so a failed one has no output to hand on (#782).
 test('a Check kind declares only the outputs it produces', () => {
   const kinds = (kind: string) => Object.keys(actionOutputs({ do: 'check', kind }).properties);
-  assert.deepEqual(kinds('command'), ['evidence', 'cleanup']);
-  assert.deepEqual(kinds('tests-fail'), ['evidence', 'cleanup']);
-  assert.deepEqual(kinds('response'), []);
+  assert.deepEqual(kinds('command'), ['evidence', 'output', 'cleanup']);
+  assert.deepEqual(kinds('tests-fail'), ['evidence', 'output', 'cleanup']);
+  assert.deepEqual(kinds('response'), ['output']);
   assert.deepEqual(kinds('repeat'), ['findingsHash']);
-  assert.deepEqual(kinds('items-kept'), []);
+  assert.deepEqual(kinds('items-kept'), ['output']);
+});
+
+test("a Check's output is text, whatever its kind", () => {
+  const outputType = (kind: string) => actionOutputs({ do: 'check', kind }).properties.output;
+  assert.deepEqual(Object.fromEntries(Object.keys(procedures.CHECK_KEYS).map((kind) => [kind, outputType(kind)])), {
+    command: { type: 'string' },
+    'tests-fail': { type: 'string' },
+    response: { type: 'string' },
+    repeat: undefined,
+    'items-kept': { type: 'string' },
+  });
 });
 
 test("the request's tables list exactly each Action kind's and Check kind's outputs", () => {

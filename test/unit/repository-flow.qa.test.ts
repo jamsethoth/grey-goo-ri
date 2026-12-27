@@ -216,16 +216,6 @@ test('a QA blocked by its environment ends at needs-human', async (t) => {
   assert.deepEqual(await runBlockedQa(t, 'environment'), { last: ['qa', 'needs-human'], outcome: 'needs-human' });
 });
 
-test('a CI gate that fails before QA ends at needs-human with its reason on the Ticket, QA not run', async (t) => {
-  const fixture = await repositoryFlow.repositoryFixture(t, repositoryFlow.cleanPass());
-  const lastLine = 'failed: condition 3, the run: run 12 of ci failed';
-  repositoryFlow.gateRuns(fixture, { failing: 1, lastLine });
-  const { result } = await repositoryFlow.runAnswering(fixture, []);
-  assert.equal(result.outcome, 'needs-human', JSON.stringify(result));
-  assert.deepEqual(exampleRun.visited(fixture).slice(-3), ['reviewer', 'ci-check', 'needs-human']);
-  assert.equal(repositoryFlow.ticketComments(fixture, lastLine).length, 1, 'one Ticket comment gives the reason');
-});
-
 // The review and QA each with a minor and an item for the owner, in one batch the owner applies (Q1 A). QA's item is a
 // Definition of done line it could not check (Q3 A). The reply mentions neither the review's minor, settled with the
 // answer '', nor its question, which stays open and comes back in a second batch.

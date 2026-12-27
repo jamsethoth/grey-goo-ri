@@ -352,7 +352,7 @@ _Avoid_: error type, error code
 One input to resolving an Outcome: a Claim, a Harness Result or a Check signal. The Check signal is a Check's result,
 `{ id, kind, state, tree }`: its Action id, its Check kind, `passed` or `failed`, and the worktree tree it checked, or
 none for a Check that reads only the response. On an Action Event a failed Check's signal also carries its output,
-as diagnosis, never as Evidence. Not an OS signal.
+as diagnosis, never as Evidence; a later Vertex may read it too, as `<vertex>.<check>.output`. Not an OS signal.
 _Avoid_: hint, flag
 
 **Outcome**:
