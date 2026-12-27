@@ -405,6 +405,7 @@ const LOCKED_VERBS = [
   'push',
   'remoteSha',
   'resetTo',
+  'restoreTree',
   'rescueTree',
   'rescueCommit',
   'createRef',

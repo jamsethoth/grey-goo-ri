@@ -14,6 +14,7 @@ const GIT_WRITES = [
   'push',
   'remoteSha',
   'resetTo',
+  'restoreTree',
   'rescueTree',
   'rescueCommit',
   'createRef',

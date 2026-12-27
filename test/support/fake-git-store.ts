@@ -1,7 +1,7 @@
 // The fake git's object store, shared by every repository it holds, and the reads its verbs share: the worktree at a
 // directory, refs and revisions, and a worktree's files on disk (test/support/fake-git.ts).
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import * as paths from '../../lib/paths.ts';
 import * as fakeGitPaths from './fake-git-paths.ts';
@@ -159,11 +159,27 @@ export function workingFiles() {
     const rules = rulesOf(worktree);
     return new Map([...disk(worktree)].filter(([path]) => worktree.index.has(path) || !isIgnored(rules, path)));
   };
+  const isFile = (path: string) => existsSync(path) && lstatSync(path).isFile();
+  // Each file replaces what is in its way, as in git: a file where it needs a directory, or a directory in its place,
+  // ignored files and all.
   const writeFiles = (root: string, files: Files) => {
     for (const [path, content] of files) {
+      for (let up = dirname(path); up !== '.'; up = dirname(up)) if (isFile(join(root, up))) rmSync(join(root, up));
+      rmSync(join(root, path), { recursive: true, force: true });
       mkdirSync(dirname(join(root, path)), { recursive: true });
       writeFileSync(join(root, path), content);
     }
+  };
+  // git's checkout: the index's files that `target` lacks go, each with the directories that leaves empty, and
+  // target's files are written.
+  const checkOut = ({ path: root, index }: Worktree, target: Files) => {
+    for (const path of index.keys()) {
+      if (target.has(path) || !isFile(join(root, path))) continue;
+      rmSync(join(root, path));
+      for (let up = dirname(path); up !== '.' && !readdirSync(join(root, up)).length; up = dirname(up))
+        rmdirSync(join(root, up));
+    }
+    writeFiles(root, target);
   };
   const pruneEmpty = (directory: string, top = true) => {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -173,7 +189,7 @@ export function workingFiles() {
     }
     if (!top && readdirSync(directory).length === 0) rmSync(directory, { recursive: true });
   };
-  return { disk, rulesOf, addAll, writeFiles, pruneEmpty };
+  return { disk, rulesOf, addAll, writeFiles, checkOut, pruneEmpty };
 }
 
 export type Parts = { store: Store; placeAt: (cwd: string) => Place } & ReturnType<typeof refs> &
