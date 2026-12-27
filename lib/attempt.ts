@@ -214,14 +214,12 @@ function keepOutputs(context: Context, actionIdentity: marker.ActionIdentity, { 
   const entry = visitScope.outputOf(executionRecord, actionIdentity);
   // Shallow: outputs only set or drop an Action's fields, never change one in place.
   const before = entry && { ...entry.value };
+  const order = [...executionRecord.outputs];
   for (const field of dropped) if (entry) Reflect.deleteProperty(entry.value, field);
   if (outputs) visitScope.recordOutput(executionRecord, actionIdentity, outputs);
   return () => {
     if (entry) entry.value = before!;
-    else {
-      const added = visitScope.outputOf(executionRecord, actionIdentity);
-      if (added) executionRecord.outputs.splice(executionRecord.outputs.indexOf(added), 1);
-    }
+    executionRecord.outputs = order;
   };
 }
 
