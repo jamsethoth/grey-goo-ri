@@ -1,0 +1,79 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { homedir } from 'node:os';
+import { resolve } from 'node:path';
+import * as failedLog from '../../scripts/failed-log.ts';
+import * as fakeCi from '../support/fake-ci.ts';
+
+// A failed CI run's log, cut for the CI gate (#782).
+const LOCATION = 'test at test\\unit\\add.test.ts:3:1';
+const NAME = '✖ add joins strings (3ms)';
+const ERROR = '  AssertionError: got 12, wanted 3';
+const FRAMES = Array.from({ length: 1000 }, (_, index) => `      at frame ${index} (file:///add.test.ts)`);
+// Neither is under the home directory or in the other, so only the directories the gate passes hide them.
+const MAIN_CHECKOUT = resolve('/code/shared/repository');
+const COMMON_DIRECTORY = resolve('/code/git-directories/repository.git');
+const printed = (log: string) => failedLog.failedJobs(log, [MAIN_CHECKOUT, COMMON_DIRECTORY]).join('\n');
+
+// Redaction no longer recognises a local path that a cut ends inside, so each cut comes after it (#829).
+for (const { local, path } of [
+  { local: 'a local path', path: homedir() },
+  { local: "the main checkout's path", path: MAIN_CHECKOUT },
+  { local: "the shared .git's path", path: COMMON_DIRECTORY },
+])
+  for (const { cut, lines } of [
+    { cut: "a failure's part", lines: (pad: string) => [LOCATION, NAME, pad, ...FRAMES.map(() => path)] },
+    { cut: 'one long line', lines: (pad: string) => [LOCATION, NAME, `${'x'.repeat(200)}${pad} ${path}`] },
+    { cut: "the failing tests' names", lines: (pad: string) => FRAMES.map((_, index) => `✖ ${index}${pad} ${path}`) },
+  ])
+    test(`no part of ${local} is left where the log's cut ends ${cut}`, () => {
+      const start = path.slice(0, -3);
+      const leaking = Array.from({ length: 120 }, (_, length) => '.'.repeat(length)).filter((pad) =>
+        printed(fakeCi.jobLog('suite', ['✖ failing tests:', ...lines(pad)])).includes(start),
+      );
+      assert.deepEqual(leaking, []);
+    });
+
+for (const { kind, log } of [
+  { kind: 'CRLF line ends', log: (text: string) => text.replaceAll('\n', '\r\n') },
+  { kind: 'colour', log: (text: string) => text.replace(/(✖|test at) .*/g, '\x1b[31m$&\x1b[39m') },
+])
+  test(`a log with ${kind} keeps why a test failed, before a long stack`, () => {
+    const lines = printed(log(fakeCi.jobLog('suite', ['✖ failing tests:', LOCATION, NAME, ERROR, ...FRAMES]))).split(
+      '\n',
+    );
+    assert.ok(lines.includes(ERROR), lines.slice(0, 5).join('\n'));
+    assert.equal(lines.at(-1), NAME);
+  });
+
+test("forty failed jobs' headings count toward the 5,000 characters", () => {
+  const logs = Array.from({ length: 40 }, (_, index) =>
+    fakeCi.jobLog(`job ${index}`, ['✖ failing tests:', LOCATION, NAME, ERROR, ...FRAMES]),
+  );
+  const { length } = printed(logs.join(''));
+  assert.ok(length <= 5000, `${length} characters`);
+});
+
+// Three rules that hold today and had no test.
+const failures = (count: number) =>
+  Array.from({ length: count }, (_, index) => [LOCATION, `✖ case ${index} (1ms)`, ERROR, ...FRAMES]).flat();
+
+test('each failure is cut to its share, so the text stays within 5,000 characters', () => {
+  const text = printed(fakeCi.jobLog('suite', ['✖ failing tests:', ...failures(2)]));
+  assert.ok(text.length <= 5000, `${text.length} characters`);
+  assert.equal(text.split(ERROR).length - 1, 2);
+});
+
+test('with more failing tests than fit, those shown keep their error', () => {
+  const text = printed(fakeCi.jobLog('suite', ['✖ failing tests:', ...failures(60)]));
+  const shown = text.split(LOCATION).length - 1;
+  assert.ok(shown > 0 && shown < 60, `${shown} shown`);
+  assert.equal(text.split(ERROR).length - 1, shown);
+});
+
+test("a todo case in node's closing list is not shown as a failure", () => {
+  const todo = [LOCATION, '⚠ a todo case (1ms)', '  Error: not written yet'];
+  const text = printed(fakeCi.jobLog('suite', ['✖ failing tests:', ...todo, LOCATION, NAME, ERROR]));
+  assert.ok(text.includes(ERROR), text);
+  assert.ok(!text.includes('not written yet'), text);
+});

@@ -18,7 +18,7 @@ function reasons(lines: string[], limit: number) {
 
 // Each job gets an equal share: why each failing test failed, or the end of the log of a job with none, then each job
 // with as many of its failing tests as fit, last since every reader keeps an output's end.
-export function failedJobs(log: string) {
+export function failedJobs(log: string, _directories: string[]) {
   const jobs = Map.groupBy(log.split('\n').filter(Boolean), (line) => line.split('\t')[0]!);
   const share = Math.floor(LOG_LIMIT / jobs.size);
   const parts = [...jobs].map(([job, logged]) => {

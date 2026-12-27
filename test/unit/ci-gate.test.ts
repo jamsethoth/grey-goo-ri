@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { matchesGlob } from 'node:path';
+import { matchesGlob, resolve } from 'node:path';
 import * as ciGate from '../../scripts/ci-gate.ts';
 import * as fakeCi from '../support/fake-ci.ts';
 
@@ -261,6 +261,21 @@ test("a failed run's output holds why each failing test failed, before a long st
   const printed = (await ciGate.main([], world.deps)).lines.join('\n');
   assert.ok(printed.includes('got 12, wanted 3'), `the first failure's reason in:\n${printed}`);
   assert.ok(printed.includes('nothing was thrown'), `the second failure's reason in:\n${printed}`);
+});
+
+test("a failed run's output hides the directories the gate is given", async () => {
+  const mainCheckout = resolve('/code/shared/repository');
+  const commonDirectory = resolve('/code/git-directories/repository.git');
+  const world = fakeCi.fakeCi({
+    runs: [fakeCi.ciRun({ completedAt: 4, conclusion: 'failure' })],
+    failedLog: fakeCi.jobLog('check', [`read ${mainCheckout}`, `read ${commonDirectory}`]),
+    directories: [mainCheckout, commonDirectory],
+  });
+  const printed = (await ciGate.main([], world.deps)).lines.join('\n').split('\n');
+  assert.deepEqual(
+    printed.filter((line) => line.startsWith('read ')),
+    ['read [local]', 'read [local]'],
+  );
 });
 
 // Two jobs whose logs, and whose failing tests' names, are each longer than a Brief quotes.

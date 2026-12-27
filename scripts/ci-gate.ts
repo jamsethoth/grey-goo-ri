@@ -48,13 +48,14 @@ class GateFailedError extends Error {
   name = 'GateFailedError';
 }
 
-// What the gate reads: gh, given the time left before the deadline, the clock it sleeps on, and the checked-out branch
-// and its head.
+// What the gate reads: gh, given the time left before the deadline, the clock it sleeps on, the checked-out branch and
+// its head, and the directories hidden in a failed run's log beside those publicText always hides.
 export interface GateDeps {
   gh: (args: string[], timeoutMs: number) => Promise<string>;
   clock: Pick<clockModule.Clock, 'now' | 'sleep'>;
   branch: string;
   head: string;
+  directories: string[];
 }
 
 // The lines the gate prints, the last naming the condition that failed, and its exit code: 0 when every condition
@@ -261,7 +262,7 @@ async function runPassed(gate: Gate, runId: number) {
   });
   if (conclusion === 'success') return;
   try {
-    gate.lines.push(...failedLog.failedJobs(await call(gate, ['run', 'view', String(runId), '--log-failed'])));
+    gate.lines.push(...failedLog.failedJobs(await call(gate, ['run', 'view', String(runId), '--log-failed']), []));
   } catch (err) {
     gate.lines.push(`the failed jobs' log could not be read: ${firstLine(err)}`);
   }
@@ -376,6 +377,7 @@ if (import.meta.main) {
     clock: clockModule.WALL_CLOCK,
     branch,
     head,
+    directories: [],
   };
   report(await main(process.argv.slice(2), deps));
 }
