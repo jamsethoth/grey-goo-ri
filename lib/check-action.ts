@@ -224,15 +224,18 @@ async function runCheck(runContext: RunContext, running: visitScope.Running): Pr
   return checked;
 }
 
-// What a Check's run leaves as outputs. Evidence is one only when it passed (N9); a failing pass drops an earlier
-// pass's evidence, so nothing reads a pass the last one contradicts.
+// What a Check's run leaves as outputs: evidence only when it passed (N9), and when it failed the text a later Vertex
+// may diagnose it from, its command's output or its reason (#782, ADR 0046). Each pass drops the other's, so nothing
+// reads a result the last one contradicts.
 function outputsOf(checked: Checked): attempt.Outputs {
+  const output = checked.output || (checked.reason ?? checked.output);
   const outputs = {
     ...(checked.passed && checked.evidence && { evidence: checked.evidence }),
+    ...(!checked.passed && output !== undefined && { output }),
     ...checked.outputs,
     ...(checked.cleanup && { cleanup: checked.cleanup }),
   };
-  return { ...(Object.keys(outputs).length && { outputs }), dropped: checked.passed ? [] : ['evidence'] };
+  return { ...(Object.keys(outputs).length && { outputs }), dropped: [checked.passed ? 'output' : 'evidence'] };
 }
 
 // The Check signal and what the recovery Brief and the Terminal Reason read of its run. `recoverable: false` on the
@@ -265,9 +268,9 @@ function keepResult(runContext: RunContext, { actionIdentity, action, state }: v
   return signal;
 }
 
-// A failure's output is diagnosis, not Evidence: it travels with the signal on the Event and to the Terminal comment
-// instead of into the outputs (N9). Only a worktree Check starts processes in the worktree, so only it is busy (request
-// 3.6).
+// A failure's output is diagnosis, not Evidence (N9): it travels with the signal on the Event, to the Terminal comment
+// and into the outputs under its own name. Only a worktree Check starts processes in the worktree, so only it is busy
+// (request 3.6).
 export function check(runContext: RunContext, running: visitScope.Running): Promise<visitScope.ActionResolution> {
   const { actionIdentity, action, state } = running;
   const { harnessResult: result, claim, signal: callSignal } = state.call ?? visitScope.IMPLICIT_OK;

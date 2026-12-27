@@ -155,13 +155,14 @@ export const RESCUE = object({
   }),
 });
 // What each Check kind produces: a command or tests-fail Check runs a command, so it declares evidence and its cleanup
-// (L11); a response or repeat Check runs no command, so it has neither.
+// (L11); the others run no command, so they have neither. A failed Check's `output` is its command's output or its
+// reason, and a repeat Check gives neither (#782, ADR 0046).
 const CHECK_OUTPUTS: Record<CheckKind, Record<string, referencePaths.SchemaNode>> = {
-  command: { evidence: EVIDENCE, cleanup: CLEANUP },
-  'tests-fail': { evidence: RED_EVIDENCE, cleanup: CLEANUP },
-  response: {},
+  command: { evidence: EVIDENCE, output: STRING, cleanup: CLEANUP },
+  'tests-fail': { evidence: RED_EVIDENCE, output: STRING, cleanup: CLEANUP },
+  response: { output: STRING },
   repeat: { findingsHash: STRING },
-  'items-kept': {},
+  'items-kept': { output: STRING },
 };
 
 // What each Action kind produces; an agent's response is typed by its schema.

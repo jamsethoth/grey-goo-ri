@@ -390,14 +390,15 @@ test('loadSources reads the file at every file-naming key, on an Agent and on a 
   }
 });
 
-// U15, #96: the repository adds its test launcher and its CI gate (#608), so Test Immutability freezes what `test`
-// and `ci` run.
+// U15, #96: the repository adds its test launcher and its CI gate (#608), whose log cut is its own file
+// (#782), so Test Immutability freezes what `test` and `ci` run.
 test("this repository declares the example's test globs, its suite launcher and its CI gate as its testPaths", (t) => {
   const { user } = sources(t);
   assert.deepEqual(config.loadSources(repoRoot, user).repository.testPaths, [
     ...exampleSource.TEST_GLOBS,
     'scripts/run-suite.ts',
     'scripts/ci-gate.ts',
+    'scripts/failed-log.ts',
   ]);
 });
 

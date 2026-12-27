@@ -215,9 +215,10 @@ export interface ActionOutputValue {
   files?: string[];
   // An await-approval Action's Decision.
   decision?: { outcome: string; actor: string | undefined; reply: string | null };
-  // A rescue's ref, what it holds and why (#118).
+  // A rescue's ref and what it holds (#118).
   ref?: string;
   diffStat?: events.DiffStats;
+  // Why it failed: a rescue's, or a failed Check's own (#782).
   output?: string;
 }
 
