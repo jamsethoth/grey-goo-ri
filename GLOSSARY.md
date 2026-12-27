@@ -85,7 +85,8 @@ _Avoid_: step cap, ticket cap
 **End state**:
 Where an Execution ends: ready-for-qa, needs-human or needs-replan, each the State Label it sets. A route names one as
 `end: <name>`; a hold or fault ends at needs-human, as an abandonment does under the human's label. The set is fixed,
-since each value is a contract with an outside reader. `done` is not one: only a human sets it, with `gg work done`.
+since each value is a contract with an outside reader. `done` is not one: only a human sets it, with `gg work done`,
+as when they have merged the PR of a ready-for-qa Ticket.
 _Avoid_: replan, sink
 
 **Terminal**:

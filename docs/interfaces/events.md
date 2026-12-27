@@ -616,8 +616,8 @@ to: string (events.ConfigChangeEvent)
 
 ### ticket_resolved
 
-A person resolved the Ticket by hand with `gg work done` (L12, #133): its end `done`, `human` their gh login. A
-person's verb runs outside a Run, so `run` is absent.
+A person resolved the Ticket with `gg work done` (L12, #133), having finished it by hand or merged its PR (#825): its
+end `done`, `human` their gh login. A person's verb runs outside a Run, so `run` is absent.
 
 ```text presence:ticket_resolved
 run: optional

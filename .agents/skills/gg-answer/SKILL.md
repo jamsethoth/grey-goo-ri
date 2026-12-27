@@ -8,7 +8,7 @@ description: Answer a Ticket's pending gg Approval Request with the owner's word
 gg stops a Ticket at an Approval Request and waits for the owner. The owner answers here, in the session. You show the
 request, give their answer to `gg work approve`, which posts it on the Ticket and adds the Decide Label the answer means,
 and run gg again. gg takes the label as the go-ahead and the route, and gives the comment's text to the next Agent. When gg stopped the Ticket instead, you
-hand it back as the owner says (step 7).
+hand it back as the owner says (step 7). Once the owner has merged its PR, you close it out (step 8).
 When the owner asks something about the request, you post that the same way, and gg answers it: you never do.
 
 ## What you may write
@@ -45,6 +45,8 @@ When the owner wants to change or take back an answer already given, and names t
 straight to step 5's "A changed mind". That needs neither the rest of this step nor step 2: gg checks the request
 itself.
 
+When the owner says that they merged a Ticket's PR, or asks to close a Ticket out, go straight to step 8.
+
 When the last `gg run` or `gg work resume` of the Ticket in this session left it waiting and printed its request, and
 `gg work approve` has refused no answer to that request, take only this step's last paragraph, then go to step 2 at
 `owner-review` or step 3 at `owner-questions` or `owner-fix`: `gg work approve` checks the labels and gg's record
@@ -78,7 +80,7 @@ Take the first row that fits:
 
 | gg's record | The Ticket's labels | Do |
 | --- | --- | --- |
-| `ready-for-qa` | `gg:state:ready-for-qa`, with no other `gg:state:` label and no Await Label | gg can review it again after a merge of main: step 7. |
+| `ready-for-qa` | `gg:state:ready-for-qa`, with no other `gg:state:` label and no Await Label | When the owner has merged its PR: step 8. Until then gg can review it again after a merge of main: step 7. |
 | `needs-human`, `held` or `fault` | `gg:state:needs-human`, with no other `gg:state:` label and no Await Label; or no `gg:state:` label but `gg:state:in-progress` | gg stopped it, even when an Await Label is there: step 7. |
 | `needs-replan` | `gg:state:needs-replan`, with no other `gg:state:` label and no Await Label; or no `gg:state:` label but `gg:state:in-progress` | The same. |
 | any | a `gg:state:` label other than `gg:state:in-progress` | Leave it alone, even with an Await Label: take the label as set by a person, so the Ticket is theirs to take further. Tell the owner. |
@@ -373,8 +375,8 @@ answer you posted: say so, unless you had taken that answer back.
 ## 7. Hand a stopped Ticket back
 
 gg stopped the Ticket. It goes on only as the owner says, and only in one of the ways below. A `ready-for-qa` Ticket
-waits for the owner's QA and takes only the "Merge main and review again" row: words for its Agents stay a `gg work
-resume` the owner runs by hand.
+whose PR the owner merged is step 8's. Any other waits for the owner's QA and takes only the "Merge main and review
+again" row: words for its Agents stay a `gg work resume` the owner runs by hand.
 
 First show the owner the reason and advice step 1's command printed. When the owner stopped the Ticket themselves with a
 `replan` answer, say so.
@@ -438,3 +440,28 @@ node bin/gg.ts work resume <ticket> --at reviewer
 ```
 
 Delete any file you wrote. Step 6 comes next.
+
+## 8. Close out a merged Ticket
+
+Do this after the owner merged the PR of a `ready-for-qa` Ticket. Only the owner ends a Ticket as `done`: go on when
+they said that they merged the PR or asked to close the Ticket out. When you only see that it is merged, ask them.
+
+Read gg's record with step 1's command. When it does not print `ready-for-qa`, run nothing here: tell the owner, and
+take step 1's table. Otherwise run `gg work done`, with no flag:
+
+```
+node bin/gg.ts work done <ticket>
+```
+
+gg checks that the PR is merged. Then it removes the Ticket's worktree, its local branch and the Rescue Refs its record
+names, sets `gg:state:done`, comments on the issue, and closes it if it is still open. It keeps the record.
+
+Show the owner each line that names a Rescue Ref, as printed: the ref can hold an edit of theirs, and the git command in
+the line restores it only until git prunes the commit.
+
+When gg refuses, it has changed nothing and names the reason, such as an unmerged PR, uncommitted changes or a commit
+the PR lacks. Show the owner what it printed. Discard, move or commit nothing unless they say so, then run the command
+again.
+
+When a removal or a GitHub call fails after the checks, some of this may be done already. Once the owner has dealt with
+the cause, the same command finishes it.

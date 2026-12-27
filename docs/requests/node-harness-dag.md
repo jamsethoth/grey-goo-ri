@@ -569,9 +569,11 @@ Integrity Violation, or a failure routed to another Vertex, rescued to a Rescue 
 to a Rescue Ref and which is then retried once from its saved baseline (ADR 0011); the call gg's own exit cut off gets its own agent Action Event, with null Usage (ADR 0036). git does not keep ignored files, so each agent Attempt snapshots the
 untracked files, ignored ones included, under the Protected Files and the test paths, and a rollback restores them;
 ignored files outside those paths are neither detected nor rolled back, as in snapshot-based agent checkpoints (only a
-disposable copy per Attempt would cover them). `gg work reset` is the only destructive path, explicit, refuses when a published PR
-exists, and never runs without the ticket named. Cleanup never deletes a worktree that is dirty or has unpushed
-commits.
+disposable copy per Attempt would cover them). Two commands are the only destructive paths, each run by
+a person with the ticket named: `gg work reset`, which refuses when a published PR exists, and `gg work done` on a
+`ready-for-qa` Ticket whose PR is merged. The second removes the worktree, the local branch and the Rescue Refs the
+record names, or refuses and changes nothing while the worktree holds uncommitted changes or the branch a commit the PR
+lacks (#825). Cleanup never deletes a worktree that is dirty or has unpushed commits.
 
 Locks and timeouts. A per-ticket lock, an epic lock for epic-record writes and approval reconciliation, and a
 repo-level lock around every orchestrator git write, so two gg processes on one repo serialise correctly. Each lock
@@ -665,8 +667,8 @@ Approval flow, the only one. When a run reaches an approval vertex, or `gg publi
    visit to the same vertex, crashes around consumption, and two ticket processes entering under one epic approval.
 
 Human recovery, `gg work`: list across every repo in the user-dir registry, resume (with `--at <vertex>` to hand a
-`needs-human` Ticket back to gg), done (a person finished it: the human end `done`, decision L12), abandon (keep the
-worktree, forget the position), reset (as above), approve, withdraw (take an answer back). `gg work abandon <n>` deletes the Ticket's Execution Record row, keeping its Events,
+`needs-human` Ticket back to gg), done (a person finished it, or merged its PR: the human end `done`, decision L12), abandon
+(keep the worktree, forget the position), reset (as above), approve, withdraw (take an answer back). `gg work abandon <n>` deletes the Ticket's Execution Record row, keeping its Events,
 worktree and branch, and first removes every State Label the Ticket carries, since readiness refuses any, and every Await Label, since
 the Approval Request it stands for lives in the deleted row, and every Decide Label, since with no Approval Request
 behind it one would show a Decision where none stands, so the next
@@ -767,8 +769,8 @@ diff`, slice 6). Secrets never enter it (3.1).
 Retention: nothing in the state database is purged automatically. `gg work archive --before <date>` (slice 6) exports
 the events of executions that ended before the date as JSON lines under `<git common dir>/gg/archive/`, deletes those
 rows, their run directories and pinned configurations nothing references any more, then checkpoints and vacuums. An
-execution record is deleted with its merged worktree or by `gg work reset`; an epic record when the epic is closed and
-its ticket records are gone. `gg doctor` reports the database size and the oldest event, with no threshold.
+execution record is deleted by `gg work reset`, and outlives its merged worktree (#825); an epic record when the epic is
+closed and its ticket records are gone. `gg doctor` reports the database size and the oldest event, with no threshold.
 
 Export: Agent Trajectory Interchange Format (ATIF, Harbor), pinned to the schema version Harbor's validator accepts
 at implementation time and recorded in the file. One parent trajectory per execution whose ATIF steps are the
@@ -908,7 +910,8 @@ hang, and a capability matrix the validator reads.
   traces. (2) Claude harness with the launch profile and launcher acceptance. (3) Codex harness with sandbox and
   resume quirks. (4) Bounds and escalation, resolution policy, quality gates, approval vertex, slice-4 golden
   traces. (5) Flows in config, `--flow`, configuration sources, migration errors. (6) Trace, stats, ATIF export, `gg work`,
-  registry; `gg work reset` also deletes the Ticket's Rescue Refs (`refs/gg/rescue/`), which gg keeps until then (#68). (7) Planning, publish, replan.
+  registry; `gg work reset` also deletes the Ticket's Rescue Refs (`refs/gg/rescue/`), which gg keeps until then (#68) or until
+  `gg work done` closes out the merged Ticket and deletes those its record names (#825). (7) Planning, publish, replan.
 - Interface freeze: the fake harness, the execution record schema and the event schema are frozen at the end of
   slice 1 before any parallel ticket starts. Parallel-safe after that: the two harness modules, flow loader and
   validator, trace renderer, migration table.

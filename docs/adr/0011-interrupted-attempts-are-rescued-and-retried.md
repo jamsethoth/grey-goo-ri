@@ -49,6 +49,10 @@ ends, which ends every process still in the job.
 - Rescue Refs live under `refs/gg/rescue/<digest of the Action Marker>`, since a marker's colons are not valid in a
   ref name, and are created only when absent so a repeated recovery cannot overwrite an earlier rescue. They keep the
   rescued objects from garbage collection and are removed only with the Execution Record (`gg work reset`, slice 6).
+  Amended by the owner, 2026-12-27 (grey-goo-ri issue #825): `gg work done` also deletes those the record names, one
+  that holds a person's edit included, when it closes out a `ready-for-qa` Ticket whose PR is merged. It keeps the
+  record, and prints each ref's name, its commit and the git command that restores it, which works until git prunes the
+  commit.
 - Ignored files outside the Protected Files and test paths are still neither rescued nor restored, as before.
 - A retried agent call is not a replay: it may produce a different result, and every Check after it runs again.
 - Tools the agent ran that changed anything outside the worktree are not undone.
