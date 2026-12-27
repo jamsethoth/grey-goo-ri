@@ -284,6 +284,37 @@ for (const [name, repo] of gitSides.sides) {
     },
   );
 
+  // Leaves `folder` as a file, or as a directory with a file in it.
+  const makeFolder = (directory: string, kind: 'file' | 'directory') => {
+    const path = join(directory, 'folder');
+    rmSync(path, { recursive: true, force: true });
+    if (kind === 'directory') mkdirSync(path);
+    writeFileSync(kind === 'directory' ? join(path, 'item.txt') : path, kind);
+  };
+  for (const [now, then] of [
+    ['directory', 'file'],
+    ['file', 'directory'],
+  ] as const) {
+    contract(`resetTo turns a ${now} back into a ${then}`, async ({ git, mainRoot: directory, commit }) => {
+      makeFolder(directory, then);
+      const recorded = commit(directory, then);
+      makeFolder(directory, now);
+      commit(directory, now);
+      await git.resetTo(directory, recorded);
+      assert.equal((await git.fingerprint(directory)).tree, await git.treeOf(directory, recorded));
+    });
+
+    contract(`restoreTree turns a ${now} back into a ${then}`, async ({ git, mainRoot: directory, commit }) => {
+      makeFolder(directory, now);
+      const head = commit(directory, now);
+      makeFolder(directory, then);
+      const { tree } = await git.fingerprint(directory);
+      await git.resetTo(directory, head);
+      await git.restoreTree(directory, tree);
+      assert.equal((await git.fingerprint(directory)).tree, tree);
+    });
+  }
+
   contract('restoreTree refuses a tree git does not hold', async ({ git, mainRoot: directory }) => {
     await assert.rejects(git.restoreTree(directory, '1'.repeat(40)), /1{40}/);
   });

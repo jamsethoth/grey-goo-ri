@@ -126,8 +126,8 @@ function commitVerbs({ store, placeAt, headOf, move, resolve, treeFiles, ancesto
         if (!target.has(path) && (place.worktree.index.has(path) || !isIgnored(rules, path)))
           rmSync(join(cwd, path), { force: true });
       }
-      files.writeFiles(cwd, target);
       files.pruneEmpty(cwd);
+      files.writeFiles(cwd, target);
       place.worktree.index = new Map(target);
       move(place, resolve(place, sha));
     },
@@ -171,8 +171,8 @@ function rescueVerbs({ store, placeAt, ...files }: Parts) {
       const place = placeAt(cwd);
       const target = files.treeFiles(place, tree);
       for (const path of place.worktree.index.keys()) if (!target.has(path)) rmSync(join(cwd, path), { force: true });
-      files.writeFiles(cwd, target);
       files.pruneEmpty(cwd);
+      files.writeFiles(cwd, target);
     },
   };
 }
