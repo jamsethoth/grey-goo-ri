@@ -6,7 +6,7 @@ import * as clockModule from '../lib/clock.ts';
 import * as exec from '../lib/exec.ts';
 import * as ghAnswer from '../lib/gh-answer.ts';
 import * as git from '../lib/git.ts';
-import * as publicText from '../lib/public-text.ts';
+import * as failedLog from './failed-log.ts';
 
 export const USAGE = `usage: node scripts/ci-gate.ts [--workflow <name>] [--dispatch-after <minutes>]
        [--find-cap <minutes>] [--poll <minutes>] [--unstable-wait <minutes>] [--deadline <minutes>]`;
@@ -249,25 +249,6 @@ async function headRun(gate: Gate) {
   });
 }
 
-// With the gate's own lines, under the 6,000 characters a Brief quotes of an output (#782).
-const LOG_LIMIT = 5000;
-
-// A failed run's log cut to what a fix needs, each job an equal share: the end of each job's log, then each job with as
-// many of its failing tests as fit, last since every reader keeps an output's end.
-function failedJobs(log: string) {
-  const jobs = Map.groupBy(log.split('\n').filter(Boolean), (line) => line.split('\t')[0]!);
-  const share = Math.floor(LOG_LIMIT / jobs.size);
-  const parts = [...jobs].map(([job, logged]) => {
-    // Each line comes after its job, its step and its time, which a byte order mark precedes on a job's first line.
-    const lines = logged.map((line) => line.replace(/^[^\t]*\t[^\t]*\t\ufeff?(\d[\d:.T-]*Z )?/, '').slice(0, 300));
-    const tests = new Set(lines.filter((line) => line.startsWith('✖ ') && line !== '✖ failing tests:'));
-    const names = publicText.firstCharacters([`failed job: ${job}`, ...tests].join('\n'), share);
-    const end = publicText.lastLines(lines.join('\n'), share - names.length, () => '');
-    return { end: `end of the log of ${job}:\n${end}`, names };
-  });
-  return [...parts.map(({ end }) => end), ...parts.map(({ names }) => names)];
-}
-
 // Condition 3: the run, watched to its end, concluded success; if not, its failed jobs' log comes before the reason.
 async function runPassed(gate: Gate, runId: number) {
   gate.step = 'condition 3, run passed';
@@ -280,7 +261,7 @@ async function runPassed(gate: Gate, runId: number) {
   });
   if (conclusion === 'success') return;
   try {
-    gate.lines.push(...failedJobs(await call(gate, ['run', 'view', String(runId), '--log-failed'])));
+    gate.lines.push(...failedLog.failedJobs(await call(gate, ['run', 'view', String(runId), '--log-failed'])));
   } catch (err) {
     gate.lines.push(`the failed jobs' log could not be read: ${firstLine(err)}`);
   }

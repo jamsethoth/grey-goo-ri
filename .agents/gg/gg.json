@@ -10,7 +10,7 @@
     "format": "node node_modules/prettier/bin/prettier.cjs --check ."
   },
   "testPaths": ["**/test/**", "**/tests/**", "**/__tests__/**", "**/*.test.*", "**/*.spec.*", "**/fixtures/**",
-    "scripts/run-suite.ts", "scripts/ci-gate.ts"],
+    "scripts/run-suite.ts", "scripts/ci-gate.ts", "scripts/failed-log.ts"],
   "labelPrefix": "gg",
   "baseBranch": "main",
   "agents": {

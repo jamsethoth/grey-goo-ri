@@ -66,6 +66,29 @@ test('a CI fix blocked by the environment ends at needs-human with its diagnosis
   assert.equal(repositoryFlow.ticketComments(fixture, diagnosis).length, 1, 'one Ticket comment gives the diagnosis');
 });
 
+// The owner chose no senior CI fix (#782 Q4 A).
+test('a CI fix that fails its own Checks, its recovery pass too, ends at needs-human', async (t) => {
+  const broken = { files: { 'lib/add.mjs': 'export const add = () => 0;\n' }, response: greenResponse() };
+  const { fixture, result, afterReview } = await runFailingGate(t, [1], {
+    [call('ci-fix', 1, 'fix')]: broken,
+    [call('ci-fix', 1, 'fix', { recovery: 1 })]: broken,
+  });
+  assert.deepEqual(afterReview, ['ci-check', 'ci-fix', 'needs-human']);
+  assert.equal(result.outcome, 'needs-human', JSON.stringify(result));
+  const reason = 'The command Check ci-fix.test failed with no recovery left';
+  assert.equal(repositoryFlow.ticketComments(fixture, reason).length, 1, 'one Ticket comment gives the reason');
+});
+
+test('a CI fix blocked by a misscoped Ticket ends at needs-replan', async (t) => {
+  const diagnosis = 'The ticket asks for two answers to one sum.';
+  const blocked = { ...greenResponse(), claim: 'blocked', reason: 'misscoped', diagnosis };
+  const { result, afterReview } = await runFailingGate(t, [1], {
+    [call('ci-fix', 1, 'fix')]: { files: {}, response: blocked },
+  });
+  assert.deepEqual(afterReview, ['ci-check', 'ci-fix', 'needs-replan']);
+  assert.equal(result.outcome, 'needs-replan', JSON.stringify(result));
+});
+
 // No finding names a test after a passing review, so the CI fix names those it changes itself (Q3 B).
 test('a CI fix that changes a committed test it names, and adds one, goes on to ready-for-qa', async (t) => {
   const changed = 'test/adds.test.mjs';

@@ -72,7 +72,9 @@ change makes wrong.
 
 ## What the CI gate printed
 The review passed, then the CI gate failed. Its last line is the condition that failed. When that is the CI run, the
-lines before it hold the end of each failed job's log, then each failed job with its failing tests, cut to fit:
+lines before it hold, for each failed job, the start of each failing test's failure, or the end of the job's log when it
+names none, then each failed job with its failing tests. All of it is cut to fit, so a test can be named without its
+failure:
 
 ```
 {{inputs.gate}}

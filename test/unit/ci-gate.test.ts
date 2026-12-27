@@ -241,6 +241,28 @@ test("a failed run's output holds the last lines of each failed job's log, witho
   );
 });
 
+test("a failed run's output holds why each failing test failed, before a long stack and values", async () => {
+  const failure = (name: string, error: string) => [
+    'test at test\\unit\\add.test.ts:3:1',
+    name,
+    `  AssertionError: ${error}`,
+    ...Array.from({ length: 200 }, (_, index) => `      at frame ${index} (file:///add.test.ts)`),
+    '',
+  ];
+  const world = failedRun(
+    fakeCi.jobLog('suite (windows-2025)', [
+      ...PASSED_TESTS,
+      '✖ failing tests:',
+      '',
+      ...failure('✖ add joins strings (3ms)', 'got 12, wanted 3'),
+      ...failure('✖ add rejects NaN (2ms)', 'nothing was thrown'),
+    ]),
+  );
+  const printed = (await ciGate.main([], world.deps)).lines.join('\n');
+  assert.ok(printed.includes('got 12, wanted 3'), `the first failure's reason in:\n${printed}`);
+  assert.ok(printed.includes('nothing was thrown'), `the second failure's reason in:\n${printed}`);
+});
+
 // Two jobs whose logs, and whose failing tests' names, are each longer than a Brief quotes.
 const MANY = Array.from({ length: 200 }, (_, index) => `✖ a failing case with a long name, number ${index} (0.5ms)`);
 for (const { kind, failing } of [
