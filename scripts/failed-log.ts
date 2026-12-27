@@ -1,4 +1,5 @@
 // A failed CI run's log cut to what a fix needs (#782), for the CI gate (scripts/ci-gate.ts).
+import { stripVTControlCharacters } from 'node:util';
 import * as publicText from '../lib/public-text.ts';
 
 // With the gate's own lines, under the 6,000 characters a Brief quotes of an output.
@@ -16,18 +17,22 @@ function reasons(lines: string[], limit: number) {
   return shown.map((failure) => publicText.firstCharacters(failure.trimEnd(), share)).join('\n');
 }
 
-// Each job gets an equal share: why each failing test failed, or the end of the log of a job with none, then each job
-// with as many of its failing tests as fit, last since every reader keeps an output's end.
-export function failedJobs(log: string, _directories: string[]) {
-  const jobs = Map.groupBy(log.split('\n').filter(Boolean), (line) => line.split('\t')[0]!);
+// Each job gets an equal share: why each failing test failed, or the end of the log of a job with none or too many to
+// fit one, then each job with as many of its failing tests as fit, last since every reader keeps an output's end.
+// Local directories are hidden before any cut, since redaction no longer recognises a path cut short (#829).
+export function failedJobs(log: string, directories: string[]) {
+  const shown = publicText.publicText(stripVTControlCharacters(log), directories);
+  const jobs = Map.groupBy(shown.split(/\r?\n/).filter(Boolean), (line) => line.split('\t')[0]!);
   const share = Math.floor(LOG_LIMIT / jobs.size);
   const parts = [...jobs].map(([job, logged]) => {
     // Each line comes after its job, its step and its time, which a byte order mark precedes on a job's first line.
     const lines = logged.map((line) => line.replace(/^[^\t]*\t[^\t]*\t\ufeff?(\d[\d:.T-]*Z )?/, '').slice(0, 300));
     const tests = new Set(lines.filter((line) => line.startsWith('✖ ') && line !== '✖ failing tests:'));
     const names = publicText.firstCharacters([`failed job: ${job}`, ...tests].join('\n'), share);
-    const why = reasons(lines, share - names.length);
-    const end = publicText.lastLines(lines.join('\n'), share - names.length, () => '');
+    // The longer heading and the two newlines that join the parts.
+    const left = Math.max(0, share - names.length - `end of the log of ${job}:\n`.length - 2);
+    const why = reasons(lines, left);
+    const end = publicText.lastLines(lines.join('\n'), left, () => '');
     return { why: why ? `failures of ${job}:\n${why}` : `end of the log of ${job}:\n${end}`, names };
   });
   return [...parts.map(({ why }) => why), ...parts.map(({ names }) => names)];

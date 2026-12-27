@@ -262,7 +262,8 @@ async function runPassed(gate: Gate, runId: number) {
   });
   if (conclusion === 'success') return;
   try {
-    gate.lines.push(...failedLog.failedJobs(await call(gate, ['run', 'view', String(runId), '--log-failed']), []));
+    const log = await call(gate, ['run', 'view', String(runId), '--log-failed']);
+    gate.lines.push(...failedLog.failedJobs(log, gate.directories));
   } catch (err) {
     gate.lines.push(`the failed jobs' log could not be read: ${firstLine(err)}`);
   }
@@ -362,12 +363,17 @@ if (import.meta.main) {
   const cwd = process.cwd();
   let checkedOut;
   try {
-    checkedOut = { branch: await git.currentBranch(cwd), head: await git.headSha(cwd) };
+    const { mainRoot, gitCommonDir } = await git.repoInfo(cwd);
+    checkedOut = {
+      branch: await git.currentBranch(cwd),
+      head: await git.headSha(cwd),
+      directories: [mainRoot, gitCommonDir],
+    };
   } catch (err) {
     report(failedIn([], 'condition 1, mergeable', err));
     process.exit();
   }
-  const { branch, head } = checkedOut;
+  const { branch, head, directories } = checkedOut;
   if (branch === null) {
     console.log('failed: condition 1, mergeable: HEAD is detached, so no branch has a PR');
     process.exit(1);
@@ -377,7 +383,7 @@ if (import.meta.main) {
     clock: clockModule.WALL_CLOCK,
     branch,
     head,
-    directories: [],
+    directories,
   };
   report(await main(process.argv.slice(2), deps));
 }
