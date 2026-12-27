@@ -4,6 +4,7 @@ import type * as record from './record.ts';
 import * as referencePaths from './reference-paths.ts';
 import type * as inputs from './validate/inputs.ts';
 import type * as visit from './visit.ts';
+import * as visitScope from './visit-scope.ts';
 
 // The Flow's Vertices, by id, as far as resolving reads them: what each Vertex's inputs read from.
 export type Vertices = ReadonlyMap<string, Pick<model.ResolvedVertexJson, 'inputs'>>;
@@ -28,9 +29,6 @@ function latestValue(outputs: visit.ActionOutput[], sources: Source[]) {
   return undefined;
 }
 
-// An output holding only its cleanup report is what a Visit whose Harness failed saves, without reporting (#747, D2 A).
-const reported = (output: visit.ActionOutput) => Object.keys(output.value).some((field) => field !== 'cleanup');
-
 // Whether what the value answered was made again since it: a reported output after it from the reading Vertex, or from
 // a Vertex the value's own Vertex reads (a Decision answers the reviewer's and QA's outputs). The later Actions of the
 // Visit that made the value are not one.
@@ -42,13 +40,15 @@ function remade(found: NonNullable<ReturnType<typeof latestValue>>, vertexId: st
   const watched = new Set([vertexId, ...reads]);
   return found.later.some(
     (later) =>
-      watched.has(later.vertex) && reported(later) && !(later.vertex === output.vertex && later.visit === output.visit),
+      watched.has(later.vertex) &&
+      visitScope.reported(later.value) &&
+      !(later.vertex === output.vertex && later.visit === output.visit),
   );
 }
 
 // Whether an Action `until` names has reported an output since the value (#799).
 const ended = (later: visit.ActionOutput[], until: inputs.ResolvedInput['until'] = []) =>
-  later.some((output) => until.includes(`${output.vertex}.${output.action}`) && reported(output));
+  later.some((output) => until.includes(`${output.vertex}.${output.action}`) && visitScope.reported(output.value));
 
 // Each input at Visit entry: the value from the latest Visit that produced any of its sources, with that Vertex, Visit
 // and Action. An optional input none produced is absent (T10); a required one stops the Execution, which admission

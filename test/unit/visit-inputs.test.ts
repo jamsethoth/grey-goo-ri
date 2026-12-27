@@ -4,6 +4,7 @@ import * as record from '../../lib/record.ts';
 import type * as inputs from '../../lib/validate/inputs.ts';
 import type * as visit from '../../lib/visit.ts';
 import * as visitInputs from '../../lib/visit-inputs.ts';
+import * as visitScope from '../../lib/visit-scope.ts';
 
 // A reviewer that reads the owner's latest Decision once, as the clarify and reviewer Vertices do (#747, Q1 A).
 const REPLY: Record<string, inputs.ResolvedInput> = {
@@ -280,4 +281,49 @@ test('an input with both once and until is absent once either ends it', () => {
 
   assert.deepEqual(visitInputs.resolveInputs(entering(readOnce, 'owner-fix', 2), 'owner-fix', both).items, ABSENT);
   assert.deepEqual(visitInputs.resolveInputs(entering(carriedOut, 'owner-fix', 1), 'owner-fix', both).items, ABSENT);
+});
+
+// make's Visit 1 as gg records it: the outputs of each of `passes` in turn, an Action named again replacing its own.
+function recorded(passes: [action: string, value: visit.ActionOutputValue][]) {
+  const executionRecord = entering([], 'read', 1);
+  for (const [action, value] of passes)
+    visitScope.recordOutput(executionRecord, { vertex: 'make', visit: 1, action, recovery: 0 }, value);
+  return executionRecord;
+}
+const FIRST_ANSWER_FAILS: [string, visit.ActionOutputValue][] = [
+  ['make', { response: { text: 'old' } }],
+  ['test', { output: 'not ok 1' }],
+];
+
+test("until ends a recovery pass's answer when its Check reports again, not by the failure before the pass", () => {
+  const untilChecked: Record<string, inputs.ResolvedInput> = {
+    answer: { from: ['make.make.response.text'], optional: true, once: false, until: ['make.test'] },
+  };
+  const answerAfter = (...passes: [string, visit.ActionOutputValue][]) =>
+    visitInputs.resolveInputs(recorded([...FIRST_ANSWER_FAILS, ...passes]), 'read', untilChecked).answer;
+
+  // An Integrity Violation stopped the recovery pass, so the Check did not run again.
+  assert.deepEqual(answerAfter(['make', { response: { text: 'new' } }]), {
+    value: 'new',
+    vertex: 'make',
+    visit: 1,
+    action: 'make',
+    absent: false,
+  });
+  assert.deepEqual(
+    answerAfter(['make', { response: { text: 'new' } }], ['test', { evidence: { command: 'test', output: 'ok 1' } }]),
+    ABSENT,
+  );
+  // A recovery pass whose call failed saves only its cleanup report, so the answer is the one the Check failed.
+  assert.deepEqual(answerAfter(['make', { cleanup: { confirmed: true, survivors: [] } }]), ABSENT);
+});
+
+test("an input from two Actions of one Vertex reads a recovery pass's answer over the failed Check before it", () => {
+  const latest: Record<string, inputs.ResolvedInput> = {
+    latest: { from: ['make.make.response.text', 'make.test.output'], optional: true, once: false },
+  };
+
+  const executionRecord = recorded([...FIRST_ANSWER_FAILS, ['make', { response: { text: 'new' } }]]);
+
+  assert.equal(visitInputs.resolveInputs(executionRecord, 'read', latest).latest?.value, 'new');
 });

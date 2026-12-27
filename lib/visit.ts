@@ -222,7 +222,8 @@ export interface ActionOutputValue {
   output?: string;
 }
 
-// An Action's outputs in Visit order, by Vertex, Visit and Action, which later Vertices' inputs read (W2).
+// An Action's outputs by Vertex, Visit and Action, in the order each last reported (visitScope.recordOutput), which
+// later Vertices' inputs read (W2).
 export interface ActionOutput {
   vertex: string;
   visit: number;

@@ -307,6 +307,35 @@ test('a finish that throws takes its outputs back, so no later save publishes th
   assert.equal(support.actionEvents(executionRecord).length, 0);
 });
 
+test("an Action's later pass moves its outputs after the others, unless its finish throws", async (t) => {
+  const { context, executionRecord } = await support.executionContext(t);
+  const checked = { vertex: 'green', visit: 1, action: 'test', value: { output: 'not ok 1' } };
+  const before = [{ vertex: 'green', visit: 1, action: 'push', value: { files: ['lib/old.mjs'] } }, checked];
+  executionRecord.outputs = structuredClone(before);
+  const laterPass = (finish: () => attempt.Done<visit.TableResolution>) =>
+    attempt.run(context, {
+      actionIdentity: IDENTITY,
+      busy: false,
+      work: async () => null,
+      outputs: () => ({ outputs: { files: ['lib/new.mjs'] } }),
+      finish,
+    });
+
+  await assert.rejects(
+    laterPass(() => {
+      throw new Error('the result could not be decided');
+    }),
+    /could not be decided/,
+  );
+  assert.deepEqual(executionRecord.outputs, before, 'taken back to its own place');
+
+  await laterPass(() => ({ resolution: tableResolution('advance') }));
+  assert.deepEqual(executionRecord.outputs, [
+    checked,
+    { vertex: 'green', visit: 1, action: 'push', value: { files: ['lib/new.mjs'] } },
+  ]);
+});
+
 test('the work runs inside the busy bracket only when the kind declares it', async (t) => {
   for (const busy of [true, false]) {
     await t.test(`busy: ${busy}`, async (t) => {
