@@ -156,12 +156,13 @@ export const RESCUE = object({
 });
 // What each Check kind produces: a command or tests-fail Check runs a command, so it declares evidence and its cleanup
 // (L11); a response or repeat Check runs no command, so it has neither.
+// shortcut: `output` is #782's Red stub, typed wrong and produced by nothing, until Green.
 const CHECK_OUTPUTS: Record<CheckKind, Record<string, referencePaths.SchemaNode>> = {
-  command: { evidence: EVIDENCE, cleanup: CLEANUP },
-  'tests-fail': { evidence: RED_EVIDENCE, cleanup: CLEANUP },
-  response: {},
+  command: { evidence: EVIDENCE, output: INTEGER, cleanup: CLEANUP },
+  'tests-fail': { evidence: RED_EVIDENCE, output: INTEGER, cleanup: CLEANUP },
+  response: { output: INTEGER },
   repeat: { findingsHash: STRING },
-  'items-kept': {},
+  'items-kept': { output: INTEGER },
 };
 
 // What each Action kind produces; an agent's response is typed by its schema.

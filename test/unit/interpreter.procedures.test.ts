@@ -543,6 +543,38 @@ test('a stop token that names no comment posts the Terminal Reason comment', asy
   assert.ok(!terminal!.body.includes('SENTINEL diagnosis'), terminal!.body);
 });
 
+// Nothing is rescued at a Vertex with no Agent, so the Check's own output is all the next Vertex can read (#782).
+test("a failed Check's output reaches the Brief its failure routes to, with no Agent's work to rescue", async (t) => {
+  const fixture = await golden.fixture(t, { responses: { [askOf('repair')]: probed('The module is missing.') } });
+  golden.configure(fixture, (configured) => {
+    probeFiles(configured);
+    configured.files['repair.md'] = golden.sourceFile('The gate said:\n{{inputs.gate}}\n');
+    configured.procedures.gate = { actions: [{ id: 'ci', do: 'check', kind: 'command', command: 'test' }] };
+    configured.procedures.repair = {
+      actions: [{ id: 'ask', do: 'agent', brief: 'repair.md', schema: 'probe.schema.json' }],
+      claimTokens: { ok: { requires: [] }, blocked: { stop: true } },
+    };
+    configured.flows.golden!.ticket = {
+      entry: 'gate',
+      routes: { '*': { end: 'needs-human' } },
+      vertices: {
+        gate: { procedure: 'gate', route: { failed: 'repair' } },
+        repair: {
+          use: 'implementer',
+          procedure: 'repair',
+          access: 'read-only',
+          inputs: { gate: { from: 'gate.ci.output', optional: true } },
+        },
+      },
+    };
+  });
+  const result = await interpreter.runExecution(fixture.options);
+
+  assert.equal(result.fault, undefined, JSON.stringify(result));
+  const brief = fixture.harness.calls[0]!.brief!;
+  assert.ok(brief.includes(`The gate said:\n${golden.RED_OUTPUT}\n`), brief);
+});
+
 test('a Procedure with no agent Action posts its comment', async (t) => {
   const fixture = await golden.fixture(t);
   golden.configure(fixture, (configured) => {

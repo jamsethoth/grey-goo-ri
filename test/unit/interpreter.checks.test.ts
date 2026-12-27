@@ -82,7 +82,7 @@ test('a final test failure is the Outcome failed naming the Check', async (t) =>
   assert.deepEqual(check.rule, { table: 'failed', row: null });
   assert.equal(check.check, 'test');
   const [signal] = signalsOf(check!).checks;
-  // A failing Check's output reaches its signal and the Terminal comment, never its evidence (N9).
+  // A failing Check's output reaches its signal, the Terminal comment and its output, never its evidence (N9, #782).
   assert.deepEqual(signal, {
     id: 'test',
     kind: 'command',
@@ -93,8 +93,8 @@ test('a final test failure is the Outcome failed naming the Check', async (t) =>
   assert.match(signal!.tree!, /^[0-9a-f]{40}$/);
   assert.deepEqual(
     fixture.executionRecord.outputs.filter((output) => output.vertex === 'green' && output.action === 'test')[0]!.value,
-    { cleanup: addSuite.CONFIRMED },
-    'no evidence, only what its command left',
+    { output: GREEN_FAIL_OUTPUT, cleanup: addSuite.CONFIRMED },
+    'no evidence, only what its command printed and left',
   );
   const reason = fixture.executionRecord.terminalReason!;
   assert.deepEqual(reason.decidedBy, { vertex: 'green', visit: 1, action: 'test', recovery: 1 });
@@ -376,7 +376,7 @@ test('a failed Check produces no evidence output', async (t) => {
 
   assert.deepEqual(
     fixture.executionRecord.outputs.filter((output) => output.vertex === 'green' && output.action === 'test')[0]!.value,
-    { cleanup: addSuite.CONFIRMED },
+    { output: GREEN_FAIL_OUTPUT, cleanup: addSuite.CONFIRMED },
     'a failing test no token requires has no evidence',
   );
   assert.ok(
