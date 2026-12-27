@@ -575,6 +575,47 @@ test("a failed Check's output reaches the Brief its failure routes to, with no A
   assert.ok(brief.includes(`The gate said:\n${golden.RED_OUTPUT}\n`), brief);
 });
 
+// The repair answers the gate's failure, so once the gate fails again its answer is out of date (#747, #782).
+test('a Visit whose only Action is a failed Check ends an answer to its last failure, read once', async (t) => {
+  const responses = { [askOf('repair')]: probed('SENTINEL repair'), [askOf('report')]: probed('Reported.') };
+  const fixture = await golden.fixture(t, { responses });
+  golden.configure(fixture, (configured) => {
+    probeFiles(configured);
+    configured.files['report.md'] = golden.sourceFile('Repaired: {{inputs.repair}}.\n');
+    configured.procedures.gate = { actions: [{ id: 'ci', do: 'check', kind: 'command', command: 'test' }] };
+    for (const [name, brief] of Object.entries({ repair: 'plain.md', report: 'report.md' }))
+      configured.procedures[name] = {
+        actions: [{ id: 'ask', do: 'agent', brief, schema: 'probe.schema.json' }],
+        claimTokens: { ok: { requires: [] }, blocked: { stop: true } },
+      };
+    const agent = { use: 'implementer', access: 'read-only' };
+    configured.flows.golden!.ticket = {
+      entry: 'gate',
+      routes: { '*': { end: 'needs-human' } },
+      vertices: {
+        gate: { procedure: 'gate', route: { failed: { to: 'repair', max: 1, exhausted: 'report' } } },
+        repair: {
+          ...agent,
+          procedure: 'repair',
+          inputs: { gate: { from: 'gate.ci.output', optional: true } },
+          route: { ok: 'gate' },
+        },
+        report: {
+          ...agent,
+          procedure: 'report',
+          inputs: { repair: { from: 'repair.ask.response.summary', once: true } },
+        },
+      },
+    };
+  });
+  const result = await interpreter.runExecution(fixture.options);
+
+  assert.equal(result.fault, undefined, JSON.stringify(result));
+  assert.equal(fixture.harness.calls.length, 2, 'the repair, then the report');
+  const brief = fixture.harness.calls[1]!.brief!;
+  assert.ok(brief.includes('Repaired: .'), brief);
+});
+
 test('a Procedure with no agent Action posts its comment', async (t) => {
   const fixture = await golden.fixture(t);
   golden.configure(fixture, (configured) => {

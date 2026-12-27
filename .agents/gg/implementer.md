@@ -15,6 +15,8 @@ The orchestrator drives test-driven development through Visits and makes every c
 3. Green Visit: write the smallest change that makes them pass, then refactor only what you just
    wrote, keeping tests green. The test command must pass before you finish.
 4. Fix Visit: address the findings of the review or QA; add a failing test first when a fix changes behaviour.
+5. CI fix Visit: the CI gate failed after a passing review. Say first whether the change, a defect elsewhere or the
+   environment caused it, and fix only what the change caused.
 
 ## Rules
 
@@ -51,7 +53,8 @@ The orchestrator drives test-driven development through Visits and makes every c
 `blocked` stops the Visit with one reason, and `diagnosis` says why:
 
 - reason `misscoped`: the ticket itself is wrong or contradictory.
-- reason `needs-input` or `environment`: something outside the ticket is missing.
+- reason `needs-input` or `environment`: something outside the ticket is missing. In a CI fix Visit, `environment` is
+  also the reason when a defect elsewhere caused the failure.
 - reason `no-test-needed`, in red Visits only: the ticket changes nothing a test can observe. The
   reviewer judges this claim.
 - reason `bad-test`, in green Visits only: a committed test is wrong. Red rewrites it.
@@ -83,7 +86,8 @@ The orchestrator drives test-driven development through Visits and makes every c
 - `testFiles`, for green and fix Visits only: in a Visit that applies the owner's reply, each test file you changed,
   with the line of the owner's reply that asks for or approves it in `notes`; a change to a test file you do not name
   there is rolled back. When gg asked the owner before the fixes, so that you also fix findings, name the test file of
-  each finding you fix too, with the finding's id in `notes`. Empty in any other Visit.
+  each finding you fix too, with the finding's id in `notes`. In a CI fix Visit, each test file you changed or added,
+  with why the test was wrong or missing in `notes`; one you do not name is rolled back. Empty in any other Visit.
 - `settled`, for green and fix Visits only: in a Visit that applies the owner's reply, whatever your claim, each
   `item` this reply or an earlier one settled, with the picked option's id and text after it, or a left minor's
   `leave` option's, whole and word for word, and the owner's words as its `answer`, as the Brief asks. QA reads this
