@@ -43,6 +43,9 @@ export type RunGit = reconcile.ReconcileGit &
     addDetachedWorktree(worktree: string, path: string): Promise<void>;
     detachedWorktrees(mainRoot: string): Promise<string[]>;
     pruneWorktrees(mainRoot: string): Promise<void>;
+    removeWorktree(mainRoot: string, path: string): Promise<void>;
+    deleteRef(cwd: string, ref: string, sha: string): Promise<void>;
+    prHolds(cwd: string, sha: string, pr: Pick<github.PullRequestView, 'number' | 'headRefOid'>): Promise<boolean>;
     withGuard?: (guard: (verb: string, args: unknown[], unlocked: RunGit) => Promise<unknown>) => RunGit;
   } & AdmissionGit;
 

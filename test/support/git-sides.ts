@@ -18,6 +18,7 @@ export interface Repo {
   detach: (directory: string) => unknown;
   unstage: (directory: string) => unknown;
   breakOrigin: (directory: string) => string;
+  updatePr: (mainRoot: string, number: number, parent: string) => string;
 }
 
 // A copy of the template's bare origin and its clone, with one commit on main, and the steps a case takes outside gg,
@@ -46,6 +47,14 @@ export function realRepo(t: TestContext): Repo {
       gitShell.sh(directory, 'remote', 'set-url', 'origin', join(root, 'gone.git'));
       return 'gone.git';
     },
+    // GitHub's "Update branch": a commit on `parent`, which origin has, that no clone has until it fetches the PR.
+    updatePr: (_mainRoot: string, number: number, parent: string) => {
+      const origin = join(root, 'origin.git');
+      const author = ['-c', 'user.name=github', '-c', 'user.email=github@example.com'];
+      const sha = gitShell.sh(origin, ...author, 'commit-tree', `${parent}^{tree}`, '-p', parent, '-m', 'update');
+      gitShell.sh(origin, 'update-ref', `refs/pull/${number}/head`, sha);
+      return sha;
+    },
   };
 }
 
@@ -65,6 +74,7 @@ async function fakeRepo(t: TestContext): Promise<Repo> {
     detach: fake.detach,
     unstage: fake.unstage,
     breakOrigin: fake.breakOrigin,
+    updatePr: fake.updatePr,
   };
 }
 

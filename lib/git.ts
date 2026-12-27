@@ -5,6 +5,7 @@ import * as exec from './exec.ts';
 import * as gitDefaultBranch from './git-default-branch.ts';
 import * as gitDetachedWorktrees from './git-detached-worktrees.ts';
 import * as gitPathspecs from './git-pathspecs.ts';
+import * as gitRemoval from './git-removal.ts';
 import * as gitRescue from './git-rescue.ts';
 import * as gitStatus from './git-status.ts';
 import * as gitTempIndex from './git-temp-index.ts';
@@ -321,6 +322,7 @@ export function createGit({ sleep = wait }: { sleep?: (ms: number) => Promise<un
     ...refs,
     ...diffVerbs(gitRunner),
     ...gitDetachedWorktrees.detachedWorktreeVerbs(gitRunner, oneAtATime),
+    ...gitRemoval.removalVerbs(),
     ...gitStatus.statusVerbs(gitRunner),
     fingerprint: (worktree: string) => gitTempIndex.fingerprint(gitRunner, worktree),
     defaultBranch: (cwd: string) => gitDefaultBranch.defaultBranch(gitRunner, cwd),
@@ -371,4 +373,7 @@ export const {
   addDetachedWorktree,
   detachedWorktrees,
   pruneWorktrees,
+  removeWorktree,
+  deleteRef,
+  prHolds,
 } = createGit();

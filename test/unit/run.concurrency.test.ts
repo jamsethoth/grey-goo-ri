@@ -412,6 +412,9 @@ const LOCKED_VERBS = [
   'commitsAhead',
   'addDetachedWorktree',
   'pruneWorktrees',
+  'removeWorktree',
+  'deleteRef',
+  'prHolds',
 ] as const;
 // The verbs that change no ref and write no object, and fingerprint, whose snapshot takes the repo lock itself.
 const UNLOCKED_VERBS = [

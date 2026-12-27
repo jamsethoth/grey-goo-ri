@@ -115,6 +115,7 @@
 | `lib/git-temp-index.ts` | what `lib/git.ts` reads through a copy of the index: a worktree's fingerprint and a rescue's tree |
 | `lib/git-pathspecs.ts` | the git pathspecs a listing's `within` limits it to, for `lib/git.ts` alone |
 | `lib/git-detached-worktrees.ts` | the detached worktrees a Visit's scratch directory is made as (ADR 0039), for `lib/git.ts` alone: one added at a worktree's HEAD with HEAD's tree as its index, those git lists, and the prune of each entry whose directory is gone |
+| `lib/git-removal.ts` | what closing out a merged Ticket asks of git, for `lib/git.ts` alone: whether its PR's head holds a commit, and the removal of its worktree, its branch and its Rescue Refs |
 | `lib/git-rescue.ts` | what a rescue makes, for `lib/git.ts` alone: its tree, its commit on no branch, and the ref that keeps it (ADR 0011) |
 | `lib/git-status.ts` | what a worktree holds that its HEAD does not, for `lib/git.ts` alone: git status's untracked and changed paths, a move as both, read with no lock and nothing written |
 | `lib/path-entry.ts` | the one PATH-entry lookup, which `argvOf` and the Harness doctors' shell check share: a candidate's own entry, a link not followed, or none when it is missing or cannot be read, so the search goes on to the next |
