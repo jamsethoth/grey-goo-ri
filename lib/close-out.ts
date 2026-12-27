@@ -1,7 +1,6 @@
 // What gg work done checks and removes of a ready-for-qa Ticket whose PR a person merged, for lib/work.ts alone (#825):
 // its worktree, its branch and its Rescue Refs, once closing out loses no uncommitted change and no commit of the
 // branch's that the PR lacks.
-import { existsSync } from 'node:fs';
 import * as rescueEffect from './effects/rescue.ts';
 import type * as github from './github.ts';
 import * as lockedGit from './locked-git.ts';
@@ -39,20 +38,8 @@ function mergedPr(ticket: number, pr: github.PullRequest | undefined): number {
 // tip, or null when a person deleted it. No refusal says to commit: the PR would lack that commit too.
 async function checkedTip({ git, gh, mainRoot }: CloseOut, { ticket, worktree, branch }: Ticket, number: number) {
   const refused = (why: string) => new Error(`${why}, then ${again(ticket)}; this one changed nothing`);
-  const listed = await git.listWorktrees(mainRoot);
-  const isOurs = ({ path }: { path: string }) => paths.pathKey(path) === paths.pathKey(worktree);
-  if (existsSync(worktree)) {
-    if (!listed.some((entry) => isOurs(entry) && entry.branch === branch))
-      throw refused(
-        `${worktree} is not Ticket ${ticket}'s worktree on ${branch}; save any work in it on another branch and ` +
-          `check ${branch} out there, or move the folder away if it is your own`,
-      );
-    const { untracked, changed } = await git.statusPaths(worktree);
-    if (untracked.length + changed.length > 0)
-      throw refused(`${worktree} has uncommitted changes; discard them, or save them on another branch`);
-  }
-  const elsewhere = listed.find((entry) => entry.branch === branch && !isOurs(entry));
-  if (elsewhere) throw refused(`${branch} is checked out in ${elsewhere.path}; check another branch out there`);
+  const loss = await git.removalLoss(mainRoot, worktree, branch);
+  if (loss) throw refused(loss);
   const tip = await git.refTarget(mainRoot, git.branchRef(branch));
   if (tip !== null && !(await git.prHolds(mainRoot, tip, await gh.viewPr(number, mainRoot))))
     throw refused(
@@ -75,7 +62,7 @@ const rescueRefs = ({ writeAheadLog }: Ticket) => [
 async function remove({ git, mainRoot, log }: CloseOut, executionRecord: Ticket, tip: string | null) {
   const { ticket, worktree, branch } = executionRecord;
   try {
-    await git.removeWorktree(mainRoot, worktree);
+    await git.removeWorktree(mainRoot, worktree, branch);
     if (tip !== null) await git.deleteRef(mainRoot, git.branchRef(branch), tip);
     for (const ref of rescueRefs(executionRecord)) {
       const commit = await git.refTarget(mainRoot, ref);

@@ -2,7 +2,8 @@
 // record names, and what of the Ticket is left on the machine and on GitHub.
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import * as rescueEffect from '../../lib/effects/rescue.ts';
 import * as locks from '../../lib/locks.ts';
 import * as record from '../../lib/record.ts';
@@ -107,12 +108,26 @@ export async function onMachine({ mainRoot, worktree, deps: { git } }: Source, r
 }
 export const NOTHING_LEFT = { files: null, checkedOut: ['main'], branch: null, rescued: [null, null] };
 
-// All of the Ticket a refusal must leave as it was: the machine's, its saved record, and GitHub's labels, comments and
-// closed issues.
+// Each file of a folder with its content, or null when there is no folder.
+const contents = (folder: string) =>
+  existsSync(folder)
+    ? readdirSync(folder, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => join(entry.parentPath, entry.name))
+        .sort()
+        .map((path) => [path, readFileSync(path, 'utf8')])
+    : null;
+
+// All of the Ticket a refusal must leave as it was, by content and not only by name: the machine's, with its worktree's
+// HEAD and index, its saved record, and GitHub's labels, comments and closed issues.
 export const everything = async (source: Source, rescues: Record<string, string>) => ({
   ...(await onMachine(source, rescues)),
+  contents: contents(source.worktree),
+  // A person's own folder in the worktree's place has no HEAD to read.
+  snapshot: existsSync(join(source.worktree, '.git')) ? await source.deps.git.fingerprint(source.worktree) : null,
+  listed: await source.deps.git.listWorktrees(source.mainRoot),
   record: caseDatabase.savedJson(source.commonDir, 'ticket', golden.TICKET),
   labels: [...source.gh.labels].sort(),
-  comments: source.gh.comments.length,
+  comments: structuredClone(source.gh.comments),
   closed: [...source.gh.closed],
 });

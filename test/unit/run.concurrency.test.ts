@@ -412,6 +412,7 @@ const LOCKED_VERBS = [
   'commitsAhead',
   'addDetachedWorktree',
   'pruneWorktrees',
+  'removalLoss',
   'removeWorktree',
   'deleteRef',
   'prHolds',

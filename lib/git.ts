@@ -377,6 +377,7 @@ export const {
   addDetachedWorktree,
   detachedWorktrees,
   pruneWorktrees,
+  removalLoss,
   removeWorktree,
   deleteRef,
   prHolds,

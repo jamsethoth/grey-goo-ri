@@ -1,23 +1,53 @@
-// The fake git's removals and its check of what a PR holds: lib/git.ts's removeWorktree, deleteRef and prHolds over the
-// fake's store (test/support/fake-git.ts), and the step a person takes on GitHub that prHolds answers for.
-import { rmSync } from 'node:fs';
+// The fake git's removals and its check of what a PR holds: lib/git.ts's removalLoss, removeWorktree, deleteRef and
+// prHolds over the fake's store (test/support/fake-git.ts), and the step a person takes on GitHub that prHolds answers
+// for. It has no index flags and never moves a folder aside.
+import { existsSync, rmSync } from 'node:fs';
 import type * as github from '../../lib/github.ts';
 import * as paths from '../../lib/paths.ts';
+import * as fakeGitStatus from './fake-git-status.ts';
 import * as fakeGitStore from './fake-git-store.ts';
 
 const HEADS = 'refs/heads/';
 
-export function removalVerbs({ store, placeAt, ancestors }: fakeGitStore.Parts) {
+export function removalVerbs(parts: fakeGitStore.Parts) {
+  const { store, placeAt, ancestors } = parts;
+  async function lossIn(mainRoot: string, path: string, branch: string): Promise<string | null> {
+    if (!existsSync(path)) return null;
+    const found = (() => {
+      try {
+        return placeAt(path);
+      } catch {
+        return null; // not a worktree
+      }
+    })();
+    if (found?.repo !== placeAt(mainRoot).repo || found.worktree.branch !== branch)
+      return `${path} is not a worktree on ${branch}`;
+    const { untracked, changed } = await fakeGitStatus.statusVerbs(parts).statusPaths(path);
+    return untracked.length + changed.length > 0
+      ? `${path} has uncommitted changes; discard them, or save them on another branch`
+      : null;
+  }
   return {
-    async removeWorktree(mainRoot: string, path: string): Promise<void> {
+    async removalLoss(mainRoot: string, path: string, branch: string): Promise<string | null> {
+      const elsewhere = placeAt(mainRoot).repo.worktrees.find(
+        (worktree) => worktree.branch === branch && paths.pathKey(worktree.path) !== paths.pathKey(path),
+      );
+      const listed = elsewhere && paths.canonical(elsewhere.path).replaceAll('\\', '/');
+      return (await lossIn(mainRoot, path, branch)) ?? (listed ? `${branch} is checked out in ${listed}` : null);
+    },
+    async removeWorktree(mainRoot: string, path: string, branch: string): Promise<void> {
+      const loss = await lossIn(mainRoot, path, branch);
+      if (loss) throw fakeGitStore.fail(loss);
       const { repo } = placeAt(mainRoot);
       rmSync(path, { recursive: true, force: true });
       repo.worktrees = repo.worktrees.filter((worktree) => paths.pathKey(worktree.path) !== paths.pathKey(path));
     },
     async deleteRef(cwd: string, ref: string, sha: string): Promise<void> {
-      const { refs, branches } = placeAt(cwd).repo;
+      const { refs, branches, worktrees } = placeAt(cwd).repo;
       const [held, name] = ref.startsWith(HEADS) ? [branches, ref.slice(HEADS.length)] : [refs, ref];
       if (held.get(name) !== sha) throw fakeGitStore.fail(`error: cannot lock ref '${ref}': expected ${sha}`);
+      if (held === branches && worktrees.some((worktree) => worktree.branch === name))
+        throw fakeGitStore.fail(`error: cannot delete branch '${name}' used by a worktree`);
       held.delete(name);
     },
     async prHolds(

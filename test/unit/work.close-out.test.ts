@@ -93,7 +93,7 @@ const uncommitted = ({ worktree }: Merged) => [
   AGAIN,
 ];
 const unmerged = () => [`${BRANCH} has commits its merged PR #7 lacks`, 'save them on another branch', AGAIN];
-const notItsWorktree = ({ worktree }: Merged) => [`${worktree} is not Ticket 15's worktree on ${BRANCH}`, AGAIN];
+const notItsWorktree = ({ worktree }: Merged) => [`${worktree} is not a worktree on ${BRANCH}`, AGAIN];
 
 // What a person may have left that closing out would lose or break (Q3 A), and what the refusal says of it.
 const LEFTOVERS: { left: string; leave: (source: Merged) => unknown; says: (source: Merged) => string[] }[] = [
@@ -175,6 +175,35 @@ for (const { left, leave, says } of LEFTOVERS)
     assert.deepEqual(await mergedTicket.everything(source, source.rescues), before);
   });
 
+// The refusals compare this snapshot, so one that damaged what it protects must change it.
+test("everything of a Ticket changes with a file's content, the index, a worktree's path and a comment", async (t) => {
+  const source = await mergedTicket.withRescues(t);
+  const { root, mainRoot, worktree, gh, deps } = source;
+  const mine = join(worktree, 'mine.txt');
+  writeFileSync(mine, 'mine\n');
+  const other = (name: string) =>
+    deps.git.ensureWorktree({ mainRoot, path: join(root, 'wt', name), branch: 'ticket/5-title', base: 'main' });
+  await other('here');
+  const changes: [string, () => unknown][] = [
+    ['a file emptied', () => writeFileSync(mine, '')],
+    ['a file staged', () => deps.git.stageAll(worktree)],
+    [
+      'a worktree at another path',
+      async () => {
+        rmSync(join(root, 'wt', 'here'), { recursive: true, force: true });
+        await deps.git.pruneWorktrees(mainRoot);
+        await other('there');
+      },
+    ],
+    ['a comment rewritten', () => (gh.comments[0]!.body = 'rewritten')],
+  ];
+  for (const [name, change] of changes) {
+    const before = await mergedTicket.everything(source, source.rescues);
+    await change();
+    assert.notDeepEqual(await mergedTicket.everything(source, source.rescues), before, name);
+  }
+});
+
 test('gg work done closes the Ticket out once the person has dealt with what it refused for', async (t) => {
   const source = await mergedTicket.withRescues(t);
   writeFileSync(join(source.worktree, 'mine.txt'), 'mine\n');
@@ -218,6 +247,26 @@ test('gg work done that cannot remove the worktree leaves the Ticket whole and s
   assert.ok(answer.includes(inUse), answer);
   assert.ok(answer.includes(AGAIN), answer);
   assert.deepEqual(await mergedTicket.everything(source, source.rescues), before);
+});
+
+// gg checks the worktree, then may wait for the repo lock, so the removal checks again what it is about to delete.
+test('gg work done keeps a file that appears in the worktree while the removal waits', async (t) => {
+  const source = await mergedTicket.withRescues(t);
+  const { git } = source.deps;
+  const waiting: { everything?: unknown } = {};
+  source.deps.git = {
+    ...git,
+    removeWorktree: async (...args) => {
+      writeFileSync(join(source.worktree, 'mine.txt'), 'mine\n');
+      waiting.everything = await mergedTicket.everything(source, source.rescues);
+      await git.removeWorktree(...args);
+    },
+  };
+  const answer = await answerOf(source);
+  assert.ok(answer.includes(`${source.worktree} has uncommitted changes`), answer);
+  assert.ok(answer.includes(AGAIN), answer);
+  assert.equal(loaded(source).state, 'ready-for-qa');
+  assert.deepEqual(await mergedTicket.everything(source, source.rescues), waiting.everything);
 });
 
 // The Ticket's git with its `failing`th removal failing, as git or the disk would, before it removes anything.
@@ -285,7 +334,8 @@ test("gg work done keeps another Ticket's Rescue Ref", async (t) => {
 });
 
 // gg work done is handed git with no lock around its writes, and another Ticket's gg run may be writing to the same
-// repository. prHolds is a write too: it fetches a PR's head that this machine lacks.
+// repository. prHolds is a write too: it fetches a PR's head that this machine lacks. So is removalLoss, which writes
+// the worktree's files as objects to compare them.
 test('gg work done makes each of its git writes under the repo lock', async (t) => {
   const source = await mergedTicket.withRescues(t);
   const { git } = source.deps;
@@ -297,6 +347,10 @@ test('gg work done makes each of its git writes under the repo lock', async (t) 
   };
   source.deps.git = {
     ...git,
+    removalLoss: async (...args) => {
+      await locking('removalLoss');
+      return git.removalLoss(...args);
+    },
     prHolds: async (...args) => {
       await locking('prHolds');
       return git.prHolds(...args);
@@ -311,5 +365,9 @@ test('gg work done makes each of its git writes under the repo lock', async (t) 
     },
   };
   assert.equal(await answerOf(source), 'closed out');
-  assert.deepEqual([...new Set(writes)].sort(), ['deleteRef locked', 'prHolds locked', 'removeWorktree locked']);
+  const verbs = ['deleteRef', 'prHolds', 'removalLoss', 'removeWorktree'];
+  assert.deepEqual(
+    [...new Set(writes)].sort(),
+    verbs.map((verb) => `${verb} locked`),
+  );
 });

@@ -3,8 +3,8 @@ import * as locksModule from './locks.ts';
 import type * as runContext from './run-context.ts';
 
 // Every orchestrator git write waits for the repo lock, so two gg processes on one repo serialise (request 3.5).
-// writeTree and the rescue's tree and commit write objects, remoteSha, commitsAhead and prHolds fetch, and a scratch
-// directory's detached worktree is added and pruned in the repository's worktree list, so all are writes.
+// writeTree, removalLoss and the rescue's tree and commit write objects, remoteSha, commitsAhead and prHolds fetch, and
+// a scratch directory's detached worktree is added and pruned in the repository's worktree list, so all are writes.
 const GIT_WRITES = [
   'ensureWorktree',
   'stageAll',
@@ -21,6 +21,7 @@ const GIT_WRITES = [
   'commitsAhead',
   'addDetachedWorktree',
   'pruneWorktrees',
+  'removalLoss',
   'removeWorktree',
   'deleteRef',
   'prHolds',
