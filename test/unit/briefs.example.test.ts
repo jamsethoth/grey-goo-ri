@@ -108,6 +108,7 @@ test('both shipped Flows have a fix Brief, and the example a green one, that rea
     [...restatingBriefs, ...shippedFlows.reportPersonas()].map(({ path }) => path),
     [
       '.agents/gg/apply.md',
+      '.agents/gg/ci-fix.md',
       '.agents/gg/fix.md',
       '.agents/gg/owner-apply.md',
       'test/fixtures/example/fix.md',
