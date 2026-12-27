@@ -7,77 +7,13 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import * as gitModule from '../../../lib/git.ts';
 import * as paths from '../../../lib/paths.ts';
-import type * as fakeGitModule from '../../support/fake-git.ts';
+import * as gitSides from '../../support/git-sides.ts';
 import * as templateRepos from '../../support/template-repos.ts';
 import * as gitShell from '../../support/git-shell.ts';
 import * as tempDirectory from '../../support/temp-directory.ts';
 
-// A repository and the steps a case takes outside gg, in one git or the other.
-interface Repo {
-  git: gitModule.Git | fakeGitModule.FakeGit['git'];
-  root: string;
-  mainRoot: string;
-  commit: (directory: string, message: string) => string;
-  amend: (directory: string, message: string) => string;
-  branch: (directory: string, name: string) => unknown;
-  detach: (directory: string) => unknown;
-  unstage: (directory: string) => unknown;
-  breakOrigin: (directory: string) => string;
-}
-
-// A copy of the template's bare origin and its clone, with one commit on main, and the steps a case takes outside gg,
-// in real git.
-function realRepo(t: TestContext): Repo {
-  const root = tempDirectory.tempDirectory(t, 'gg-git-');
-  templateRepos.seedRepos(root);
-  const mainRoot = join(root, 'main');
-  return {
-    git: gitModule,
-    root,
-    mainRoot,
-    commit: (directory: string, message: string) => {
-      gitShell.sh(directory, 'add', '-A');
-      gitShell.sh(directory, 'commit', '-q', '--allow-empty', '-m', message);
-      return gitShell.sh(directory, 'rev-parse', 'HEAD');
-    },
-    amend: (directory: string, message: string) => {
-      gitShell.sh(directory, 'commit', '-q', '--amend', '--allow-empty', '-m', message);
-      return gitShell.sh(directory, 'rev-parse', 'HEAD');
-    },
-    branch: (directory: string, name: string) => gitShell.sh(directory, 'checkout', '-q', '-b', name),
-    detach: (directory: string) => gitShell.sh(directory, 'checkout', '-q', '--detach'),
-    unstage: (directory: string) => gitShell.sh(directory, 'reset', '-q'),
-    breakOrigin: (directory: string) => {
-      gitShell.sh(directory, 'remote', 'set-url', 'origin', join(root, 'gone.git'));
-      return 'gone.git';
-    },
-  };
-}
-
-// The same, in the fake git's model.
-async function fakeRepo(t: TestContext): Promise<Repo> {
-  const { fakeGit } = await import('../../support/fake-git.ts');
-  const root = tempDirectory.tempDirectory(t, 'gg-git-');
-  const fake = fakeGit();
-  const { mainRoot } = fake.init(root);
-  return {
-    git: fake.git,
-    root,
-    mainRoot,
-    commit: fake.commit,
-    amend: fake.amend,
-    branch: fake.branch,
-    detach: fake.detach,
-    unstage: fake.unstage,
-    breakOrigin: fake.breakOrigin,
-  };
-}
-
-const sides: [string, (t: TestContext) => Repo | Promise<Repo>][] = [
-  ['real', realRepo],
-  ['fake', fakeRepo],
-];
-for (const [name, repo] of sides) {
+type Repo = gitSides.Repo;
+for (const [name, repo] of gitSides.sides) {
   const contract = (title: string, run: (repo: Repo) => Promise<void>, options = {}) =>
     test(`${title} (${name} git)`, options, async (t) => run(await repo(t)));
 
@@ -326,6 +262,30 @@ for (const [name, repo] of sides) {
     writeFileSync(join(directory, 'secret.txt'), 'work');
     await git.resetTo(directory, recorded);
     assert.ok(existsSync(join(directory, 'secret.txt')));
+  });
+
+  contract(
+    'restoreTree puts back the files of a recorded tree, leaving HEAD and the index alone',
+    async ({ git, mainRoot: directory, commit }) => {
+      writeFileSync(join(directory, 'changed.txt'), 'before');
+      writeFileSync(join(directory, 'deleted.txt'), 'before');
+      const head = commit(directory, 'two files');
+      const index = await git.treeOf(directory, head);
+      writeFileSync(join(directory, 'changed.txt'), 'after');
+      rmSync(join(directory, 'deleted.txt'));
+      mkdirSync(join(directory, 'newdir'));
+      writeFileSync(join(directory, 'newdir', 'added.txt'), 'after');
+      const { tree } = await git.fingerprint(directory);
+      await git.resetTo(directory, head);
+
+      await git.restoreTree(directory, tree);
+      assert.deepEqual(await git.fingerprint(directory), { head, index, tree });
+      assert.ok(!existsSync(join(directory, 'deleted.txt')));
+    },
+  );
+
+  contract('restoreTree refuses a tree git does not hold', async ({ git, mainRoot: directory }) => {
+    await assert.rejects(git.restoreTree(directory, '1'.repeat(40)), /1{40}/);
   });
 
   contract('remoteSha reports the pushed sha or null', async ({ git, mainRoot: directory, branch, commit }) => {
@@ -696,7 +656,7 @@ for (const [name, repo] of sides) {
 // What the fake does not model: git's own files, locks and merges.
 
 test('a push writes no upstream into .git/config', async (t) => {
-  const { mainRoot: directory, branch, commit } = realRepo(t);
+  const { mainRoot: directory, branch, commit } = gitSides.realRepo(t);
   branch(directory, 'ticket/9-thing');
   commit(directory, 'work');
   await gitModule.push(directory, 'ticket/9-thing');
@@ -713,7 +673,7 @@ test('a push writes no upstream into .git/config', async (t) => {
 // second, so a copy whose mtime is rounded up lands in the next one. The times are set so the case does not wait for
 // the clock, and ctime, which cannot be set, is left out.
 test('fingerprint sees a same-size rewrite made in the second the index was written', async (t) => {
-  const { mainRoot: directory, commit } = realRepo(t);
+  const { mainRoot: directory, commit } = gitSides.realRepo(t);
   gitShell.sh(directory, 'config', 'core.trustctime', 'false');
   const file = join(directory, 'adds.test.mjs');
   const second = Math.floor(Date.now() / 1000) - 10;
@@ -739,7 +699,7 @@ function recordWaits(during = () => {}) {
 }
 
 test('a git write retries while index.lock is held and succeeds when it clears', async (t) => {
-  const { mainRoot: directory } = realRepo(t);
+  const { mainRoot: directory } = gitSides.realRepo(t);
   const lock = join(directory, '.git', 'index.lock');
   writeFileSync(lock, '');
   writeFileSync(join(directory, 'a.txt'), 'a');
@@ -753,7 +713,7 @@ test('a git write retries while index.lock is held and succeeds when it clears',
 });
 
 test('a git write surfaces the error when index.lock never clears', async (t) => {
-  const { mainRoot: directory } = realRepo(t);
+  const { mainRoot: directory } = gitSides.realRepo(t);
   const before = gitShell.sh(directory, 'rev-parse', 'HEAD');
   writeFileSync(join(directory, '.git', 'index.lock'), '');
   writeFileSync(join(directory, 'a.txt'), 'a');
@@ -768,7 +728,7 @@ test(
   'ensureWorktree treats paths differing only in case as different off Windows',
   { skip: process.platform === 'win32' && 'not on Windows' },
   async (t) => {
-    const { root, mainRoot } = realRepo(t);
+    const { root, mainRoot } = gitSides.realRepo(t);
     const other = join(root, 'MAIN');
     gitShell.sh(root, 'clone', '-q', mainRoot, other);
     const path = join(root, 'wt', 'ticket-4');
@@ -781,7 +741,7 @@ test(
 );
 
 test('conflictedPaths names each path of a merge conflict once', async (t) => {
-  const { mainRoot: directory, branch, commit } = realRepo(t);
+  const { mainRoot: directory, branch, commit } = gitSides.realRepo(t);
   writeFileSync(join(directory, 'a.txt'), 'base\n');
   commit(directory, 'base');
   branch(directory, 'other');

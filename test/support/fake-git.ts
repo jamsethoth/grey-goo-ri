@@ -131,6 +131,7 @@ function commitVerbs({ store, placeAt, headOf, move, resolve, treeFiles, ancesto
       place.worktree.index = new Map(target);
       move(place, resolve(place, sha));
     },
+    async restoreTree(_cwd: string, _tree: string) {},
     async push(cwd: string, branch: string, sha = branch) {
       const place = placeAt(cwd);
       const commit = resolve(place, sha);

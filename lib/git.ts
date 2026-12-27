@@ -244,8 +244,10 @@ function commitVerbs(gitRunner: Runner, { headSha, treeOf }: ReturnType<typeof r
     await git(['reset', '-q', '--hard', sha], cwd);
     await git(['clean', '-fdq'], cwd);
   }
+  // A recorded tree's files put in the worktree alone: HEAD, the index and the untracked files stay as they are.
+  const restoreTree = async (_cwd: string, _tree: string): Promise<void> => {};
 
-  return { stageAll, writeTree, commitStaged, commitTree, resetTo };
+  return { stageAll, writeTree, commitStaged, commitTree, resetTo, restoreTree };
 }
 
 // What a rescue makes: its tree, its commit on no branch, and the ref that keeps it (ADR 0011).
@@ -369,6 +371,7 @@ export const {
   commitStaged,
   commitTree,
   resetTo,
+  restoreTree,
   rescueTree,
   rescueCommit,
   createRef,

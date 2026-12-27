@@ -36,6 +36,7 @@ export type RunGit = reconcile.ReconcileGit &
     commitStaged(worktree: string, message: string): Promise<string | null>;
     push(worktree: string, branch: string, sha: string): Promise<unknown>;
     commitsAhead(worktree: string, base: string, sha: string): Promise<number>;
+    restoreTree(worktree: string, tree: string): Promise<unknown>;
     rescueTree(worktree: string, options: { within?: integrity.Within }): Promise<string>;
     rescueCommit(worktree: string, commit: { tree: string; parent: string; message: string }): Promise<string>;
     createRef(worktree: string, ref: string, sha: string): Promise<boolean>;
