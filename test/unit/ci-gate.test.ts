@@ -185,6 +185,93 @@ test('a cancelled run fails condition 3: only success passes', async () => {
   assert.equal(result.lines.at(-1), 'failed: condition 3, run passed: ci run 4242 concluded cancelled');
 });
 
+// A failed run's log (#782 Q1 B): the gate prints what a fix needs of it before its reason, short enough that a Brief,
+// which quotes the last 6,000 characters of an output, holds it whole.
+const failedRun = (failedLog: string, fault?: fakeCi.FakeCiFault) =>
+  fakeCi.fakeCi({ runs: [fakeCi.ciRun({ completedAt: 4, conclusion: 'failure' })], failedLog, fault });
+const REASON = 'failed: condition 3, run passed: ci run 4242 concluded failure';
+// More of a log than the gate prints, as the start of a real job's is.
+const PASSED_TESTS = Array.from({ length: 2000 }, (_, index) => `✔ passing case ${index} (0.5ms)`);
+const suiteLog = (job: string, failing: string[]) =>
+  fakeCi.jobLog(job, [
+    ...PASSED_TESTS,
+    ...failing,
+    '✖ failing tests:',
+    ...failing.flatMap((name) => [
+      'test at test\\unit\\add.test.ts:3:1',
+      name,
+      `  AssertionError: ${'x'.repeat(4000)}`,
+    ]),
+    '##[error]Process completed with exit code 1.',
+  ]);
+
+test("a failed run's output ends with each failed job, its failing tests named once, then the reason", async () => {
+  const world = failedRun(
+    suiteLog('suite (ubuntu-24.04)', ['✖ add joins strings (1.5ms)', '✖ add rejects NaN (2ms)']) +
+      suiteLog('suite (windows-2025)', ['✖ add joins strings (3ms)']),
+  );
+  const result = await ciGate.main([], world.deps);
+  assert.equal(result.code, 1);
+  assert.deepEqual(result.lines.join('\n').split('\n').slice(-6), [
+    'failed job: suite (ubuntu-24.04)',
+    '✖ add joins strings (1.5ms)',
+    '✖ add rejects NaN (2ms)',
+    'failed job: suite (windows-2025)',
+    '✖ add joins strings (3ms)',
+    REASON,
+  ]);
+});
+
+test("a failed run's output holds the last lines of each failed job's log, without job, step and time", async () => {
+  const world = failedRun(
+    fakeCi.jobLog('coverage (ubuntu-24.04)', [...PASSED_TESTS, 'coverage fell below the floor. Add unit tests.']) +
+      fakeCi.jobLog('check', ['lib/add.ts(3,1): error TS2322', '##[error]Process completed with exit code 2.']),
+  );
+  const result = await ciGate.main([], world.deps);
+  const printed = result.lines.join('\n').split('\n');
+  const wanted = [
+    'coverage fell below the floor. Add unit tests.',
+    'lib/add.ts(3,1): error TS2322',
+    '##[error]Process completed with exit code 2.',
+  ];
+  assert.deepEqual(
+    printed.filter((line) => wanted.includes(line)),
+    wanted,
+    printed.join('\n'),
+  );
+});
+
+// Two jobs whose logs, and whose failing tests' names, are each longer than a Brief quotes.
+const MANY = Array.from({ length: 200 }, (_, index) => `✖ a failing case with a long name, number ${index} (0.5ms)`);
+for (const { kind, failing } of [
+  { kind: 'long logs', failing: MANY.slice(0, 3) },
+  { kind: 'more failing tests than fit', failing: MANY },
+]) {
+  test(`a failed run with ${kind} prints at most 6,000 characters, a failing test and the reason in them`, async () => {
+    const world = failedRun(suiteLog('suite (ubuntu-24.04)', failing) + suiteLog('suite (windows-2025)', failing));
+    const result = await ciGate.main([], world.deps);
+    const printed = result.lines.join('\n');
+    assert.ok(printed.includes(`failed job: suite (ubuntu-24.04)\n${MANY[0]}\n`), `the first failure in:\n${printed}`);
+    assert.ok(printed.length <= 6000, `${printed.length} characters`);
+    assert.equal(result.lines.at(-1), REASON);
+  });
+}
+
+// The reason is what the gate found, so a log it cannot read adds a line and never takes the reason's place.
+for (const { kind, fault, stopsAt } of [
+  { kind: 'fails', fault: { error: 'HTTP 410: the log has expired' }, stopsAt: 4 },
+  { kind: 'stalls', fault: { takesMinutes: 40 }, stopsAt: 28 },
+]) {
+  test(`a failed run whose log read ${kind} says so, then ends on the reason`, async () => {
+    const world = failedRun('', { call: 'run view 4242 --log-failed', ...fault });
+    const result = await ciGate.main([], world.deps);
+    assert.equal(result.code, 1);
+    assert.match(result.lines.at(-2) ?? '', /^the failed jobs' log could not be read: ./);
+    assert.equal(result.lines.at(-1), REASON);
+    assert.equal(world.minute(), stopsAt);
+  });
+}
+
 // The deadline (#608 Q1 A): every wait ends by it, and the last line names the wait that ran out.
 
 test('the deadline ends the find wait before its cap and names that wait', async () => {

@@ -115,14 +115,17 @@ export async function runAnswering(fixture: RepositoryFixture, answers: Answer[]
 export const PASSED = ['publish', 'ready-check', 'ready-for-qa'];
 
 // Answers the CI gate's command in place of the suite and returns its runs as they come: whether the PR was a draft at
-// each. Every run passes but run number `failing`, whose output is `lastLine`.
-export function gateRuns(fixture: RepositoryFixture, { failing = 0, lastLine = '' } = {}) {
+// each. Every run passes but each run number `failing` gives, whose output is `lastLine`.
+export function gateRuns(
+  fixture: RepositoryFixture,
+  { failing = [], lastLine = '' }: { failing?: number | number[]; lastLine?: string } = {},
+) {
   const { exec } = fixture.options.deps;
   const runs: { draft: boolean | undefined }[] = [];
   const runShell: typeof exec.runShell = async (command, options) => {
     if (!command.startsWith('node scripts/ci-gate.ts')) return exec.runShell(command, options);
     runs.push({ draft: fixture.gh.pr()?.isDraft });
-    const failed = runs.length === failing;
+    const failed = [failing].flat().includes(runs.length);
     const output = failed ? lastLine : 'passed: every condition holds';
     return { code: failed ? 1 : 0, output, containment: 'job', cleanup: addSuite.CONFIRMED };
   };
