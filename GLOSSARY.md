@@ -137,7 +137,9 @@ _Avoid_: step, turn
 One run of a Procedure's agent Action and the Checks after it within a Visit, numbered from 1: the Recovery Number + 1.
 After a pass in which a Check the claimed token requires failed in a way its kind can recover from, while the
 Procedure's `recover: { max, brief }` has passes left, the agent's Session resumes with the recovery Brief, and every
-Check runs again. A rule may match `pass`.
+Check runs again. An Attempt of such a pass that starts a fresh Session gets the Vertex's Brief, then the recovery
+Brief. One a crash cut off is retried from the worktree it started with, so the pass before's files stay; an Attempt of
+the first pass is retried from the Visit's start. A rule may match `pass`.
 _Avoid_: round, retry, recovery Phase
 
 **Action**:

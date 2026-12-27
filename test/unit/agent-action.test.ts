@@ -1,5 +1,6 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import { rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type * as events from '../../lib/events.ts';
@@ -9,6 +10,7 @@ import * as marker from '../../lib/marker.ts';
 import * as outcome from '../../lib/outcome.ts';
 import type * as referencePaths from '../../lib/reference-paths.ts';
 import { attemptMarker, attemptsOf, loadTicket } from '../support/execution-reads.ts';
+import * as fallbackFlow from '../support/fallback-flow.ts';
 import type * as fakeHarness from '../support/fake-harness.ts';
 import * as golden from '../support/golden.ts';
 import { RIGHT_ADD, WRONG_ADD, greenFixture, stopReason } from '../support/golden-run.ts';
@@ -323,4 +325,140 @@ test('a completed retry that saved no Resolution faults on resume, naming it, an
   const ticketEnd = fixture.readEvents().find((event) => event.type === 'ticket_end');
   assert.match(String(ticketEnd?.error), /the completed call green saved no Resolution/);
   assert.equal(fixture.harness.calls.length, 2, 'green is not called again');
+});
+
+// The Brief of a recovery pass's Attempt (#822 Q1 C, Q2 A): one with a Session to resume gets the recovery Brief alone;
+// a fresh Session knows nothing of the pass before, so it gets the Vertex's own Brief first. Each case reads the
+// pieces of green's Briefs in order, its first pass having failed the Green Check.
+const RECOVERY_BRIEF = ["The orchestrator ran your work's Checks", 'The command Check test'];
+const BOTH_BRIEFS = ['GREEN PHASE', 'Add `add(a, b)`.', ...RECOVERY_BRIEF];
+const PIECES = [...BOTH_BRIEFS, 'not a valid Structured Response', NOTE];
+const piecesOf = (brief: string) =>
+  PIECES.flatMap((piece) => [...brief.matchAll(new RegExp(RegExp.escape(piece), 'g'))])
+    .sort((one, other) => one.index - other.index)
+    .map(([piece]) => piece);
+// green's calls of the recovery pass: the Session each resumed and what its Brief holds.
+const recoveryCalls = (fixture: golden.GoldenFixture) =>
+  fixture.harness.calls
+    .filter((call) => call.marker.includes(':green:1:green:1:'))
+    .map((call) => ({ resume: call.resume, brief: piecesOf(call.brief!) }));
+
+const FAILS_THE_CHECK = { [greenAt(1)]: finishing(WRONG_ADD) };
+const RESUMED = { resume: 'fake-session-2', brief: RECOVERY_BRIEF };
+const FRESH = { resume: null, brief: BOTH_BRIEFS };
+
+test('a recovery pass that resumes its Session gets the recovery Brief alone', async (t) => {
+  const fixture = await budgetedFixture(t, { ...FAILS_THE_CHECK, [greenAt(1, 1)]: finishing(RIGHT_ADD) });
+  await interpreter.runExecution(fixture.options);
+
+  assert.deepEqual(recoveryCalls(fixture), [RESUMED]);
+});
+
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test("after a crash in a recovery pass, the retry's fresh Session gets the Vertex's Brief, then the recovery Brief", async (t) => {
+  const fixture = await budgetedFixture(t, {
+    ...FAILS_THE_CHECK,
+    [greenAt(1, 1)]: finishing(RIGHT_ADD),
+    [greenAt(2, 1)]: finishing(RIGHT_ADD),
+  });
+  const run = fixture.harness.run;
+  fixture.harness.run = async (call, hooks) => {
+    const result = await run(call, hooks);
+    if (call.phase !== 'recover' || call.attempt !== 1) return result;
+    throw new interpreter.CrashError(`gg was killed during ${String(call.marker)}`);
+  };
+  await assert.rejects(interpreter.runExecution(fixture.options), (err) => err instanceof interpreter.CrashError);
+  await interpreter.runExecution({ ...fixture.options, record: loadTicket(fixture) });
+
+  assert.deepEqual(recoveryCalls(fixture), [RESUMED, FRESH]);
+});
+
+test("a recovery pass whose transcript is missing gets the Vertex's Brief, then the recovery Brief", async (t) => {
+  const fixture = await budgetedFixture(t, { ...FAILS_THE_CHECK, [greenAt(1, 1)]: finishing(RIGHT_ADD) });
+  const run = fixture.harness.run;
+  fixture.harness.run = async (call, hooks) => {
+    const called = await run(call, hooks);
+    rmSync(called.result.transcriptPath!);
+    return called;
+  };
+  await interpreter.runExecution(fixture.options);
+
+  assert.deepEqual(recoveryCalls(fixture), [FRESH]);
+});
+
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test("the Attempt after a hand-off in a recovery pass gets the Vertex's Brief, the recovery Brief, then the note", async (t) => {
+  const fixture = await budgetedFixture(t, {
+    ...FAILS_THE_CHECK,
+    [greenAt(1, 1)]: handOff(NOTE),
+    [greenAt(2, 1)]: finishing(RIGHT_ADD),
+  });
+  await interpreter.runExecution(fixture.options);
+
+  assert.deepEqual(recoveryCalls(fixture), [RESUMED, { resume: null, brief: [...BOTH_BRIEFS, NOTE] }]);
+});
+
+// A Fallback's Agent never resumes another Agent's Session (#611 Q5 A).
+const QUOTA: fakeHarness.ScriptedResponse = {
+  files: {},
+  response: null,
+  failure: { failureClass: 'quota', retryAfterMs: 0 },
+};
+async function fallbackCalls(t: TestContext, responses: fakeHarness.ScriptedResponses) {
+  const fixture = await budgetedFixture(t, responses);
+  const backup = { name: 'backup', model: 'model-y', persona: { name: 'backup.md', bytes: '# backup\nStep in.\n' } };
+  fallbackFlow.withFallback(fixture, 'green', [{ use: 'backup', when: { 'failure.class': 'quota' } }], [backup]);
+  await interpreter.runExecution(fixture.options);
+  return recoveryCalls(fixture);
+}
+
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test("a recovery pass on another Agent than the pass before's gets the Vertex's Brief, then the recovery Brief", async (t) => {
+  const calls = await fallbackCalls(t, {
+    [greenAt(1)]: QUOTA,
+    [greenAt(2)]: finishing(WRONG_ADD),
+    [greenAt(1, 1)]: finishing(RIGHT_ADD),
+  });
+  assert.deepEqual(calls, [FRESH]);
+});
+
+test("a Fallback taken in a recovery pass gets the Vertex's Brief, then the recovery Brief", async (t) => {
+  const calls = await fallbackCalls(t, {
+    ...FAILS_THE_CHECK,
+    [greenAt(1, 1)]: QUOTA,
+    [greenAt(2, 1)]: finishing(RIGHT_ADD),
+  });
+  assert.deepEqual(calls, [RESUMED, FRESH]);
+});
+
+// The rule over every kind of retry, each with a first Attempt that gave its Session's id and one that ended before it
+// had one. A retry with a Session gets what its kind says; one with none, whatever its kind, gets both Briefs.
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test("every retry in a recovery pass that starts a fresh Session gets the Vertex's Brief, then the recovery Brief", async (t) => {
+  const wrong: string[] = [];
+  const started: string[] = [];
+  for (const [budget, { response }] of Object.entries(SPENDS))
+    for (const session of ['given', 'none']) {
+      const spends = session === 'given' ? response : { ...response, result: { ...response.result, sessionId: null } };
+      const fixture = await budgetedFixture(t, {
+        ...FAILS_THE_CHECK,
+        [greenAt(1, 1)]: spends,
+        [greenAt(2, 1)]: finishing(RIGHT_ADD),
+      });
+      await interpreter.runExecution(fixture.options);
+      const retry = recoveryCalls(fixture)[1];
+      const site = `${budget}, Session ${session}`;
+      if (retry?.resume === null) started.push(site);
+      const briefed = JSON.stringify(retry?.brief.slice(0, BOTH_BRIEFS.length));
+      if (retry?.resume === null && briefed !== JSON.stringify(BOTH_BRIEFS)) wrong.push(`${site}: ${briefed}`);
+    }
+  assert.deepEqual(started, [
+    'transient, Session none',
+    'rateLimited, Session none',
+    'timeout, Session none',
+    'parse, Session none',
+    'handoff, Session given',
+    'handoff, Session none',
+  ]);
+  assert.deepEqual(wrong, []);
 });

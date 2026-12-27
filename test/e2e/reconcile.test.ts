@@ -259,11 +259,13 @@ test("an interrupted later attempt is reset to the visit's first baseline and re
     { earlier: { [interruptedCall.callOf(1)]: parseFailure } },
   );
   await interruptedCall.crashed(fixture);
+  const found = interruptedCall.foundByNextCall(fixture);
   const result = await interruptedCall.resumed(fixture);
 
   assert.equal(result.outcome, 'ready-for-qa', terminalText(fixture));
   const ref = interruptedCall.refOf(fixture, 2);
   assert.equal(rescueFlow.inRef(fixture, ref, 'first.txt'), 'what attempt 1 left', 'the earlier work is rescued');
+  assert.deepEqual(found.files, {}, 'and is gone from the worktree Attempt 3 finds');
   assert.equal(interruptedCall.redCalls(fixture).length, 3, 'and Attempt 3 retried it');
   assert.equal(interruptedCall.redCalls(fixture)[2]?.resume, null, 'Attempt 3 starts a fresh Session');
 });

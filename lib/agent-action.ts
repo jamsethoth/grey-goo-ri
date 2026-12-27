@@ -99,24 +99,22 @@ const sectionsOf = (runContext: RunContext, state: visitScope.RunningVisit): bri
       command: runContext.record.configurationSnapshot!.commands[action.command as string],
       ...state.runs.get(action.id),
     }));
-// A recovery pass gets the recovery Brief with a section for each Check that failed in the pass before it (T4b); a
+// A recovery pass gets the recovery Brief with a section for each Check that failed in the pass before it (T4b). A
+// fresh Session there knows nothing of the ticket: the Vertex's own Brief comes first, and no nudge is sent (#822). A
 // parse retry gets gg's own nudge; the Attempt after a hand-off gets its Brief and gg's hand-off section (#430). Each
 // Brief after a gg work resume also gets gg's section of why the Ticket stopped and the Resume Note (#675).
 async function briefOf(runContext: RunContext, briefed: Attempt, commands: Record<string, unknown>): Promise<string> {
   const { record: executionRecord, ticket, base, git } = runContext;
-  const { actionIdentity, action, state, nudge, handoff } = briefed;
-  const recovering = actionIdentity.recovery > 0 && !nudge;
-  const sections = recovering ? sectionsOf(runContext, state) : undefined;
-  const name = (recovering ? state.procedure.recover!.brief : action.brief) as string;
-  const renderBrief = (recovering ? briefs.recoveryBrief : briefs.brief) as typeof briefs.recoveryBrief;
+  const { actionIdentity, action, state, resume, handoff } = briefed;
+  const recoveryPass = actionIdentity.recovery > 0;
+  const nudge = recoveryPass && !resume ? null : briefed.nudge;
   const files = executionRecord.configurationSnapshot!.files;
-  const text = await renderBrief(nudge ? render.engineTemplate('nudge.md') : config.namedFile(files, name), {
+  const context: briefs.BriefContext = {
     ...visitScope.scopeOf(executionRecord, actionIdentity, state),
     ticket,
     baseBranch: base,
     commands: commands as Record<string, string>,
     history: resumeNote.briefHistory(executionRecord.history),
-    sections: sections!,
     reason: nudge,
     // The branch diff and every test file changed since the Execution's first test commit, including a fix's named
     // ones, read git only for a Brief that names them. The diff is against origin's base as it is now: gg never moves
@@ -134,7 +132,16 @@ async function briefOf(runContext: RunContext, briefed: Attempt, commands: Recor
       );
       return changed;
     },
-  });
+  };
+  const parts: string[] = [];
+  if (nudge) parts.push(await briefs.brief(render.engineTemplate('nudge.md'), context));
+  else if (!recoveryPass || !resume)
+    parts.push(await briefs.brief(config.namedFile(files, action.brief as string), context));
+  if (recoveryPass && !nudge) {
+    const frame = config.namedFile(files, state.procedure.recover!.brief);
+    parts.push(await briefs.recoveryBrief(frame, { ...context, sections: sectionsOf(runContext, state) }));
+  }
+  const text = parts.join('\n\n');
   const resumed = await resumeNote.withSection(text, executionRecord.history);
   return agentHandoff.withSection(resumed, handoff, runContext.harnessOf(briefed.runningAgent.agent)!);
 }
