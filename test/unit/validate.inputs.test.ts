@@ -141,6 +141,22 @@ test('until naming anything but <vertex>.<action id> is an error at each name', 
   );
 });
 
+// A push saves no output, so naming one would leave the value open for good.
+test('until naming an Action that makes no output is an error', () => {
+  const config = exampleSource.config();
+  exampleSource.putAt(config.flows.default.ticket.vertices.green.inputs.testFiles, ['until'], 'green.push');
+  assert.deepEqual(
+    exampleSource.check(config).errors.map(({ at, code, params }) => ({ at, code, params })),
+    [
+      {
+        at: `${VERTICES}.green.inputs.testFiles`,
+        code: 'undefined-reference',
+        params: { path: 'green.push', missing: 'green.push' },
+      },
+    ],
+  );
+});
+
 test('a required list input is met when each passing token produces a different source', () => {
   const config = exampleSource.config();
   exampleSource.putAt(

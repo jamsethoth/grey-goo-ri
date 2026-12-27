@@ -103,7 +103,9 @@ function inputLines(vertex: model.DeclaredVertexJson): string[] {
     ...inputs.map(([name, input]) => {
       const pick = input.pick === undefined ? '' : `, pick ${shown(input.pick)}`;
       const from = input.from.map((source) => shown(source ?? 'no source'));
-      const read = (input.once && ' (once)') || (input.optional && ' (optional)') || '';
+      const until = input.until && `until ${input.until.map(shown).join(' | ')}`;
+      const ends = [input.once && 'once', until].filter(Boolean).join(', ');
+      const read = (ends && ` (${ends})`) || (input.optional && ' (optional)') || '';
       return `    ${name} <- ${from.join(' | ') || 'no source'}${pick}${read}`;
     }),
   ];
