@@ -7,7 +7,7 @@ import * as referencePaths from '../reference-paths.ts';
 import type * as checked from './procedures.ts';
 import * as report from './report.ts';
 
-export const INPUT_KEYS = ['from', 'optional', 'once', 'pick'];
+export const INPUT_KEYS = ['from', 'optional', 'once', 'until', 'pick'];
 
 type Value = Record<string, unknown>;
 // An input as the Resolved Flow carries it.
@@ -16,6 +16,8 @@ export interface ResolvedInput {
   optional: boolean;
   // Absent once its Vertex, or a Vertex the value's Vertex reads, has had a Visit since the value was made (#747).
   once: boolean;
+  // Absent once an Action one of these names has made an output since the value (#799).
+  until?: jsonValue.JsonValue[];
   pick?: jsonValue.JsonValue;
 }
 // A Vertex's inputs, and the node each reads as, for the scope of `inputs`.

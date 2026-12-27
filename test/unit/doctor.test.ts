@@ -198,6 +198,22 @@ test('gg doctor says an input marked once is read once, in place of optional', a
   assert.ok(text.includes('\n    findings <- reviewer.review.response.findings (once)\n'), text);
 });
 
+test('gg doctor names the Action outputs that end an input, in place of optional', async () => {
+  const config = example();
+  const { findings } = config.flows.default.ticket.vertices.red.inputs;
+  exampleSource.putAt(findings, ['until'], ['implementer-fix.commit', 'senior-dev.commit']);
+  const { text } = await doctor.doctor({ config: sources(config), ...DEPS });
+  assert.ok(text.includes('.response.findings (until implementer-fix.commit | senior-dev.commit)\n'), text);
+});
+
+test('gg doctor shows once beside until when an input has both', async () => {
+  const config = example();
+  exampleSource.putAt(config.flows.default.ticket.vertices.red.inputs.findings, ['once'], true);
+  exampleSource.putAt(config.flows.default.ticket.vertices.red.inputs.findings, ['until'], 'senior-dev.commit');
+  const { text } = await doctor.doctor({ config: sources(config), ...DEPS });
+  assert.ok(text.includes('.response.findings (once, until senior-dev.commit)\n'), text);
+});
+
 test('gg doctor exits non-zero on an error', async () => {
   const config = example();
   config.flows.default.ticket.vertices.red.procedure = 'red';

@@ -173,3 +173,111 @@ test('an input marked once still reaches the review after a review Visit that sa
     absent: false,
   });
 });
+
+// A step that asks about QA's open items, which stay open until either step that carries out an answer commits (#799,
+// Q1 B).
+const OPEN_ITEMS: Record<string, inputs.ResolvedInput> = {
+  items: {
+    from: ['qa.qa.response.forOwner'],
+    optional: true,
+    once: false,
+    until: ['owner-apply.commit', 'apply-decisions.commit'],
+  },
+};
+const commit = (files: string[]) => ({ files });
+
+test('an input with until keeps its value past every other output, and is absent once a named one is newer', () => {
+  const stillOpen = [
+    output('qa', 1, 'qa', review(['A1'])),
+    output('implementer-fix', 1, 'commit', commit(['lib/add.ts'])),
+    output('reviewer', 2, 'review', review(['R1'])),
+    output('owner-fix', 1, 'ask', decision('unclear')),
+    // The reply was unclear, so owner-apply stopped before its commit.
+    output('owner-apply', 1, 'fix', { response: {} }),
+  ];
+  const carriedOut = [
+    ...stillOpen,
+    output('owner-apply', 2, 'fix', { response: {} }),
+    output('owner-apply', 2, 'commit', commit(['lib/add.ts'])),
+  ];
+
+  assert.deepEqual(visitInputs.resolveInputs(entering(stillOpen, 'owner-fix', 2), 'owner-fix', OPEN_ITEMS).items, {
+    value: [{ id: 'A1', text: 'item A1' }],
+    vertex: 'qa',
+    visit: 1,
+    action: 'qa',
+    absent: false,
+  });
+  assert.deepEqual(
+    visitInputs.resolveInputs(entering(carriedOut, 'owner-fix', 2), 'owner-fix', OPEN_ITEMS).items,
+    ABSENT,
+  );
+});
+
+test('any one of the Action outputs until names ends the value, a commit of no file included', () => {
+  const carriedOut = [
+    output('qa', 1, 'qa', review(['A1'])),
+    output('apply-decisions', 1, 'commit', commit([])),
+    output('reviewer', 2, 'review', review([])),
+  ];
+
+  const resolved = visitInputs.resolveInputs(entering(carriedOut, 'owner-fix', 1), 'owner-fix', OPEN_ITEMS);
+
+  assert.deepEqual(resolved.items, ABSENT);
+});
+
+test('a value made after the output that ended the last one is read until the next', () => {
+  const raisedAgain = [
+    output('qa', 1, 'qa', review(['A1'])),
+    output('owner-apply', 1, 'commit', commit(['lib/add.ts'])),
+    output('qa', 2, 'qa', review(['A2'])),
+  ];
+  const carriedOutAgain = [...raisedAgain, output('owner-apply', 2, 'commit', commit(['lib/add.ts']))];
+
+  assert.deepEqual(visitInputs.resolveInputs(entering(raisedAgain, 'owner-fix', 1), 'owner-fix', OPEN_ITEMS).items, {
+    value: [{ id: 'A2', text: 'item A2' }],
+    vertex: 'qa',
+    visit: 2,
+    action: 'qa',
+    absent: false,
+  });
+  assert.deepEqual(
+    visitInputs.resolveInputs(entering(carriedOutAgain, 'owner-fix', 1), 'owner-fix', OPEN_ITEMS).items,
+    ABSENT,
+  );
+});
+
+test("an agent Action until names ends the value by its response, not by a failed call's cleanup report", () => {
+  // A Harness that timed out or failed to log in reported nothing (#747, D2 A).
+  const untilFixed: Record<string, inputs.ResolvedInput> = {
+    items: { from: ['qa.qa.response.forOwner'], optional: true, once: false, until: ['implementer-fix.fix'] },
+  };
+  const failedFix = [
+    output('qa', 1, 'qa', review(['A1'])),
+    output('implementer-fix', 1, 'fix', { cleanup: { confirmed: true, survivors: [] } }),
+  ];
+  const fixed = [...failedFix, output('implementer-fix', 2, 'fix', { response: {} })];
+
+  assert.deepEqual(visitInputs.resolveInputs(entering(failedFix, 'reviewer', 2), 'reviewer', untilFixed).items, {
+    value: [{ id: 'A1', text: 'item A1' }],
+    vertex: 'qa',
+    visit: 1,
+    action: 'qa',
+    absent: false,
+  });
+  assert.deepEqual(visitInputs.resolveInputs(entering(fixed, 'reviewer', 2), 'reviewer', untilFixed).items, ABSENT);
+});
+
+test('an input with both once and until is absent once either ends it', () => {
+  const both: Record<string, inputs.ResolvedInput> = {
+    items: { from: ['qa.qa.response.forOwner'], optional: true, once: true, until: ['owner-apply.commit'] },
+  };
+  const readOnce = [output('qa', 1, 'qa', review(['A1'])), output('owner-fix', 1, 'ask', decision('unclear'))];
+  const carriedOut = [
+    output('qa', 1, 'qa', review(['A1'])),
+    output('owner-apply', 1, 'commit', commit(['lib/add.ts'])),
+  ];
+
+  assert.deepEqual(visitInputs.resolveInputs(entering(readOnce, 'owner-fix', 2), 'owner-fix', both).items, ABSENT);
+  assert.deepEqual(visitInputs.resolveInputs(entering(carriedOut, 'owner-fix', 1), 'owner-fix', both).items, ABSENT);
+});
