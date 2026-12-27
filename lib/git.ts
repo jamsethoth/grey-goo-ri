@@ -245,7 +245,7 @@ function commitVerbs(gitRunner: Runner, { headSha, treeOf }: ReturnType<typeof r
     await git(['clean', '-fdq'], cwd);
   }
   // A recorded tree's files put in the worktree alone: HEAD, the index and the untracked files stay as they are.
-  const restoreTree = async (_cwd: string, _tree: string): Promise<void> => {};
+  const restoreTree = (cwd: string, tree: string) => git(['restore', `--source=${tree}`, '--worktree', '--', '.'], cwd);
 
   return { stageAll, writeTree, commitStaged, commitTree, resetTo, restoreTree };
 }

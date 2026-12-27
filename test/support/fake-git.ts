@@ -20,12 +20,12 @@ type Repo = fakeGitStore.Repo;
 const { differing, isIgnored, sorted, withinMatcher } = fakeGitPaths;
 const { fail, sha1 } = fakeGitStore;
 
-// The verbs every git call names, with lib/git.ts's parameters and results. push's result, git's output, no caller
-// reads, so the fake returns none.
+// The verbs every git call names, with lib/git.ts's parameters and results. push's and restoreTree's result, git's
+// output, no caller reads, so the fake returns none.
 type GitVerbs = {
   [Verb in keyof gitModule.Git]: (
     ...args: Parameters<gitModule.Git[Verb]>
-  ) => Verb extends 'push' ? Promise<unknown> : ReturnType<gitModule.Git[Verb]>;
+  ) => Verb extends 'push' | 'restoreTree' ? Promise<unknown> : ReturnType<gitModule.Git[Verb]>;
 };
 // tsc fails here if the check stops holding results: headSha gives a sha, never null.
 // @ts-expect-error a verb whose result is not lib's is refused
@@ -131,7 +131,6 @@ function commitVerbs({ store, placeAt, headOf, move, resolve, treeFiles, ancesto
       place.worktree.index = new Map(target);
       move(place, resolve(place, sha));
     },
-    async restoreTree(_cwd: string, _tree: string) {},
     async push(cwd: string, branch: string, sha = branch) {
       const place = placeAt(cwd);
       const commit = resolve(place, sha);
@@ -167,6 +166,14 @@ function rescueVerbs({ store, placeAt, ...files }: Parts) {
       return true;
     },
     refTarget: async (cwd: string, ref: string) => placeAt(cwd).repo.refs.get(ref) ?? null,
+    // restore --source --worktree: the tree's files are written, and the index's files that it lacks go.
+    async restoreTree(cwd: string, tree: string) {
+      const place = placeAt(cwd);
+      const target = files.treeFiles(place, tree);
+      for (const path of place.worktree.index.keys()) if (!target.has(path)) rmSync(join(cwd, path), { force: true });
+      files.writeFiles(cwd, target);
+      files.pruneEmpty(cwd);
+    },
   };
 }
 

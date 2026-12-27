@@ -63,6 +63,8 @@ interface Rescuing {
   failure: string;
   // The rescue's and the reset's own Action ids, which keep one caller's markers and refs apart from another's.
   ids?: RescueIds;
+  // The baseline is the Attempt's own, not the Visit's.
+  ownBaseline?: boolean;
 }
 interface RescueIds {
   rescue: string;
@@ -91,7 +93,7 @@ async function atBaseline(
 // it, or, once a rescue has begun, the ref's verification or the reset's own snapshot holds.
 async function planRescue(
   runContext: RunContext,
-  { actionIdentity, baseline, failure, ids = ROUTED }: Rescuing,
+  { actionIdentity, baseline, failure, ids = ROUTED, ownBaseline }: Rescuing,
   untracked: RollbackSet,
 ): Promise<rescueEffect.Payload | null> {
   const { record: executionRecord, git } = runContext;
@@ -100,8 +102,8 @@ async function planRescue(
   const left = await runContext.integrity.snapshot(worktree);
   if (left.head !== baseline.head || left.index !== baseline.own.index)
     throw held(
-      `HEAD or the index moved since the Visit's baseline when ${failure}, so it cannot be proven the agent's; no ` +
-        'Rescue Ref was made and nothing was reset.',
+      `HEAD or the index moved since the ${ownBaseline ? 'Attempt' : 'Visit'}'s baseline when ${failure}, so it ` +
+        "cannot be proven the agent's; no Rescue Ref was made and nothing was reset.",
     );
   const actionMarker = runContext.markerOf({ ...actionIdentity, action: ids.rescue });
   const tree = await git.rescueTree(worktree, { within: untracked.within });
@@ -119,24 +121,51 @@ async function verifyRef(runContext: RunContext, { ref }: rescueEffect.Payload, 
     throw held(`Rescue Ref ${ref} does not match the worktree, which something has changed since; nothing was reset.`);
 }
 
-// The reset once its ref holds the work, checked against the baseline. A reset that fails holds with the state rescued.
+// The uncommitted files a baseline started with, which the reset to its HEAD dropped: an earlier pass's work. Whatever
+// was changed since that reset is in no Rescue Ref, so it is never overwritten; a file already put back, by a restore
+// a crash cut short, is no change.
+async function restoreUncommitted(
+  { git, integrity: assertions, record: { worktree } }: RunContext,
+  { own }: integrity.IntegrityBaseline,
+  untracked: RollbackSet,
+) {
+  const now = await assertions.snapshot(worktree);
+  const notBack = new Set((await git.treeDiff(worktree, now.tree, own.tree)).map(({ path }) => path));
+  const changed = (await git.treeDiff(worktree, own.index, now.tree)).map(({ path }) => path);
+  const files = await assertions.untrackedFiles(worktree, untracked.within);
+  // The tree cannot see an ignored file.
+  const ignored = Object.keys(await assertions.ignoredFiles(worktree, untracked.within));
+  const foreign = [...changed.filter((path) => notBack.has(path)), ...ignored].find(
+    (path) => !integrity.sameFile(files[path], untracked.files[path]),
+  );
+  if (foreign !== undefined) throw new Error(`${foreign} was changed since the reset`);
+  await git.restoreTree(worktree, own.tree);
+  // git may write a file with other line endings than the saved bytes.
+  await assertions.restoreUntracked(worktree, untracked);
+}
+
+// The reset once its ref holds the work, and the restore of the baseline's uncommitted files, checked against the
+// baseline. Either one failing holds with the state rescued.
 async function resetRescued(
   runContext: RunContext,
-  { actionIdentity, baseline, failure, ids = ROUTED }: Rescuing,
+  { actionIdentity, baseline, failure, ids = ROUTED, ownBaseline }: Rescuing,
   { ref }: rescueEffect.Payload,
   untracked: RollbackSet,
 ) {
   const named = `Rescue Ref ${ref} keeps the work`;
+  const start = ownBaseline ? 'where that Attempt started' : "the Visit's baseline head";
   try {
     await reset(runContext, {
       actionIdentity: { ...actionIdentity, action: ids.reset },
       baseline: baseline.head,
       history: {
         kind: 'rescued',
-        text: `${failure}. ${named}, and the worktree was reset to the Visit's baseline head.`,
+        text: `${failure}. ${named}, and the worktree was reset to ${start}.`,
       },
       untracked,
     });
+    if (baseline.own.tree !== baseline.own.index)
+      await attempt.whileBusy(runContext, () => restoreUncommitted(runContext, baseline, untracked));
   } catch (err) {
     if (isEnding(err)) throw err;
     throw held(`The reset after ${failure} failed: ${(err as Error).message}. ${named}; nothing more was discarded.`);
@@ -235,8 +264,13 @@ const CRASH_BUDGET = 1;
 const interruptedHold = (reason: string, advice = reconcile.INTERRUPTED_ADVICE) =>
   new effectErrors.EarlyTerminalError({ next: 'hold', name: 'interrupted-attempt', reason, advice });
 
-// After the reset nothing in the worktree is left to restore: the Rescue Refs keep the work.
-const RESET_ADVICE = "The worktree is at the Visit's baseline; `git show` a Rescue Ref above to see the work it keeps.";
+// After the reset nothing in the worktree is left to restore: the Rescue Refs keep the work. A recovery pass may have
+// made none.
+const resetAdvice = (ownBaseline: boolean, kept: string) => {
+  const show = '`git show` a Rescue Ref above to see the work it keeps.';
+  if (!ownBaseline) return `The worktree is at the Visit's baseline; ${show}`;
+  return `The worktree is where that Attempt started, with the work of the pass before it.${kept && ` ${show}`}`;
+};
 
 // The Attempt an Action Marker names, in the Visit at the cursor, whose Procedure its Events name.
 function attemptOf(executionRecord: RunContext['record'], actionMarker: string): marker.ActionIdentity {
@@ -255,9 +289,11 @@ export async function recoverInterrupted(runContext: RunContext): Promise<void> 
   if (!interrupted) return;
   const actionIdentity = attemptOf(executionRecord, interrupted.actionMarker);
   const { baseline: own, containment } = writeAhead.payloadOf(interrupted, writeAhead.readCallPayload);
-  // Reset to where the Visit started, as a routed failure is: a later call's own baseline holds the earlier Attempts'
-  // uncommitted work, which #118's reset cannot restore, and the Rescue Ref keeps it (D2).
-  const baseline = executionRecord.visitState?.firstAttemptBaseline ?? own;
+  // A first pass goes back to where the Visit started, as a routed failure does, and the Rescue Ref keeps its earlier
+  // Attempts' work (D2). A recovery pass goes back to where the Attempt started, so the finished pass's work stays
+  // (#822).
+  const ownBaseline = actionIdentity.recovery > 0;
+  const baseline = (ownBaseline ? null : executionRecord.visitState?.firstAttemptBaseline) ?? own;
   const { action, vertex, attempt: number } = actionIdentity;
   const failure =
     `Attempt ${number} of ${action} at ${vertex}, Action Marker ${interrupted.actionMarker}, ` + 'was interrupted';
@@ -266,7 +302,8 @@ export async function recoverInterrupted(runContext: RunContext): Promise<void> 
   // Every hold names each Rescue Ref of the Action's interrupted Attempts that its reason does not already name.
   const named = (reason: string) => rescueEffect.namingInterrupted(executionRecord, interrupted.actionMarker, reason);
   try {
-    await rescueAndReset(runContext, { actionIdentity, baseline, failure, ids: INTERRUPTED }, { reset: contained });
+    const rescuing = { actionIdentity, baseline, failure, ids: INTERRUPTED, ownBaseline };
+    await rescueAndReset(runContext, rescuing, { reset: contained });
   } catch (err) {
     if (!(err instanceof effectErrors.EarlyTerminalError) || err.ending.next !== 'hold') throw err;
     throw interruptedHold(named(err.ending.reason));
@@ -281,7 +318,7 @@ export async function recoverInterrupted(runContext: RunContext): Promise<void> 
   if (spent >= CRASH_BUDGET)
     throw interruptedHold(
       `${failure} again after its crash retry, and the worktree was reset to its baseline.${kept}`,
-      RESET_ADVICE,
+      resetAdvice(ownBaseline, kept),
     );
   // Spent and counted toward the Action Cap before the retry launches, in the save that completes the intent and moves
   // the cursor to the next Attempt: `enter` counts no Attempt the cursor already names.

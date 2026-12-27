@@ -3,8 +3,8 @@
 // A first pass still goes back to the Visit's start (#68), which test/e2e/reconcile.test.ts holds.
 import { type TestContext, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import * as exec from '../../lib/exec.ts';
 import type * as effectErrors from '../../lib/effect-errors.ts';
 import * as executionReads from '../support/execution-reads.ts';
@@ -109,6 +109,32 @@ test("a change made between the recovery's reset and the next Run holds, and is 
   assert.equal(result.held, true, JSON.stringify(result));
   held(fixture);
   assert.equal(readFileSync(join(fixture.worktree, 'package.json'), 'utf8'), '{ "name": "changed by hand" }\n');
+});
+
+// git's tree cannot see an ignored file, so only the recovery's own check keeps it.
+test("an ignored Protected File written between the recovery's reset and the next Run holds and is kept", async (t) => {
+  const fixture = await crashedAgain(t, BEFORE_RESTORE);
+  const settings = join(fixture.worktree, '.claude', 'settings.local.json');
+  mkdirSync(dirname(settings), { recursive: true });
+  writeFileSync(join(dirname(settings), '.gitignore'), '*\n');
+  writeFileSync(settings, '{ "by": "hand" }\n');
+  await interruptedCall.resumed(fixture);
+
+  assert.match(held(fixture).reason, / failed: \.claude\/\S+ was changed since the reset/);
+  assert.equal(readFileSync(settings, 'utf8'), '{ "by": "hand" }\n');
+});
+
+// The reset puts the ignored test back while the .gitignore that hides it is still gone, which is no change by hand.
+test('a test the finished pass ignores in a .gitignore of its own is put back with it', async (t) => {
+  const files = { ...FINISHED, '.gitignore': 'test/own.test.mjs\n', 'test/own.test.mjs': '// ignored\n' };
+  const earlier = { [interruptedCall.callOf(1)]: { files, response: golden.redResponse } };
+  const fixture = await interruptedCall.recoveryPassFixture(t, { 1: 'job' }, { earlier });
+  await interruptedCall.crashed(fixture);
+  const found = interruptedCall.foundByNextCall(fixture);
+  await interruptedCall.resumed(fixture);
+
+  assert.deepEqual(found.files, { ...FINISHED, '.gitignore': 'test/own.test.mjs\n' });
+  assert.equal(readFileSync(join(fixture.worktree, 'test', 'own.test.mjs'), 'utf8'), '// ignored\n');
 });
 
 test('the History says the worktree went back to where the cut-off Attempt of a recovery pass started', async (t) => {
