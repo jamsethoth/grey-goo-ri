@@ -607,9 +607,9 @@
               "findings": { "from": ["reviewer.review.response.findings", "answer-fix.answer.response.findings"] },
               "items": { "from": ["reviewer.review.response.forOwner", "answer-fix.answer.response.items"] },
               "choices": { "from": ["reviewer.review.response.choices", "answer-fix.answer.response.choices"] },
-              "qaFindings": { "from": ["qa.qa.response.findings", "answer-fix.answer.response.qaFindings", "reviewer.review.response.qaFindings"] },
-              "qaItems": { "from": ["qa.qa.response.forOwner", "answer-fix.answer.response.qaItems", "reviewer.review.response.qaItems"] },
-              "qaChoices": { "from": ["qa.qa.response.choices", "answer-fix.answer.response.qaChoices", "reviewer.review.response.qaChoices"] },
+              "qaFindings": { "from": ["qa.qa.response.findings", "answer-fix.answer.response.qaFindings"], "until": ["owner-apply.commit", "apply-decisions.commit", "senior-apply.commit", "implementer-fix.commit", "senior-dev.commit"] },
+              "qaItems": { "from": ["qa.qa.response.forOwner", "answer-fix.answer.response.qaItems"], "until": ["owner-apply.commit", "apply-decisions.commit", "senior-apply.commit"] },
+              "qaChoices": { "from": ["qa.qa.response.choices", "answer-fix.answer.response.qaChoices"], "until": ["owner-apply.commit", "apply-decisions.commit", "senior-apply.commit"] },
               "replies": { "from": "answer-fix.answer.response.replies", "optional": true, "once": true },
               "kept": { "from": ["answer-fix.answer.response.kept", "reviewer.review.response.kept"] }
             },
@@ -627,9 +627,9 @@
               "findings": { "from": ["reviewer.review.response.findings", "answer-fix.answer.response.findings"] },
               "items": { "from": ["reviewer.review.response.forOwner", "answer-fix.answer.response.items"] },
               "choices": { "from": ["reviewer.review.response.choices", "answer-fix.answer.response.choices"] },
-              "qaFindings": { "from": ["qa.qa.response.findings", "answer-fix.answer.response.qaFindings", "reviewer.review.response.qaFindings"] },
-              "qaItems": { "from": ["qa.qa.response.forOwner", "answer-fix.answer.response.qaItems", "reviewer.review.response.qaItems"] },
-              "qaChoices": { "from": ["qa.qa.response.choices", "answer-fix.answer.response.qaChoices", "reviewer.review.response.qaChoices"] },
+              "qaFindings": { "from": ["qa.qa.response.findings", "answer-fix.answer.response.qaFindings"], "until": ["owner-apply.commit", "apply-decisions.commit", "senior-apply.commit", "implementer-fix.commit", "senior-dev.commit"] },
+              "qaItems": { "from": ["qa.qa.response.forOwner", "answer-fix.answer.response.qaItems"], "until": ["owner-apply.commit", "apply-decisions.commit", "senior-apply.commit"] },
+              "qaChoices": { "from": ["qa.qa.response.choices", "answer-fix.answer.response.qaChoices"], "until": ["owner-apply.commit", "apply-decisions.commit", "senior-apply.commit"] },
               "kept": { "from": ["answer-fix.answer.response.kept", "reviewer.review.response.kept"] }
             },
             "route": { "ok": "owner-fix" }
@@ -643,9 +643,9 @@
               "findings": { "from": "reviewer.review.response.findings" },
               "items": { "from": "reviewer.review.response.forOwner" },
               "choices": { "from": "reviewer.review.response.choices" },
-              "qaFindings": { "from": ["qa.qa.response.findings", "reviewer.review.response.qaFindings"] },
-              "qaItems": { "from": ["qa.qa.response.forOwner", "reviewer.review.response.qaItems"] },
-              "qaChoices": { "from": ["qa.qa.response.choices", "reviewer.review.response.qaChoices"] }
+              "qaFindings": { "from": "qa.qa.response.findings", "until": ["owner-apply.commit", "apply-decisions.commit", "senior-apply.commit", "implementer-fix.commit", "senior-dev.commit"] },
+              "qaItems": { "from": "qa.qa.response.forOwner", "until": ["owner-apply.commit", "apply-decisions.commit", "senior-apply.commit"] },
+              "qaChoices": { "from": "qa.qa.response.choices", "until": ["owner-apply.commit", "apply-decisions.commit", "senior-apply.commit"] }
             },
             "route": { "ok": "answer-fix" }
           },
@@ -662,10 +662,10 @@
               "reply": { "from": "owner-fix.ask.decision" },
               "kept": { "from": ["answer-fix.answer.response.kept", "reviewer.review.response.kept"] },
               "items": { "from": "reviewer.review.response.forOwner" },
-              "qaFindings": { "from": ["qa.qa.response.findings", "reviewer.review.response.qaFindings"] },
-              "qaItems": { "from": ["qa.qa.response.forOwner", "reviewer.review.response.qaItems"] },
+              "qaFindings": { "from": "qa.qa.response.findings", "until": ["owner-apply.commit", "apply-decisions.commit", "senior-apply.commit", "implementer-fix.commit", "senior-dev.commit"] },
+              "qaItems": { "from": "qa.qa.response.forOwner", "until": ["owner-apply.commit", "apply-decisions.commit", "senior-apply.commit"] },
               "choices": { "from": "reviewer.review.response.choices" },
-              "qaChoices": { "from": ["qa.qa.response.choices", "reviewer.review.response.qaChoices"] },
+              "qaChoices": { "from": "qa.qa.response.choices", "until": ["owner-apply.commit", "apply-decisions.commit", "senior-apply.commit"] },
               "settled": { "from": ["owner-apply.fix.response.settled", "apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
               "previous": { "from": "owner-apply.rescue", "optional": true }
             },
