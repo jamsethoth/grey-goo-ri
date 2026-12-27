@@ -10,7 +10,7 @@ const STATE_STYLE: Record<labels.StateName, [color: string, description: string]
   [labels.NEEDS_HUMAN]: ['d93f0b', 'gg stopped; a human is needed'],
   'ready-for-qa': ['0e8a16', 'Review passed; ready for human QA'],
   'needs-replan': ['5319e7', 'The ticket needs a new plan'],
-  [labels.DONE]: ['6f42c1', 'A person finished this ticket by hand'],
+  [labels.DONE]: ['6f42c1', 'A person recorded this ticket as finished'],
 };
 
 // The Await and Decide Labels' style: they ask for a Decision and give one.

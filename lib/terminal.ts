@@ -59,12 +59,15 @@ export async function abandon(
   return terminal(context, 'abandoned', { outcome: 'abandoned', abandoned: true, inProgress });
 }
 
-// The Terminal Reason of a person's end with gg work done (L12): decided by their gh login.
-export const resolvedReason = (ticket: number, human: string): record.TerminalReason => ({
+// The Terminal Reason of a person's end with gg work done (L12), by their login; `mergedPr` when it closed a PR out.
+export const resolvedReason = (ticket: number, human: string, mergedPr?: number): record.TerminalReason => ({
   decidedBy: { human },
   outcome: null,
   rule: null,
-  text: `${human} resolved #${ticket} by hand with gg work done.`,
+  text:
+    mergedPr === undefined
+      ? `${human} resolved #${ticket} by hand with gg work done.`
+      : `${human} closed out #${ticket} with gg work done: its PR #${mergedPr} is merged.`,
 });
 
 // The Terminal Reason of a hold, named `name`, which names the Visit it cut off.

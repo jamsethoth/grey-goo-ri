@@ -1,7 +1,7 @@
 // The Rescue Ref and the write-ahead reset: one mechanism, which a failure routed to another Vertex (R5a), a change of
 // Agent within an Action (ADR 0037 point 5) and an Interrupted Attempt (#68, ADR 0011) share. Whatever is rescued moves
-// out of the worktree and is kept under refs/gg/rescue/, which only `gg work reset` removes; each Effect is
-// write-ahead, so a crash neither repeats nor skips one.
+// out of the worktree and is kept under refs/gg/rescue/, until `gg work done` closes out the merged Ticket (#825) or
+// `gg work reset` removes it; each Effect is write-ahead, so a crash neither repeats nor skips one.
 import * as attempt from './attempt.ts';
 import * as bounds from './bounds.ts';
 import * as checks from './checks.ts';

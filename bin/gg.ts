@@ -233,7 +233,8 @@ const COMMANDS: Record<string, Command> = {
   },
   work: {
     summary:
-      'abandon <ticket> forgets its Execution Record; done <ticket> [--close] resolves it by hand; resume <ticket> ' +
+      'abandon <ticket> forgets its Execution Record; done <ticket> [--close] records it as finished, and removes ' +
+      'the worktree, branch and Rescue Refs of a ready-for-qa one whose PR is merged; resume <ticket> ' +
       '--at <vertex> [--reply <text> | --reply-file <path>] hands it back with a Resume Note; approve <ticket> ' +
       '<outcome> [--replace] [--reply-file <path>] answers its Approval Request, with --replace in place of an ' +
       'answer gg run has not taken; withdraw <ticket> takes back such an answer; list, reset',

@@ -71,6 +71,19 @@ for (const [name, repoOf] of gitSides.sides) {
     assert.deepEqual(await worktreeKeys(repo), keysOf(mainRoot));
   });
 
+  // A folder that is missing for now, as on a drive not plugged in, keeps its entry, which a prune would drop.
+  contract('removeWorktree keeps the entry of another worktree whose folder is missing', async (repo) => {
+    const { git, root, mainRoot } = repo;
+    const { path } = await ticketWorktree(repo);
+    const other = join(root, 'wt', 'ticket-5');
+    await git.ensureWorktree({ mainRoot, path: other, branch: 'ticket/5-title', base: 'main' });
+    rmSync(other, { recursive: true, force: true });
+
+    await git.removeWorktree(mainRoot, path);
+
+    assert.deepEqual(await worktreeKeys(repo), keysOf(mainRoot, other));
+  });
+
   contract("deleteRef deletes a removed worktree's branch, and the Ticket can start again from main", async (repo) => {
     const { git, mainRoot } = repo;
     const { path, head } = await ticketWorktree(repo);
