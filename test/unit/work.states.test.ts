@@ -10,6 +10,7 @@ import * as work from '../../lib/work.ts';
 import * as fakeGh from '../support/fake-gh.ts';
 import * as golden from '../support/golden.ts';
 import * as keys from '../support/keys.ts';
+import * as mergedTicket from '../support/merged-ticket.ts';
 import * as reviewFlow from '../support/review-flow.ts';
 import * as runFixture from '../support/run-fixture.ts';
 import * as stoppedTicket from '../support/stopped-ticket.ts';
@@ -37,26 +38,33 @@ function landedIn(fixture: runFixture.RunFixture, state: string) {
   record.save(executionRecord);
 }
 
-// Every record state an Execution lands in, and the ones each verb takes (owner, 2026-11-06). gg work resume also takes
-// a ready-for-qa Ticket, so a branch merged with main after ready-for-qa is reviewed again (#640).
+// Every record state an Execution lands in, and the ones each verb takes (owner, 2026-11-06). Each also takes a
+// ready-for-qa Ticket: gg work resume so a branch merged with main after it is reviewed again (#640), and gg work done
+// so one whose PR is merged is closed out (#825).
 const RECORD_STATES = ['active', ...labels.END_STATES, 'held', 'fault', 'abandoned', 'done'];
 const RESUMABLE = [...stoppedTicket.STOPPED, 'ready-for-qa'];
 
-test('gg work done takes a Ticket in each stopped state and refuses every other state', async (t) => {
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test('gg work done takes a Ticket whose PR is merged in each stopped state or ready-for-qa and refuses every other state', async (t) => {
   assert.deepEqual(
-    RECORD_STATES.filter((state) => !stoppedTicket.STOPPED.includes(state)),
-    ['active', 'ready-for-qa', 'done'],
+    RECORD_STATES.filter((state) => !RESUMABLE.includes(state)),
+    ['active', 'done'],
     'the states done refuses',
   );
   for (const state of RECORD_STATES) {
     const resolving = await stoppedTicket.faulted(t);
+    stoppedTicket.commitByHand(resolving, 'Finished by hand.\n');
+    await mergedTicket.prIn({ ...resolving, deps: resolving.options.deps }, 'MERGED');
     landedIn(resolving, state);
-    const resolved = work.done(doneOptions(resolving));
-    if (stoppedTicket.STOPPED.includes(state)) {
-      await resolved;
+    const refusal = await work.done(doneOptions(resolving)).then(
+      () => null,
+      (err: Error) => err.message,
+    );
+    if (RESUMABLE.includes(state)) {
+      assert.equal(refusal, null, `done takes ${state}`);
       assert.equal(loaded(resolving).state, 'done', `done takes ${state}`);
     } else {
-      await assert.rejects(resolved, new RegExp(`Ticket 15 is ${state}; gg work done takes`), `done refuses ${state}`);
+      assert.match(refusal ?? '', new RegExp(`Ticket 15 is ${state}; gg work done takes`), `done refuses ${state}`);
     }
   }
 });

@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import * as gitModule from '../../../lib/git.ts';
 import * as paths from '../../../lib/paths.ts';
 import * as childScripts from '../../support/child-scripts.ts';
+import * as gitShell from '../../support/git-shell.ts';
 import * as gitSides from '../../support/git-sides.ts';
 
 type Repo = gitSides.Repo;
@@ -205,6 +206,23 @@ test('removeWorktree run again finishes a removal a crash cut short (real git)',
 
   await git.removeWorktree(mainRoot, path);
 
+  assert.deepEqual(readdirSync(join(root, 'wt')), []);
+  assert.deepEqual(await worktreeKeys(repo), keysOf(mainRoot));
+});
+
+// `git worktree prune` skips a locked entry, so the folder would go and the entry would stay, holding the branch.
+test('removeWorktree leaves a worktree a person locked whole, and removes it once unlocked (real git)', async (t) => {
+  const repo = gitSides.realRepo(t);
+  const { git, root, mainRoot } = repo;
+  const { path } = await ticketWorktree(repo);
+  gitShell.sh(mainRoot, 'worktree', 'lock', path);
+
+  await assert.rejects(git.removeWorktree(mainRoot, path), (err: Error) => err.message.startsWith(`${path} is locked`));
+
+  assert.deepEqual(await git.statusPaths(path), { untracked: [], changed: [] });
+  assert.deepEqual(await worktreeKeys(repo), keysOf(mainRoot, path));
+  gitShell.sh(mainRoot, 'worktree', 'unlock', path);
+  await git.removeWorktree(mainRoot, path);
   assert.deepEqual(readdirSync(join(root, 'wt')), []);
   assert.deepEqual(await worktreeKeys(repo), keysOf(mainRoot));
 });

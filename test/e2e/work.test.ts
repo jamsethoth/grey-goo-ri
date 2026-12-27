@@ -1,11 +1,12 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as record from '../../lib/record.ts';
 import * as run from '../../lib/run.ts';
+import * as work from '../../lib/work.ts';
 import * as addSuite from '../support/add-suite.ts';
 import * as childExit from '../support/child-exit.ts';
 import * as fakeGh from '../support/fake-gh.ts';
@@ -14,6 +15,7 @@ import * as gitShell from '../support/git-shell.ts';
 import * as golden from '../support/golden.ts';
 import * as goldenRun from '../support/golden-run.ts';
 import * as keys from '../support/keys.ts';
+import * as mergedTicket from '../support/merged-ticket.ts';
 import * as runFixture from '../support/run-fixture.ts';
 import * as tempDirectory from '../support/temp-directory.ts';
 
@@ -80,6 +82,20 @@ test('gg work resume over an unresolved merge names the merge and keeps the repo
   assert.equal(gitShell.sh(worktree, 'status', '--porcelain'), status, 'the merge and the untracked file are kept');
   assert.equal(gitShell.sh(worktree, 'rev-parse', 'HEAD'), head, 'the branch is kept');
   assert.deepEqual(record.load(fixture.commonDir, 'ticket', runFixture.TICKET), before, 'the record is kept');
+});
+
+// The close-out's rules are in test/unit/work.close-out.test.ts; this is its wiring to git itself (#825).
+test('gg work done closes out a merged Ticket and leaves nothing of it in git', async (t) => {
+  const source = await mergedTicket.withRescues(t, { git: 'real' });
+  const refusal = await work.done(mergedTicket.doneOptions(source)).then(
+    () => null,
+    (err: Error) => err.message,
+  );
+  assert.equal(refusal, null);
+  assert.equal(record.load(source.commonDir, 'ticket', runFixture.TICKET)?.state, 'done');
+  assert.equal(existsSync(source.worktree), false);
+  assert.equal(source.worktrees(), 1, 'git lists the main checkout alone');
+  assert.equal(gitShell.sh(source.mainRoot, 'for-each-ref', 'refs/heads/ticket', 'refs/gg'), '');
 });
 
 // #712: an owner who changes their mind before gg run takes the Decision, each step a gg command (bin/gg.ts) on real

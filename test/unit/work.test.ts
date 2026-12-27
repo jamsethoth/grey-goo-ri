@@ -18,11 +18,13 @@ import * as abandonableTicket from '../support/abandonable-ticket.ts';
 import * as addSuite from '../support/add-suite.ts';
 import * as approvalFlow from '../support/approval-flow.ts';
 import * as corruptRecords from '../support/corrupt-records.ts';
+import * as doneOrigins from '../support/done-origins.ts';
 import * as epicRun from '../support/epic-run.ts';
 import * as fakeGh from '../support/fake-gh.ts';
 import * as golden from '../support/golden.ts';
 import * as goldenRun from '../support/golden-run.ts';
 import * as keys from '../support/keys.ts';
+import * as mergedTicket from '../support/merged-ticket.ts';
 import * as runFixture from '../support/run-fixture.ts';
 import * as stoppedTicket from '../support/stopped-ticket.ts';
 import * as tempDirectory from '../support/temp-directory.ts';
@@ -590,53 +592,6 @@ test('resume finds every landed Effect whose evidence was never saved, and overr
   }
 });
 
-// A Ticket a person abandoned with a needs-human label: an active record with no label intent of gg's own, run once.
-async function abandonedByPerson(t: TestContext, options: stoppedTicket.Faulting = {}) {
-  const fixture = await stoppedTicket.faulted(t, options);
-  const executionRecord = loaded(fixture);
-  executionRecord.writeAheadLog = executionRecord.writeAheadLog.filter((entry) => entry.effect !== 'label');
-  Object.assign(executionRecord, { state: 'active', terminalReason: null, terminalStop: null });
-  record.save(executionRecord);
-  fixture.gh.humanAddsLabel('gg:state:needs-human', 'the-owner');
-  await run.runTarget(fixture.options);
-  assert.equal(loaded(fixture).state, 'abandoned', "the person's label abandons it");
-  return fixture;
-}
-
-// What gg work done is run on: a Ticket's repository, its fake gh and its deps.
-// `run` is a later Run over the Ticket, as gg run would make it.
-interface Resolvable {
-  commonDir: string;
-  mainRoot: string;
-  gh: fakeGh.FakeGh;
-  deps: runFixture.RunFixture['options']['deps'];
-  run: () => Promise<unknown>;
-}
-
-// Every place a Ticket gg work done takes can come from, by the name its refusal gives it.
-const ORIGINS: Record<string, (t: TestContext) => Promise<Resolvable>> = {
-  ...Object.fromEntries(
-    ['needs-human', 'needs-replan', 'held', 'fault'].map((state) => [
-      state,
-      async (t: TestContext) => {
-        const fixture = await stoppedTicket.faulted(t);
-        landedIn(fixture, state);
-        return { ...fixture, deps: fixture.options.deps, run: () => run.runTarget(fixture.options) };
-      },
-    ]),
-  ),
-  abandoned: async (t) => {
-    const fixture = await abandonedByPerson(t);
-    return { ...fixture, deps: fixture.options.deps, run: () => run.runTarget(fixture.options) };
-  },
-  Pending: async (t) => {
-    const asked = await approvalFlow.approvalFixture(t);
-    await interpreter.runExecution(asked.options);
-    asked.gh.prs.get(golden.BRANCH)!.state = 'MERGED';
-    return { ...asked, deps: asked.options.deps, run: () => approvalFlow.laterRun(asked) };
-  },
-};
-
 // Each resolve Action's gh write.
 const RESOLVE_WRITES: Record<string, (args: string[]) => boolean> = {
   'resolve-comment': (args) => fakeGh.isCommentPost(args),
@@ -644,15 +599,7 @@ const RESOLVE_WRITES: Record<string, (args: string[]) => boolean> = {
   'resolve-close': (args) => args[0] === 'issue' && args[1] === 'close',
 };
 
-const resolving = (source: Resolvable): work.DoneOptions => ({
-  ticket: golden.TICKET,
-  commonDir: source.commonDir,
-  cwd: source.mainRoot,
-  labelPrefix: 'gg',
-  deps: { ...source.deps, locks },
-  close: true,
-  log: () => {},
-});
+const resolving = (source: mergedTicket.Source) => mergedTicket.doneOptions(source, { close: true });
 
 // Each person's gg work done may deliver its report once more (#60): whatever the Ticket's origin, a resolve Action
 // that failed until a done gave up is delivered by the next done once GitHub recovers.
@@ -666,8 +613,8 @@ test('gg work done delivers each resolve Action of every origin once GitHub reco
   );
   const taken = /takes a Ticket that is (.*), or (\w+)$/.exec(refusal)!;
   const origins = [...taken[1]!.split(/, | or /), taken[2]!];
-  assert.deepEqual(origins.sort(), Object.keys(ORIGINS).sort(), 'every origin done takes has a case');
-  for (const [origin, build] of Object.entries(ORIGINS))
+  assert.deepEqual(origins.sort(), Object.keys(doneOrigins.ORIGINS).sort(), 'every origin done takes has a case');
+  for (const [origin, build] of Object.entries(doneOrigins.ORIGINS))
     for (const [action, writes] of Object.entries(RESOLVE_WRITES)) {
       const source = await build(t);
       const github = { broken: true };
@@ -708,7 +655,7 @@ for (const labelled of [false, true])
     const github = { broken: true };
     for (let failure = 0; failure < 20; failure += 1)
       asked.gh.fail({ matches: (args) => github.broken && fakeGh.isCommentPost(args), status: 502 });
-    const source = { ...asked, deps: asked.options.deps, run: async () => {} };
+    const source = { ...asked, deps: asked.options.deps };
     await assert.rejects(work.done(resolving(source)));
     github.broken = false;
     if (labelled) asked.gh.humanAddsLabel('gg:state:needs-human', 'the-owner');
@@ -751,7 +698,7 @@ test('a Run that cannot read GitHub over an unfinished gg work done keeps the Ti
   const github = { broken: true };
   for (let failure = 0; failure < 20; failure += 1)
     asked.gh.fail({ matches: (args) => github.broken && fakeGh.isCommentPost(args), status: 502 });
-  await assert.rejects(work.done(resolving({ ...asked, deps: asked.options.deps, run: async () => {} })));
+  await assert.rejects(work.done(resolving({ ...asked, deps: asked.options.deps })));
   github.broken = false;
   asked.gh.fail({ matches: (args) => args[0] === 'issue' && args[1] === 'view', status: 502 });
   const result = await approvalFlow.laterRun(asked);
