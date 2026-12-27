@@ -347,9 +347,13 @@ Reference paths read the Visit, wherever a Procedure or its templates name one (
 Check's paths start inside the response (`findings`, not `response.findings`).
 
 An output is written when its Action completes: `evidence` only when its Check passed, `response` only for a valid
-Claim. `cleanup` (decision L11) is written when its Action's call returns, and `<vertex>.rescue` (W3) when a failure
-routed to another Vertex is rescued, which a worktree with nothing to rescue is not, so it cannot alone meet a required
-input.
+Claim. `output` is written only when its Check failed (#782, ADR 0046): the command's output, or the Check's reason when
+it printed nothing or ran no command. A `repeat` Check has neither, so it leaves none. A Vertex the failure routes to
+reads it to diagnose the failure, never as proof, and through an input that is `optional` or `once`, since the Check may
+not be the one that failed. A pass leaves none, but an input then still reads an earlier failed Visit's; `once` ends that
+at the reading Vertex's next Visit.
+`cleanup` (decision L11) is written when its Action's call returns, and `<vertex>.rescue` (W3) when a failure routed to
+another Vertex is rescued, which a worktree with nothing to rescue is not, so it cannot alone meet a required input.
 
 Every Action declares `id` (its Action id) and `do` (its kind), and only its kind's keys; any other key fails
 admission (`lib/procedures.ts` holds the lists):
@@ -371,11 +375,11 @@ branch equal to its base is pushed and no PR is created for one (ADR 0034). Its 
 
 | Check kind | Keys | What each key takes | Outputs |
 |---|---|---|---|
-| `command` | `command`, `reuse` | a Declared Command's name; optional, `tree` reuses a pass recorded for the same tree | `evidence`, `cleanup` |
-| `tests-fail` | `command`, `testNames` | a Declared Command's name; the reference path to the test names the agent wrote | `evidence`, `cleanup` |
-| `response` | `field`, `is`, `none`, `any`, `all`, `count`, `where`, `unnamedIn`, `<`, `<=`, `>`, `>=`, `=`, `allOf` | one condition: `{ field, is }`, `{ none \| any \| all: <list>, where }` or `{ count: <list>, where, <op>: <integer> }`, with `<op>` one of the comparison keys, where a list condition may also take `unnamedIn: { list, field }`, which leaves out each item whose `id` an item of the response's `list` names in its `field`, a list of ids (#802); or `allOf: [<condition>, ...]`, passing when every one holds | none |
+| `command` | `command`, `reuse` | a Declared Command's name; optional, `tree` reuses a pass recorded for the same tree | `evidence`, `output`, `cleanup` |
+| `tests-fail` | `command`, `testNames` | a Declared Command's name; the reference path to the test names the agent wrote | `evidence`, `output`, `cleanup` |
+| `response` | `field`, `is`, `none`, `any`, `all`, `count`, `where`, `unnamedIn`, `<`, `<=`, `>`, `>=`, `=`, `allOf` | one condition: `{ field, is }`, `{ none \| any \| all: <list>, where }` or `{ count: <list>, where, <op>: <integer> }`, with `<op>` one of the comparison keys, where a list condition may also take `unnamedIn: { list, field }`, which leaves out each item whose `id` an item of the response's `list` names in its `field`, a list of ids (#802); or `allOf: [<condition>, ...]`, passing when every one holds | `output` |
 | `repeat` | `list`, `fields`, `match`, `where` | the reference path to a list of objects; the item fields compared, which its Findings Hash covers; optional, when it fails (#334): `list` (the default), the Findings Hash equals an earlier Visit's, `any`, an item equals one an earlier Visit listed, or `all`, the list is not empty and every item does, `any` and `all` over a list of the Visit's own outputs only; optional, the field values of the items that count, here and in the earlier lists | `findingsHash` |
-| `items-kept` | `lists`, `settled` | the lists of the response whose items are held, each an object naming the list, the fields that are an item's words and, optionally, a where for the items a later response must account for; the list of the response that settles an earlier item, each by its id with why (#722) | none |
+| `items-kept` | `lists`, `settled` | the lists of the response whose items are held, each an object naming the list, the fields that are an item's words and, optionally, a where for the items a later response must account for; the list of the response that settles an earlier item, each by its id with why (#722) | `output` |
 
 A failed Check that the claimed token requires starts a recovery pass, while the Procedure's `recover` has one left,
 when its kind can recover from the failure and it does not set `recoverable: false`: a `command` Check from a non-zero

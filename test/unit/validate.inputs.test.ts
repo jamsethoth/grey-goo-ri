@@ -478,6 +478,38 @@ test("a failed Check's output may arrive by the route it fails by, never the oth
   ]);
 });
 
+// A Check may fail on a Visit that still passes, when its token does not require it, or in a pass before a stop (#782).
+test("a failed Check's output may arrive from a Visit that passed without requiring the Check, or stopped", () => {
+  const config = exampleSource.config();
+  exampleSource.putAt(config.procedures, ['judge'], {
+    access: 'read-only',
+    claimTokens: { ok: { requires: [] }, blocked: { stop: true } },
+    actions: [
+      { id: 'judge', do: 'agent', brief: 'review.md', schema: 'judge.schema.json' },
+      { id: 'done', do: 'check', kind: 'response', field: 'done', is: true },
+    ],
+  });
+  const inputs = { why: { from: 'judge.done.output', optional: true } };
+  exampleSource.putAt(config.flows.default, ['ticket'], {
+    entry: 'judge',
+    routes: UNROUTED_NEEDS_HUMAN,
+    vertices: {
+      judge: { use: 'reviewer', procedure: 'judge', route: { ok: 'after-pass', blocked: 'after-stop' } },
+      'after-pass': { procedure: 'base-check', inputs },
+      'after-stop': { procedure: 'base-check', inputs },
+    },
+  });
+  const { errors, warnings } = exampleSource.check(config, {
+    ...exampleSource.schemas(),
+    'judge.schema.json': CHECKED_SCHEMA,
+  });
+  assert.deepEqual(errors, []);
+  assert.deepEqual(
+    exampleSource.firedRules(warnings).filter((warning) => /unsure|unreachable/.test(warning.code)),
+    [],
+  );
+});
+
 // The reviewer is shown what it reported before, so that it names a class the same again (#334).
 test("the example's reviewer input from its own earlier Findings is accepted", () => {
   const config = exampleSource.config();
