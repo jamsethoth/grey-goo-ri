@@ -117,18 +117,17 @@ function commitVerbs({ store, placeAt, headOf, move, resolve, treeFiles, ancesto
       move(place, sha);
       return sha;
     },
-    // reset --hard then clean -fd: tracked files take the revision's content, untracked ones go unless ignored.
+    // reset --hard then clean -fd: tracked files take the revision's content, then untracked ones go unless ignored.
     async resetTo(cwd: string, sha: string) {
       const place = placeAt(cwd);
+      const { worktree } = place;
       const target = treeFiles(place, sha);
-      const rules = files.rulesOf(place.worktree);
-      for (const path of files.disk(place.worktree).keys()) {
-        if (!target.has(path) && (place.worktree.index.has(path) || !isIgnored(rules, path)))
-          rmSync(join(cwd, path), { force: true });
-      }
+      files.checkOut(worktree, target);
+      const rules = files.rulesOf(worktree);
+      for (const path of files.disk(worktree).keys())
+        if (!target.has(path) && !isIgnored(rules, path)) rmSync(join(cwd, path));
       files.pruneEmpty(cwd);
-      files.writeFiles(cwd, target);
-      place.worktree.index = new Map(target);
+      worktree.index = new Map(target);
       move(place, resolve(place, sha));
     },
     async push(cwd: string, branch: string, sha = branch) {
@@ -169,10 +168,7 @@ function rescueVerbs({ store, placeAt, ...files }: Parts) {
     // restore --source --worktree: the tree's files are written, and the index's files that it lacks go.
     async restoreTree(cwd: string, tree: string) {
       const place = placeAt(cwd);
-      const target = files.treeFiles(place, tree);
-      for (const path of place.worktree.index.keys()) if (!target.has(path)) rmSync(join(cwd, path), { force: true });
-      files.pruneEmpty(cwd);
-      files.writeFiles(cwd, target);
+      files.checkOut(place.worktree, files.treeFiles(place, tree));
     },
   };
 }
