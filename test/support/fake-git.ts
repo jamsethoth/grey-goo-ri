@@ -62,6 +62,7 @@ function worktreeVerbs({ store, placeAt, writeFiles }: Parts) {
     commonDir: async (cwd: string) => paths.canonical(placeAt(cwd).repo.commonDir),
     slugify: gitModule.slugify,
     worktreePath: gitModule.worktreePath,
+    branchRef: gitModule.branchRef,
     async ensureWorktree({ mainRoot, path, branch, base }: gitModule.WorktreeRequest) {
       const { repo } = placeAt(mainRoot);
       if (existsSync(path)) return existing(repo, path);

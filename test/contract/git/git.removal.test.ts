@@ -77,7 +77,8 @@ for (const [name, repoOf] of gitSides.sides) {
     const main = await git.headSha(mainRoot);
     await git.removeWorktree(mainRoot, path);
 
-    await git.deleteRef(mainRoot, `refs/heads/${BRANCH}`, head);
+    assert.equal(git.branchRef(BRANCH), `refs/heads/${BRANCH}`);
+    await git.deleteRef(mainRoot, git.branchRef(BRANCH), head);
 
     assert.equal(await git.refTarget(mainRoot, `refs/heads/${BRANCH}`), null);
     await git.ensureWorktree({ mainRoot, path, branch: BRANCH, base: 'main' });

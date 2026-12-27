@@ -264,12 +264,14 @@ test('gg work done prints the git command that restores each Rescue Ref, though 
   const failing = runFixture.failComment(source);
   const logged: string[] = [];
   const log = (line: string) => logged.push(line);
+  // The failed comment's own lines are logged too.
+  const printed = () => logged.flatMap((line) => /git update-ref \S+ \S+/.exec(line)?.[0] ?? []).sort();
   await answerOf(source, { log });
   const commands = Object.entries(source.rescues).map(([ref, commit]) => `git update-ref ${ref} ${commit}`);
-  assert.deepEqual(logged.map((line) => /git update-ref \S+ \S+/.exec(line)?.[0]).sort(), commands.sort());
+  assert.deepEqual(printed(), commands.sort());
   failing.on = false;
   assert.equal(await answerOf(source, { log }), 'closed out');
-  assert.equal(logged.length, 2, 'the next one has none left to print');
+  assert.equal(printed().length, 2, 'the next one has none left to print');
 });
 
 test("gg work done keeps another Ticket's Rescue Ref", async (t) => {

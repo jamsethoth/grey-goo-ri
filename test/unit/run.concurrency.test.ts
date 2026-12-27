@@ -441,6 +441,7 @@ const UNLOCKED_VERBS = [
   'defaultBranch',
   'slugify',
   'worktreePath',
+  'branchRef',
   'detachedWorktrees',
 ];
 

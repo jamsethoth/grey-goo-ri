@@ -23,6 +23,9 @@ export const slugify = (text: string) =>
 export const worktreePath = (root: string, repository: string, ticket: number | string) =>
   join(root, repository, `ticket-${ticket}`);
 
+// A branch's full ref name, for the verbs that take a ref: git ref syntax stays in git's own modules.
+export const branchRef = (branch: string) => branch;
+
 export type Change = 'added' | 'modified' | 'deleted' | 'other';
 // git's name-status letters.
 const CHANGES = new Map<string, Change>([
@@ -328,6 +331,7 @@ export function createGit({ sleep = wait }: { sleep?: (ms: number) => Promise<un
     defaultBranch: (cwd: string) => gitDefaultBranch.defaultBranch(gitRunner, cwd),
     slugify,
     worktreePath,
+    branchRef,
   };
 }
 
