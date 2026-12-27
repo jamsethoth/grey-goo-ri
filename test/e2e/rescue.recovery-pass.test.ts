@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import * as exec from '../../lib/exec.ts';
 import type * as effectErrors from '../../lib/effect-errors.ts';
 import * as executionReads from '../support/execution-reads.ts';
+import * as gitShell from '../support/git-shell.ts';
 import * as golden from '../support/golden.ts';
 import * as interruptedCall from '../support/interrupted-call.ts';
 import * as rescueFlow from '../support/rescue-flow.ts';
@@ -174,7 +175,17 @@ test('the hold of a recovery pass cut off twice with nothing written points at n
   assert.doesNotMatch(reason + advice, /Rescue Ref/);
 });
 
-test("a restore of the finished pass's files that fails holds, naming the Rescue Ref", async (t) => {
+test("an index moved in a recovery pass's cut-off call holds, naming the Attempt's baseline", async (t) => {
+  const fixture = await interruptedCall.recoveryPassFixture(t, { 1: 'job' });
+  await interruptedCall.crashed(fixture);
+  gitShell.sh(fixture.worktree, 'add', 'half.txt');
+  await interruptedCall.resumed(fixture);
+
+  assert.match(held(fixture).reason, /^HEAD or the index moved since the Attempt's baseline when /);
+  assert.deepEqual(rescueFlow.rescueRefs(fixture), []);
+});
+
+test("a restore of the finished pass's files that fails holds,naming the Rescue Ref", async (t) => {
   const fixture = await interruptedCall.recoveryPassFixture(t, { 1: 'job' });
   await interruptedCall.crashed(fixture);
   fixture.options.deps.git = {
