@@ -153,7 +153,7 @@ async function resetRescued(
   untracked: RollbackSet,
 ) {
   const named = `Rescue Ref ${ref} keeps the work`;
-  const start = ownBaseline ? 'where that Attempt started' : "the Visit's baseline head";
+  const start = ownBaseline ? "that Attempt's baseline head" : "the Visit's baseline head";
   try {
     await reset(runContext, {
       actionIdentity: { ...actionIdentity, action: ids.reset },
@@ -269,7 +269,7 @@ const interruptedHold = (reason: string, advice = reconcile.INTERRUPTED_ADVICE) 
 const resetAdvice = (ownBaseline: boolean, kept: string) => {
   const show = '`git show` a Rescue Ref above to see the work it keeps.';
   if (!ownBaseline) return `The worktree is at the Visit's baseline; ${show}`;
-  return `The worktree is where that Attempt started, with the work of the pass before it.${kept && ` ${show}`}`;
+  return `The worktree is where that Attempt started, with any uncommitted files it had then.${kept && ` ${show}`}`;
 };
 
 // The Attempt an Action Marker names, in the Visit at the cursor, whose Procedure its Events name.

@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import * as exec from '../../lib/exec.ts';
 import type * as effectErrors from '../../lib/effect-errors.ts';
 import * as executionReads from '../support/execution-reads.ts';
+import * as fallbackFlow from '../support/fallback-flow.ts';
 import * as gitShell from '../support/git-shell.ts';
 import * as golden from '../support/golden.ts';
 import * as interruptedCall from '../support/interrupted-call.ts';
@@ -146,7 +147,7 @@ test('the History says the worktree went back to where the cut-off Attempt of a 
   const rescued = executionReads.loadTicket(fixture).history.filter((item) => item.kind === 'rescued');
   assert.equal(rescued.length, 1);
   assert.ok(rescued[0]!.text.includes(interruptedCall.refOf(fixture, 1, 1)), rescued[0]!.text);
-  assert.match(rescued[0]!.text, /the worktree was reset to where that Attempt started\.$/);
+  assert.match(rescued[0]!.text, /the worktree was reset to that Attempt's baseline head\.$/);
 });
 
 test("the hold once a recovery pass's crash retry is spent says where the worktree is", async (t) => {
@@ -175,6 +176,23 @@ test('the hold of a recovery pass cut off twice with nothing written points at n
   assert.doesNotMatch(reason + advice, /Rescue Ref/);
 });
 
+// A change of Agent moves the finished pass's files to a Rescue Ref (#611), so the next Attempt starts without them.
+test('the hold of a recovery pass cut off twice after a Fallback promises no files of the pass before', async (t) => {
+  const quota = { files: {}, response: null, failure: { failureClass: 'quota', retryAfterMs: 0 } } as const;
+  const earlier = { [interruptedCall.recoveryCallOf(1)]: quota };
+  const fixture = await interruptedCall.recoveryPassFixture(t, { 2: 'job', 3: 'job' }, { files: {}, earlier });
+  const backup = { name: 'backup', model: 'model-y', persona: { name: 'backup.md', bytes: '# backup\nStep in.\n' } };
+  fallbackFlow.withFallback(fixture, 'red', [{ use: 'backup', when: { 'failure.class': 'quota' } }], [backup]);
+  await interruptedCall.crashed(fixture);
+  await interruptedCall.crashed(fixture);
+  await interruptedCall.resumed(fixture);
+
+  const { advice } = held(fixture);
+  assert.deepEqual(interruptedCall.uncommitted(fixture), {});
+  assert.match(advice, /^The worktree is where that Attempt started\b/);
+  assert.doesNotMatch(advice, /pass before/);
+});
+
 test("an index moved in a recovery pass's cut-off call holds, naming the Attempt's baseline", async (t) => {
   const fixture = await interruptedCall.recoveryPassFixture(t, { 1: 'job' });
   await interruptedCall.crashed(fixture);
@@ -185,7 +203,7 @@ test("an index moved in a recovery pass's cut-off call holds, naming the Attempt
   assert.deepEqual(rescueFlow.rescueRefs(fixture), []);
 });
 
-test("a restore of the finished pass's files that fails holds,naming the Rescue Ref", async (t) => {
+test("a restore of the finished pass's files that fails holds, naming the Rescue Ref", async (t) => {
   const fixture = await interruptedCall.recoveryPassFixture(t, { 1: 'job' });
   await interruptedCall.crashed(fixture);
   fixture.options.deps.git = {
@@ -204,6 +222,8 @@ test("a restore of the finished pass's files that fails holds,naming the Rescue 
   const { reason } = held(fixture);
   const ref = interruptedCall.refOf(fixture, 1, 1);
   assert.match(reason, /git restore failed/);
+  const rescued = executionReads.loadTicket(fixture).history.find((item) => item.kind === 'rescued');
+  assert.match(rescued?.text ?? '', /the worktree was reset to that Attempt's baseline head\.$/);
   assert.ok(reason.includes(ref), reason);
   assert.equal(rescueFlow.inRef(fixture, ref, 'notes.txt'), 'what the first pass found');
 });
