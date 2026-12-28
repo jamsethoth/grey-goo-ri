@@ -211,7 +211,7 @@ those tests actually exercise the ticket's behaviour and were not weakened after
 is deterministic: report as a finding any new or changed test that depends on sleep, wall-clock time, randomness,
 network, test order or shared state. Return claim ok only if there are no blocker or major findings, changes otherwise.
 In `forOwner`, list each open question, and in `choices` each choice the change made that the owner may reverse, the
-implementer's and your earlier review's still open among them; a choice alone does not hold the PR back. An `id` names
+implementer's and your earlier review's still open among them; gg asks the owner about each. An `id` names
 one item for the life of the ticket: the owner answers by it. Copy each earlier item that still stands unchanged: its
 `id`, its words and its `options`. Give each new finding, question and choice an `id`, R1, R2 and on across the three
 lists, after the highest one used, settled and answered items included. Never drop an earlier minor finding, question or

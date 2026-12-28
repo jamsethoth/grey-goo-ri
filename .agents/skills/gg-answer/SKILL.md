@@ -402,6 +402,7 @@ Ask the owner how the Ticket goes on, unless they have said, and take the row th
 | Merge main and review again, for a reason a merge settles, such as a PR that conflicts with main | main has moved, a PR, a clean worktree | Merge and push, then resume at `reviewer`, with the accept note below when there is one and without a Resume Note otherwise. |
 | Words for the Agents, such as answers to a blocked Agent's questions | a clean worktree; a PR when the Vertex is `reviewer` | Resume at the Vertex the owner names, with their words as its Resume Note. |
 | Both | main has moved, a clean worktree; a PR when the Vertex is `reviewer` | Merge and push, then resume with the Resume Note. |
+| Ask me what is still open, when gg's reason says that qa's Edge to `owner-review` had used its Bound: gg has asked its last batch by itself | a clean worktree | Run `gg work resume` at `owner-review`: gg posts what the last review and QA found as a new batch. Each later batch needs this again. |
 | Anything else, or not yet | | End. |
 
 When the row's needs are not met, tell the owner which one is missing and end. gg refuses a resume at `reviewer` with
@@ -436,7 +437,7 @@ Without one, gg takes the owner's comments on the Ticket after gg's newest comme
 the owner says those comments are the note they mean. Then run:
 
 ```
-node bin/gg.ts work resume <ticket> --at reviewer
+node bin/gg.ts work resume <ticket> --at <vertex>
 ```
 
 Delete any file you wrote. Step 6 comes next.

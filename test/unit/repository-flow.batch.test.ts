@@ -1,11 +1,15 @@
 import { readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import type * as admission from '../../lib/admission.ts';
 import * as briefs from '../../lib/briefs.ts';
 import type * as fallback from '../../lib/fallback.ts';
 import type * as referencePaths from '../../lib/reference-paths.ts';
+import * as work from '../../lib/work.ts';
+import * as approvalFlow from '../support/approval-flow.ts';
 import * as batchDecisions from '../support/batch-decisions.ts';
 import * as exampleRun from '../support/example-run.ts';
+import * as golden from '../support/golden.ts';
 import * as repositoryFlow from '../support/repository-flow-run.ts';
 
 // The owner's decisions batch in this repository's own Flow (.agents/gg/), run over the fakes: what stops the Ticket
@@ -395,6 +399,39 @@ test('a choice found after three applied batches holds the Ticket for a person, 
     ...batch,
     'needs-human',
   ]);
+});
+
+// The gg-answer skill resumes a Ticket the spent batch Bound stopped at owner-review, so what it held is asked after
+// all (#824 Q2 A).
+test('gg work resume at owner-review asks the owner about what the spent batch Bound held', async (t) => {
+  const fixture = await repositoryFlow.repositoryFixture(t, {
+    [call('clarify', 1, 'clarify')]: { files: {}, response: clarifyResponse([]) },
+    ...repositoryFlow.buildPass(reviewResponse('ok', { findings: [minor('minor 1')] })),
+    ...Object.assign(
+      {},
+      ...[1, 2, 3].map((batch) => ({
+        ...applies(batch),
+        ...minorReview(batch + 1, `R${batch + 1}`, `minor ${batch + 1}`),
+      })),
+    ),
+  });
+  const replies = ['R1 fix', 'R2 fix', 'R3 fix'].map((reply) => answer('owner-review', 'apply', reply));
+  const { result: stopped } = await repositoryFlow.runAnswering(fixture, replies);
+  assert.equal(stopped.outcome, 'needs-human', JSON.stringify(stopped));
+  assert.equal(repositoryFlow.ticketComments(fixture, 'minor 4').length, 0, 'the held minor is not asked');
+  const { deps, events, pinned, log } = fixture.options;
+  const context = {
+    repo: { gitCommonDir: fixture.commonDir, mainRoot: fixture.mainRoot },
+    config: { labelPrefix: 'gg' },
+    flows: new Map([[pinned.flow.name, pinned]]),
+    runId: 'resuming-run',
+    resume: { ticket: golden.TICKET, vertex: 'owner-review' },
+    ...{ deps, events, log },
+  };
+  await work.resume(context as unknown as admission.AdmissionContext, golden.TICKET);
+  const resumed = await approvalFlow.laterRun(fixture);
+  assert.equal(resumed.outcome, 'pending', JSON.stringify(resumed));
+  assert.equal(repositoryFlow.ticketComments(fixture, 'minor 4').length, 1, 'the held minor is asked');
 });
 
 // #699 D1 A: the batch Bound (3, then needs-human, #824 Q2 A) sits on QA's route into owner-review, and the ask Bound

@@ -365,7 +365,7 @@
         { "when": { "check.owner-fix": "passed", "claim": "ok", "check.qa-pass": "failed", "check.repeat": "failed" }, "outcome": "repeat" },
         { "when": { "check.owner-fix": "passed", "claim": "ok", "check.qa-pass": "failed", "check.repeat": "passed" }, "outcome": "changes" },
         { "when": { "check.owner-fix": "passed", "claim": "ok", "check.qa-pass": "passed", "response.findings.length": 0, "response.forOwner.length": 0,
-          "inputs.findings.length": 0, "inputs.items.length": 0 }, "outcome": "ok" }
+          "response.choices.length": 0, "inputs.findings.length": 0, "inputs.items.length": 0, "inputs.choices.length": 0 }, "outcome": "ok" }
       ],
       "failed": [
         { "when": { "check.items-kept": "failed" }, "outcome": "items-lost" },
@@ -528,7 +528,7 @@
             "route": {
               "ok": "publish",
               "ask": "owner-fix",
-              "batch": { "to": "owner-review", "max": 3, "exhausted": "publish" },
+              "batch": { "to": "owner-review", "max": 3, "exhausted": { "end": "needs-human" } },
               "changes": { "to": "implementer-fix", "max": 2, "exhausted": "senior-dev" },
               "repeat": { "to": "senior-dev", "max": 1, "exhausted": { "end": "needs-human" } }
             }
