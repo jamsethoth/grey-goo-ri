@@ -15,9 +15,9 @@ const { answer, applies, call, choice, clarifyResponse, forOwner, minor, reviewR
   call: exampleRun.call,
 };
 
-// #699 Done when (1), Q2 A: a choice is not a decision, so choices alone do not stop the Ticket, and the owner reads
-// them where they review the PR.
-test('a review and QA that hold only choices publish with no batch, each choice in the PR description', async (t) => {
+// #824 Q1 A, which reverses #699 Q2 A: the owner may reverse a choice, so choices alone stop the Ticket too, and the
+// owner has been asked about each one the PR description lists.
+test('a review and QA that hold only choices ask the owner about each before publish', async (t) => {
   const reviewChoice = choice('placed each row beside the recorder it serves');
   const qaChoice = choice('probed the help text on a copy of the fixture');
   const fixture = await repositoryFlow.repositoryFixture(t, {
@@ -25,11 +25,27 @@ test('a review and QA that hold only choices publish with no batch, each choice 
     ...repositoryFlow.buildPass(reviewResponse('ok', { choices: [reviewChoice] })),
     ...repositoryFlow.qaAnswers(1, repositoryFlow.qaResponse('ok', { choices: [qaChoice] })),
   });
-  const { result } = await repositoryFlow.runAnswering(fixture, []);
+  const { result } = await repositoryFlow.runAnswering(fixture, [answer('owner-review', 'accept', 'Keep both.')]);
   assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
-  assert.deepEqual(exampleRun.visited(fixture).slice(-4), ['qa', ...repositoryFlow.PASSED]);
+  assert.deepEqual(exampleRun.visited(fixture).slice(-5), ['qa', 'owner-review', ...repositoryFlow.PASSED]);
+  const [batch = '(no batch comment)'] = repositoryFlow.ticketComments(fixture, reviewChoice.text);
   const body = fixture.gh.pr()?.body ?? '(no PR)';
-  for (const { text } of [reviewChoice, qaChoice]) assert.ok(body.includes(text), `${text} in:\n${body}`);
+  for (const { text } of [reviewChoice, qaChoice]) {
+    assert.ok(batch.includes(text), `${text} in the batch:\n${batch}`);
+    assert.ok(body.includes(text), `${text} in the PR description:\n${body}`);
+  }
+});
+
+// #824: no way into publish carries an item the owner was not asked about: QA's `ok` holds none
+// (repository-flow.qa.test.ts), and `accept` answers a batch that lists them all. A Bound's `exhausted` is a way too.
+test("only QA's ok and an accepted batch lead to publish", () => {
+  const { routes, vertices } = repositoryFlow.source().flows.default!.ticket;
+  const ways = Object.entries(vertices).flatMap(([name, { route, exhausted }]) =>
+    Object.entries({ ...routes, ...(route as object), exhausted: exhausted ?? null })
+      .filter(([, target]) => JSON.stringify(target).includes('"publish"'))
+      .map(([outcome]) => `${name} ${outcome}`),
+  );
+  assert.deepEqual(ways.sort(), ['owner-review accept', 'qa ok']);
 });
 
 // A batch with an item in every list the review and QA give the owner (#699 Q3 A), answered by its ids.
@@ -343,8 +359,8 @@ const minorReview = (visit: number, id: string, issue: string) => ({
 });
 
 // #613 Q3 set at most 2 batches; #699 Q4 A raises it to 3, so a reply sent back does not take the last. A fourth
-// passing review with something for the owner publishes.
-test('a passing review with minors after three applied batches publishes without a fourth batch', async (t) => {
+// passing review with something for the owner stops the Ticket, so nothing goes ready unasked (#824 Q2 A).
+test('a choice found after three applied batches holds the Ticket for a person, its PR a draft', async (t) => {
   const fixture = await repositoryFlow.repositoryFixture(t, {
     [call('clarify', 1, 'clarify')]: { files: {}, response: clarifyResponse([]) },
     ...repositoryFlow.buildPass(reviewResponse('ok', { findings: [minor('first minor')] })),
@@ -353,14 +369,18 @@ test('a passing review with minors after three applied batches publishes without
     ...applies(2),
     ...minorReview(3, 'R3', 'third minor'),
     ...applies(3),
-    ...minorReview(4, 'R4', 'fourth minor'),
+    [call('reviewer', 4, 'review')]: {
+      files: {},
+      response: reviewResponse('ok', { choices: [{ id: 'R4', ...choice('kept add in one file') }] }),
+    },
   });
   const { result } = await repositoryFlow.runAnswering(fixture, [
     answer('owner-review', 'apply', 'R1 fix'),
     answer('owner-review', 'apply', 'R2 fix'),
     answer('owner-review', 'apply', 'R3 fix'),
   ]);
-  assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
+  assert.equal(result.outcome, 'needs-human', JSON.stringify(result));
+  assert.equal(fixture.gh.pr()?.isDraft, true, 'the PR is not marked ready');
   const batch = ['owner-review', 'apply-decisions', 'reviewer', 'ci-check', 'qa'];
   assert.deepEqual(exampleRun.visited(fixture), [
     'baseline',
@@ -373,12 +393,12 @@ test('a passing review with minors after three applied batches publishes without
     ...batch,
     ...batch,
     ...batch,
-    ...repositoryFlow.PASSED,
+    'needs-human',
   ]);
 });
 
-// #699 D1 A: the batch Bound (3, then publish, #613 Q3 A) sits on QA's route into owner-review, and the ask Bound on
-// the route back from an unclear reply (3, #771 Q3 A), so an unclear reply to the last batch is asked again, and a
+// #699 D1 A: the batch Bound (3, then needs-human, #824 Q2 A) sits on QA's route into owner-review, and the ask Bound
+// on the route back from an unclear reply (3, #771 Q3 A), so an unclear reply to the last batch is asked again, and a
 // spent ask holds for a person.
 async function runUnclearThirdBatch(t: Parameters<typeof repositoryFlow.repositoryFixture>[0], replies: string[]) {
   const third = reviewResponse('ok', { findings: [{ id: 'R3', ...minor('third minor') }] });
