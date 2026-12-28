@@ -50,10 +50,10 @@ function removalReads(gitRunner: git.Runner) {
         'move the folder away or delete it'
       );
     const { untracked, changed } = await gitStatus.statusVerbs(gitRunner).statusPaths(folder);
-    // git status leaves out an edit that assume-unchanged or skip-worktree hides. A hidden deletion loses nothing.
+    // git status leaves out an edit or a deletion that assume-unchanged or skip-worktree hides.
     const hidden = async () => {
       const { tree } = await gitTempIndex.fingerprint(gitRunner, folder);
-      return git(['diff-tree', '-r', '--name-only', '--diff-filter=d', 'HEAD^{tree}', tree], folder);
+      return git(['diff-tree', '-r', '--name-only', 'HEAD^{tree}', tree], folder);
     };
     return untracked.length + changed.length > 0 || (await hidden())
       ? 'has uncommitted changes; discard them, or save them on another branch'

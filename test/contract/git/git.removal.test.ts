@@ -85,7 +85,6 @@ for (const [name, repoOf] of gitSides.sides) {
     assert.deepEqual(await worktreeKeys(repo), keysOf(mainRoot, other));
   });
 
-  // git status alone tells of a deletion: the comparison that finds an edit git status hides leaves deletions out.
   contract('removalLoss and removeWorktree name a deleted file', async (repo) => {
     const { git, mainRoot } = repo;
     const { path } = await ticketWorktree(repo);
@@ -303,6 +302,43 @@ for (const { left, leave, says } of UNSEEN)
 
     assert.equal(readFileSync(mine, 'utf8'), 'mine');
     assert.deepEqual(readdirSync(join(root, 'wt')), folders);
+    assert.deepEqual(await worktreeKeys(repo), keysOf(mainRoot, path));
+  });
+
+// Changes that no file in the worktree shows: git status alone tells of the staged one, and it leaves out the others.
+const NOT_IN_A_FILE: { left: string; leave: (path: string) => void }[] = [
+  ...['--assume-unchanged', '--skip-worktree'].map((flag) => ({
+    left: `a deletion that ${flag} hides`,
+    leave: (path: string) => {
+      gitShell.sh(path, 'update-index', flag, 'a.txt');
+      rmSync(join(path, 'a.txt'));
+    },
+  })),
+  {
+    left: 'a staged edit whose file was put back',
+    leave: (path) => {
+      mineIn(path, 'a.txt');
+      gitShell.sh(path, 'add', 'a.txt');
+      writeFileSync(join(path, 'a.txt'), 'a');
+    },
+  },
+];
+for (const { left, leave } of NOT_IN_A_FILE)
+  test(`removalLoss and removeWorktree name ${left}, and the worktree stays as it is (real git)`, async (t) => {
+    const repo = gitSides.realRepo(t);
+    const { git, mainRoot } = repo;
+    const { path } = await ticketWorktree(repo);
+    leave(path);
+    const kept = () => [readdirSync(path), gitShell.sh(path, 'ls-files', '-v', '--stage')];
+    const before = kept();
+
+    await assert.rejects(git.removeWorktree(mainRoot, path, BRANCH), (err: Error) =>
+      err.message.startsWith(`${path} has uncommitted changes`),
+    );
+    const loss = await git.removalLoss(mainRoot, path, BRANCH);
+    assert.ok(loss?.startsWith(`${path} has uncommitted changes`), String(loss));
+
+    assert.deepEqual(kept(), before);
     assert.deepEqual(await worktreeKeys(repo), keysOf(mainRoot, path));
   });
 

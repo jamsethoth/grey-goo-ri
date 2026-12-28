@@ -142,11 +142,11 @@ const pointAt = (mainRoot: string, refs: [string, string][]) => {
 };
 
 // What someone does while gg closes the Ticket out, given the refs gg deletes. `act` gives the check that what it made
-// is not lost, or null once gg has removed all it would be done to.
+// is not lost, or null once what it would be done to is gone from its place.
 type Merged = Awaited<ReturnType<typeof mergedTicket.withRescues>>;
 const LATE: { late: string; act: (source: Merged, refs: string[]) => ((printed: string) => boolean) | null }[] = [
   {
-    late: 'commit put on its branch or a Rescue Ref',
+    late: 'commit put on its branch or a Rescue Ref just before any of its git commands',
     act: ({ mainRoot }, refs) => {
       const moved = [...heldBy(mainRoot, refs).keys()];
       if (moved.length === 0) return null;
@@ -165,7 +165,7 @@ const LATE: { late: string; act: (source: Merged, refs: string[]) => ((printed: 
     },
   },
   {
-    late: 'file put in its worktree',
+    late: 'file put in its worktree just before a git command, until its folder is moved aside',
     act: ({ worktree }) => {
       const file = join(worktree, 'mine.txt');
       if (!existsSync(worktree)) return null;
@@ -176,10 +176,12 @@ const LATE: { late: string; act: (source: Merged, refs: string[]) => ((printed: 
 ];
 
 // gg judges the worktree and the refs, then deletes them, and someone may act at any moment between. So the act comes
-// before each git command of the close-out in turn, whichever they are. This holds that nothing is lost, and not that a
-// refusal changes nothing: a commit made while the removal waits is kept on the branch, but its worktree goes (#835).
+// before each git command of the close-out in turn, whichever they are; the file's act stops once gg has moved the
+// worktree's folder aside, so a file put in the moved folder is not covered. This holds that nothing is lost, and not
+// that a refusal changes nothing: a commit made while the removal waits is kept on the branch, but its worktree goes
+// (#835).
 for (const { late, act } of LATE)
-  test(`gg work done loses no ${late} just before any of its git commands`, async (t) => {
+  test(`gg work done loses no ${late}`, async (t) => {
     const source = await mergedTicket.withRescues(t, { git: 'real' });
     const { commonDir, mainRoot, worktree } = source;
     const ticket = record.load(commonDir, 'ticket', runFixture.TICKET)!;
