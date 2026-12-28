@@ -17,6 +17,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import * as gitModule from '../../../lib/git.ts';
+import * as gitRemoval from '../../../lib/git-removal.ts';
 import * as paths from '../../../lib/paths.ts';
 import * as childScripts from '../../support/child-scripts.ts';
 import * as gitShell from '../../support/git-shell.ts';
@@ -84,6 +85,18 @@ for (const [name, repoOf] of gitSides.sides) {
     assert.deepEqual(await worktreeKeys(repo), keysOf(mainRoot, other));
   });
 
+  // git status alone tells of a deletion: the comparison that finds an edit git status hides leaves deletions out.
+  contract('removalLoss and removeWorktree name a deleted file', async (repo) => {
+    const { git, mainRoot } = repo;
+    const { path } = await ticketWorktree(repo);
+    rmSync(join(path, 'a.txt'));
+
+    await assert.rejects(git.removeWorktree(mainRoot, path, BRANCH), /has uncommitted changes/);
+    assert.match(String(await git.removalLoss(mainRoot, path, BRANCH)), /has uncommitted changes/);
+
+    assert.deepEqual(await git.statusPaths(path), { untracked: [], changed: ['a.txt'] });
+  });
+
   contract('removalLoss is null for a clean worktree with ignored files, and once its folder is gone', async (repo) => {
     const { git, mainRoot } = repo;
     const { path } = await ticketWorktree(repo);
@@ -125,14 +138,13 @@ for (const [name, repoOf] of gitSides.sides) {
       assert.deepEqual(readdirSync(join(root, 'wt')), ['ticket-4']);
     });
 
-  contract('deleteRef and removalLoss refuse a branch checked out in another worktree, and keep it', async (repo) => {
+  contract('removalLoss names a branch checked out in another worktree', async (repo) => {
     const { git, root, mainRoot } = repo;
     const { path, head } = await ticketWorktree(repo);
     await git.removeWorktree(mainRoot, path, BRANCH);
     const other = join(root, 'wt', 'elsewhere');
     await git.ensureWorktree({ mainRoot, path: other, branch: BRANCH, base: 'main' });
 
-    await assert.rejects(git.deleteRef(mainRoot, git.branchRef(BRANCH), head));
     const loss = await git.removalLoss(mainRoot, path, BRANCH);
     assert.ok(loss?.startsWith(`${BRANCH} is checked out in `) && loss.includes('/wt/elsewhere'), String(loss));
 
@@ -219,7 +231,7 @@ for (const [name, repoOf] of gitSides.sides) {
   });
 }
 
-// What the fake does not model: index flags, a folder moved aside, another process's hold on one, a rebase, and links.
+// What the fake does not model: index flags, a folder moved aside, another process's hold on one, and links.
 
 const mineIn = (folder: string, name = 'mine.txt') => {
   writeFileSync(join(folder, name), 'mine');
@@ -240,8 +252,11 @@ const UNSEEN: { left: string; leave: (path: string) => string; says: (path: stri
     leave: (path) => {
       rmSync(path, { recursive: true, force: true });
       mkdirSync(path);
-      gitShell.sh(path, 'init', '-q');
-      return mineIn(path);
+      gitShell.sh(path, 'init', '-q', '-b', BRANCH);
+      const mine = mineIn(path);
+      gitShell.sh(path, 'add', '-A');
+      gitShell.sh(path, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'mine');
+      return mine;
     },
     says: (path) => `${path} is not a worktree on ${BRANCH}`,
   },
@@ -305,20 +320,23 @@ test('removeWorktree removes a worktree with a sparse checkout (real git)', asyn
   assert.deepEqual(readdirSync(join(root, 'wt')), []);
 });
 
-// A rebase detaches HEAD, so git's list of worktrees does not name the branch that the rebase is about to move.
-test('deleteRef keeps a branch that another worktree is rebasing (real git)', async (t) => {
+// Another process can move the branch at any moment, so git itself must compare the commit as it deletes the ref.
+test('deleteRef keeps a branch that moves just before git deletes it (real git)', async (t) => {
   const repo = gitSides.realRepo(t);
-  const { git, root, mainRoot } = repo;
+  const { git, mainRoot } = repo;
   const { path, head } = await ticketWorktree(repo);
   await git.removeWorktree(mainRoot, path, BRANCH);
-  const other = join(root, 'wt', 'elsewhere');
-  await git.ensureWorktree({ mainRoot, path: other, branch: BRANCH, base: 'main' });
-  assert.throws(() => gitShell.sh(other, 'rebase', '--exec', 'false', 'HEAD~1'));
-  assert.ok((await git.listWorktrees(mainRoot)).every(({ branch }) => branch !== BRANCH));
+  const ref = git.branchRef(BRANCH);
+  const late = gitShell.sh(mainRoot, 'commit-tree', `${head}^{tree}`, '-p', head, '-m', 'late');
+  const run: gitModule.Runner['git'] = async (args, cwd) => {
+    if (args.some((arg) => /^-d$/i.test(arg))) gitShell.sh(mainRoot, 'update-ref', ref, late);
+    return gitShell.sh(cwd, ...args);
+  };
+  const racing = { git: run } as gitModule.Runner;
 
-  await assert.rejects(git.deleteRef(mainRoot, git.branchRef(BRANCH), head));
+  await assert.rejects(gitRemoval.removalVerbs(racing, (work) => work()).deleteRef(mainRoot, ref, head));
 
-  assert.equal(await git.branchHead(mainRoot, BRANCH), head);
+  assert.equal(await git.branchHead(mainRoot, BRANCH), late);
 });
 
 // Runs `during` while another process has `cwd` as its current directory, and returns once that process has ended. The

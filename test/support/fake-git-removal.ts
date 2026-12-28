@@ -43,11 +43,9 @@ export function removalVerbs(parts: fakeGitStore.Parts) {
       repo.worktrees = repo.worktrees.filter((worktree) => paths.pathKey(worktree.path) !== paths.pathKey(path));
     },
     async deleteRef(cwd: string, ref: string, sha: string): Promise<void> {
-      const { refs, branches, worktrees } = placeAt(cwd).repo;
+      const { refs, branches } = placeAt(cwd).repo;
       const [held, name] = ref.startsWith(HEADS) ? [branches, ref.slice(HEADS.length)] : [refs, ref];
       if (held.get(name) !== sha) throw fakeGitStore.fail(`error: cannot lock ref '${ref}': expected ${sha}`);
-      if (held === branches && worktrees.some((worktree) => worktree.branch === name))
-        throw fakeGitStore.fail(`error: cannot delete branch '${name}' used by a worktree`);
       held.delete(name);
     },
     async prHolds(

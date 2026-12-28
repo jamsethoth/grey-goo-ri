@@ -134,13 +134,9 @@ export function removalVerbs(gitRunner: git.Runner, oneAtATime: <T>(work: () => 
       if (entry) await git(['worktree', 'remove', entry.path], mainRoot);
     });
 
-  // Deletes a ref, a branch by its full name, only while it still holds `sha`; one that moved is kept, and the call
-  // throws. git branch also keeps a branch another worktree has checked out or is rebasing, which update-ref deletes.
+  // Deletes a ref only while it still holds `sha`; one that moved is kept, and the call throws.
   async function deleteRef(cwd: string, ref: string, sha: string): Promise<void> {
-    const branch = ref.match(/^refs\/heads\/(.+)$/)?.[1];
-    if (!branch) await git(['update-ref', '-d', ref, sha], cwd);
-    else if ((await git(['rev-parse', ref], cwd)) !== sha) throw new Error(`${branch} no longer holds ${sha}`);
-    else await git(['branch', '-D', branch], cwd);
+    await git(['update-ref', '-d', ref, sha], cwd);
   }
 
   return { removalLoss, removeWorktree, deleteRef, ...prVerbs(gitRunner) };
