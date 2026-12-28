@@ -39,6 +39,9 @@ can turn 2 into 1: Codex on Windows runs each command through `pwsh -Command`, w
 `gg run` or `gg work resume`, read gg's record with step 1's command, tell the owner what it says, and run no gg before
 you have checked what landed. Read what gg printed, and go on only where the step says so.
 
+When step 1's record command itself ends with neither a state nor an error message from node, node or this PC is failing,
+not gg or its record: run no gg, tell the owner, and suggest that they restart the PC. After that, start again at step 1.
+
 ## 1. Find the request
 
 When the owner wants to change or take back an answer already given, and names the Ticket or this session has it, go
@@ -86,6 +89,7 @@ Take the first row that fits:
 | any | a `gg:state:` label other than `gg:state:in-progress` | Leave it alone, even with an Await Label: take the label as set by a person, so the Ticket is theirs to take further. Tell the owner. |
 | `active`, with no reason | `gg:await:owner-questions` or `gg:await:owner-fix` | Step 3. |
 | `active`, with no reason | `gg:await:owner-review` | Step 2, then step 3. |
+| `active` | any | gg was cut off before it could finish, or it still runs. Tell the owner, and run `node bin/gg.ts run <ticket>` once, without asking: gg goes on from where it was, and skips the Ticket while another gg runs it. Step 6 comes next. When this session has already run gg again for a cut-off of this Ticket, run nothing: tell the owner, and end. |
 | any | any | Nothing waits for an answer. Tell the owner what the record and the labels say, and end. |
 
 Where a row says to leave the Ticket alone, merge nothing and run no gg, even when the owner says that it should go on.
