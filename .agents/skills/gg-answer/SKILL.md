@@ -42,6 +42,13 @@ you have checked what landed. Read what gg printed, and go on only where the ste
 When step 1's record command itself ends with neither a state nor an error message from node, node or this PC is failing,
 not gg or its record: run no gg, tell the owner, and suggest that they restart the PC. After that, start again at step 1.
 
+A gg command that ends with neither its result nor an error was cut off: node crashed, or something killed it. In
+whichever step it ran, tell the owner, make both of step 1's reads, and take the row of its table that fits in place of
+the rest of that step. Only step 2's run goes on as that step says, and step 8 starts again from its own start. After
+`gg work approve`, read the Ticket's comments too: they show which answer stands, and one posted without its label needs
+only the label (step 5). When this session has already run gg again after a cut-off of this Ticket, whichever step or
+row led to that run, run no gg at the next cut-off: tell the owner, and end.
+
 ## 1. Find the request
 
 When the owner wants to change or take back an answer already given, and names the Ticket or this session has it, go
@@ -89,7 +96,7 @@ Take the first row that fits:
 | any | a `gg:state:` label other than `gg:state:in-progress` | Leave it alone, even with an Await Label: take the label as set by a person, so the Ticket is theirs to take further. Tell the owner. |
 | `active`, with no reason | `gg:await:owner-questions` or `gg:await:owner-fix` | Step 3. |
 | `active`, with no reason | `gg:await:owner-review` | Step 2, then step 3. |
-| `active` | any | gg was cut off before it could finish, or it still runs. Tell the owner, and run `node bin/gg.ts run <ticket>` once, without asking: gg goes on from where it was, and skips the Ticket while another gg runs it. Step 6 comes next. When this session has already run gg again for a cut-off of this Ticket, run nothing: tell the owner, and end. |
+| `active` | any | gg was cut off before it could finish, or it still runs. Tell the owner, and run `node bin/gg.ts run <ticket>` once, without asking: gg goes on from where it was, and skips the Ticket while another gg runs it. Step 6 comes next. |
 | any | any | Nothing waits for an answer. Tell the owner what the record and the labels say, and end. |
 
 Where a row says to leave the Ticket alone, merge nothing and run no gg, even when the owner says that it should go on.
@@ -160,8 +167,9 @@ hand:
 node bin/gg.ts run <ticket>
 ```
 
-Run step 1's command again. Go on only when the record is `held` and its reason says that the branch was changed by
-hand; otherwise stop and tell the owner. Then hand it back to review:
+Run step 1's command again. When this `gg run` was cut off and the record is still `active`, run it again, unless this
+session already has after a cut-off, and read the record again. Go on only when the record is `held` and its reason
+says that the branch was changed by hand; otherwise stop and tell the owner. Then hand it back to review:
 
 ```
 node bin/gg.ts work resume <ticket> --at reviewer
