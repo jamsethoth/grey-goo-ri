@@ -47,7 +47,9 @@ whichever step it ran, tell the owner, make both of step 1's reads, and take the
 the rest of that step. Only step 2's run goes on as that step says, and step 8 starts again from its own start. After
 `gg work approve`, read the Ticket's comments too: they show which answer stands, and one posted without its label needs
 only the label (step 5). When this session has already run gg again after a cut-off of this Ticket, whichever step or
-row led to that run, run no gg at the next cut-off: tell the owner, and end.
+row led to that run, run no gg at the next cut-off, nor when that run ended by itself with the record still `active` and
+printed no request, since gg then did nothing, as when another gg runs the Ticket: tell the owner what it printed, and
+end.
 
 ## 1. Find the request
 
@@ -96,7 +98,7 @@ Take the first row that fits:
 | any | a `gg:state:` label other than `gg:state:in-progress` | Leave it alone, even with an Await Label: take the label as set by a person, so the Ticket is theirs to take further. Tell the owner. |
 | `active`, with no reason | `gg:await:owner-questions` or `gg:await:owner-fix` | Step 3. |
 | `active`, with no reason | `gg:await:owner-review` | Step 2, then step 3. |
-| `active` | any | gg was cut off before it could finish, or it still runs. Tell the owner, and run `node bin/gg.ts run <ticket>` once, without asking: gg goes on from where it was, and skips the Ticket while another gg runs it. Step 6 comes next. |
+| `active` | any | gg was cut off before it could finish, or it still runs. Tell the owner, and run `node bin/gg.ts run <ticket>` once, without asking, as the one run after a cut-off: gg goes on from where it was, and skips the Ticket while another gg runs it. Step 6 comes next. |
 | any | any | Nothing waits for an answer. Tell the owner what the record and the labels say, and end. |
 
 Where a row says to leave the Ticket alone, merge nothing and run no gg, even when the owner says that it should go on.
