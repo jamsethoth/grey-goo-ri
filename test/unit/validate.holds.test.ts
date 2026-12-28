@@ -450,6 +450,7 @@ const AGENT_KEY_ROWS: Record<string, Row> = {
 const GREEN = ['flows', 'default', 'ticket', 'vertices', 'green'];
 // Each key of green's input, refused, holds the checks through green.
 const INPUT: Row = [7, THROUGH_GREEN];
+const INPUT_KEY_ROWS = { from: INPUT, optional: INPUT, once: INPUT, until: INPUT, pick: INPUT };
 const REVIEWER = ['flows', 'default', 'ticket', 'vertices', 'reviewer'];
 // A site's keys, each a dotted path under it; `prepare` adds what the site needs to the canaries' example.
 interface Site {
@@ -483,7 +484,7 @@ const ROUTE_KEY_SITES: Record<string, Site> = {
     path: [...GREEN, 'route', 'bad-test'],
     keys: { to: [7, MAP_THROUGH_GREEN], max: [0, MAP_THROUGH_GREEN], exhausted: [7, MAP_THROUGH_GREEN] },
   },
-  input: { path: [...GREEN, 'inputs', 'redReport'], keys: { from: INPUT, optional: INPUT, once: INPUT, pick: INPUT } },
+  input: { path: [...GREEN, 'inputs', 'redReport'], keys: INPUT_KEY_ROWS },
   // implementer runs red, green and implementer-fix; senior runs senior-green.
   agent: { path: ['agents', 'implementer'], keys: AGENT_KEY_ROWS },
   procedure: {

@@ -72,6 +72,8 @@ export interface FakeCiOptions {
   alerts?: FakeCiAlert[];
   // What `gh run view <id> --log-failed` prints for any run (`jobLog` for each failed job).
   failedLog?: string;
+  // The main checkout and the shared .git, as the gate script passes them.
+  directories?: string[];
   fault?: FakeCiFault;
 }
 
@@ -235,7 +237,7 @@ async function faulted(fault: FakeCiFault, args: string[], timeoutMs: number, ti
 export function fakeCi(options: FakeCiOptions = {}) {
   const state = ciState(options);
   const { time, calls, minute } = state;
-  const { fault } = options;
+  const { fault, directories = [] } = options;
   const gh: ciGate.GateDeps['gh'] = async (args, timeoutMs) => {
     calls.push({ args, minute: minute() });
     const faults = fault && args.join(' ').startsWith(fault.call) && minute() >= (fault.fromMinute ?? 0);
@@ -254,7 +256,7 @@ export function fakeCi(options: FakeCiOptions = {}) {
       time.now += ms;
     },
   };
-  const deps: ciGate.GateDeps = { gh, clock, branch: BRANCH, head: HEAD };
+  const deps: ciGate.GateDeps = { gh, clock, branch: BRANCH, head: HEAD, directories };
   return {
     deps,
     calls,

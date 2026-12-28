@@ -7,7 +7,7 @@ import * as referencePaths from '../reference-paths.ts';
 import type * as checked from './procedures.ts';
 import * as report from './report.ts';
 
-export const INPUT_KEYS = ['from', 'optional', 'once', 'pick'];
+export const INPUT_KEYS = ['from', 'optional', 'once', 'until', 'pick'];
 
 type Value = Record<string, unknown>;
 // An input as the Resolved Flow carries it.
@@ -16,6 +16,8 @@ export interface ResolvedInput {
   optional: boolean;
   // Absent once its Vertex, or a Vertex the value's Vertex reads, has had a Visit since the value was made (#747).
   once: boolean;
+  // Absent once an Action one of these names has made an output since the value (#799).
+  until?: jsonValue.JsonValue[];
   pick?: jsonValue.JsonValue;
 }
 // A Vertex's inputs, and the node each reads as, for the scope of `inputs`.
@@ -110,6 +112,26 @@ function pickedNode(problems: report.Report, location: string, pick: unknown, fi
   return { type: 'array', items: resolved.node };
 }
 
+// The Action outputs that end an input's value, or undefined when none is given. Each is a whole output: a path into
+// one would end the value whatever it read, and a Vertex alone would never end it (#799).
+function checkUntil(problems: report.Report, location: string, until: unknown, scope: referencePaths.SchemaNode) {
+  if (until === undefined) return undefined;
+  const names = [until].flat() as jsonValue.JsonValue[];
+  if (!names.length) report.error(problems, location, 'empty-list', 'until must name at least one Action output');
+  for (const name of names) {
+    const resolved = referencePaths.resolve(scope, name, 'defined', { read: true });
+    if (resolved.error !== undefined) report.errorOf(problems, location, resolved.finding);
+    else if (referencePaths.parse(name).steps?.length !== 2) {
+      const message = `until: ${JSON.stringify(name)} is not <vertex>.<action id>`;
+      report.error(problems, location, 'malformed-reference', message, { path: name });
+    } else if (resolved.node.properties && !Object.keys(resolved.node.properties).length) {
+      const message = `until: ${JSON.stringify(name)} makes no output, so it would never end the value`;
+      report.error(problems, location, 'undefined-reference', message, { path: name, missing: name as string });
+    }
+  }
+  return names;
+}
+
 export function checkInputs(
   problems: report.Report,
   location: string,
@@ -123,13 +145,13 @@ export function checkInputs(
       problems,
       `${location}.inputs`,
       'not-an-object',
-      'inputs must be an object from name to { from, optional?, once?, pick? }',
+      'inputs must be an object from name to { from, optional?, once?, until?, pick? }',
     );
   for (const [input, declaration] of report.entries(declared)) {
     const inputLocation = `${location}.inputs.${input}`;
     report.checkName(problems, inputLocation, input, { what: 'input', carried: true });
     if (!referencePaths.isRecord(declaration)) {
-      report.error(problems, inputLocation, 'not-an-object', 'an input is { from, optional?, once?, pick? }');
+      report.error(problems, inputLocation, 'not-an-object', 'an input is { from, optional?, once?, until?, pick? }');
       continue;
     }
     report.unknownKeys(problems, declaration, INPUT_KEYS, inputLocation);
@@ -145,6 +167,7 @@ export function checkInputs(
         inputLocation,
         report.absentOr(given, 'from', 'empty-list', 'from must name at least one source'),
       );
+    const until = checkUntil(problems, inputLocation, declaration.until, scope);
     const { pick } = declaration;
     // The declaration is the configuration's JSON, which the validator reads as unknown.
     const picked = pick as jsonValue.JsonValue | undefined;
@@ -152,9 +175,10 @@ export function checkInputs(
       input,
       {
         from,
-        // An input read once is absent at a later Visit, so it is optional on every path.
-        optional: declaration.optional === true || declaration.once === true,
+        // An input read once, or until an output, is absent at a later Visit, so it is optional on every path.
+        optional: declaration.optional === true || declaration.once === true || until !== undefined,
         once: declaration.once === true,
+        ...(until && { until }),
         ...(picked !== undefined && { pick: picked }),
       },
     ]);

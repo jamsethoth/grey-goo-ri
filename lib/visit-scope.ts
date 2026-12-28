@@ -135,17 +135,24 @@ export const outputOf = (executionRecord: record.ExecutionRecord, actionIdentity
       output.action === actionIdentity.action,
   );
 
-// An Action's outputs (W2), one entry per Vertex, Visit and Action in Visit order. A recovery pass of the Action, or a
-// resumed one, replaces its fields, so a reference reads the Action's last pass.
+// Whether an Action's outputs report anything: a call whose Harness failed saves only its cleanup (#747, D2 A).
+export const reported = (value: visit.ActionOutputValue) => Object.keys(value).some((field) => field !== 'cleanup');
+
+// An Action's outputs (W2), one entry per Vertex, Visit and Action, in the order each last reported. A recovery pass of
+// the Action, or a resumed one, replaces its fields, so a reference reads the Action's last pass, and moves the entry
+// to the end, so an input can tell which output is newer (#799). A pass that reported nothing leaves it in its place.
 export function recordOutput(
   executionRecord: record.ExecutionRecord,
   actionIdentity: marker.ActionIdentity,
   value: visit.ActionOutputValue,
 ) {
+  const { outputs } = executionRecord;
   const entry = outputOf(executionRecord, actionIdentity);
-  if (entry) Object.assign(entry.value, value);
-  else
-    executionRecord.outputs.push({
+  if (entry) {
+    Object.assign(entry.value, value);
+    if (reported(value)) outputs.push(...outputs.splice(outputs.indexOf(entry), 1));
+  } else
+    outputs.push({
       vertex: actionIdentity.vertex,
       visit: actionIdentity.visit,
       action: actionIdentity.action,

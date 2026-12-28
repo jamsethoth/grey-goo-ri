@@ -66,6 +66,97 @@ test('once must be true or false', () => {
   ]);
 });
 
+// What an ended value asked for is done, so its input is empty from then on (#799, Q1 B).
+test('an input with until is optional, so one missing on a path is no error', () => {
+  const config = exampleSource.config();
+  exampleSource.putAt(config.flows.default.ticket.vertices.green.inputs.testFiles, ['optional']);
+  exampleSource.putAt(config.flows.default.ticket.vertices.green.inputs.testFiles, ['until'], ['green.commit']);
+  assert.deepEqual(exampleSource.check(config).errors, []);
+});
+
+test('until takes one Action output without a list, as from does, and an input without it has no such key', () => {
+  const config = exampleSource.config();
+  exampleSource.putAt(config.flows.default.ticket.vertices.green.inputs.testFiles, ['until'], 'green.commit');
+  const inputs = exampleSource.check(config).flows.default?.ticket.vertices.green?.inputs;
+  assert.deepEqual(inputs?.testFiles, {
+    from: ['red.commit.files', 'senior-red.commit.files'],
+    optional: true,
+    once: false,
+    until: ['green.commit'],
+  });
+  assert.deepEqual(inputs?.redReport, {
+    from: ['red.red.response', 'senior-red.red.response'],
+    optional: false,
+    once: false,
+  });
+});
+
+test('an until that is an empty list is an error', () => {
+  const config = exampleSource.config();
+  exampleSource.putAt(config.flows.default.ticket.vertices.green.inputs.testFiles, ['until'], []);
+  assert.deepEqual(exampleSource.firedRules(exampleSource.check(config).errors), [
+    { at: `${VERTICES}.green.inputs.testFiles`, code: 'empty-list' },
+  ]);
+});
+
+test('until naming a Vertex or an Action the Flow lacks is an error at each name', () => {
+  const config = exampleSource.config();
+  exampleSource.putAt(
+    config.flows.default.ticket.vertices.green.inputs.testFiles,
+    ['until'],
+    ['green.commit', 'nowhere.commit', 'green.nothing'],
+  );
+  assert.deepEqual(
+    exampleSource.check(config).errors.map(({ at, code, params }) => ({ at, code, params })),
+    [
+      {
+        at: `${VERTICES}.green.inputs.testFiles`,
+        code: 'undefined-reference',
+        params: { path: 'nowhere.commit', missing: 'nowhere' },
+      },
+      {
+        at: `${VERTICES}.green.inputs.testFiles`,
+        code: 'undefined-reference',
+        params: { path: 'green.nothing', missing: 'green.nothing' },
+      },
+    ],
+  );
+});
+
+// A Vertex alone would never match an output, and a path into one would be read as the whole output.
+test('until naming anything but <vertex>.<action id> is an error at each name', () => {
+  const config = exampleSource.config();
+  exampleSource.putAt(
+    config.flows.default.ticket.vertices.green.inputs.testFiles,
+    ['until'],
+    ['green', 'green.commit.files', 7],
+  );
+  assert.deepEqual(
+    exampleSource.check(config).errors.map(({ at, code, params }) => ({ at, code, params })),
+    [
+      { at: `${VERTICES}.green.inputs.testFiles`, code: 'malformed-reference', params: { path: 'green' } },
+      { at: `${VERTICES}.green.inputs.testFiles`, code: 'malformed-reference', params: { path: 'green.commit.files' } },
+      { at: `${VERTICES}.green.inputs.testFiles`, code: 'malformed-reference', params: { path: 7 } },
+    ],
+  );
+});
+
+// A push saves no output, so naming one would leave the value open for good.
+test('until naming an Action that makes no output is an error', () => {
+  const config = exampleSource.config();
+  exampleSource.putAt(config.flows.default.ticket.vertices.green.inputs.testFiles, ['until'], 'green.push');
+  assert.deepEqual(
+    exampleSource.check(config).errors.map(({ at, code, params }) => ({ at, code, params })),
+    [
+      {
+        at: `${VERTICES}.green.inputs.testFiles`,
+        code: 'undefined-reference',
+        params: { path: 'green.push', missing: 'green.push' },
+      },
+    ],
+  );
+});
+
 test('a required list input is met when each passing token produces a different source', () => {
   const config = exampleSource.config();
   exampleSource.putAt(

@@ -242,7 +242,8 @@ export function createExecutionRecord(start: ExecutionStart): ExecutionRecord {
     sessions: {},
     // The Flow Attempts entered, which the Action Cap bounds (request 3.3).
     attempts: 0,
-    // Each Action's outputs in Visit order, `{ vertex, visit, action, value }`, which later Vertices' inputs read.
+    // Each Action's outputs, `{ vertex, visit, action, value }`, in the order each last reported
+    // (visitScope.recordOutput), which later Vertices' inputs read.
     outputs: [],
     // gg's own: the Execution's first test commit, and the commit whose tests a Green Check holds immutable.
     testCommits: { first: null, baseline: null },
