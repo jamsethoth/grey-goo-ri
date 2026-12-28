@@ -10,6 +10,7 @@ import type * as integrity from '../../lib/integrity.ts';
 import * as paths from '../../lib/paths.ts';
 import * as fakeGitDetached from './fake-git-detached.ts';
 import * as fakeGitPaths from './fake-git-paths.ts';
+import * as fakeGitRemoval from './fake-git-removal.ts';
 import * as fakeGitStatus from './fake-git-status.ts';
 import * as fakeGitStore from './fake-git-store.ts';
 
@@ -61,6 +62,7 @@ function worktreeVerbs({ store, placeAt, writeFiles }: Parts) {
     commonDir: async (cwd: string) => paths.canonical(placeAt(cwd).repo.commonDir),
     slugify: gitModule.slugify,
     worktreePath: gitModule.worktreePath,
+    branchRef: gitModule.branchRef,
     async ensureWorktree({ mainRoot, path, branch, base }: gitModule.WorktreeRequest) {
       const { repo } = placeAt(mainRoot);
       if (existsSync(path)) return existing(repo, path);
@@ -164,7 +166,10 @@ function rescueVerbs({ store, placeAt, ...files }: Parts) {
       repo.refs.set(ref, sha);
       return true;
     },
-    refTarget: async (cwd: string, ref: string) => placeAt(cwd).repo.refs.get(ref) ?? null,
+    async refTarget(cwd: string, ref: string) {
+      const { refs, branches } = placeAt(cwd).repo;
+      return refs.get(ref) ?? branches.get(ref.replace(/^refs\/heads\//, '')) ?? null;
+    },
     // restore --source --worktree: the tree's files are written, and the index's files that it lacks go.
     async restoreTree(cwd: string, tree: string) {
       const place = placeAt(cwd);
@@ -319,6 +324,7 @@ const initialRepo =
       origin: new Map([['main', base]]),
       tracking: new Map([['main', base]]),
       refs: new Map(),
+      pulls: new Map(),
       worktrees: [{ path: mainRoot, branch: 'main', index: new Map(store.tree(tree)), main: true }],
     };
     store.repos.push(repo);
@@ -376,6 +382,7 @@ export function fakeGit() {
     ...treeDiffVerbs(parts),
     ...worktreeDiffVerbs(parts),
     ...fakeGitDetached.detachedVerbs(parts),
+    ...fakeGitRemoval.removalVerbs(parts),
     ...fakeGitStatus.statusVerbs(parts),
     // The fake's origin names main its HEAD, as the template origin does.
     async defaultBranch(cwd: string) {
@@ -385,7 +392,7 @@ export function fakeGit() {
       return branch;
     },
   } satisfies GitVerbs;
-  return { git, ...humanSteps(parts) };
+  return { git, ...humanSteps(parts), updatePr: fakeGitRemoval.updatePr(parts) };
 }
 
 export type FakeGit = ReturnType<typeof fakeGit>;

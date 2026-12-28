@@ -20,7 +20,9 @@ Status: under construction, and not yet usable on a real ticket.
 - `gg work approve <ticket> <outcome>` answers a Ticket's Approval Request. Until `gg run` takes the answer, `--replace`
   changes it and `gg work withdraw <ticket>` takes it back.
 - `gg work resume <ticket> --at <vertex>` hands a stopped Ticket back to its Flow and runs it, and
-  `gg work done <ticket>` records that a person finished it by hand.
+  `gg work done <ticket>` records that a person finished it by hand. Once you merge the PR of a `ready-for-qa` Ticket,
+  the same command closes the Ticket out: it records it as `done` and removes its worktree, its local branch and the
+  Rescue Refs its Execution Record names.
 - `plan`, `publish`, `trace`, `stats`, `gg work list` and `gg work reset` are not implemented.
 
 ## Install

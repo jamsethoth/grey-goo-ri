@@ -25,6 +25,8 @@ export interface Repo {
   origin: Map<string, string>;
   tracking: Map<string, string>;
   refs: Map<string, string>;
+  // Each PR's head commit that origin alone has.
+  pulls: Map<number, { sha: string; commit: Commit }>;
   worktrees: Worktree[];
 }
 export interface Commit {

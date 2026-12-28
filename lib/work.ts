@@ -6,6 +6,7 @@ import * as approval from './approval.ts';
 import * as commentEffect from './effects/comment.ts';
 import * as clockModule from './clock.ts';
 import * as closeEffect from './effects/close.ts';
+import * as closeOut from './close-out.ts';
 import * as effects from './effects/index.ts';
 import type * as config from './config.ts';
 import * as eventsModule from './events.ts';
@@ -106,13 +107,10 @@ async function takeBack(
 }
 
 // The record states a person hands back or resolves: each end a hold, a fault, an abandonment or a stopping end lands
-// in (owner, 2026-11-06).
-const STOPPED_STATES = [labels.NEEDS_HUMAN, 'needs-replan', 'held', 'fault', 'abandoned'];
-// A ready-for-qa Ticket also resumes, so a branch merged with main after it is reviewed again (#640).
-const RESUMABLE_STATES = [...STOPPED_STATES, 'ready-for-qa'];
-const listed = (states: string[]) => `${states.slice(0, -1).join(', ')} or ${states.at(-1)}`;
-const stoppedList = listed(STOPPED_STATES);
-const resumableList = listed(RESUMABLE_STATES);
+// in (owner, 2026-11-06), and ready-for-qa, so that a branch merged with main after it is reviewed again (#640) and one
+// whose PR is merged is closed out (#825).
+const ENDED_STATES = [labels.NEEDS_HUMAN, 'needs-replan', 'held', 'fault', 'abandoned', 'ready-for-qa'];
+const endedList = `${ENDED_STATES.slice(0, -1).join(', ')} or ${ENDED_STATES.at(-1)}`;
 
 // A Pending Ticket waits for a Decision or a cleanup confirmation with its record still active (L11, J6).
 const isPending = (executionRecord: record.ExecutionRecord) =>
@@ -142,8 +140,8 @@ async function closesIssue(executionRecord: record.ExecutionRecord, { deps, cwd,
   return (await deps.gh.viewIssue(ticket, cwd)).state === 'OPEN';
 }
 
-// L12's gg work done: a person finished the Ticket by hand, so gg records its end as done, decided by their gh login.
-// The branch and the worktree stay as they are.
+// L12's gg work done: a person finished the Ticket by hand, or merged the PR of a ready-for-qa one, so gg records its
+// end as done, decided by their gh login. Only the merged one's worktree, branch and Rescue Refs are removed (#825).
 export async function done(options: DoneOptions): Promise<string> {
   const { ticket, commonDir, cwd, labelPrefix, deps, log } = options;
   const database = deps.database ?? stateDatabase;
@@ -152,10 +150,11 @@ export async function done(options: DoneOptions): Promise<string> {
   return underTicketLock({ commonDir, ticket, locks: deps.locks, verb: 'resolve' }, async () => {
     const executionRecord = database.load(commonDir, 'ticket', ticket);
     if (!executionRecord) throw new Error(`Ticket ${ticket} has no Execution Record to resolve`);
-    if (!STOPPED_STATES.includes(executionRecord.state) && !isPending(executionRecord))
+    if (!ENDED_STATES.includes(executionRecord.state) && !isPending(executionRecord))
       throw new Error(
-        `Ticket ${ticket} is ${executionRecord.state}; gg work done takes a Ticket that is ${stoppedList}, or Pending`,
+        `Ticket ${ticket} is ${executionRecord.state}; gg work done takes a Ticket that is ${endedList}, or Pending`,
       );
+    const mergedPr = await closeOut.closeOut(executionRecord, options);
     // A close intent left open landed or not; the close Effect is safe to make again, so a rerun finishes it.
     const closeOpen = effects.openIntents(executionRecord, closeEffect.effect).length > 0;
     const close = (await closesIssue(executionRecord, options)) || closeOpen;
@@ -178,7 +177,8 @@ export async function done(options: DoneOptions): Promise<string> {
     // launched again rather than refused for good.
     context.laterRunReport = true;
     context.resolving = true;
-    await terminalReport.resolve(context, { human, reason: terminal.resolvedReason(ticket, human), close });
+    const reason = terminal.resolvedReason(ticket, human, mergedPr);
+    await terminalReport.resolve(context, { human, reason, close });
     const closed = close ? `, and closed issue #${ticket}` : '';
     return `gg work done resolved Ticket ${ticket} as done, decided by ${human}${closed}.\n`;
   });
@@ -272,10 +272,8 @@ async function reposition(options: ResumeOptions): Promise<void> {
   const database = deps.database ?? stateDatabase;
   const executionRecord = database.load(commonDir, 'ticket', ticket);
   if (!executionRecord) throw new Error(`Ticket ${ticket} has no Execution Record to resume`);
-  if (!RESUMABLE_STATES.includes(executionRecord.state))
-    throw new Error(
-      `Ticket ${ticket} is ${executionRecord.state}; gg work resume takes a Ticket that is ${resumableList}`,
-    );
+  if (!ENDED_STATES.includes(executionRecord.state))
+    throw new Error(`Ticket ${ticket} is ${executionRecord.state}; gg work resume takes a Ticket that is ${endedList}`);
   const why = unenterable(executionRecord, options);
   if (why) throw new Error(why);
   const { worktree } = executionRecord;

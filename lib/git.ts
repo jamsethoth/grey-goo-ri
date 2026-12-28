@@ -5,6 +5,8 @@ import * as exec from './exec.ts';
 import * as gitDefaultBranch from './git-default-branch.ts';
 import * as gitDetachedWorktrees from './git-detached-worktrees.ts';
 import * as gitPathspecs from './git-pathspecs.ts';
+import * as gitRemoval from './git-removal.ts';
+import * as gitRescue from './git-rescue.ts';
 import * as gitStatus from './git-status.ts';
 import * as gitTempIndex from './git-temp-index.ts';
 import type * as integrity from './integrity.ts';
@@ -20,6 +22,9 @@ export const slugify = (text: string) =>
 // A ticket worktree goes under its repository's GitHub owner/name, so checkouts sharing a folder name never share one.
 export const worktreePath = (root: string, repository: string, ticket: number | string) =>
   join(root, repository, `ticket-${ticket}`);
+
+// A branch's full ref name, for the verbs that take a ref: git ref syntax stays in git's own modules.
+export const branchRef = (branch: string) => `refs/heads/${branch}`;
 
 export type Change = 'added' | 'modified' | 'deleted' | 'other';
 // git's name-status letters.
@@ -250,33 +255,6 @@ function commitVerbs(gitRunner: Runner, { headSha, treeOf }: ReturnType<typeof r
   return { stageAll, writeTree, commitStaged, commitTree, resetTo, restoreTree };
 }
 
-// What a rescue makes: its tree, its commit on no branch, and the ref that keeps it (ADR 0011).
-function rescueVerbs(gitRunner: Runner) {
-  const { git, runGit } = gitRunner;
-  const rescueTree = (cwd: string, { within }: { within?: integrity.Within }) =>
-    gitTempIndex.rescueTree(gitRunner, cwd, within ? gitPathspecs.pathspecs(within) : null);
-
-  // A commit of a rescued tree on its parent, on no branch: nothing keeps it until a ref does.
-  const rescueCommit = (cwd: string, { tree, parent, message }: { tree: string; parent: string; message: string }) =>
-    git(['commit-tree', tree, '-p', parent, '-m', message], cwd);
-
-  // The commit a ref holds, or null when there is no such ref.
-  async function refTarget(cwd: string, ref: string) {
-    const found = await runGit(['rev-parse', '--verify', '--quiet', ref], { cwd, allowFail: true });
-    return found.code === 0 ? found.stdout.trim() : null;
-  }
-
-  // Creates a ref only when absent (update-ref's empty old value), so nothing already there is overwritten; false when
-  // it was there. Any other failure throws.
-  async function createRef(cwd: string, ref: string, sha: string) {
-    const made = await runGit(['update-ref', ref, sha, ''], { cwd, allowFail: true });
-    if (made.code === 0) return true;
-    if ((await refTarget(cwd, ref)) !== null) return false;
-    throw new Error(made.stderr.trim() || `git update-ref ${ref} exited ${made.code}`);
-  }
-  return { rescueTree, rescueCommit, refTarget, createRef };
-}
-
 // Lines added and removed per file since `to` (HEAD by default) left base; a binary file counts as null.
 // -z gives paths raw, not quoted, and a rename counts as its removed and added paths, as Test Immutability lists it.
 async function readDiffStats({ listPaths }: Runner, cwd: string, base: string, to: string) {
@@ -343,15 +321,17 @@ export function createGit({ sleep = wait }: { sleep?: (ms: number) => Promise<un
   return {
     ...worktreeVerbs(gitRunner),
     ...commitVerbs(gitRunner, refs),
-    ...rescueVerbs(gitRunner),
+    ...gitRescue.rescueVerbs(gitRunner),
     ...refs,
     ...diffVerbs(gitRunner),
     ...gitDetachedWorktrees.detachedWorktreeVerbs(gitRunner, oneAtATime),
+    ...gitRemoval.removalVerbs(gitRunner, oneAtATime),
     ...gitStatus.statusVerbs(gitRunner),
     fingerprint: (worktree: string) => gitTempIndex.fingerprint(gitRunner, worktree),
     defaultBranch: (cwd: string) => gitDefaultBranch.defaultBranch(gitRunner, cwd),
     slugify,
     worktreePath,
+    branchRef,
   };
 }
 
@@ -397,4 +377,8 @@ export const {
   addDetachedWorktree,
   detachedWorktrees,
   pruneWorktrees,
+  removalLoss,
+  removeWorktree,
+  deleteRef,
+  prHolds,
 } = createGit();
