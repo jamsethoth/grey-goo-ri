@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import * as failedLog from '../../scripts/failed-log.ts';
 import * as fakeCi from '../support/fake-ci.ts';
@@ -18,33 +18,44 @@ const printed = (log: string) => failedLog.failedJobs(log, [MAIN_CHECKOUT, COMMO
 const job = (lines: string[], name = 'suite') => fakeCi.jobLog(name, ['✖ failing tests:', ...lines]);
 
 // Redaction no longer recognises a local path that a cut ends inside, so each cut comes after it (#829). A directory
-// the gate is not given stays in the text, so there a cut must leave the whole path or none of it. A job name that
-// fills its room leaves none for the tests' names.
-for (const { local, path } of [
-  { local: 'a local path', path: homedir() },
-  { local: "the main checkout's path", path: MAIN_CHECKOUT },
-  { local: "the shared .git's path", path: COMMON_DIRECTORY },
-  { local: 'a path the gate is not given', path: resolve('/code/tools/another-checkout') },
+// the gate is not given stays in the text, so there a cut must leave the whole path or none of it. Only the path puts a
+// slash in these logs, so a slash in the text is a piece of it. A job name that fills its room leaves none for the
+// tests' names.
+const FAILURE = ['test at add.test.ts:3:1', NAME, ERROR];
+for (const { local, path, hidden = true } of [
+  { local: 'the home directory', path: homedir() },
+  { local: 'the temp directory', path: tmpdir() },
+  { local: "the script's checkout", path: resolve(import.meta.dirname, '../..') },
+  { local: 'the main checkout', path: MAIN_CHECKOUT },
+  { local: 'the shared .git', path: COMMON_DIRECTORY },
+  { local: 'a directory the gate is not given', path: resolve('/code/tools/another-checkout'), hidden: false },
+  { local: 'such a directory with a space', path: resolve('/code/my tools/another-checkout'), hidden: false },
+  { local: 'such a directory with a no-break space', path: resolve('/code/my\u00a0tools/checkout'), hidden: false },
+  { local: 'such a directory with a tab', path: resolve('/code/my\ttools/another-checkout'), hidden: false },
+  { local: 'such a directory with a CR', path: resolve('/code/my\rtools/another-checkout'), hidden: false },
 ])
   for (const { cut, log, kept = '\n✖ ' } of [
-    { cut: "a failure's part", log: (pad: string) => job([LOCATION, NAME, pad, ...FRAMES.map(() => path)]) },
-    { cut: 'one long line', log: (pad: string) => job([LOCATION, NAME, `${'x'.repeat(200)}${pad} ${path}`]) },
+    { cut: "a failure's part", log: (pad: string) => job([...FAILURE, pad, ...FRAMES.map(() => path)]) },
+    { cut: 'one long line', log: (pad: string) => job([...FAILURE, `${'x'.repeat(200)}${pad} ${path}`]) },
     {
       cut: "the failing tests' names",
       log: (pad: string) => job(FRAMES.map((_, index) => `✖ ${index}${pad} ${path}`)),
     },
     {
-      cut: "a job's name",
-      log: (pad: string) =>
-        Array.from({ length: 40 }, (_, index) => job([LOCATION, NAME, ERROR], `${index} ${pad} ${path}`)).join(''),
+      cut: "forty jobs' names",
+      log: (pad: string) => Array.from({ length: 40 }, (_, index) => job(FAILURE, `${index} ${pad} ${path}`)).join(''),
       kept: '\nfailed job: 39 ',
+    },
+    { cut: "one job's name", log: (pad: string) => job(FAILURE, `${pad} ${path}`) },
+    {
+      cut: "a step's name",
+      log: (pad: string) => job(FAILURE).replaceAll('\tSuite\t', () => `\t${pad} ${path}\t`),
     },
   ])
     test(`no part of ${local} is left where the log's cut ends ${cut}`, () => {
-      const start = path.slice(0, 5);
       const wrong = Array.from({ length: 120 }, (_, length) => '.'.repeat(length)).filter((pad) => {
-        const text = printed(log(pad)).replaceAll(path, '');
-        return text.includes(start) || !text.includes(kept);
+        const text = hidden ? printed(log(pad)) : printed(log(pad)).replaceAll(path, '');
+        return /[\\/]/.test(text) || !text.includes(kept);
       });
       assert.deepEqual(wrong, []);
     });
