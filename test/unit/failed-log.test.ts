@@ -60,6 +60,20 @@ for (const { local, path, hidden = true } of [
       assert.deepEqual(wrong, []);
     });
 
+test('a local path is hidden before its line is cut to 300 characters, so the text after it stays', () => {
+  const text = printed(job([...FAILURE, `${MAIN_CHECKOUT} ${'x'.repeat(400)}`]));
+  assert.ok(text.split('\n').includes(`[local] ${'x'.repeat(292)}`), text);
+});
+
+test("a line that ends just where a failure's part is cut stays whole", () => {
+  // Each added character moves the cut by one, so over one line's length it falls at a line's end once.
+  const path = resolve('/code/tools/another-checkout');
+  const whole = Array.from({ length: path.length + 1 }, (_, length) =>
+    printed(job([...FAILURE, '.'.repeat(length), ...FRAMES.map(() => path)])),
+  ).filter((text) => text.split('\nfailed job: ')[0]!.endsWith(path));
+  assert.equal(whole.length, 1);
+});
+
 for (const { kind, log } of [
   { kind: 'CRLF line ends', log: (text: string) => text.replaceAll('\n', '\r\n') },
   { kind: 'colour', log: (text: string) => text.replace(/(✖|test at) .*/g, '\x1b[31m$&\x1b[39m') },
