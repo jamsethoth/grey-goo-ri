@@ -28,10 +28,11 @@ C replaced a Q3 A of the same day.
    gg, or a repair by hand, may read it later; until then restore refuses it and leaves it where it is. Its id cannot
    be read either, so it is kept as `<ticket>.corrupt`, the id its hold's comment uses, and a second unreadable record
    of the Ticket replaces the first; abandon and restore say so.
-5. **No version bump.** The freeze rule's letter would bump a version for the new kinds. `RECORD_SCHEMA_VERSION` stays
-   9, since no saved record's shape changes (ADR 0044 point 4), and a bump would make an older gg refuse every record
-   this one saves. `stateDatabase.SCHEMA_VERSION` stays 1, since the tables' SQL is the same, and `open` refuses any
-   version but its own. An older gg asks for the kinds `ticket` and `epic` alone, so it does not see an abandoned row.
+5. **No version bump.** The freeze rule's letter would bump a version for the new kinds; the owner approved keeping
+   both on 2026-12-29 (review D1 A). `RECORD_SCHEMA_VERSION` stays 9, since no saved record's shape changes (ADR 0044
+   point 4), and a bump would make an older gg refuse every record this one saves. `stateDatabase.SCHEMA_VERSION` stays
+   1, since the tables' SQL is the same, and `open` refuses any version but its own. An older gg asks for the kinds
+   `ticket` and `epic` alone, so it does not see an abandoned row.
 
 **ADR 0042 stands, one reason aside.** It rejected keeping the Resume Note in the Execution Record alone (its Q4 C)
 partly because `gg work abandon` deletes the record's row. That no longer holds. The rejection does, on its other
