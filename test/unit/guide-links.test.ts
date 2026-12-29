@@ -219,18 +219,13 @@ for (const { form, named, title = named } of [
   {
     form: 'git cuts short after @@',
     named: 'a title longer than the eighty bytes that git gives of the line above a hunk is cut',
-    title: 'a title longer than the eighty bytes that git gives of the line above a hu${…}',
+    title: 'a title longer than the eighty bytes that git gives of the line above a hu…',
   },
   { form: 'is on the line after its call', named: 'a title on the line after its call' },
   { form: 'is in a qualified and awaited call', named: 'a qualified and awaited call' },
   { form: 'is in a call with a modifier', named: 'a call with a modifier' },
   { form: 'holds an escaped quote', named: "a title with the caller's quote" },
-  { form: 'is joined of two strings', named: 'a title joined of two strings', title: 'a title joined of ${…}' },
-  {
-    form: 'is a template, by its name when run',
-    named: 'one is refused with a reason',
-    title: '${name} is refused with a reason',
-  },
+  { form: 'is joined of two strings', named: 'a title joined of two strings', title: 'a title joined of …' },
 ])
   test(`a guide that names a test whose title ${form} fails with no link`, async () => {
     assert.deepEqual(await guideLinks.main(['check'], ghWithNames(bodyWith(`Skim "${named}".`))), {
@@ -239,9 +234,77 @@ for (const { form, named, title = named } of [
     });
   });
 
-test("a template title that is nearly all value matches none of the guide's prose", async () => {
-  assert.deepEqual(await guideLinks.main(['check'], ghWithNames(bodyWith('The rest of it is ok to skim.'))), PASSED);
+test("a title that holds a value names nothing, so a guide's prose may match it (D2 A)", async () => {
+  const guide = 'A request is refused with a reason. The rest of it is ok to skim.';
+  assert.deepEqual(await guideLinks.main(['check'], ghWithNames(bodyWith(guide))), PASSED);
 });
+
+// The diff of one hunk in the file given: new lines, under the line git names after `@@`.
+const added = (lines: string, above = '') => `@@ -1,0 +1 @@ ${above}\n+${lines.replaceAll('\n', '\n+')}\n`;
+const ghWithHunk = (path: string, hunk: string, body: string) => (args: string[]) =>
+  Promise.resolve(
+    args[1] === 'diff'
+      ? `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n${hunk}`
+      : JSON.stringify({ url: PR, body }),
+  );
+
+// With the forms in names.diff above, each way to write a title as a plain string (D2 A).
+for (const { form, line, named, title = named } of [
+  { form: 'in double quotes', line: 'test("adds twice", () => {});', named: 'adds twice' },
+  { form: 'in backticks with no value', line: 'it(`adds twice`, () => {});', named: 'adds twice' },
+  { form: 'with no function', line: "test.todo('adds twice');", named: 'adds twice' },
+  { form: 'with an escaped backslash', line: "test('adds a \\\\ twice', () => {});", named: 'adds a \\ twice' },
+  {
+    form: 'joined past the last line shown',
+    line: "test(\n  'adds two numbers ' +",
+    named: 'adds two numbers twice',
+    title: 'adds two numbers …',
+  },
+  {
+    form: 'after a loop on its line',
+    line: "for (const n of [1, 2]) test('adds twice', () => {});",
+    named: 'adds twice',
+  },
+  { form: 'after an assignment', line: "const ended = t.test('adds twice', () => {});", named: 'adds twice' },
+  { form: 'as a quoted ${name}', line: "test('${name}', () => {});", named: '${name}' },
+])
+  test(`a guide that names a test whose title is written ${form} fails with no link`, async () => {
+    const gh = ghWithHunk('test/x.test.ts', added(line), bodyWith(`Skim "${named}".`));
+    assert.deepEqual(await guideLinks.main(['check'], gh), {
+      code: 1,
+      lines: [`${title}: named with no link into the diff`],
+    });
+  });
+
+for (const { what, path, hunk, guide } of [
+  {
+    what: "a RegExp's test call",
+    path: 'lib/x.ts',
+    hunk: added("if (/a/.test('the rest')) end();"),
+    guide: 'Skim the rest.',
+  },
+  {
+    what: 'a title git cuts after its first letters',
+    path: 'test/x.test.ts',
+    hunk: added('One', "for (const { a, b } of [{ a: 'one', b: 'two' }, { a: 'four', b: 'six' }]) test('th"),
+    guide: 'Skim the rest.',
+  },
+  {
+    what: 'a title joined to a variable',
+    path: 'test/x.test.ts',
+    hunk: added("test('the rest of the ' +\n  name, () => {});"),
+    guide: 'Skim the rest of the diff.',
+  },
+  {
+    what: 'a changed file named like a template',
+    path: 'docs/${name}.md',
+    hunk: added('One'),
+    guide: 'Not docs/notes.md.',
+  },
+])
+  test(`${what} gives the guide's own words no name to link`, async () => {
+    assert.deepEqual(await guideLinks.main(['check'], ghWithHunk(path, hunk, bodyWith(guide))), PASSED);
+  });
 
 // The guide stands above the line that closes the ticket and the folded body, so what it leaves open hides both, and
 // GitHub acts on a closing word wherever it stands in the body.

@@ -437,7 +437,8 @@ test('an owner decision is read only where it pairs with what its Approval Reque
   const gates = [...new Set(readers.flatMap(([, vertex]) => sources(vertex)).filter(isDecision))];
   const misread = gates.flatMap((decision) => {
     const gate = decision.split('.')[0]!;
-    const producers = sources(vertices[gate]).map((path) => path.split('.')[0]!);
+    const shown = sources(vertices[gate]);
+    const producers = shown.map((path) => path.split('.')[0]!);
     // What a walk from the gate meets when it stops at each producer; a Set's loop also visits what it adds.
     const met = new Set(routesFrom(gate));
     for (const name of met) if (!producers.includes(name)) for (const next of routesFrom(name)) met.add(next);
@@ -449,11 +450,11 @@ test('an owner decision is read only where it pairs with what its Approval Reque
         if (into.length && into.every((from) => from === gate || paired.has(from))) paired.add(name);
       }
     }
-    const rerun = producers.filter((name) => !paired.has(name));
+    const rerun = shown.filter((_, i) => !paired.has(producers[i]!)).map((path) => path.split('.', 2).join('.'));
     const ends = ({ inputs = {} }: repositoryFlow.RepositoryVertex) =>
       Object.values(inputs)
-        .filter(({ from }) => [from].flat().includes(decision))
-        .every(({ until }) => rerun.every((name) => [until].flat().some((path) => path?.startsWith(`${name}.`))));
+        .filter(({ from }) => [from].flat().some((path) => path === decision || /^answer-(owner|fix)[.]/.test(path)))
+        .every(({ until }) => rerun.every((action) => [until].flat().includes(action)));
     const reading = readers.filter(([, vertex]) => sources(vertex).includes(decision)).map(([name]) => name);
     return [
       ...reading

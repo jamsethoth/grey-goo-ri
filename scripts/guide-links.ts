@@ -39,17 +39,21 @@ const unquoted = (path: string) =>
       ).toString()
     : path;
 
-// A test's title, on its call's line or the next: `test(`, `it(` or `t.test(`, awaited or not, with any modifier.
-// shortcut: a title from a variable, and a call after other code on its line, are not read, so a name of either kind
-// passes with no link; read them when a guide misses one.
-const TITLE = /^[ \t]*(?:await )?(?:\w+\.)*(?:test|it)(?:\.\w+)*\(\s*(['"`])((?:\\.|(?!\1)[^\\\n])+)(\1\s*\+|\1|$)/gm;
+// A test's title written as a string, on its call's line or the next: `test(`, `it(` or `t.test(`, with any modifier.
+// shortcut: a title that holds a value (a variable, a template's `${`) or an escape other than of a quote or backslash
+// is not read, so its name passes with no link (#786 D2 A); read them when guides are seen to name one.
+const TITLE =
+  /\.?\b(?:test|it)(?:\.\w+)*\(\s*(['"`])((?:\\.|(?!\1)[^\\\n])+)(\1\s*(?:[,)]|$|\+\s*(?:['"`]|(?![^])))|$)/gm;
 
-// A title that goes on past what is read (a longer line than git gives after `@@`, a second line, a joined string)
-// ends in a value, as a template's may.
+// A title that goes on past what is read (a longer line than git gives after `@@`, a joined string) ends in `…`. One of
+// which fewer than 12 characters are read is left out, since those match prose that names no test.
 const titlesIn = (text: string) =>
-  [...text.matchAll(TITLE)].map(
-    ([, quote, title = '', end]) => title.replace(/\\(['"`\\])/g, '$1') + (end === quote ? '' : '${…}'),
-  );
+  [...text.matchAll(TITLE)]
+    .filter(([, quote, title = '']) => quote !== '`' || !title.includes('${'))
+    // A call such as `x.test('…')`, with nothing after its string, is a RegExp's.
+    .filter(([call, , , end = '']) => !(call.startsWith('.') && end.endsWith(')')))
+    .map(([, , title = '', end = '']) => title.replace(/\\(['"`\\])/g, '$1') + (/^.\s*[,)]?$/.test(end) ? '' : '…'))
+    .filter((title) => !/^.{0,11}…$/.test(title));
 
 // What the diff shows of one side of a file: its lines, and its tests, with the one git names after a hunk's `@@` when
 // the test's own line is above the hunk.
@@ -119,12 +123,9 @@ const harms = (guide: string, ticket: string | undefined) => [
     .map(([words]) => `"${words}": GitHub would close that issue on merge`),
 ];
 
-// A test's title as the pattern its name when run matches: any text stands for a template's value.
-const VALUE = /\$\{[^}]*(?:\}|$)/;
-const titlePattern = (title: string) => title.split(VALUE).map(RegExp.escape).join('.+?');
-// Fewer letters around a title's values than this would match prose that names no test.
-const TITLE_WORDS = 12;
-const isNamed = (title: string) => !VALUE.test(title) || title.split(VALUE).join('').trim().length >= TITLE_WORDS;
+// A name as the text it matches: whole, or from its start for a title that goes on.
+const namePattern = (name: string) =>
+  name.endsWith('…') ? RegExp.escape(name.slice(0, -1)) : `${RegExp.escape(name)}(?![\\w/-]|\\.\\w)`;
 
 function check(files: ChangedFile[], url: string, body: string) {
   // The PR body's template starts the guide with its heading and ends it with the `Closes` line above its fold. The
@@ -146,9 +147,9 @@ function check(files: ChangedFile[], url: string, body: string) {
       problems.add(`[${text}]: the link goes to ${file.path}${line ? `:${line}` : ''}`);
     return '';
   });
-  const names = files.flatMap((file) => [...namesOf(file), ...file.tests.filter(isNamed)]);
+  const names = files.flatMap((file) => [...namesOf(file), ...file.tests]);
   for (const name of names)
-    if (new RegExp(`(?<![\\w./-])${titlePattern(name)}(?![\\w/-]|\\.\\w)`).test(unlinked))
+    if (new RegExp(`(?<![\\w./-])${namePattern(name)}`).test(unlinked))
       problems.add(`${name}: named with no link into the diff`);
   return [...problems];
 }
