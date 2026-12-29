@@ -680,3 +680,17 @@ test('a call whose Brief took a second fetch of main logs its fresh Session once
     ],
   });
 });
+
+test('a fresh Session is logged before its call, so the log of a call cut off still names it', async (t) => {
+  const seen: Record<string, number> = {};
+  for (const [kind, first] of Object.entries(FRESH_CALLS)) {
+    const fixture = await beforeFreshCall(t, first);
+    const run = fixture.harness.run;
+    fixture.harness.run = (call, hooks) => {
+      seen[kind] = linesOf(fixture, /transcript is missing/).length;
+      return run(call, hooks);
+    };
+    await interpreter.runExecution({ ...fixture.options, record: loadTicket(fixture) });
+  }
+  assert.deepEqual(seen, { 'a retry': 1, "a recovery pass's first call": 1 });
+});
