@@ -46,13 +46,13 @@ A gg command that ends with neither its result nor an error was cut off: node cr
 whichever step it ran, tell the owner, make both of step 1's reads, and take the row of its table that fits in place of
 the rest of that step. Only step 2's run goes on as that step says, and step 8 starts again from its own start. After
 `gg work approve`, read the Ticket's comments too: they show which answer stands, and one posted without its label needs
-only the label (step 5). Neither adding it once nor the `gg run` that follows counts as running gg again. A cut-off
+only the label (step 5). Adding it once does not count as running gg again; the `gg run` that follows does. A cut-off
 `gg work resume` that left the record as it was, at its stop or at `ready-for-qa`, did not land: run the same command
 again. When this session has already run gg again after a cut-off of this Ticket, whichever step or row led to that run,
 run no gg at the next cut-off. Whenever a `gg run` or `gg work resume` ends by itself with the record still `active` and
-prints no request, or ends by itself and leaves an `active` record with a reason, it did not move the Ticket on, as when
-another gg runs the Ticket, its issue is closed or GitHub cannot be read: run no gg then. In both cases, tell the owner
-what it printed, and end.
+prints no request, or prints again a request that already had its Decide Label, or ends by itself and leaves an `active`
+record with a reason, it did not move the Ticket on, as when another gg runs the Ticket, its issue is closed or GitHub
+cannot be read: run no gg then. In both cases, tell the owner what it printed, and end.
 
 ## 1. Find the request
 
