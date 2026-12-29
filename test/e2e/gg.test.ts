@@ -24,6 +24,7 @@ const root = fileURLToPath(new URL('../..', import.meta.url));
 const bin = fileURLToPath(new URL('../../bin/gg.ts', import.meta.url));
 // gg over the fake gh, for a case whose command reads GitHub (#372).
 const ggOverFakeGh = fileURLToPath(new URL('../support/gg-over-fake-gh.ts', import.meta.url));
+const recordSaver = fileURLToPath(new URL('../support/record-saver.ts', import.meta.url));
 const commands = ['init', 'doctor', 'plan', 'publish', 'run', 'work', 'trace', 'stats'];
 // A synchronous spawn blocks the event loop, so no case timeout can fire while it runs: each carries this bound.
 const SPAWN_TIMEOUT_MS = 120_000;
@@ -96,7 +97,7 @@ test('gg work without a verb prints usage', () => {
   assert.equal(result.status, 1);
   assert.match(
     result.stderr,
-    /^gg work: work takes a verb, one of list, resume, done, abandon, reset, approve, withdraw\n/,
+    /^gg work: work takes a verb, one of list, resume, done, abandon, restore, reset, approve, withdraw\n/,
   );
   assertUsage(result.stderr);
 });
@@ -116,6 +117,11 @@ for (const [verb, flag, owner] of [
   ['done', '--replace', 'approve'],
   ['abandon', '--replace', 'approve'],
   ['withdraw', '--replace', 'approve'],
+  ['restore', '--close', 'done'],
+  ['restore', '--at', 'resume'],
+  ['restore', '--reply', 'resume'],
+  ['restore', '--reply-file', 'resume and approve'],
+  ['restore', '--replace', 'approve'],
 ])
   test(`gg work ${verb} refuses ${flag}, which only work ${owner} takes`, () => {
     const result = gg('work', verb!, '1', flag!, ...(['--close', '--replace'].includes(flag!) ? [] : ['publish']));
@@ -152,6 +158,14 @@ test('usage names gg work withdraw and the --replace flag of gg work approve', (
   const work = lines.find((line) => line.startsWith('  work '))!;
   assert.match(work, /; withdraw <ticket> takes back [^;]*;/);
   assert.match(work, /; approve <ticket> <outcome> \[--replace\] \[--reply-file <path>\] /);
+});
+
+// #818: abandon keeps the record, and restore is how it comes back.
+test('usage says gg work abandon keeps the record and gg work restore brings it back', () => {
+  const lines = gg('--help').stdout.split('\n');
+  const work = lines.find((line) => line.startsWith('  work '))!;
+  assert.match(work, / abandon <ticket> marks its Execution Record abandoned; /);
+  assert.match(work, /; restore <ticket> \[<Execution id>\] brings that record back, swapped with a newer one; /);
 });
 
 // #430 Q1 A: the command a new agent asks a handed-off Session through.
@@ -208,6 +222,33 @@ function tempRepo(t: TestContext, user?: object) {
   const ggOutside = (...args: string[]) => ggAt(directory, ...args);
   return { repo, userDirectory, ggIn, ggOutside };
 }
+
+test('gg work restore brings back the record gg work abandon set aside', (t) => {
+  const { repo, ggIn } = tempRepo(t);
+  assert.equal(ggIn('init').status, 0);
+  execFileSync(process.execPath, [recordSaver, join(repo, '.git'), '1', '1'], { timeout: SPAWN_TIMEOUT_MS });
+  assert.equal(ggIn('work', 'abandon', '1').status, 0);
+  const result = ggIn('work', 'restore', '1');
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /^gg work restore brought back Execution \S+ of Flow default, active at implement[.] /);
+  assert.equal(ggIn('work', 'abandon', '1').status, 0, 'the record is current again, so abandon takes it');
+});
+
+// #818, Q3 C: the id that abandon prints picks the record, of the several a Ticket keeps.
+test('gg work restore with the id gg work abandon printed brings back that Execution, not the last abandoned', (t) => {
+  const { repo, ggIn } = tempRepo(t);
+  assert.equal(ggIn('init').status, 0);
+  const commands = [1, 2].map(() => {
+    execFileSync(process.execPath, [recordSaver, join(repo, '.git'), '1', '1'], { timeout: SPAWN_TIMEOUT_MS });
+    const { stdout } = ggIn('work', 'abandon', '1');
+    return /gg (work restore 1 (\S+)) brings this record back/.exec(stdout) ?? assert.fail(stdout);
+  });
+  const [, command, id] = commands[0]!;
+  assert.notEqual(id, commands[1]![2], 'the two Executions have ids of their own');
+  const result = ggIn(...command!.split(' '));
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(result.stdout.startsWith(`gg work restore brought back Execution ${id} of Flow default, `), result.stdout);
+});
 
 // The machine settings gg init writes into the user's gg.json.
 const MACHINE_SETTINGS = { maxParallel: 2, worktreeRoot: '~/worktrees' };

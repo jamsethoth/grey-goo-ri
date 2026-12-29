@@ -153,7 +153,7 @@ function recordProblems(commonDir: string, admitted: ReadonlySet<string>, databa
   const onCorrupt = ({ recordNumber: ticket, field, reason }: record.RecordCorruptError) => {
     const message =
       `Execution Record ticket-${ticket} cannot be read: ${reason}; gg run holds Ticket ${ticket} for a human, and ` +
-      `gg work abandon ${ticket} forgets it`;
+      `gg work abandon ${ticket} marks it abandoned`;
     report.error(found, `records.ticket-${ticket}`, 'corrupt-record', message, {
       ticket,
       ...(field !== undefined && { field }),

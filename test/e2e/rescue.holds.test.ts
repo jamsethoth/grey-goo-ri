@@ -279,7 +279,7 @@ const admissionRows = (state: State): Row[] => [
 const reconciliationRows = (state: State): Row[] => [
   {
     name: `Reconciliation's moved branch tip, ${state}`,
-    reason: /so it was changed by hand/,
+    reason: /so a person or another Execution changed it/,
     held: (t) => reconciliationHold(t, state, { hand: movedTip }),
   },
   {

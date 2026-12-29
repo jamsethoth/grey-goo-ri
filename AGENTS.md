@@ -99,15 +99,15 @@ row there, its own or that of a directory above it (`test/unit/layout.test.ts`).
 ## Misleading areas
 
 - The stubs marked in `docs/layout.md`: `plan`, `publish`, `trace` and `stats` print "not implemented", as do the
-  `gg work` verbs other than `abandon`, `approve`, `done`, `resume` and `withdraw`.
+  `gg work` verbs other than `abandon`, `approve`, `done`, `restore`, `resume` and `withdraw`.
 - `gg init` writes `test/fixtures/example/`, the example the tests run, so the fixture is shipped content: a change to it
   changes what a new repository gets. `test/fixtures/shipped-flow/` keeps the Flow the defaults shipped until #121 for
   the golden traces; gg ships no Flow now.
 - `.agents/feature-flow/` belongs to feature-flow until #97; it is not gg's configuration.
 - `git.ts`, `locks.ts` and `lib/state-database/index.ts` also export the functions of their real instance, for callers
-  that take no seam (`gg doctor`, `gg init`, `gg work abandon`, `gg ask-session`, contract suites, helper processes);
-  `record.ts` and `event-read.ts` re-export its record and Event reads and writes for them. Code on a Run's path uses
-  the deps it was passed instead, which `test/unit/state-database.test.ts` holds.
+  that take no seam (`gg doctor`, `gg init`, `gg work abandon`, `gg work restore`, `gg ask-session`, contract suites,
+  helper processes); `record.ts` and `event-read.ts` re-export its record and Event reads and writes for them. Code on
+  a Run's path uses the deps it was passed instead, which `test/unit/state-database.test.ts` holds.
 
 ## Examples to copy
 

@@ -2,9 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as github from '../../lib/github.ts';
 import * as labels from '../../lib/labels.ts';
+import * as record from '../../lib/record.ts';
 import * as run from '../../lib/run.ts';
 import * as work from '../../lib/work.ts';
 import * as abandonableTicket from '../support/abandonable-ticket.ts';
+import * as caseDatabase from '../support/case-database.ts';
 import type * as fakeGh from '../support/fake-gh.ts';
 import * as outOfDateReads from '../support/out-of-date-reads.ts';
 import * as publishedState from '../support/published-state.ts';
@@ -43,6 +45,20 @@ test('gg work abandon removes every State, Await and Decide Label in one update 
   assert.deepEqual([...fake.labels], [OWN_LABEL], "every gg label goes and the person's own stays");
   assert.deepEqual(removals(fake, 0), [[abandonableTicket.IN_PROGRESS, ...EVERY_FAMILY]], 'in one update');
   for (const label of EVERY_FAMILY) assert.ok(text.includes(` ${label}`), `abandon names ${label}`);
+});
+
+// The labels are those of the newer Execution, which the restore sets aside (#818, Q1 A).
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test('gg work restore over a newer Execution removes every State, Await and Decide Label in one update and names them', async (t) => {
+  const { commonDir, fake, options } = abandonableTicket.seed(t);
+  const seeded = record.load(commonDir, 'ticket', abandonableTicket.TICKET)!;
+  caseDatabase.keepAsAbandoned(commonDir, abandonableTicket.TICKET, seeded.execution);
+  record.save({ ...seeded, execution: '7.newer' });
+  for (const label of [...EVERY_FAMILY, OWN_LABEL]) fake.labels.add(label);
+  const text = await work.restore(options).catch(String);
+  assert.deepEqual([...fake.labels], [OWN_LABEL], "every gg label goes and the person's own stays");
+  assert.deepEqual(removals(fake, 0), [[abandonableTicket.IN_PROGRESS, ...EVERY_FAMILY]], 'in one update');
+  for (const label of EVERY_FAMILY) assert.ok(text.includes(` ${label}`), `restore names ${label}`);
 });
 
 test('gg work resume removes every State, Await and Decide Label in one update', async (t) => {
@@ -132,7 +148,7 @@ test("gg work resume goes on when the first 3 of GitHub's reads still show the r
 // The refusal names the label gg removed (#663 Q2 A).
 const REFUSAL =
   "GitHub still shows gg:state:needs-human on #15, 7 s after gg removed it: GitHub's answer is out of date, or " +
-  'someone set the label again; Ticket 15 is not resumed. Run gg work resume again to retry.';
+  'someone set the label again; Ticket 15 is not resumed. Run the same gg work resume command again to retry.';
 
 // Refused before the record is saved, and gg puts no label back (#663 Q2 A).
 test('gg work resume refuses when GitHub still shows the removed label at the end of the wait', async (t) => {

@@ -25,13 +25,13 @@ import * as unvisitedExecution from '../support/unvisited-execution.ts';
 
 const { BRANCH, TICKET } = runFixture;
 const { IN_PROGRESS_LABEL, NEEDS_HUMAN_LABEL } = executionContext;
-// Where the State Database is, and the verb that forgets the row, which a held or corrupt record's advice names.
+// Where the State Database is, and the verb that sets the record aside, which a held or corrupt record's advice names.
 const INSPECT_ADVICE =
   'Inspect the row first in the State Database at .git/gg/gg.db (relative to the main checkout) using a SQLite ' +
   'client if you need what it held.';
 const ABANDON_ADVICE =
-  `Then run gg work abandon ${TICKET}, which removes the row and its State Labels and keeps the worktree and branch, ` +
-  `and re-run gg run ${TICKET}.`;
+  `Then run gg work abandon ${TICKET}, which marks the record abandoned, removes its State Labels and keeps the ` +
+  `worktree and branch, and re-run gg run ${TICKET}.`;
 
 test('a flow mixing harnesses runs each vertex on its own harness', async (t) => {
   const responses = {
@@ -129,7 +129,7 @@ for (const state of ['ready-for-qa', 'fault', 'abandoned'] as const) {
   });
 }
 
-test('a held Execution Record skip gives row-delete recovery without GitHub writes', async (t) => {
+test('a held Execution Record skip gives abandon recovery without GitHub writes', async (t) => {
   const fixture = runFixture.fixture(t);
   const executionRecord = unvisitedExecution.unvisitedExecution(fixture, { run: 'seed' });
   executionRecord.state = 'held';
@@ -362,7 +362,7 @@ test('a resumed Execution whose Flow is no longer declared is an error naming it
   );
 });
 
-// Request 3.5's abandon: keep the worktree, forget the position, so the Ticket starts over under another Flow.
+// Request 3.5's abandon: keep the worktree, set the position aside, so the Ticket starts over under another Flow.
 test('after gg work abandon, gg run --flow starts a new Execution under that Flow on the same branch', async (t) => {
   const fixture = await pinnedTo(t, 'gone');
   assert.equal(run.runExitCode(await run.runTarget(fixture.options)), 2);
@@ -374,8 +374,8 @@ test('after gg work abandon, gg run --flow starts a new Execution under that Flo
     gh: fixture.options.deps.gh,
     locks,
   });
-  assert.ok(text.includes(`deleted Execution Record ticket-${TICKET} `), text);
-  assert.equal(fixture.loadRow(), undefined, 'the record is gone');
+  assert.ok(text.includes(`marked as abandoned Execution Record ticket-${TICKET} `), text);
+  assert.equal(fixture.loadRow(), undefined, 'the Ticket has no current record');
 
   const results = await run.runTarget({ ...fixture.options, flow: 'light' });
   assert.equal(runFixture.ticketResult(results)?.outcome, 'ready-for-qa', JSON.stringify(results));

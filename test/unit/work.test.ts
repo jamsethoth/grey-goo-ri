@@ -17,6 +17,7 @@ import * as writeAhead from '../../lib/write-ahead.ts';
 import * as abandonableTicket from '../support/abandonable-ticket.ts';
 import * as addSuite from '../support/add-suite.ts';
 import * as approvalFlow from '../support/approval-flow.ts';
+import * as caseDatabase from '../support/case-database.ts';
 import * as corruptRecords from '../support/corrupt-records.ts';
 import * as doneOrigins from '../support/done-origins.ts';
 import * as epicRun from '../support/epic-run.ts';
@@ -31,10 +32,18 @@ import * as tempDirectory from '../support/temp-directory.ts';
 
 const { TICKET, IN_PROGRESS } = abandonableTicket;
 
-test('gg work abandon deletes the Execution Record row and keeps its Events and worktree', async (t) => {
+// A person can bring the record back, so abandon keeps it as it was, and its text says how (#818).
+test('gg work abandon keeps the Execution Record as abandoned, with its Events and worktree', async (t) => {
   const { commonDir, worktree, fake, options } = abandonableTicket.seed(t);
+  const { execution } = record.load(commonDir, 'ticket', TICKET)!;
+  const saved = caseDatabase.savedJson(commonDir, 'ticket', TICKET);
   const text = await work.abandon(options);
-  assert.equal(record.load(commonDir, 'ticket', TICKET), null, 'the row is deleted');
+  assert.equal(record.load(commonDir, 'ticket', TICKET), null, 'the Ticket has no current record');
+  assert.deepEqual(
+    caseDatabase.abandonedJson(commonDir, TICKET),
+    { [execution]: saved },
+    'the record is kept, its JSON untouched',
+  );
   assert.deepEqual(
     eventRead.readEvents(commonDir).map((event) => event.type),
     ['run_start'],
@@ -44,19 +53,20 @@ test('gg work abandon deletes the Execution Record row and keeps its Events and 
   assert.ok(!fake.labels.has(IN_PROGRESS), 'the Ticket is no longer labelled in progress');
   assert.equal(
     text,
-    'gg work abandon deleted Execution Record ticket-7 of Flow gone and removed the gg:state:in-progress label; its ' +
-      `Events, its worktree ${worktree} and its branch ticket/7-add are kept. gg run 7 --flow <name> starts a new ` +
-      'Execution on that branch.\n',
+    'gg work abandon marked as abandoned Execution Record ticket-7 of Flow gone and removed the gg:state:in-progress ' +
+      `label; the record, its Events, its worktree ${worktree} and its branch ticket/7-add are kept. gg run 7 --flow ` +
+      `<name> starts a new Execution on that branch; gg work restore 7 ${execution} brings this record back.\n`,
   );
 });
 
-// Readiness refuses a Ticket with any State Label; an Await Label's request dies with the row, so it goes too (#690).
+// Readiness refuses a Ticket with any State Label; an Await Label's request is set aside with the record, so it goes
+// too (#690).
 test('gg work abandon removes every State and Await Label the Ticket carries', async (t) => {
   const { commonDir, fake, options } = abandonableTicket.seed(t);
   fake.labels.add('gg:state:needs-human');
   fake.labels.add('gg:await:approve');
   const text = await work.abandon(options);
-  assert.equal(record.load(commonDir, 'ticket', TICKET), null, 'the row is deleted');
+  assert.equal(record.load(commonDir, 'ticket', TICKET), null, 'the Ticket has no current record');
   assert.deepEqual([...fake.labels], [], 'the State Labels and the Await Label go');
   assert.match(text, / and removed the gg:state:in-progress, gg:state:needs-human, gg:await:approve labels; /);
 });
@@ -79,12 +89,12 @@ test('gg work abandon refuses while the ticket lock is held', async (t) => {
 
 test('gg work abandon of a Ticket with no Execution Record says so and changes nothing', async (t) => {
   const { commonDir, fake, options } = abandonableTicket.seed(t);
-  assert.ok(record.removeRecord(commonDir, 'ticket', TICKET), 'removeRecord says it deleted a row');
+  caseDatabase.deleteRecord(commonDir, TICKET);
   await assert.rejects(work.abandon(options), { message: 'Ticket 7 has no Execution Record to abandon' });
   assert.ok(fake.labels.has(IN_PROGRESS), 'the label is kept');
 });
 
-// A record deleted while the label stays would read as stuck, so a failed label update keeps the record.
+// A record set aside while the label stays would read as stuck, so a failed label update keeps it current.
 test('gg work abandon keeps the record when its in-progress label cannot be removed', async (t) => {
   const { commonDir, fake, options } = abandonableTicket.seed(t);
   fake.fail({ matches: (args) => args[0] === 'issue' && args[1] === 'edit', status: 502 });
@@ -94,22 +104,30 @@ test('gg work abandon keeps the record when its in-progress label cannot be remo
 });
 
 // A row the reader refuses is held for a human, never discarded by gg; gg work abandon is that human's verb, so it
-// forgets a row refused each way as it forgets any other, with no flag, saying why it could not be read (#439, Q2 A).
-test('gg work abandon forgets a corrupt Execution Record', async (t) => {
+// keeps a row refused each way as abandoned, as it keeps any other, with no flag, saying why it could not be read
+// (#439, Q2 A). A newer gg or a repair by hand may read it later (#818, Q4 A).
+test('gg work abandon keeps a corrupt Execution Record as abandoned', async (t) => {
   for (const corruption of corruptRecords.CORRUPTIONS) {
     const { name, reason } = corruption;
     const { commonDir, worktree, fake, options } = abandonableTicket.seed(t);
     corruptRecords.plant(commonDir, TICKET, corruption);
+    const saved = caseDatabase.savedJson(commonDir, 'ticket', TICKET);
     fake.labels.add('gg:state:needs-human');
     const text = await work.abandon(options).catch((err: unknown) => String(err));
     assert.equal(
       text,
-      `gg work abandon deleted Execution Record ticket-7, which could not be read (${reason}) and removed the ` +
-        'gg:state:in-progress, gg:state:needs-human labels; its Events, worktree and branch are kept. gg run 7 ' +
-        '--flow <name> starts a new Execution.\n',
+      `gg work abandon marked as abandoned Execution Record ticket-7, which could not be read (${reason}) and ` +
+        'removed the gg:state:in-progress, gg:state:needs-human labels; the record, its Events, worktree and branch ' +
+        'are kept. gg run 7 --flow <name> starts a new Execution; gg work restore 7 7.corrupt brings this record ' +
+        'back once gg can read it.\n',
       name,
     );
-    assert.equal(record.load(commonDir, 'ticket', TICKET), null, `${name}: the row is deleted`);
+    assert.equal(record.load(commonDir, 'ticket', TICKET), null, `${name}: the Ticket has no current record`);
+    assert.deepEqual(
+      caseDatabase.abandonedJson(commonDir, TICKET),
+      { '7.corrupt': saved },
+      `${name}: the row is kept untouched`,
+    );
     assert.deepEqual([...fake.labels], [], `${name}: every State Label goes`);
     assert.deepEqual(
       eventRead.readEvents(commonDir).map((event) => event.type),

@@ -310,5 +310,5 @@ export function rowOf(saved: AnyRecord, beforeSave: (record: AnyRecord) => void)
 
 // The real State Database's record reads and writes, for callers that take no seam; a Run's path reaches them through
 // the database it is handed (#367).
-export { complete, evidence, intent, load, loadAll, removeRecord, save } from './state-database/index.ts';
+export { complete, evidence, intent, load, loadAll, save } from './state-database/index.ts';
 export type { StateDatabase } from './state-database/index.ts';
