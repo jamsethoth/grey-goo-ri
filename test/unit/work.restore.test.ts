@@ -222,6 +222,7 @@ test('gg work restore over a current record gg cannot read replaces an earlier s
   corruptRecords.plant(commonDir, TICKET, later!);
   const { current } = rowsOf(commonDir);
   const text = await restoreText({ ...options, execution: first });
+  assert.ok(text.includes(`(${later!.reason}); it brought back `), `no comma left with no label removed: ${text}`);
   assert.ok(
     text.endsWith(
       '; gg work restore 7 swaps the two again once gg can read the abandoned one. ' +
@@ -235,7 +236,10 @@ test('gg work restore over a current record gg cannot read replaces an earlier s
 // The person learns which records they can still ask for by id (#818, Q3 C).
 test('gg work restore of a record gg cannot read names the others the Ticket keeps', async (t) => {
   for (const newerAs of corruptRecords.CORRUPTIONS) {
-    const { options, first } = abandonedTicket(t, { newer: true, newerAs });
+    const { commonDir, options, executionRecord, first } = abandonedTicket(t, { newer: true });
+    await work.abandon(options);
+    record.save({ ...executionRecord, execution: '7.third' });
+    corruptRecords.plant(commonDir, TICKET, newerAs);
     await work.abandon(options);
     for (const execution of [undefined, UNREADABLE])
       await assert.rejects(
@@ -243,7 +247,7 @@ test('gg work restore of a record gg cannot read names the others the Ticket kee
         {
           message:
             `the abandoned Execution Record of Ticket 7 could not be read (${newerAs.reason}); it is kept; ` +
-            `gg work restore 7 <Execution id> can bring back ${first}`,
+            `gg work restore 7 <Execution id> can bring back ${NEWER}, ${first}`,
         },
         newerAs.name,
       );
@@ -275,6 +279,7 @@ test('gg work restore of a Ticket with no abandoned record says so and changes n
   const refusal = { message: 'Ticket 7 has no abandoned Execution Record to restore' };
   const rows = rowsOf(commonDir);
   await assert.rejects(work.restore(options), refusal, 'with a current record');
+  await assert.rejects(work.restore({ ...options, execution: NEWER }), refusal, 'with an id given');
   assert.deepEqual(rowsOf(commonDir), rows);
   assert.deepEqual([...fake.labels], [IN_PROGRESS]);
   caseDatabase.deleteRecord(commonDir, TICKET);
@@ -339,20 +344,23 @@ test("gg work restore waits while the first 3 of GitHub's reads still show a rem
 });
 
 test('gg work restore keeps both records when GitHub still shows a removed label at the end of the wait', async (t) => {
-  const ticket = abandonedTicket(t, { newer: true });
-  await work.abandon(ticket.options);
-  record.save({ ...ticket.executionRecord, execution: '7.third' });
-  ticket.fake.labels.add(IN_PROGRESS);
-  const rows = rowsOf(ticket.commonDir);
-  const { watched, options } = outOfDate(ticket, Infinity);
-  // Not the last abandoned: the retry must name the one asked for.
-  await assert.rejects(work.restore({ ...options, execution: ticket.first }), {
-    message:
-      `GitHub still shows ${IN_PROGRESS} on #7, 7 s after gg removed it: GitHub's answer is out of date, or someone ` +
-      `set the label again; Ticket 7 is not restored. Run gg work restore 7 ${ticket.first} again to retry.`,
-  });
-  assert.deepEqual(watched.waits, [1000, 2000, 4000]);
-  assert.deepEqual(rowsOf(ticket.commonDir), rows);
+  // The retry names the record asked for or, with no id given, the last abandoned.
+  for (const asked of ['first', undefined] as const) {
+    const ticket = abandonedTicket(t, { newer: true });
+    await work.abandon(ticket.options);
+    record.save({ ...ticket.executionRecord, execution: '7.third' });
+    for (const label of [IN_PROGRESS, 'gg:await:approve']) ticket.fake.labels.add(label);
+    const rows = rowsOf(ticket.commonDir);
+    const { watched, options } = outOfDate(ticket, Infinity);
+    await assert.rejects(work.restore({ ...options, execution: asked && ticket.first }), {
+      message:
+        `GitHub still shows ${IN_PROGRESS}, gg:await:approve on #7, 7 s after gg removed it: GitHub's answer is ` +
+        'out of date, or someone set the label again; Ticket 7 is not restored. Run gg work restore 7 ' +
+        `${asked ? ticket.first : NEWER} again to retry.`,
+    });
+    assert.deepEqual(watched.waits, [1000, 2000, 4000]);
+    assert.deepEqual(rowsOf(ticket.commonDir), rows);
+  }
 });
 
 const RED = keys.responseKey({ vertex: 'red', visit: 1, action: 'red' });
