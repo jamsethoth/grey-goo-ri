@@ -46,10 +46,13 @@ A gg command that ends with neither its result nor an error was cut off: node cr
 whichever step it ran, tell the owner, make both of step 1's reads, and take the row of its table that fits in place of
 the rest of that step. Only step 2's run goes on as that step says, and step 8 starts again from its own start. After
 `gg work approve`, read the Ticket's comments too: they show which answer stands, and one posted without its label needs
-only the label (step 5). When this session has already run gg again after a cut-off of this Ticket, whichever step or
-row led to that run, run no gg at the next cut-off, nor when that run ended by itself with the record still `active` and
-printed no request, since gg then did nothing, as when another gg runs the Ticket: tell the owner what it printed, and
-end.
+only the label (step 5). Adding it once does not count as running gg again; the `gg run` that follows does. A cut-off
+`gg work resume` that left the record as it was, at its stop or at `ready-for-qa`, did not land: run the same command
+again. When this session has already run gg again after a cut-off of this Ticket, whichever step or row led to that run,
+run no gg at the next cut-off. Whenever a `gg run` or `gg work resume` ends by itself with the record still `active` and
+prints no request, or prints again a request that already had its Decide Label, or ends by itself and leaves an `active`
+record with a reason, it did not move the Ticket on, as when another gg runs the Ticket, its issue is closed or GitHub
+cannot be read: run no gg then. In both cases, tell the owner what it printed, and end.
 
 ## 1. Find the request
 
@@ -95,7 +98,10 @@ Take the first row that fits:
 | `ready-for-qa` | `gg:state:ready-for-qa`, with no other `gg:state:` label and no Await Label | When the owner has merged its PR: step 8. Until then gg can review it again after a merge of main: step 7. |
 | `needs-human`, `held` or `fault` | `gg:state:needs-human`, with no other `gg:state:` label and no Await Label; or no `gg:state:` label but `gg:state:in-progress` | gg stopped it, even when an Await Label is there: step 7. |
 | `needs-replan` | `gg:state:needs-replan`, with no other `gg:state:` label and no Await Label; or no `gg:state:` label but `gg:state:in-progress` | The same. |
-| any | a `gg:state:` label other than `gg:state:in-progress` | Leave it alone, even with an Await Label: take the label as set by a person, so the Ticket is theirs to take further. Tell the owner. |
+| `active`, with a reason | any | gg was cut off while it ended the Ticket, and may have set the label itself. Tell the owner, and run `node bin/gg.ts run <ticket>` once, without asking, as the one run after a cut-off. Step 6 comes next. |
+| `done` | `gg:state:done` | It is closed out. Tell the owner, and end. |
+| `ready-for-qa` | `gg:state:done` | Step 8, once the owner says that they merged the PR: its command finishes a close-out that was cut off, or refuses. |
+| any | a `gg:state:` label other than `gg:state:in-progress` | Leave it alone, even with an Await Label: a person set the label, or a `gg work done` they ran was cut off, so the Ticket is theirs to take further. Tell the owner. |
 | `active`, with no reason | `gg:await:owner-questions` or `gg:await:owner-fix` | Step 3. |
 | `active`, with no reason | `gg:await:owner-review` | Step 2, then step 3. |
 | `active` | any | gg was cut off before it could finish, or it still runs. Tell the owner, and run `node bin/gg.ts run <ticket>` once, without asking, as the one run after a cut-off: gg goes on from where it was, and skips the Ticket while another gg runs it. Step 6 comes next. |
@@ -147,7 +153,7 @@ gh issue view <ticket> --json labels
 
 With no `gg:await:owner-review` label, merge nothing: the request no longer waits, so skip step 1's first two
 paragraphs, make both of that step's reads and take the row of its table that fits. Otherwise, on a `gg:state:` label
-other than `gg:state:in-progress`, merge nothing and run no gg: a person set it, so tell the owner, and end.
+other than `gg:state:in-progress`, merge nothing, and do the same: gg may have set it itself.
 On a Decide Label for `owner-review`, merge nothing: the answer was given, so tell the owner, and go to the gg run of
 step 5, or to its "A changed mind" when they want another answer or none.
 
@@ -195,7 +201,8 @@ With no such printout in this session, run gg, which prints a waiting request ag
 node bin/gg.ts run <ticket>
 ```
 
-When it prints no `gg work approve` line, the Ticket no longer waits for an answer: go back to step 1.
+When it prints no `gg work approve` line and the record is no longer `active`, the Ticket no longer waits for an
+answer: go back to step 1.
 
 **At `owner-fix` and `owner-review`, carry the owner's earlier answers.** Each of these requests is a batch, and an item
 keeps its id and its words in every batch of the Ticket. When the owner answered an earlier batch in this session, an
@@ -382,9 +389,10 @@ Delete the files you wrote, and give the owner the links to the comment, to each
 gg runs Agents, tests and CI, which can take hours. Run it in the background if your harness can, with no time limit
 that would kill it. Do not start a second run of the same Ticket, and change nothing in its worktree while one runs.
 
-When it ends, tell the owner how, and go back to step 1 for the same Ticket. A new request needs a new answer, but
-for the items step 3 carries one to. If gg printed that a request was retired and asked again, gg did not take the
-answer you posted: say so, unless you had taken that answer back.
+When it ends, tell the owner how, and go back to step 1 for the same Ticket, unless it did not move the Ticket on (the
+rule before step 1): then end. A new request needs a new answer, but for the items step 3 carries one to. If gg printed
+that a request was retired and asked again, gg did not take the answer you posted: say so, unless you had taken that
+answer back.
 
 ## 7. Hand a stopped Ticket back
 
