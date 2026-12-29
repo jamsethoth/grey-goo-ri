@@ -301,18 +301,18 @@ test('a crash between admission and its hold keeps the decision and its one tick
   assert.equal(final.terminalStop?.fresh, true, 'the hold is still the fresh one admission decided');
   const [comment, ...more] = fixture.comments();
   assert.equal(more.length, 0);
-  assert.doesNotMatch(comment as string, /gg work abandon/, 'a fresh hold has no row to delete');
+  assert.doesNotMatch(comment as string, /gg work abandon/, 'a fresh hold has no record to abandon');
   assert.equal(runFixture.endsOf(fixture, mid.execution).length, 1);
 });
 
-test('an Interrupted Attempt hold warns before its record is deleted, then and on the next Run', async (t) => {
+test('an Interrupted Attempt hold warns before its record is abandoned, then and on the next Run', async (t) => {
   const responses = {
     ...golden.firstVisitResponses,
     'red/1/red/0/1': { throw: new interpreter.CrashError('gg died during the call') },
   };
   const fixture = runFixture.fixture(t, { responses, labels: [IN_PROGRESS_LABEL] });
   await runFixture.seedExecution(fixture);
-  const warning = /including ignored Protected Files\. Check them[^]*before deleting the record/;
+  const warning = /including ignored Protected Files\. Check them[^]*before abandoning the record/;
 
   const first = await run.runTarget(fixture.options);
   assert.equal(run.runExitCode(first), 2, JSON.stringify(first));

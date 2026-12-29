@@ -120,9 +120,9 @@ for (const [name, agentWrites] of agentEdits) {
       'the Attempt intent stays open',
     );
     assert.ok(final.terminalReason!.text.includes(red), `the hold names the Attempt: ${final.terminalReason!.text}`);
-    // Deleting the record drops the saved baseline, so the hold says to check the files the agent may have changed
-    // first.
-    const warning = /including ignored Protected Files\. Check them[^]*before deleting the record/;
+    // Abandoning takes the saved baseline out of the current record, so the hold says to check the files the agent may
+    // have changed first.
+    const warning = /including ignored Protected Files\. Check them[^]*before abandoning the record/;
     assert.match(ticketComments(fixture).at(-1)?.body ?? '', warning, 'the hold comment warns');
     assert.ok(
       fixture.logs.some((line) => warning.test(line)),
