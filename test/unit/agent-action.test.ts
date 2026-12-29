@@ -10,11 +10,15 @@ import * as marker from '../../lib/marker.ts';
 import * as outcome from '../../lib/outcome.ts';
 import type * as referencePaths from '../../lib/reference-paths.ts';
 import { attemptMarker, attemptsOf, loadTicket } from '../support/execution-reads.ts';
+import * as addSuite from '../support/add-suite.ts';
+import * as backoffRunStop from '../support/backoff-run-stop.ts';
+import * as crashResume from '../support/crash-resume.ts';
 import * as fallbackFlow from '../support/fallback-flow.ts';
 import type * as fakeHarness from '../support/fake-harness.ts';
 import * as golden from '../support/golden.ts';
 import { RIGHT_ADD, WRONG_ADD, greenFixture, stopReason } from '../support/golden-run.ts';
 import * as keys from '../support/keys.ts';
+import * as remoteFailures from '../support/remote-failures.ts';
 
 // Past its contextBudget an agent ends its Attempt handed off, with a note of what remains; the next Attempt of the
 // same Action starts a fresh Session with that note, and the handed-off Session stays on the record (#430).
@@ -45,6 +49,16 @@ async function budgetedFixture(t: TestContext, responses: fakeHarness.ScriptedRe
     configured.flows.golden!.ticket.vertices.green!.use = 'budgeted';
   });
   return fixture;
+}
+
+// Deletes a call's transcript as the call returns, so no later call can resume its Session.
+function loseTranscript(fixture: golden.GoldenFixture, lost: string) {
+  const run = fixture.harness.run;
+  fixture.harness.run = async (call, hooks) => {
+    const called = await run(call, hooks);
+    if (call.marker === lost) rmSync(called.result.transcriptPath!);
+    return called;
+  };
 }
 
 // green's agent Attempts, each with its Session.
@@ -377,12 +391,7 @@ test("after a crash in a recovery pass, the retry's fresh Session gets the Verte
 
 test("a recovery pass whose transcript is missing gets the Vertex's Brief, then the recovery Brief", async (t) => {
   const fixture = await budgetedFixture(t, { ...FAILS_THE_CHECK, [greenAt(1, 1)]: finishing(RIGHT_ADD) });
-  const run = fixture.harness.run;
-  fixture.harness.run = async (call, hooks) => {
-    const called = await run(call, hooks);
-    rmSync(called.result.transcriptPath!);
-    return called;
-  };
+  loseTranscript(fixture, attemptMarker(fixture, 'green', 1, 'green', 0, 1));
   await interpreter.runExecution(fixture.options);
 
   assert.deepEqual(recoveryCalls(fixture), [FRESH]);
@@ -467,12 +476,7 @@ async function retryOf(t: TestContext, { recovery, budget, session, restarted }:
     [greenAt(2, recovery)]: ENDS_THE_TICKET,
   });
   const first = attemptMarker(fixture, 'green', 1, 'green', recovery, 1);
-  const run = fixture.harness.run;
-  fixture.harness.run = async (call, hooks) => {
-    const called = await run(call, hooks);
-    if (session === 'transcript deleted' && call.marker === first) rmSync(called.result.transcriptPath!);
-    return called;
-  };
+  if (session === 'transcript deleted') loseTranscript(fixture, first);
   if (restarted) {
     const crashAt = { marker: first, point: 'after-completion' as const };
     await assert.rejects(
@@ -531,4 +535,148 @@ test('a retry whose transcript is gone logs its fresh Session once, naming the A
       wrong.push(`recovery ${recovery}: ${JSON.stringify(logged)}`);
   }
   assert.deepEqual(wrong, []);
+});
+
+// The ways gg reaches a retry after the first Attempt's call: what happened before the Run that meets it.
+const BEFORE_THE_RETRY: Record<string, (fixture: golden.GoldenFixture, recovery: number) => Promise<unknown>> = {
+  'one Run': async () => {},
+  restarted: (fixture, recovery) =>
+    crashResume.crashed(fixture, ['green', 1, 'green', recovery, 1], 'after-completion'),
+  'after a cleanup hold': (fixture) => interpreter.runExecution(fixture.options),
+};
+const REFUSED_RETRIES = [0, 1].flatMap((recovery) =>
+  ['action-cap', 'run-stopped'].flatMap((refusal) =>
+    Object.keys(BEFORE_THE_RETRY).map((route) => ({ recovery, refusal, route })),
+  ),
+);
+type RefusedRetry = (typeof REFUSED_RETRIES)[number];
+
+const linesOf = (fixture: golden.GoldenFixture, about: RegExp) => fixture.logs.filter((line) => about.test(line));
+
+// What a Ticket shows once gg refused the retry whose Session lost its transcript. The run stop comes in the wait
+// before the retry: gg refuses one already set before it reads the Attempt.
+async function refusedRetry(t: TestContext, { recovery, refusal, route }: RefusedRetry) {
+  const held = { cleanup: { ...addSuite.CONFIRMED, confirmed: false, reason: 'termination refused' } };
+  const fixture = await budgetedFixture(t, {
+    ...(recovery ? FAILS_THE_CHECK : {}),
+    [greenAt(1, recovery)]: {
+      ...TRANSIENT,
+      failure: { failureClass: 'transient', retryAfterMs: 1000 },
+      ...(route === 'after a cleanup hold' && held),
+    },
+    [greenAt(2, recovery)]: ENDS_THE_TICKET,
+  });
+  loseTranscript(fixture, attemptMarker(fixture, 'green', 1, 'green', recovery, 1));
+  if (refusal === 'action-cap')
+    golden.configure(fixture, (configured) => {
+      configured.flows.golden!.actionCap = recovery ? 6 : 4;
+    });
+  await BEFORE_THE_RETRY[route]!(fixture, recovery);
+  const executionRecord = route === 'one Run' ? fixture.options.record : loadTicket(fixture);
+  const { outcome: ended } =
+    refusal === 'run-stopped'
+      ? (await backoffRunStop.runStoppedInBackoff(fixture, { executionRecord })).result
+      : await interpreter.runExecution({ ...fixture.options, record: executionRecord });
+  return {
+    logged: linesOf(fixture, /transcript is missing/),
+    calls: recoveryCalls(fixture, recovery).length,
+    ended,
+    row: loadTicket(fixture).terminalReason?.rule?.row,
+  };
+}
+
+// The rule over both refusals, in both passes, on every way to the retry (#841).
+test('a retry the Action Cap or a run stop refuses logs no fresh Session and ends for that reason', async (t) => {
+  const wrong: string[] = [];
+  for (const refused of REFUSED_RETRIES) {
+    const { recovery, refusal, route } = refused;
+    const seen = JSON.stringify(await refusedRetry(t, refused));
+    const expected = JSON.stringify({ logged: [], calls: 1, ended: 'needs-human', row: refusal });
+    const site = [recovery ? 'recovery pass' : 'first pass', refusal, route].join(', ');
+    if (seen !== expected) wrong.push(`${site}: ${seen}, expected ${expected}`);
+  }
+  assert.deepEqual(wrong, []);
+});
+
+// The calls that start a fresh Session because green's Attempt 1 lost its transcript, by how Attempt 1 ended.
+const FRESH_CALLS = {
+  'a retry': TRANSIENT,
+  "a recovery pass's first call": finishing(WRONG_ADD),
+};
+
+// gg stopped before such a call, whose Brief shows the diff, so that a restart fetches main for it.
+async function beforeFreshCall(t: TestContext, first: fakeHarness.ScriptedResponse) {
+  const fixture = await budgetedFixture(t, {
+    [greenAt(1)]: first,
+    [greenAt(2)]: ENDS_THE_TICKET,
+    [greenAt(1, 1)]: ENDS_THE_TICKET,
+  });
+  golden.configure(fixture, (configured) => {
+    const { bytes } = configured.files['templates/green.md']!;
+    configured.files['templates/green.md'] = golden.sourceFile(`${bytes}\n{{diff}}\n`);
+  });
+  loseTranscript(fixture, attemptMarker(fixture, 'green', 1, 'green', 0, 1));
+  await crashResume.crashed(fixture, ['green', 1, 'green', 0, 1], 'after-completion');
+  return fixture;
+}
+
+// How a Ticket can end in the wait to fetch main again, each a restart that meets it, and the Outcome it returns.
+const ENDS_IN_THE_FETCH = {
+  'a run stop': {
+    ended: 'needs-human',
+    restart: async (fixture: golden.GoldenFixture) => {
+      remoteFailures.failBaseFetch(fixture, 1);
+      return (await backoffRunStop.runStoppedInBackoff(fixture, { executionRecord: loadTicket(fixture) })).result;
+    },
+  },
+  'a needs-human label': {
+    ended: 'abandoned',
+    restart: (fixture: golden.GoldenFixture) => {
+      remoteFailures.failBaseFetch(fixture, 1);
+      fixture.clock.onSleep = () => fixture.gh.labels.add('gg:state:needs-human');
+      return interpreter.runExecution({ ...fixture.options, record: loadTicket(fixture) });
+    },
+  },
+  'its fetch retries spent': {
+    ended: 'needs-human',
+    restart: (fixture: golden.GoldenFixture) => {
+      remoteFailures.failBaseFetch(fixture, 3);
+      return interpreter.runExecution({ ...fixture.options, record: loadTicket(fixture) });
+    },
+  },
+};
+
+test('a Ticket that ends while gg fetches main for a Brief logs no fresh Session for a call never made', async (t) => {
+  const wrong: string[] = [];
+  for (const [kind, first] of Object.entries(FRESH_CALLS))
+    for (const [ending, { ended, restart }] of Object.entries(ENDS_IN_THE_FETCH)) {
+      const fixture = await beforeFreshCall(t, first);
+      const result = await restart(fixture);
+      const seen = JSON.stringify({
+        logged: linesOf(fixture, /transcript is missing/),
+        calls: fixture.harness.calls.filter((call) => call.marker.includes(':green:1:green:')).length,
+        ended: result.outcome,
+      });
+      const expected = JSON.stringify({ logged: [], calls: 1, ended });
+      if (seen !== expected) wrong.push(`${kind}, ${ending}: ${seen}, expected ${expected}`);
+    }
+  assert.deepEqual(wrong, []);
+});
+
+test('a call whose Brief took a second fetch of main logs its fresh Session once, after the fetch', async (t) => {
+  const seen: Record<string, string[]> = {};
+  for (const [kind, first] of Object.entries(FRESH_CALLS)) {
+    const fixture = await beforeFreshCall(t, first);
+    remoteFailures.failBaseFetch(fixture, 1);
+    await interpreter.runExecution({ ...fixture.options, record: loadTicket(fixture) });
+    seen[kind] = linesOf(fixture, /transcript is missing|fetch of main/);
+  }
+  const fetch = '#15 fetch of main: transient failure, retry 1 of 2';
+  assert.deepEqual(seen, {
+    'a retry': [fetch, '#15 green/1/green/0: the green transcript is missing, so Attempt 2 starts a fresh Session'],
+    "a recovery pass's first call": [
+      fetch,
+      '#15 green/1/green/1: the green transcript is missing, so recovery 1 starts a fresh Session',
+    ],
+  });
 });
