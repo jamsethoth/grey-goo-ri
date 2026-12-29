@@ -825,7 +825,7 @@
               "links": { "from": "guide-links.list.evidence" },
               "earlier": { "from": "guide.guide.response", "optional": true, "until": ["guide-links.list"] },
               "wrong": { "from": "guide-check.links.output", "optional": true, "until": ["guide-check.links", "guide-links.list"] },
-              "checked": { "from": "guide-check.links.evidence", "optional": true, "until": ["guide.guide", "guide-links.list"] }
+              "checked": { "from": ["guide-check.links.evidence", "ci-check.ci.evidence"], "optional": true, "until": ["guide.guide", "guide-links.list"] }
             },
             "route": {
               "ok": "guide-check",
