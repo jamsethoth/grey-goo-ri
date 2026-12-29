@@ -348,10 +348,11 @@ test("the rendered PR body shows red's no-test notes, also after a retest", asyn
   assert.ok(retest.includes('no-test-needed'), retest);
 });
 
-test('both shipped Flows render the PR description from their pr-body.md and an implement report', () => {
+test('both shipped Flows render the PR description from their own templates and an implement report', () => {
   assert.deepEqual(
     [...shippedFlows.prBodyTemplates(), ...shippedFlows.reportSchemas()].map(({ path }) => path),
     [
+      '.agents/gg/guided-pr-body.md',
       '.agents/gg/pr-body.md',
       'test/fixtures/example/pr-body.md',
       '.agents/gg/implement.schema.json',

@@ -675,10 +675,10 @@ test('an owner-only batch whose apply step changes a test it names publishes wit
   ]);
 });
 
-// Baseline proves the base branch with the full suite, an agent's step runs the changed tests, and CI runs the full
-// suite at publish (#518 Q1 D, Q3 A). Every Check that names a command is read from gg.json, so a Procedure added later
-// cannot keep the full suite unseen. Only baseline reuses a result: the CI gate must read GitHub at each run.
-test("baseline runs the full suite, each agent's step the changed tests, and every other Check the CI gate", () => {
+// Baseline runs the full suite on the base branch, an agent's step the changed tests, CI the full suite at publish
+// (#518 Q1 D, Q3 A) and the guide's Checks its script (#786). Every Check with a command is read from gg.json, so a
+// later Procedure cannot hide the full suite. Only baseline reuses a result: the CI gate must read GitHub each run.
+test("baseline runs the full suite, each agent's the changed tests, and each Check but the guide's the CI gate", () => {
   const { flows, procedures } = repositoryFlow.source();
   const { entry, vertices } = flows.default!.ticket;
   const baseline = vertices[entry as string]!.procedure!;
@@ -692,7 +692,7 @@ test("baseline runs the full suite, each agent's step the changed tests, and eve
     { check: 'base-check.setup', command: 'setup', reuse: undefined },
     { check: 'base-check.test', command: 'test', reuse: 'tree' },
   ]);
-  const others = Object.keys(procedures).filter((name) => name !== baseline);
+  const others = Object.keys(procedures).filter((name) => ![baseline, 'guide-links', 'guide-check'].includes(name));
   const expected = others.flatMap((name) => {
     const command = procedures[name]!.actions.some((action) => action.do === 'agent') ? 'test-changed' : 'ci';
     return commandsOf(name).map(({ check }) => ({ check, command, reuse: undefined }));
@@ -739,8 +739,7 @@ test("a ready PR whose merge is blocked ends at needs-human with the gate's reas
   assert.equal(repositoryFlow.ticketComments(fixture, lastLine).length, 1, 'one Ticket comment gives the reason');
 });
 
-// Every Brief lists every Declared Command, so each Agent's Persona says which it runs (#580 Q2 A), and when the
-// orchestrator runs the gate, before QA too (#616 Q1 A).
+// Every Brief lists every Declared Command, so each Persona says which to run (#580 Q2 A) and when ci runs (#616 Q1 A).
 test('every Agent is told never to run ci, and each that writes to run test-changed and not test', () => {
   const told = Object.entries(repositoryFlow.source().agents).map(([name, { persona, access }]) => {
     // Persona lines wrap, so each is read as one line.
@@ -766,6 +765,7 @@ test('every Agent is told never to run ci, and each that writes to run test-chan
     { name: 'clarifier', neverCi: true, gateBeforeQa: true },
     { name: 'answerer', neverCi: true, gateBeforeQa: true },
     { name: 'qa', neverCi: true, gateBeforeQa: true },
+    { name: 'guide', neverCi: true, gateBeforeQa: true },
   ]);
 });
 

@@ -159,6 +159,8 @@ Test design (rules, doubles, sizes, layout and stages) follows `docs/testing.md`
 - check stage: `node scripts/run-suite.ts check` runs the format check, lint and the type check, and no tests
 - coverage stage: `node scripts/run-suite.ts coverage` holds unit coverage at or above the fixed floor `COVERAGE_FLOOR` in `scripts/run-suite.ts`
 - ci: `node scripts/ci-gate.ts --workflow ci --dispatch-after 5 --find-cap 20 --poll 1 --unstable-wait 20 --deadline 28` is the CI gate, which gg runs before QA, at publish and once the PR is ready
+- guide-links: `node scripts/guide-links.ts list` prints the links of the PR's reading guide, which gg runs before its writer
+- guide-check: `node scripts/guide-links.ts check` checks the links of the guide in the PR's body, which gg runs after its writer
 - lint: `node node_modules/eslint/bin/eslint.js .`
 - typecheck: `node node_modules/typescript/bin/tsc -p tsconfig.json`
 - format: `node node_modules/prettier/bin/prettier.cjs --check .` (`--write` in place of `--check` fixes the format)

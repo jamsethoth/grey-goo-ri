@@ -5,12 +5,14 @@
     "test-changed": "node scripts/run-suite.ts changed",
     "test-file": "node --test --test-timeout=180000",
     "ci": "node scripts/ci-gate.ts --workflow ci --dispatch-after 5 --find-cap 20 --poll 1 --unstable-wait 20 --deadline 28",
+    "guide-links": "node scripts/guide-links.ts list",
+    "guide-check": "node scripts/guide-links.ts check",
     "lint": "node node_modules/eslint/bin/eslint.js .",
     "typecheck": "node node_modules/typescript/bin/tsc -p tsconfig.json",
     "format": "node node_modules/prettier/bin/prettier.cjs --check ."
   },
   "testPaths": ["**/test/**", "**/tests/**", "**/__tests__/**", "**/*.test.*", "**/*.spec.*", "**/fixtures/**",
-    "scripts/run-suite.ts", "scripts/ci-gate.ts", "scripts/failed-log.ts"],
+    "scripts/run-suite.ts", "scripts/ci-gate.ts", "scripts/failed-log.ts", "scripts/guide-links.ts"],
   "labelPrefix": "gg",
   "baseBranch": "main",
   "agents": {
@@ -26,7 +28,8 @@
     "senior": { "persona": "implementer.md", "access": "workspace-write", "harness": "claude" },
     "clarifier": { "persona": "clarifier.md", "access": "read-only", "harness": "claude", "network": true },
     "answerer": { "persona": "answerer.md", "access": "read-only", "harness": "claude", "network": true },
-    "qa": { "persona": "qa-persona.md", "access": "read-only", "harness": "claude" }
+    "qa": { "persona": "qa-persona.md", "access": "read-only", "harness": "claude" },
+    "guide": { "persona": "guide-persona.md", "access": "read-only", "harness": "claude" }
   },
   "procedures": {
     "clarify": {
@@ -376,12 +379,41 @@
         { "when": { "response.reason": "misscoped" }, "outcome": "misscoped" }
       ]
     },
+    "guide-links": {
+      "actions": [
+        { "id": "list", "do": "check", "kind": "command", "command": "guide-links" }
+      ],
+      "passed": [],
+      "failed": []
+    },
+    "guide": {
+      "access": "read-only",
+      "claimTokens": {
+        "ok": { "requires": [] },
+        "blocked": { "stop": true }
+      },
+      "actions": [
+        { "id": "guide", "do": "agent", "brief": "guide.md", "schema": "guide.schema.json" },
+        { "id": "pr", "do": "pr-upsert", "body": "guided-pr-body.md",
+          "with": { "report": "inputs.report", "red": "inputs.red", "green": "inputs.green", "redReport": "inputs.redReport",
+            "choices": "inputs.review.choices", "qaChoices": "inputs.qa.choices", "guide": "guide.response" } }
+      ],
+      "passed": [],
+      "failed": []
+    },
+    "guide-check": {
+      "actions": [
+        { "id": "links", "do": "check", "kind": "command", "command": "guide-check" }
+      ],
+      "passed": [],
+      "failed": []
+    },
     "publish": {
       "actions": [
         { "id": "test", "do": "check", "kind": "command", "command": "ci" },
-        { "id": "pr", "do": "pr-upsert", "body": "pr-body.md",
+        { "id": "pr", "do": "pr-upsert", "body": "guided-pr-body.md",
           "with": { "report": "inputs.report", "red": "inputs.red", "green": "inputs.green", "redReport": "inputs.redReport",
-            "choices": "inputs.choices", "qaChoices": "inputs.qaChoices" } },
+            "choices": "inputs.choices", "qaChoices": "inputs.qaChoices", "guide": "inputs.guide" } },
         { "id": "pr-ready", "do": "pr-ready" }
       ],
       "passed": [],
@@ -397,7 +429,7 @@
   },
   "flows": {
     "default": {
-      "actionCap": 839,
+      "actionCap": 846,
       "ticket": {
         "entry": "baseline",
         "routes": {
@@ -526,7 +558,7 @@
               "settled": { "from": ["owner-apply.fix.response.settled", "apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true }
             },
             "route": {
-              "ok": "publish",
+              "ok": "guide-links",
               "ask": "owner-fix",
               "batch": { "to": "owner-review", "max": 3, "exhausted": { "end": "needs-human" } },
               "changes": { "to": "implementer-fix", "max": 2, "exhausted": "senior-dev" },
@@ -691,7 +723,7 @@
             "route": {
               "apply": "apply-decisions",
               "asked": { "to": "answer-owner", "max": 10, "exhausted": { "end": "needs-human" } },
-              "accept": "publish"
+              "accept": "guide-links"
             }
           },
           "answer-owner": {
@@ -771,6 +803,41 @@
             },
             "route": { "ok": "reviewer", "unclear-reply": "reply-unclear" }
           },
+          "guide-links": {
+            "procedure": "guide-links",
+            "route": { "ok": "guide", "failed": "publish" }
+          },
+          "guide": {
+            "use": "guide",
+            "procedure": "guide",
+            "inputs": {
+              "answers": { "from": "clarify.clarify.response", "optional": true },
+              "settled": { "from": ["owner-apply.fix.response.settled", "apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
+              "kept": { "from": ["answer-owner.answer.response.kept", "reviewer.review.response.kept"] },
+              "report": { "from": ["green.green.response", "senior-green.green.response", "implementer-fix.fix.response", "senior-dev.fix.response", "ci-fix.fix.response", "owner-apply.fix.response", "apply-decisions.fix.response", "senior-apply.fix.response"] },
+              "red": { "from": ["red.red-check.evidence", "senior-red.red-check.evidence"], "optional": true },
+              "redReport": { "from": ["red.red.response", "senior-red.red.response"] },
+              "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence", "ci-fix.test.evidence", "owner-apply.test.evidence", "apply-decisions.test.evidence", "senior-apply.test.evidence"] },
+              "review": { "from": "reviewer.review.response" },
+              "qa": { "from": "qa.qa.response" },
+              "ci": { "from": "ci-check.ci.evidence" },
+              "links": { "from": "guide-links.list.evidence" },
+              "earlier": { "from": "guide.guide.response", "optional": true, "until": ["guide-links.list"] },
+              "wrong": { "from": "guide-check.links.output", "optional": true, "until": ["guide-check.links", "guide-links.list"] }
+            },
+            "route": {
+              "ok": "guide-check",
+              "blocked": "publish",
+              "harness-timeout": "publish",
+              "harness-transient": "publish",
+              "harness-unparsed": "publish",
+              "harness-handoff": "publish"
+            }
+          },
+          "guide-check": {
+            "procedure": "guide-check",
+            "route": { "ok": "publish", "failed": { "to": "guide", "max": 1, "exhausted": "publish" } }
+          },
           "publish": {
             "procedure": "publish",
             "inputs": {
@@ -779,7 +846,9 @@
               "redReport": { "from": ["red.red.response", "senior-red.red.response"] },
               "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence", "ci-fix.test.evidence", "owner-apply.test.evidence", "apply-decisions.test.evidence", "senior-apply.test.evidence"] },
               "choices": { "from": "reviewer.review.response.choices" },
-              "qaChoices": { "from": "qa.qa.response.choices" }
+              "qaChoices": { "from": "qa.qa.response.choices" },
+              "guide": { "from": "guide.guide.response", "optional": true, "until": ["guide-links.list"] },
+              "wrong": { "from": "guide-check.links.output", "optional": true, "until": ["guide.guide", "guide-check.links", "guide-links.list"] }
             },
             "route": { "ok": "ready-check" }
           },
