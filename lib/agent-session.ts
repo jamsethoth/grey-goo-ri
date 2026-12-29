@@ -16,31 +16,39 @@ import * as writeAhead from './write-ahead.ts';
 // An agent Action's Session, which its recovery passes and retries resume.
 export const sessionKey = (actionIdentity: { vertex: string; visit: number; action: string }) =>
   `${actionIdentity.vertex}/${actionIdentity.visit}/${actionIdentity.action}`;
-// A Session cannot be resumed without its transcript.
-const resumable = (session: record.SessionEntry) => !!(session.transcriptPath && existsSync(session.transcriptPath));
+
+// The Session a call resumes: the one given while its transcript is there, else none, since a Session cannot be resumed
+// without it (request 3.5). A transcript path the Harness did not report counts as missing (#828 Q1 A).
+function sessionToResume(
+  runContext: RunContext,
+  actionIdentity: visitScope.Running['actionIdentity'],
+  { sessionId, call }: { sessionId: string | null | undefined; call: string },
+): string | null {
+  if (!sessionId) return null;
+  const { ticket, sessions } = runContext.record;
+  const transcriptPath = sessions[sessionKey(actionIdentity)]?.transcriptPath;
+  if (transcriptPath && existsSync(transcriptPath)) return sessionId;
+  runContext.log(
+    `#${ticket} ${marker.actionKeyOf(actionIdentity)}: the ${actionIdentity.action} transcript is missing, so ` +
+      `${call} starts a fresh Session`,
+  );
+  return null;
+}
 
 // A recovery pass resumes its agent Action's own Session, or without its transcript starts fresh with the Brief, as it
 // does when another Agent ran the pass before's last call (#611 Q5 A).
 export function firstResume(
   runContext: RunContext,
-  { actionIdentity, action }: visitScope.Running,
-  runningAgent: fallback.RunningAgent | null,
+  { actionIdentity }: visitScope.Running,
+  runningAgent: fallback.RunningAgent,
 ): string | null {
-  const executionRecord = runContext.record;
-  const parent =
-    actionIdentity.recovery && !runningAgent?.changed ? executionRecord.sessions[sessionKey(actionIdentity)] : null;
-  if (parent && !resumable(parent)) {
-    runContext.log(
-      `#${executionRecord.ticket} ${marker.actionKeyOf(actionIdentity)}: the ${action.id} transcript is missing, so ` +
-        `recovery ${actionIdentity.recovery} starts a fresh Session`,
-    );
-    return null;
-  }
-  return parent?.sessionId ?? null;
+  if (!actionIdentity.recovery || runningAgent.changed) return null;
+  const sessionId = runContext.record.sessions[sessionKey(actionIdentity)]?.sessionId;
+  return sessionToResume(runContext, actionIdentity, { sessionId, call: `recovery ${actionIdentity.recovery}` });
 }
 
 // The saved result of the Attempt before. A record saved before Attempts were write-ahead has none: its Session resumes
-// with the full Brief, or starts fresh without its transcript, and record.retries already holds its spent budget.
+// with the full Brief, and record.retries already holds its spent budget.
 function previousAttempt(
   runContext: RunContext,
   actionIdentity: visitScope.Running['actionIdentity'],
@@ -54,12 +62,12 @@ function previousAttempt(
   if (evidence?.usageDelta !== undefined) return evidence;
   // An Interrupted Attempt a version 5 recovery completed without evidence: its retry gets a fresh Session (ADR 0011).
   if (attempt.complete(runContext, { ...actionIdentity, attempt: attemptNumber - 1 })) return { sessionId: null };
-  if (!saved) return { sessionId: resume };
-  return { sessionId: resumable(saved) ? saved.sessionId : null };
+  return { sessionId: saved ? saved.sessionId : resume };
 }
 
-// What an Attempt after the first takes over from the one before: the Session it resumes where its Harness allows, a
-// parse retry's nudge, and a hand-off's note in a fresh Session. A change of Agent takes over none (#611 Q5 A).
+// What an Attempt after the first takes over from the one before: the Session it resumes where its Harness allows
+// and its transcript is there, a parse retry's nudge, and a hand-off's note in a fresh Session. A change of Agent takes
+// over none (#611 Q5 A).
 export function takenOver(
   runContext: RunContext,
   { actionIdentity, attempt: number, resume, runningAgent }: TakingOver,
@@ -69,7 +77,9 @@ export function takenOver(
   const handoff = agentHandoff.handoffOf(runContext.record, actionIdentity, previous);
   let resumed = resume;
   if (runContext.harnessOf(runningAgent.agent)!.capabilities.sessionResume?.supported)
-    resumed = handoff ? null : (previous.sessionId ?? null);
+    resumed = handoff
+      ? null
+      : sessionToResume(runContext, actionIdentity, { sessionId: previous.sessionId, call: `Attempt ${number}` });
   return {
     resume: resumed,
     nudge: previous.row === 'parse-retry' ? (previous.reason ?? null) : null,
