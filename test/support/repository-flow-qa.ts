@@ -17,7 +17,7 @@ const itemsOf = (owned: boolean) => (owned ? [repositoryFlow.forOwner('question'
 const choicesOf = (chose: boolean) => (chose ? [repositoryFlow.choice('chose a plain function')] : []);
 
 // Claim, findings, questions, choices and an unverified row, with the repeat Check passing or failing, after a passing
-// review with or without a minor, a question and a choice (#699 Q2 A).
+// review with or without a minor, a question and a choice, each of which goes to the owner (#824 Q1 A).
 export function qaCases(): QaCase[] {
   const flags = [true, false];
   return repositoryFlow

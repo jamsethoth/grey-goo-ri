@@ -106,17 +106,25 @@ test('a fix after QA may change the test file the QA finding names, with no roll
   assert.ok(written.includes('strings rejected'), `the named test file keeps the fix's change:\n${written}`);
 });
 
-// Q1 A, Q3 A and the Clarify record: a QA pass goes to the batch when QA or the review before it holds a finding or a
-// question for the owner, else to publish, a choice alone too (#699 Q2 A); a blocker or major goes to fix, whatever QA
-// claims; and no row of the report routes.
+// Q1 A, Q3 A and the Clarify record: a QA pass goes to the batch when QA or the review before it holds a finding, a
+// question or a choice for the owner (#824 Q1 A), else to publish; a blocker or major goes to fix, whatever QA claims;
+// and no row of the report routes.
 function afterQa({ response, review, repeatPassed }: repositoryQa.QaCase) {
   const passing = response.claim === 'ok' && response.findings.every(({ severity }) => severity === 'minor');
   if (!passing) return repeatPassed ? 'implementer-fix' : 'senior-dev';
-  const owned = [response.findings, response.forOwner, review.findings, review.forOwner];
-  return owned.some((list) => list.length) ? 'owner-review' : 'publish';
+  const owned = [response, review].flatMap(({ findings, forOwner, choices }) => [...findings, ...forOwner, ...choices]);
+  return owned.length ? 'owner-review' : 'publish';
 }
+// A case in one line: node's diff of many whole cases takes memory by the square of their lines.
+const inOneLine = ({ response, review, repeatPassed }: repositoryQa.QaCase) => {
+  const [qa, reviewer] = [response, review].map(({ findings, forOwner, choices }) => {
+    const severities = findings.map(({ severity }) => severity).join('+') || 'none';
+    return `findings ${severities}, questions ${forOwner.length}, choices ${choices.length}`;
+  });
+  return `QA ${response.claim}: ${qa}; review: ${reviewer}; repeat Check ${repeatPassed ? 'passed' : 'failed'}`;
+};
 
-test('a QA pass goes to the batch when it or the review holds a finding or question; choices alone publish', () => {
+test('a QA pass publishes only when neither it nor the review holds a finding, question or choice', () => {
   const procedure = repositoryFlow.procedureAt('qa');
   assert.ok(procedure, 'the qa Vertex runs a Procedure');
   const cases = repositoryQa.qaCases();
@@ -141,7 +149,8 @@ test('a QA pass goes to the batch when it or the review holds a finding or quest
         }),
       ),
     }))
-    .filter(({ expected, got }) => expected !== got);
+    .filter(({ expected, got }) => expected !== got)
+    .map(({ expected, got, ...qaCase }) => `${inOneLine(qaCase)} -> ${got}, not ${expected}`);
   assert.deepEqual(wrong, []);
 });
 

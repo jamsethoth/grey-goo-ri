@@ -423,8 +423,8 @@ const neededOf = (shown: string[]) =>
 // as "apply the second" reaches its Agent beside the items it answers (#613). gg pairs the two only on a Vertex entered
 // before what the gate showed runs again (D4 A): one every route into which comes from the gate or such a Vertex, or
 // the first producer of what it showed on a route from the gate, reading its own earlier output. A producer behind that
-// one, as QA is behind the review, reads what the step that applied the reply settled instead (#616 D2 A). A batch that
-// stops for a finding or question lists the choices made too (#699 Q2 A).
+// one, as QA is behind the review, reads what the step that applied the reply settled instead (#616 D2 A). A batch
+// lists the choices made too (#824 Q1 A).
 test('an owner decision is read only where it pairs with what its Approval Request showed, beside that', () => {
   const vertices = repositoryFlow.source().flows.default!.ticket.vertices;
   const sources = (vertex: repositoryFlow.RepositoryVertex | undefined) =>

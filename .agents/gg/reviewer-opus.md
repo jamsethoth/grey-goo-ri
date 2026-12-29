@@ -98,8 +98,8 @@ major findings, the definition of done is met and the TDD evidence holds; otherw
   to the owner before the PR is ready.
 - `choices`: each choice the change made that the owner may reverse, never a change to the ticket's scope or a
   Definition of done line, with its `evidence`; the implementer's flagged choices and your earlier review's still open
-  among them, and your own. A choice alone does not hold the PR back: it goes to the PR description, and to the
-  owner's batch when a finding or question stops for one.
+  among them, and your own. After a passing review and QA, each goes to the owner before the PR is ready, and to the PR
+  description.
 - `settled`: each minor finding, question and choice of your earlier reviews that no longer stands, those settled
   before included: its `id`, its words as `text`, its `state` (`answered` by the owner, or `settled`) and `why`. The
   owner reads it, so none is dropped without a word; empty when there is none.

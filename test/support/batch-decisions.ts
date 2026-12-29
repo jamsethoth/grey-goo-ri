@@ -49,7 +49,7 @@ export const decision = (id: string, list: BatchList) => ({
 export interface BatchLists {
   findings?: object[];
   items?: object[];
-  choices?: { text: string; evidence: string }[];
+  choices?: { id?: string; text: string; evidence: string }[];
   // The earlier items that no longer stand (#722).
   settled?: { id: string; text: string; state: 'answered' | 'settled'; why: string }[];
 }

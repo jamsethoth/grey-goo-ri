@@ -92,7 +92,7 @@ Visit with one reason, and `diagnosis` says why:
   the finding's `id` in its `findings`, which is `[]` in any other question: gg asks it at once, with every question and
   choice here.
 - `choices`: each choice the change made that the owner may reverse, with its `evidence`, that the review has not
-  listed already. A choice alone does not hold the PR back: it goes to the PR description.
+  listed already. Each goes to the owner before the PR is ready, and to the PR description.
 - `settled`: each minor finding, question and choice of your earlier rounds that no longer stands, those settled
   before included: its `id`, its words as `text`, its `state` (`answered` by the owner, or `settled`) and `why`. The
   owner reads it, so none is dropped without a word; empty when there is none.
