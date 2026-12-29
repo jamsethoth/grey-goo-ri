@@ -102,8 +102,10 @@ const ENTRY_POINTS: Record<string, Record<string, ((commonDir: string) => unknow
     reusablePass: (commonDir) => stateDatabase.reusablePass(commonDir, 't', 'npm test'),
     createStateDatabase: null,
     load: (commonDir) => stateDatabase.load(commonDir, 'ticket', 8),
-    abandonRecord: (commonDir) => stateDatabase.abandonRecord(commonDir, 8),
-    restoreRecord: (commonDir) => stateDatabase.restoreRecord(commonDir, 8),
+    abandonedIds: (commonDir) => stateDatabase.abandonedIds(commonDir, 8),
+    abandonRecord: (commonDir) => stateDatabase.abandonRecord(commonDir, 8, '8.run-1'),
+    restoreRecord: (commonDir) =>
+      stateDatabase.restoreRecord(commonDir, 8, { restored: '8.run-1', current: '8.run-2' }),
     loadAll: (commonDir) => stateDatabase.loadAll(commonDir, 'ticket'),
     save: (commonDir) => stateDatabase.save(knownRecord(commonDir)),
     intent: (commonDir) =>
@@ -277,8 +279,8 @@ test("abandonRecord keeps a Ticket's record as abandoned, its JSON untouched, an
   record.save({ ...knownRecord(commonDir), ticket: 9 });
   record.save(record.createEpicRecord({ commonDir, epic: 8 }));
   const [epic, eight, nine] = recordRows(commonDir);
-  const replaced = stateDatabase.abandonRecord(commonDir, 8);
-  assert.deepEqual(recordRows(commonDir), [['abandoned', 8, eight?.[2]], epic, nine]);
+  const replaced = stateDatabase.abandonRecord(commonDir, 8, '8.first');
+  assert.deepEqual(recordRows(commonDir), [['abandoned:8.first', 8, eight?.[2]], epic, nine]);
   assert.equal(replaced, false, 'it says it replaced no earlier abandoned record');
   assert.equal(stateDatabase.load(commonDir, 'ticket', 8), null, 'load finds no record of the Ticket');
   assert.deepEqual(
@@ -288,44 +290,72 @@ test("abandonRecord keeps a Ticket's record as abandoned, its JSON untouched, an
   );
 });
 
-// #818, Q3 A: a Ticket keeps one abandoned record.
-test('abandonRecord replaces the earlier abandoned record of the Ticket and says so', (t) => {
+// Saves Ticket 8's Execution `execution` as its current record and gives its JSON.
+function saveEight(commonDir: string, execution: string) {
+  record.save({ ...knownRecord(commonDir), execution });
+  return caseDatabase.savedJson(commonDir, 'ticket', 8);
+}
+
+// #818, Q3 C: a Ticket keeps every abandoned record, each under an id of its own.
+test('abandonRecord keeps a second record beside the first, and replaces only one of the same id', (t) => {
   const commonDir = tempDirectory.stateDatabaseDirectory(t, 'gg-state-');
-  record.save(knownRecord(commonDir));
-  stateDatabase.abandonRecord(commonDir, 8);
-  record.save({ ...knownRecord(commonDir), execution: '8.newer' });
-  const newer = caseDatabase.savedJson(commonDir, 'ticket', 8);
-  const replaced = stateDatabase.abandonRecord(commonDir, 8);
-  assert.deepEqual(recordRows(commonDir), [['abandoned', 8, newer]]);
-  assert.equal(replaced, true, 'it says it replaced one');
+  const first = saveEight(commonDir, '8.first');
+  assert.equal(stateDatabase.abandonRecord(commonDir, 8, '8.first'), false);
+  const second = saveEight(commonDir, '8.second');
+  assert.equal(stateDatabase.abandonRecord(commonDir, 8, '8.second'), false, 'it says it replaced none');
+  assert.deepEqual(caseDatabase.abandonedJson(commonDir, 8), { '8.first': first, '8.second': second });
+  const third = saveEight(commonDir, '8.third');
+  assert.equal(stateDatabase.abandonRecord(commonDir, 8, '8.second'), true, 'it says it replaced one');
+  assert.deepEqual(caseDatabase.abandonedJson(commonDir, 8), { '8.first': first, '8.second': third });
 });
 
 test('abandonRecord of a Ticket with no current record keeps its abandoned one', (t) => {
   const commonDir = tempDirectory.stateDatabaseDirectory(t, 'gg-state-');
-  record.save(knownRecord(commonDir));
-  const saved = caseDatabase.savedJson(commonDir, 'ticket', 8);
-  stateDatabase.abandonRecord(commonDir, 8);
-  const replaced = stateDatabase.abandonRecord(commonDir, 8);
-  assert.deepEqual(recordRows(commonDir), [['abandoned', 8, saved]]);
+  const saved = saveEight(commonDir, '8.first');
+  caseDatabase.keepAsAbandoned(commonDir, 8, '8.first');
+  const replaced = stateDatabase.abandonRecord(commonDir, 8, '8.first');
+  assert.deepEqual(recordRows(commonDir), [['abandoned:8.first', 8, saved]]);
   assert.equal(replaced, false, 'it says it replaced none');
 });
 
-// #818, Q3 A: Ticket 8's record under each of `kinds`, each with an Execution of its own, beside another Ticket's
-// abandoned record and Epic 8. It gives the JSON of each of Ticket 8's rows, and the other rows.
-function restorable(commonDir: string, kinds: ('abandoned' | 'ticket')[]) {
+// gg work restore without an id takes the first of them (#818, Q3 C).
+test("abandonedIds lists a Ticket's abandoned records alone, the last abandoned first", (t) => {
+  const commonDir = tempDirectory.stateDatabaseDirectory(t, 'gg-state-');
+  for (const execution of ['8.b', '8.c', '8.a']) {
+    saveEight(commonDir, execution);
+    stateDatabase.abandonRecord(commonDir, 8, execution);
+  }
   record.save({ ...knownRecord(commonDir), ticket: 9 });
-  caseDatabase.keepAsAbandoned(commonDir, 9);
+  stateDatabase.abandonRecord(commonDir, 9, '9.x');
+  saveEight(commonDir, '8.current');
+  assert.deepEqual(stateDatabase.abandonedIds(commonDir, 8), ['8.a', '8.c', '8.b']);
+  stateDatabase.restoreRecord(commonDir, 8, { restored: '8.b', current: '8.current' });
+  assert.deepEqual(stateDatabase.abandonedIds(commonDir, 8), ['8.current', '8.a', '8.c'], 'a swap abandons last');
+  stateDatabase.abandonRecord(commonDir, 8, '8.b');
+  assert.deepEqual(stateDatabase.abandonedIds(commonDir, 8), ['8.b', '8.current', '8.a', '8.c'], 'abandoned again');
+  saveEight(commonDir, '8.d');
+  stateDatabase.abandonRecord(commonDir, 8, '8.a');
+  assert.deepEqual(
+    stateDatabase.abandonedIds(commonDir, 8),
+    ['8.a', '8.b', '8.current', '8.c'],
+    'one replaced is last',
+  );
+  assert.deepEqual(stateDatabase.abandonedIds(commonDir, 7), []);
+});
+
+// Ticket 8's Executions 8.first and 8.last abandoned in that order and, with `current`, 8.current as its current one,
+// beside another Ticket's abandoned record and Epic 8. It gives the JSON of Ticket 8's rows, and the other rows.
+function restorable(commonDir: string, { current }: { current: boolean }) {
+  record.save({ ...knownRecord(commonDir), ticket: 9 });
+  caseDatabase.keepAsAbandoned(commonDir, 9, '8.first');
   record.save(record.createEpicRecord({ commonDir, epic: 8 }));
   const others = recordRows(commonDir);
-  for (const kind of kinds) {
-    record.save({ ...knownRecord(commonDir), execution: `8.${kind}` });
-    if (kind === 'abandoned') caseDatabase.keepAsAbandoned(commonDir, 8);
-  }
-  return {
-    abandoned: caseDatabase.savedJson(commonDir, 'abandoned', 8),
-    current: caseDatabase.savedJson(commonDir, 'ticket', 8),
-    others,
-  };
+  const [first, last] = ['8.first', '8.last'].map((execution) => {
+    const json = saveEight(commonDir, execution);
+    caseDatabase.keepAsAbandoned(commonDir, 8, execution);
+    return json;
+  });
+  return { first, last, current: current ? saveEight(commonDir, '8.current') : undefined, others };
 }
 
 // Ticket 8's rows, once every row beside them is found as `restorable` left it.
@@ -337,36 +367,70 @@ function ticketRows(commonDir: string, others: unknown[][]) {
   return rows.filter(isTicket);
 }
 
-test("restoreRecord makes a Ticket's abandoned record its current one, its JSON untouched", (t) => {
+const FIRST = { restored: '8.first', current: '8.current' };
+
+test("restoreRecord makes a Ticket's abandoned record of that id its current one, its JSON untouched", (t) => {
   const commonDir = tempDirectory.stateDatabaseDirectory(t, 'gg-state-');
-  const { abandoned, others } = restorable(commonDir, ['abandoned']);
-  stateDatabase.restoreRecord(commonDir, 8);
-  assert.deepEqual(ticketRows(commonDir, others), [['ticket', 8, abandoned]]);
+  const { first, last, others } = restorable(commonDir, { current: false });
+  const replaced = stateDatabase.restoreRecord(commonDir, 8, FIRST);
+  assert.deepEqual(ticketRows(commonDir, others), [
+    ['abandoned:8.last', 8, last],
+    ['ticket', 8, first],
+  ]);
+  assert.equal(replaced, false, 'it says it replaced none');
 });
 
 test("restoreRecord swaps a Ticket's abandoned record with its current one, each JSON untouched", (t) => {
   const commonDir = tempDirectory.stateDatabaseDirectory(t, 'gg-state-');
-  const { abandoned, current, others } = restorable(commonDir, ['abandoned', 'ticket']);
-  stateDatabase.restoreRecord(commonDir, 8);
+  const { first, last, current, others } = restorable(commonDir, { current: true });
+  const replaced = stateDatabase.restoreRecord(commonDir, 8, FIRST);
   assert.deepEqual(ticketRows(commonDir, others), [
-    ['abandoned', 8, current],
-    ['ticket', 8, abandoned],
+    ['abandoned:8.current', 8, current],
+    ['abandoned:8.last', 8, last],
+    ['ticket', 8, first],
   ]);
+  assert.equal(replaced, false, 'it says it replaced none');
 });
 
-test('restoreRecord of a Ticket with no abandoned record keeps its current one', (t) => {
+test('restoreRecord whose current record goes under an id already kept replaces that one and says so', (t) => {
   const commonDir = tempDirectory.stateDatabaseDirectory(t, 'gg-state-');
-  const { current, others } = restorable(commonDir, ['ticket']);
-  stateDatabase.restoreRecord(commonDir, 8);
-  assert.deepEqual(ticketRows(commonDir, others), [['ticket', 8, current]]);
+  const { first, current, others } = restorable(commonDir, { current: true });
+  const replaced = stateDatabase.restoreRecord(commonDir, 8, { restored: '8.first', current: '8.last' });
+  assert.deepEqual(ticketRows(commonDir, others), [
+    ['abandoned:8.last', 8, current],
+    ['ticket', 8, first],
+  ]);
+  assert.equal(replaced, true, 'it says it replaced one');
+});
+
+// A record kept as unreadable that gg can read by now, brought back over a current one it cannot read (#818, Q3 C).
+test('restoreRecord swaps two records that share an id and says it replaced none', (t) => {
+  const commonDir = tempDirectory.stateDatabaseDirectory(t, 'gg-state-');
+  const { first, last, current, others } = restorable(commonDir, { current: true });
+  const replaced = stateDatabase.restoreRecord(commonDir, 8, { restored: '8.first', current: '8.first' });
+  assert.deepEqual(ticketRows(commonDir, others), [
+    ['abandoned:8.first', 8, current],
+    ['abandoned:8.last', 8, last],
+    ['ticket', 8, first],
+  ]);
+  assert.equal(replaced, false);
+});
+
+test('restoreRecord of an id the Ticket keeps no record under changes nothing', (t) => {
+  const commonDir = tempDirectory.stateDatabaseDirectory(t, 'gg-state-');
+  restorable(commonDir, { current: true });
+  const before = recordRows(commonDir);
+  const replaced = stateDatabase.restoreRecord(commonDir, 8, { restored: '8.unknown', current: '8.last' });
+  assert.deepEqual(recordRows(commonDir), before);
+  assert.equal(replaced, false, 'it says it replaced none');
 });
 
 // A swap writes more than one row, so a failure at either must undo the other. The triggers fail the write that leaves
 // a row under `kind`, whichever statement makes it.
-for (const kind of ['ticket', 'abandoned'])
-  test(`restoreRecord leaves both records as they were when the write of its ${kind} row fails`, (t) => {
+for (const kind of ['ticket', 'abandoned:8.current'])
+  test(`restoreRecord leaves every record as it was when the write of its ${kind} row fails`, (t) => {
     const commonDir = tempDirectory.stateDatabaseDirectory(t, 'gg-state-');
-    restorable(commonDir, ['abandoned', 'ticket']);
+    restorable(commonDir, { current: true });
     const before = recordRows(commonDir);
     for (const write of ['INSERT', 'UPDATE'])
       stateDatabase
@@ -375,7 +439,7 @@ for (const kind of ['ticket', 'abandoned'])
           `CREATE TEMP TRIGGER fail_${write} AFTER ${write} ON records WHEN NEW.kind = '${kind}' ` +
             "BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END",
         );
-    assert.throws(() => stateDatabase.restoreRecord(commonDir, 8), { message: 'disk I/O error' });
+    assert.throws(() => stateDatabase.restoreRecord(commonDir, 8, FIRST), { message: 'disk I/O error' });
     assert.deepEqual(recordRows(commonDir), before);
   });
 

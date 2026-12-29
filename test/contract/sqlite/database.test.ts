@@ -107,13 +107,15 @@ for (const [name, databaseOf] of ADAPTERS) {
       database.loadAll(commonDir, 'ticket').map((executionRecord) => executionRecord.ticket),
       [1, 2],
     );
-    database.abandonRecord(commonDir, 2);
+    database.abandonRecord(commonDir, 2, '2.kept');
+    assert.deepEqual(database.abandonedIds(commonDir, 2), ['2.kept']);
     assert.equal(database.load(commonDir, 'ticket', 2), null);
     assert.deepEqual(
       database.loadAll(commonDir, 'ticket').map((executionRecord) => executionRecord.ticket),
       [1],
     );
-    database.restoreRecord(commonDir, 2);
+    database.restoreRecord(commonDir, 2, { restored: '2.kept', current: '2.current' });
+    assert.deepEqual(database.abandonedIds(commonDir, 2), []);
     assert.equal(database.load(commonDir, 'ticket', 2)?.branch, 'ticket/2');
   });
 }

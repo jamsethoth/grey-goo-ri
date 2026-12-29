@@ -35,10 +35,15 @@ const { TICKET, IN_PROGRESS } = abandonableTicket;
 // A person can bring the record back, so abandon keeps it as it was, and its text says how (#818).
 test('gg work abandon keeps the Execution Record as abandoned, with its Events and worktree', async (t) => {
   const { commonDir, worktree, fake, options } = abandonableTicket.seed(t);
+  const { execution } = record.load(commonDir, 'ticket', TICKET)!;
   const saved = caseDatabase.savedJson(commonDir, 'ticket', TICKET);
   const text = await work.abandon(options);
   assert.equal(record.load(commonDir, 'ticket', TICKET), null, 'the Ticket has no current record');
-  assert.equal(caseDatabase.savedJson(commonDir, 'abandoned', TICKET), saved, 'the record is kept, its JSON untouched');
+  assert.deepEqual(
+    caseDatabase.abandonedJson(commonDir, TICKET),
+    { [execution]: saved },
+    'the record is kept, its JSON untouched',
+  );
   assert.deepEqual(
     eventRead.readEvents(commonDir).map((event) => event.type),
     ['run_start'],
@@ -50,7 +55,7 @@ test('gg work abandon keeps the Execution Record as abandoned, with its Events a
     text,
     'gg work abandon marked as abandoned Execution Record ticket-7 of Flow gone and removed the gg:state:in-progress ' +
       `label; the record, its Events, its worktree ${worktree} and its branch ticket/7-add are kept. gg run 7 --flow ` +
-      '<name> starts a new Execution on that branch; gg work restore 7 brings this record back.\n',
+      `<name> starts a new Execution on that branch; gg work restore 7 ${execution} brings this record back.\n`,
   );
 });
 
@@ -113,12 +118,16 @@ test('gg work abandon keeps a corrupt Execution Record as abandoned', async (t) 
       text,
       `gg work abandon marked as abandoned Execution Record ticket-7, which could not be read (${reason}) and ` +
         'removed the gg:state:in-progress, gg:state:needs-human labels; the record, its Events, worktree and branch ' +
-        'are kept. gg run 7 --flow <name> starts a new Execution; gg work restore 7 brings this record back once gg ' +
-        'can read it.\n',
+        'are kept. gg run 7 --flow <name> starts a new Execution; gg work restore 7 7.corrupt brings this record ' +
+        'back once gg can read it.\n',
       name,
     );
     assert.equal(record.load(commonDir, 'ticket', TICKET), null, `${name}: the Ticket has no current record`);
-    assert.equal(caseDatabase.savedJson(commonDir, 'abandoned', TICKET), saved, `${name}: the row is kept untouched`);
+    assert.deepEqual(
+      caseDatabase.abandonedJson(commonDir, TICKET),
+      { '7.corrupt': saved },
+      `${name}: the row is kept untouched`,
+    );
     assert.deepEqual([...fake.labels], [], `${name}: every State Label goes`);
     assert.deepEqual(
       eventRead.readEvents(commonDir).map((event) => event.type),

@@ -102,8 +102,13 @@ test('gg work resume takes a stopped or ready-for-qa Ticket and refuses the rest
 });
 
 // Ticket 15 with a record `arrange` changes, abandoned and then run again: the new Execution ends ready-for-qa under an
-// id of its own, and the abandoned row holds the JSON it had before the abandon (#818).
-async function assertRunsAnew(t: TestContext, name: string, arrange: (fixture: runFixture.RunFixture) => void) {
+// id of its own, and the abandoned row holds the JSON it had before the abandon (#818). `keptAs` is the id it is kept
+// under when that is not its Execution's.
+async function assertRunsAnew(
+  t: TestContext,
+  name: string,
+  { arrange, keptAs }: { arrange: (fixture: runFixture.RunFixture) => void; keptAs?: string },
+) {
   const fixture = runFixture.fixture(t);
   const { commonDir, mainRoot, worktree, options } = fixture;
   await options.deps.git.ensureWorktree({ mainRoot, path: worktree, branch: runFixture.BRANCH, base: 'main' });
@@ -116,22 +121,23 @@ async function assertRunsAnew(t: TestContext, name: string, arrange: (fixture: r
   const [result] = await run.runTarget(options);
   assert.equal(result?.outcome, 'ready-for-qa', `${name}: ${String(result?.error)}`);
   assert.notEqual(loaded(fixture).execution, seeded.execution, `${name}: the Execution is a new one`);
-  assert.equal(
-    caseDatabase.savedJson(commonDir, 'abandoned', runFixture.TICKET),
-    saved,
+  assert.deepEqual(
+    caseDatabase.abandonedJson(commonDir, runFixture.TICKET),
+    { [keptAs ?? seeded.execution]: saved },
     `${name}: the new Execution leaves the abandoned record as it was`,
   );
 }
 
 test('after gg work abandon in any record state, gg run starts a new Execution and keeps the record', async (t) => {
-  for (const state of RECORD_STATES) await assertRunsAnew(t, state, (fixture) => landedIn(fixture, state));
+  for (const state of RECORD_STATES) await assertRunsAnew(t, state, { arrange: (fixture) => landedIn(fixture, state) });
 });
 
 test('after gg work abandon of a corrupt record, gg run starts a new Execution and keeps the record', async (t) => {
   for (const corruption of corruptRecords.CORRUPTIONS)
-    await assertRunsAnew(t, corruption.name, ({ commonDir }) =>
-      corruptRecords.plant(commonDir, runFixture.TICKET, corruption),
-    );
+    await assertRunsAnew(t, corruption.name, {
+      arrange: ({ commonDir }) => corruptRecords.plant(commonDir, runFixture.TICKET, corruption),
+      keptAs: '15.corrupt',
+    });
 });
 
 // The commands that take the Ticket on from each state (#818): gg run an active one, gg work resume or gg work done an
@@ -148,9 +154,9 @@ test('gg work restore brings back a record in each state as it was, naming the c
     record.save(unvisitedExecution.unvisitedExecution(fixture));
     landedIn(fixture, state);
     const saved = fixture.loadRow();
-    caseDatabase.keepAsAbandoned(commonDir, runFixture.TICKET);
+    caseDatabase.keepAsAbandoned(commonDir, runFixture.TICKET, loaded(fixture).execution);
     const where = { ticket: runFixture.TICKET, commonDir, cwd: mainRoot, labelPrefix: 'gg' };
-    const text = await work.restore({ ...where, gh: options.deps.gh, locks });
+    const text = await work.restore({ ...where, gh: options.deps.gh, locks }).catch(String);
     assert.equal(fixture.loadRow(), saved, `${state}: the record is current again, its JSON untouched`);
     assert.ok(text.includes(` of Flow default, ${state} at red.`), text);
     assert.deepEqual(text.match(/gg (?:run|work resume|work done) 15/g) ?? [], nextCommands(state), text);

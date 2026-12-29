@@ -46,7 +46,7 @@ export async function abandon(where: Where): Promise<string> {
       };
   if (!setAside) throw new Error(`Ticket ${ticket} has no Execution Record to abandon`);
   const gone = await labelRemoval.takeDownStopLabels(where, `Execution Record ticket-${ticket} is kept`);
-  const replaced = database.abandonRecord(commonDir, ticket)
+  const replaced = database.abandonRecord(commonDir, ticket, '')
     ? " It replaces the Ticket's earlier abandoned record, which is gone."
     : '';
   return (
@@ -78,7 +78,12 @@ function nextCommand({ state, ticket, flow }: record.ExecutionRecord): string | 
 // (Q3 A), which may be one the reader refuses. The current one's labels go first, and the records move only once GitHub
 // shows them gone (#663): the restored record did not set them, so a gg run that read its needs-human would take it for
 // a person's and abandon the Ticket.
-export async function restore({ clock, ...where }: Where & { clock: clockModule.Clock }): Promise<string> {
+// `execution` is the id of the abandoned record to bring back; without one, it is the last abandoned (Q3 C).
+// Stub for #818's red: it ignores the id.
+export async function restore({
+  clock,
+  ...where
+}: Where & { clock: clockModule.Clock; execution?: string }): Promise<string> {
   const { ticket, commonDir, database } = where;
   const abandoned = abandonedRecord(where);
   const { execution, flow, state, cursor } = abandoned;
@@ -92,15 +97,17 @@ export async function restore({ clock, ...where }: Where & { clock: clockModule.
         once: ' once gg can read the abandoned one',
       }
     : executionRecord && { record: `Execution ${executionRecord.execution}`, once: '' };
+  // Stub for #818's red: the database ignores these ids.
+  const ids = { restored: '', current: '' };
   if (!current) {
-    database.restoreRecord(commonDir, ticket);
+    database.restoreRecord(commonDir, ticket, ids);
     return `gg work restore ${back}${next ? ` ${next}.` : ''}\n`;
   }
   const kept = `Ticket ${ticket} is not restored`;
   const gone = await labelRemoval.takeDownStopLabels(where, kept);
   if (gone.length)
     await labelRemoval.confirmGone({ ...where, clock }, gone, `${kept}. Run gg work restore again to retry.`);
-  database.restoreRecord(commonDir, ticket);
+  database.restoreRecord(commonDir, ticket, ids);
   // With no label removed, no clause follows the comma.
   const marked = `${current.record}${removedText(gone)}`.replace(/,$/, '');
   return (

@@ -36,8 +36,9 @@ export const abandon = ({ locks, ...where }: AbandonOptions): Promise<string> =>
     abandonment.abandon({ ...where, database: stateDatabase }),
   );
 
-// gg work restore: brings back the record gg work abandon set aside (#818).
-export const restore = ({ locks, clock = clockModule.WALL_CLOCK, ...where }: WithdrawOptions): Promise<string> =>
+// gg work restore: brings back the record gg work abandon set aside (#818), the one of id `execution` when given.
+export type RestoreOptions = WithdrawOptions & { execution?: string };
+export const restore = ({ locks, clock = clockModule.WALL_CLOCK, ...where }: RestoreOptions): Promise<string> =>
   underCommandLock({ ...where, locks, verb: 'restore' }, () =>
     abandonment.restore({ ...where, clock, database: stateDatabase }),
   );

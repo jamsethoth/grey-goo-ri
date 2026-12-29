@@ -95,5 +95,5 @@ test('gg work abandon whose standard output has no reader exits 0 with its recor
 
   assert.equal(code, 0, err);
   assert.deepEqual(stateDatabase.loadAll(commonDir, 'ticket'), []);
-  assert.notEqual(caseDatabase.savedJson(commonDir, 'abandoned', 1), undefined, 'the record is kept as abandoned');
+  assert.equal(Object.keys(caseDatabase.abandonedJson(commonDir, 1)).length, 1, 'the record is kept as abandoned');
 });

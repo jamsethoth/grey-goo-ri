@@ -165,7 +165,7 @@ test('usage says gg work abandon keeps the record and gg work restore brings it 
   const lines = gg('--help').stdout.split('\n');
   const work = lines.find((line) => line.startsWith('  work '))!;
   assert.match(work, / abandon <ticket> marks its Execution Record abandoned; /);
-  assert.match(work, /; restore <ticket> brings that record back, swapped with a newer one; /);
+  assert.match(work, /; restore <ticket> \[<Execution id>\] brings that record back, swapped with a newer one; /);
 });
 
 // #430 Q1 A: the command a new agent asks a handed-off Session through.
@@ -232,6 +232,22 @@ test('gg work restore brings back the record gg work abandon set aside', (t) => 
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /^gg work restore brought back Execution \S+ of Flow default, active at implement[.] /);
   assert.equal(ggIn('work', 'abandon', '1').status, 0, 'the record is current again, so abandon takes it');
+});
+
+// #818, Q3 C: the id that abandon prints picks the record, of the several a Ticket keeps.
+test('gg work restore with the id gg work abandon printed brings back that Execution, not the last abandoned', (t) => {
+  const { repo, ggIn } = tempRepo(t);
+  assert.equal(ggIn('init').status, 0);
+  const commands = [1, 2].map(() => {
+    execFileSync(process.execPath, [recordSaver, join(repo, '.git'), '1', '1'], { timeout: SPAWN_TIMEOUT_MS });
+    const { stdout } = ggIn('work', 'abandon', '1');
+    return /gg (work restore 1 (\S+)) brings this record back/.exec(stdout) ?? assert.fail(stdout);
+  });
+  const [, command, id] = commands[0]!;
+  assert.notEqual(id, commands[1]![2], 'the two Executions have ids of their own');
+  const result = ggIn(...command!.split(' '));
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(result.stdout.startsWith(`gg work restore brought back Execution ${id} of Flow default, `), result.stdout);
 });
 
 // The machine settings gg init writes into the user's gg.json.

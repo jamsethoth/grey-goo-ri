@@ -148,17 +148,24 @@ export function load(commonDir: string, kind: RecordKind, recordNumber: number):
   return row ? recordJson.parseRow(commonDir, row) : null;
 }
 
-// A Ticket's current Execution Record kept as its one abandoned record, its JSON untouched. Says whether it replaced an
-// earlier abandoned one.
-export function abandonRecord(commonDir: string, ticket: number): boolean {
+// The ids a Ticket's abandoned records are kept under, the last abandoned first.
+// Stub for #818's red: it finds none.
+export const abandonedIds = (_commonDir: string, _ticket: number): string[] => [];
+
+// A Ticket's current Execution Record kept as its abandoned one of id `execution`, its JSON untouched. Says whether it
+// replaced one kept under that id.
+// Stub for #818's red: it ignores the id, and keeps one abandoned record.
+export function abandonRecord(commonDir: string, ticket: number, _execution: string): boolean {
   const connection = open(commonDir);
   const replaced = records.select(connection, 'abandoned', ticket) !== undefined;
   return records.abandon(connection, ticket) && replaced;
 }
 
-// A Ticket's abandoned Execution Record made its current one again, and a current one abandoned in its place, each
-// row's JSON untouched; with no abandoned one it changes nothing.
-export function restoreRecord(commonDir: string, ticket: number): void {
+// A Ticket's abandoned Execution Record of id `restored` made its current one again, and a current one abandoned in its
+// place under the id `current`, each row's JSON untouched; with none of id `restored` it changes nothing. Says whether
+// the current one replaced one kept under its id.
+// Stub for #818's red: it ignores both ids, and says it replaced none.
+export function restoreRecord(commonDir: string, ticket: number, _ids: { restored: string; current: string }): boolean {
   const connection = open(commonDir);
   records.inTransaction(connection, () => {
     const abandoned = records.select(connection, 'abandoned', ticket);
@@ -167,6 +174,7 @@ export function restoreRecord(commonDir: string, ticket: number): void {
     records.abandon(connection, ticket);
     records.upsert(connection, { ...abandoned, kind: 'ticket' });
   });
+  return false;
 }
 
 // One corrupt record must not hide every other worktree's activity: it is reported, not fatal.
@@ -244,6 +252,7 @@ const UNHOOKED = {
   open: (commonDir: string): void => void open(commonDir),
   load,
   loadAll,
+  abandonedIds,
   abandonRecord,
   restoreRecord,
   readEvents,

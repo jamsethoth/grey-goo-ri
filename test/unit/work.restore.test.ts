@@ -23,14 +23,19 @@ import * as tempDirectory from '../support/temp-directory.ts';
 
 const { TICKET, IN_PROGRESS } = abandonableTicket;
 const NEWER = '7.newer';
+const UNREADABLE = '7.corrupt';
 
 const rowsOf = (commonDir: string, ticket = TICKET) => ({
   current: caseDatabase.savedJson(commonDir, 'ticket', ticket),
-  abandoned: caseDatabase.savedJson(commonDir, 'abandoned', ticket),
+  abandoned: caseDatabase.abandonedJson(commonDir, ticket),
 });
 
+// What gg work restore prints, or the error it throws as text, so a case compares either with the text it expects.
+const restoreText = (options: work.RestoreOptions) => work.restore(options).catch(String);
+
 // Ticket 7 with its seeded Execution abandoned and, with `newer`, a newer one current and labelled in progress. A
-// corruption given is planted in that record's row.
+// corruption given is planted in that record's row, whose id is then `7.corrupt`: `first` and `last` are the ids the
+// abandoned record and the current one are kept under.
 function abandonedTicket(
   t: TestContext,
   {
@@ -43,38 +48,39 @@ function abandonedTicket(
   const { commonDir, fake } = seeded;
   const executionRecord = record.load(commonDir, 'ticket', TICKET)!;
   if (abandonedAs) corruptRecords.plant(commonDir, TICKET, abandonedAs);
-  caseDatabase.keepAsAbandoned(commonDir, TICKET);
+  const first = abandonedAs ? UNREADABLE : executionRecord.execution;
+  caseDatabase.keepAsAbandoned(commonDir, TICKET, first);
   if (newer) record.save({ ...executionRecord, execution: NEWER });
   else fake.labels.delete(IN_PROGRESS);
   if (newerAs) corruptRecords.plant(commonDir, TICKET, newerAs);
-  return { ...seeded, first: executionRecord.execution, rows: rowsOf(commonDir) };
+  return { ...seeded, executionRecord, first, last: newerAs ? UNREADABLE : NEWER, rows: rowsOf(commonDir) };
 }
 
 test('gg work restore brings back the abandoned record as it was and says how to go on', async (t) => {
   const { commonDir, fake, options, first, rows } = abandonedTicket(t);
   fake.labels.add('bug');
-  const text = await work.restore(options);
-  assert.deepEqual(rowsOf(commonDir), { current: rows.abandoned, abandoned: undefined });
-  assert.deepEqual([...fake.labels], ['bug'], "the Ticket's labels stay as they are");
+  const text = await restoreText(options);
   assert.equal(
     text,
     `gg work restore brought back Execution ${first} of Flow gone, active at red. gg run 7 --flow gone continues it.\n`,
   );
+  assert.deepEqual(rowsOf(commonDir), { current: rows.abandoned[first], abandoned: {} });
+  assert.deepEqual([...fake.labels], ['bug'], "the Ticket's labels stay as they are");
 });
 
-// #818, Q3 A: the newer record is not lost, so a person who restored by mistake restores again.
+// #818, Q3 C: the newer record is not lost, so a person who restored by mistake restores again.
 test('gg work restore swaps the abandoned record with a newer one, and a second restore swaps them back', async (t) => {
   const { commonDir, fake, options, first, rows } = abandonedTicket(t, { newer: true });
-  const text = await work.restore(options);
-  assert.deepEqual(rowsOf(commonDir), { current: rows.abandoned, abandoned: rows.current });
-  assert.deepEqual([...fake.labels], [], "the newer Execution's State Label goes");
+  const text = await restoreText(options);
   assert.equal(
     text,
     `gg work restore marked as abandoned Execution ${NEWER} and removed the ${IN_PROGRESS} label; it brought back ` +
       `Execution ${first} of Flow gone, active at red. gg run 7 --flow gone continues it; gg work restore 7 swaps ` +
       'the two again.\n',
   );
-  const again = await work.restore(options);
+  assert.deepEqual(rowsOf(commonDir), { current: rows.abandoned[first], abandoned: { [NEWER]: rows.current } });
+  assert.deepEqual([...fake.labels], [], "the newer Execution's State Label goes");
+  const again = await restoreText(options);
   assert.deepEqual(rowsOf(commonDir), rows);
   assert.ok(
     again.startsWith(`gg work restore marked as abandoned Execution ${first}; it brought back Execution ${NEWER} `),
@@ -85,8 +91,8 @@ test('gg work restore swaps the abandoned record with a newer one, and a second 
 // Restore reads only the record it brings back (#818, Q4 A).
 test('gg work restore swaps the abandoned record with a current one gg cannot read', async (t) => {
   for (const newerAs of corruptRecords.CORRUPTIONS) {
-    const { commonDir, options, first, rows } = abandonedTicket(t, { newer: true, newerAs });
-    const text = await work.restore(options).catch(String);
+    const { commonDir, options, first, last, rows } = abandonedTicket(t, { newer: true, newerAs });
+    const text = await restoreText(options);
     assert.equal(
       text,
       `gg work restore marked as abandoned the current Execution Record, which could not be read ` +
@@ -95,8 +101,135 @@ test('gg work restore swaps the abandoned record with a current one gg cannot re
         'the two again once gg can read the abandoned one.\n',
       newerAs.name,
     );
-    assert.deepEqual(rowsOf(commonDir), { current: rows.abandoned, abandoned: rows.current }, newerAs.name);
+    const swapped = { current: rows.abandoned[first], abandoned: { [last]: rows.current } };
+    assert.deepEqual(rowsOf(commonDir), swapped, newerAs.name);
   }
+});
+
+// Ticket 7 with three Executions abandoned in turn by gg work abandon, and the JSON of each record by its id.
+async function thriceAbandoned(t: TestContext) {
+  const seeded = abandonableTicket.seed(t);
+  const { commonDir, options } = seeded;
+  const executionRecord = record.load(commonDir, 'ticket', TICKET)!;
+  const ids = [executionRecord.execution, '7.second', '7.third'] as const;
+  const saved: Record<string, unknown> = {};
+  for (const execution of ids) {
+    record.save({ ...executionRecord, execution });
+    saved[execution] = rowsOf(commonDir).current;
+    await work.abandon(options);
+  }
+  return { ...seeded, executionRecord, ids, saved };
+}
+
+// `saved` without the record of `id`.
+const without = (saved: Record<string, unknown>, id: string) =>
+  Object.fromEntries(Object.entries(saved).filter(([kept]) => kept !== id));
+
+// #818, Q3 C: the first of several abandoned records may be the one that holds the person's answers.
+test('gg work restore with an id brings back that record, of three a Ticket keeps', async (t) => {
+  for (const index of [0, 1, 2] as const) {
+    const { commonDir, options, ids, saved } = await thriceAbandoned(t);
+    const execution = ids[index];
+    const text = await restoreText({ ...options, execution });
+    assert.ok(text.startsWith(`gg work restore brought back Execution ${execution} of Flow gone, `), text);
+    assert.deepEqual(rowsOf(commonDir), { current: saved[execution], abandoned: without(saved, execution) });
+  }
+});
+
+test('gg work restore without an id brings back the last abandoned, not the newest Execution', async (t) => {
+  const { commonDir, options, ids, saved } = await thriceAbandoned(t);
+  const third = await restoreText(options);
+  assert.ok(third.startsWith(`gg work restore brought back Execution ${ids[2]} `), third);
+  assert.deepEqual(rowsOf(commonDir), { current: saved[ids[2]], abandoned: without(saved, ids[2]) });
+  // The swap abandons the third after the second, and the next abandon the first after both.
+  await restoreText({ ...options, execution: ids[0] });
+  await work.abandon(options);
+  const first = await restoreText(options);
+  assert.ok(first.startsWith(`gg work restore brought back Execution ${ids[0]} `), first);
+  await restoreText({ ...options, execution: ids[1] });
+  assert.deepEqual(rowsOf(commonDir), { current: saved[ids[1]], abandoned: without(saved, ids[1]) });
+});
+
+test('gg work restore with an id swaps it with the current one, and one without an id swaps them back', async (t) => {
+  const { commonDir, fake, options, executionRecord, ids, saved } = await thriceAbandoned(t);
+  record.save({ ...executionRecord, execution: NEWER });
+  fake.labels.add(IN_PROGRESS);
+  const newer = rowsOf(commonDir).current;
+  const text = await restoreText({ ...options, execution: ids[1] });
+  assert.equal(
+    text,
+    `gg work restore marked as abandoned Execution ${NEWER} and removed the ${IN_PROGRESS} label; it brought back ` +
+      'Execution 7.second of Flow gone, active at red. gg run 7 --flow gone continues it; gg work restore 7 swaps ' +
+      'the two again.\n',
+  );
+  assert.deepEqual(rowsOf(commonDir), {
+    current: saved[ids[1]],
+    abandoned: { ...without(saved, ids[1]), [NEWER]: newer },
+  });
+  await restoreText(options);
+  assert.deepEqual(rowsOf(commonDir), { current: newer, abandoned: saved });
+});
+
+// A mistyped id must not bring back another record, and the person needs the ids there are.
+test('gg work restore refuses an id no abandoned record has, lists those kept and changes nothing', async (t) => {
+  const { commonDir, fake, options, executionRecord, ids } = await thriceAbandoned(t);
+  record.save({ ...executionRecord, execution: NEWER });
+  fake.labels.add(IN_PROGRESS);
+  const rows = rowsOf(commonDir);
+  // The current Execution's own id is one no abandoned record has.
+  for (const execution of ['7.zzzzzz', NEWER, '']) {
+    const text = await restoreText({ ...options, execution });
+    assert.equal(
+      text,
+      `Error: Ticket 7 has no abandoned Execution ${execution}; it has 7.third, 7.second, ${ids[0]}`,
+      `the id '${execution}'`,
+    );
+    assert.deepEqual(rowsOf(commonDir), rows);
+    assert.deepEqual([...fake.labels], [IN_PROGRESS]);
+  }
+});
+
+// Once a newer gg can read the row, or a person repaired it, the id abandon printed for it brings it back (#818, Q4 A).
+test('gg work restore brings back a record kept as unreadable by its printed id, once gg can read it', async (t) => {
+  const { commonDir, options } = abandonableTicket.seed(t);
+  const { execution } = record.load(commonDir, 'ticket', TICKET)!;
+  const { current } = rowsOf(commonDir);
+  caseDatabase.keepAsAbandoned(commonDir, TICKET, UNREADABLE);
+  const text = await restoreText({ ...options, execution: UNREADABLE });
+  assert.ok(text.startsWith(`gg work restore brought back Execution ${execution} of Flow gone, `), text);
+  assert.deepEqual(rowsOf(commonDir), { current, abandoned: {} });
+});
+
+// A record gg cannot read is no bar to the others the Ticket keeps (#818, Q3 C).
+test('gg work restore brings back an earlier record by its id beside a later one gg cannot read', async (t) => {
+  for (const newerAs of corruptRecords.CORRUPTIONS) {
+    const { commonDir, options, first, rows } = abandonedTicket(t, { newer: true, newerAs });
+    await work.abandon(options);
+    const text = await restoreText({ ...options, execution: first });
+    assert.ok(text.startsWith(`gg work restore brought back Execution ${first} `), `${newerAs.name}: ${text}`);
+    const kept = { current: rows.abandoned[first], abandoned: { [UNREADABLE]: rows.current } };
+    assert.deepEqual(rowsOf(commonDir), kept, newerAs.name);
+  }
+});
+
+// A Ticket has one place for a record gg cannot read (#818, Q3 C), and the person learns what the swap cost them.
+test('gg work restore over a current record gg cannot read replaces an earlier such one and says so', async (t) => {
+  const [earlier, later] = corruptRecords.CORRUPTIONS;
+  const ticket = abandonedTicket(t, { newer: true, newerAs: earlier! });
+  const { commonDir, options, executionRecord, first, rows } = ticket;
+  await work.abandon(options);
+  record.save({ ...executionRecord, execution: '7.third' });
+  corruptRecords.plant(commonDir, TICKET, later!);
+  const { current } = rowsOf(commonDir);
+  const text = await restoreText({ ...options, execution: first });
+  assert.ok(
+    text.endsWith(
+      '; gg work restore 7 swaps the two again once gg can read the abandoned one. ' +
+        "It replaces the Ticket's earlier abandoned record 7.corrupt, which is gone.\n",
+    ),
+    text,
+  );
+  assert.deepEqual(rowsOf(commonDir), { current: rows.abandoned[first], abandoned: { [UNREADABLE]: current } });
 });
 
 // A person who asks for a record gg cannot give back keeps what the Ticket has, whether or not a newer one is current.
@@ -181,9 +314,10 @@ function outOfDate({ fake, options }: ReturnType<typeof abandonedTicket>, stale:
 test("gg work restore waits while the first 3 of GitHub's reads still show a removed label", async (t) => {
   const ticket = abandonedTicket(t, { newer: true });
   const { watched, options } = outOfDate(ticket, 3);
-  await work.restore(options);
+  await restoreText(options);
   assert.deepEqual(watched.waits, [1000, 2000, 4000], 'it waits on the clock between its reads, and no longer');
-  assert.deepEqual(rowsOf(ticket.commonDir), { current: ticket.rows.abandoned, abandoned: ticket.rows.current });
+  const { first, last, rows } = ticket;
+  assert.deepEqual(rowsOf(ticket.commonDir), { current: rows.abandoned[first], abandoned: { [last]: rows.current } });
 });
 
 test('gg work restore keeps both records when GitHub still shows a removed label at the end of the wait', async (t) => {
