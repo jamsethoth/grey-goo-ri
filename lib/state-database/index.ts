@@ -137,26 +137,37 @@ type WriteEvent = (() => void) | null;
 type Evidence = writeAhead.WriteAheadEntry['evidence'];
 
 // Each kind's row reads back as its own record: the row's kind is the one asked for, and parseRow reads it by kind.
-export function load(commonDir: string, kind: 'ticket', recordNumber: number): record.ExecutionRecord | null;
+export function load(
+  commonDir: string,
+  kind: 'ticket' | 'abandoned',
+  recordNumber: number,
+): record.ExecutionRecord | null;
 export function load(commonDir: string, kind: 'epic', recordNumber: number): record.EpicRecord | null;
 export function load(commonDir: string, kind: RecordKind, recordNumber: number): AnyRecord | null {
   const row = records.select(open(commonDir), kind, recordNumber);
   return row ? recordJson.parseRow(commonDir, row) : null;
 }
 
-// A record's row deleted, as gg work abandon forgets a Ticket's position; its Events stay. Says whether one was.
-export const removeRecord = (commonDir: string, kind: RecordKind, recordNumber: number): boolean =>
-  records.remove(open(commonDir), kind, recordNumber);
-
 // A Ticket's current Execution Record kept as its one abandoned record, its JSON untouched. Says whether it replaced an
 // earlier abandoned one.
-// Stub for #818's red: it keeps nothing.
-export const abandonRecord = (_commonDir: string, _ticket: number): boolean => true;
+export function abandonRecord(commonDir: string, ticket: number): boolean {
+  const connection = open(commonDir);
+  const replaced = records.select(connection, 'abandoned', ticket) !== undefined;
+  return records.abandon(connection, ticket) && replaced;
+}
 
 // A Ticket's abandoned Execution Record made its current one again, and a current one abandoned in its place, each
 // row's JSON untouched; with no abandoned one it changes nothing.
-// Stub for #818's red: it brings nothing back.
-export const restoreRecord = (_commonDir: string, _ticket: number): void => {};
+export function restoreRecord(commonDir: string, ticket: number): void {
+  const connection = open(commonDir);
+  records.inTransaction(connection, () => {
+    const abandoned = records.select(connection, 'abandoned', ticket);
+    if (!abandoned) return;
+    records.remove(connection, 'abandoned', ticket);
+    records.abandon(connection, ticket);
+    records.upsert(connection, { ...abandoned, kind: 'ticket' });
+  });
+}
 
 // One corrupt record must not hide every other worktree's activity: it is reported, not fatal.
 interface LoadAllOptions {
@@ -233,7 +244,6 @@ const UNHOOKED = {
   open: (commonDir: string): void => void open(commonDir),
   load,
   loadAll,
-  removeRecord,
   abandonRecord,
   restoreRecord,
   readEvents,

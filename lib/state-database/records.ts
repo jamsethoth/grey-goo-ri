@@ -35,6 +35,13 @@ export const selectAll = (connection: DatabaseSync, kind: Kind): recordJson.Reco
     .prepare('SELECT kind, n, json FROM records WHERE kind = ? ORDER BY n')
     .all(kind) as unknown as recordJson.RecordRow[];
 
-// Says whether a row was deleted.
-export const remove = (connection: DatabaseSync, kind: Kind, recordNumber: number): boolean =>
-  Number(connection.prepare('DELETE FROM records WHERE kind = ? AND n = ?').run(kind, recordNumber).changes) > 0;
+// A Ticket's current row made its abandoned one, in place of an earlier one. Says whether there was a current row.
+export const abandon = (connection: DatabaseSync, ticket: number): boolean =>
+  Number(
+    connection.prepare("UPDATE OR REPLACE records SET kind = 'abandoned' WHERE kind = 'ticket' AND n = ?").run(ticket)
+      .changes,
+  ) > 0;
+
+export function remove(connection: DatabaseSync, kind: Kind, recordNumber: number): void {
+  connection.prepare('DELETE FROM records WHERE kind = ? AND n = ?').run(kind, recordNumber);
+}

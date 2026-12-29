@@ -102,8 +102,9 @@ export const epicJson = ({ commonDir, ...row }: record.EpicRecord): EpicRecordJs
   schemaVersion: RECORD_SCHEMA_VERSION,
 });
 
+// An `abandoned` row holds an Execution Record gg work abandon set aside (#818).
 export interface RecordRow {
-  kind: 'ticket' | 'epic';
+  kind: 'ticket' | 'epic' | 'abandoned';
   n: number;
   json: string;
 }

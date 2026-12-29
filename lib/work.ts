@@ -1,5 +1,6 @@
-// `gg work`: a person's verbs over the Tickets gg runs: abandon, approve, done, resume and withdraw.
+// `gg work`: a person's verbs over the Tickets gg runs: abandon, approve, done, restore, resume and withdraw.
 import { readFileSync } from 'node:fs';
+import * as abandonment from './abandonment.ts';
 import * as admission from './admission.ts';
 import * as approvalAnswer from './approval-answer.ts';
 import * as approval from './approval.ts';
@@ -25,53 +26,21 @@ import * as terminal from './terminal.ts';
 import * as terminalReport from './terminal-report.ts';
 import * as visitInputs from './visit-inputs.ts';
 
-// What gg work abandon reaches: the repository's State Database and ticket lock, and GitHub for its State, Await
-// and Decide Labels.
-export interface AbandonOptions {
-  ticket: number;
-  commonDir: string;
-  cwd: string;
-  labelPrefix: string;
-  gh: github.Gh;
+// What gg work abandon reaches: what lib/abandonment.ts does, and the ticket lock.
+export interface AbandonOptions extends Omit<abandonment.Where, 'database'> {
   locks: Pick<locks.Locks, 'tryAcquire' | 'release'>;
 }
 
-// Request 3.5's abandon: keep the worktree, forget the position. The record's row goes, as the recovery advice tells a
-// person to do by hand, since admission skips a record that is merely marked finished; its Events, worktree and branch
-// stay, so the next gg run starts a new Execution on that branch. Readiness refuses a Ticket with any State Label, and
-// an in-progress one with no record behind it reads as stuck, so every State Label goes first, with every Await Label,
-// whose Approval Request lives in the row (#690), and every Decide Label (#698), and the row only once they have. A
-// row the reader refuses goes the same way: the person who types abandon is the human its hold waits for (#439, Q2 A).
-export async function abandon({ ticket, commonDir, cwd, labelPrefix, gh, locks }: AbandonOptions): Promise<string> {
-  return underCommandLock({ commonDir, ticket, locks, verb: 'abandon' }, async () => {
-    const { executionRecord, corrupt } = reconcile.loadExecutionRecord(commonDir, ticket, stateDatabase);
-    // What the text says it forgot and kept: the row's Flow, worktree and branch, or why it could not be read.
-    const forgotten = executionRecord
-      ? {
-          record: ` of Flow ${executionRecord.flow}`,
-          kept:
-            `its Events, its worktree ${executionRecord.worktree} and its branch ${executionRecord.branch} are kept. ` +
-            `gg run ${ticket} --flow <name> starts a new Execution on that branch.`,
-        }
-      : corrupt && {
-          record: `, which could not be read (${corrupt.reason})`,
-          kept: `its Events, worktree and branch are kept. gg run ${ticket} --flow <name> starts a new Execution.`,
-        };
-    if (!forgotten) throw new Error(`Ticket ${ticket} has no Execution Record to abandon`);
-    const gone = await takeDownStopLabels(
-      { gh, ticket, cwd, labelPrefix },
-      `Execution Record ticket-${ticket} is kept`,
-    );
-    stateDatabase.removeRecord(commonDir, 'ticket', ticket);
-    const plural = gone.length > 1 ? 's' : '';
-    const removed = gone.length ? ` and removed the ${gone.join(', ')} label${plural}` : '';
-    const { record: what, kept } = forgotten;
-    return `gg work abandon deleted Execution Record ticket-${ticket}${what}${removed}; ${kept}\n`;
-  });
-}
+export const abandon = ({ locks, ...where }: AbandonOptions): Promise<string> =>
+  underCommandLock({ ...where, locks, verb: 'abandon' }, () =>
+    abandonment.abandon({ ...where, database: stateDatabase }),
+  );
 
-// Stub for #818's red: it brings nothing back.
-export const restore = async (_options: WithdrawOptions): Promise<string> => '';
+// gg work restore: brings back the record gg work abandon set aside (#818).
+export const restore = ({ locks, clock = clockModule.WALL_CLOCK, ...where }: WithdrawOptions): Promise<string> =>
+  underCommandLock({ ...where, locks, verb: 'restore' }, () =>
+    abandonment.restore({ ...where, clock, database: stateDatabase }),
+  );
 
 // What gg work approve reaches: the repository's State Database for the Approval Request, GitHub for the Ticket's
 // labels, the reply's comment and the Decide Label, and the reply file the person gave, if any (#708 Q2 A).
@@ -348,25 +317,10 @@ async function removeStopLabels(executionRecord: record.ExecutionRecord, { deps,
   const { ticket } = executionRecord;
   const { gh, clock = clockModule.WALL_CLOCK } = deps;
   const kept = `Ticket ${ticket} is not resumed`;
-  const removed = await takeDownStopLabels({ gh, ticket, cwd, labelPrefix }, kept);
+  const removed = await labelRemoval.takeDownStopLabels({ gh, ticket, cwd, labelPrefix }, kept);
   if (!removed.length) return;
   const then = `${kept}. Run gg work resume again to retry.`;
   await labelRemoval.confirmGone({ gh, ticket, cwd, clock }, removed, then);
-}
-
-// Every State, Await and Decide Label the Ticket carries, removed in one label update, as abandon and resume both leave
-// it: both discard the Approval Request, so a Decide Label left on would show a Decision where none stands (#698); the
-// names it removed, or an error ending in `kept` when the update fails.
-async function takeDownStopLabels(
-  { gh, ticket, cwd, labelPrefix }: { gh: github.Gh; ticket: number; cwd: string; labelPrefix: string },
-  kept: string,
-): Promise<string[]> {
-  const names = labels.labelsFor(labelPrefix);
-  const gone = gh
-    .labelNames(await gh.viewIssue(ticket, cwd))
-    .filter((name) => ['state', 'await', 'decide'].includes(names.parse(name)?.family ?? ''));
-  await labelRemoval.remove({ gh, ticket, cwd }, gone, kept);
-  return gone;
 }
 
 // A verb's work under the Ticket's lock, for a verb that takes no database: the State Database is opened first, since

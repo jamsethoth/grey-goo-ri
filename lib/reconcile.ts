@@ -225,7 +225,7 @@ export async function terminalEffects(
 
 export const INTERRUPTED_ADVICE =
   'The agent may have changed files before gg stopped, including ignored Protected Files. Check ' +
-  "them, and restore any it changed, before deleting the record: the Attempt's intent in " +
+  "them, and restore any it changed, before abandoning the record: the Attempt's intent in " +
   'the record saves the baseline, with the bytes of each untracked Protected File.';
 
 // A Ticket's row as admission loads it: its Execution Record (null when it has none), or the error that makes the row
