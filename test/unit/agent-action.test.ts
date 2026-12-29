@@ -331,16 +331,18 @@ test('a completed retry that saved no Resolution faults on resume, naming it, an
 // a fresh Session knows nothing of the pass before, so it gets the Vertex's own Brief first. Each case reads the
 // pieces of green's Briefs in order, its first pass having failed the Green Check.
 const RECOVERY_BRIEF = ["The orchestrator ran your work's Checks", 'The command Check test'];
-const BOTH_BRIEFS = ['GREEN PHASE', 'Add `add(a, b)`.', ...RECOVERY_BRIEF];
-const PIECES = [...BOTH_BRIEFS, 'not a valid Structured Response', NOTE];
+const VERTEX_BRIEF = ['GREEN PHASE', 'Add `add(a, b)`.'];
+const BOTH_BRIEFS = [...VERTEX_BRIEF, ...RECOVERY_BRIEF];
+const NUDGE = 'not a valid Structured Response';
+const PIECES = [...BOTH_BRIEFS, NUDGE, NOTE];
 const piecesOf = (brief: string) =>
   PIECES.flatMap((piece) => [...brief.matchAll(new RegExp(RegExp.escape(piece), 'g'))])
     .sort((one, other) => one.index - other.index)
     .map(([piece]) => piece);
-// green's calls of the recovery pass: the Session each resumed and what its Brief holds.
-const recoveryCalls = (fixture: golden.GoldenFixture) =>
+// green's calls of a pass, the recovery pass by default: the Session each resumed and what its Brief holds.
+const recoveryCalls = (fixture: golden.GoldenFixture, recovery = 1) =>
   fixture.harness.calls
-    .filter((call) => call.marker.includes(':green:1:green:1:'))
+    .filter((call) => call.marker.includes(`:green:1:green:${recovery}:`))
     .map((call) => ({ resume: call.resume, brief: piecesOf(call.brief!) }));
 
 const FAILS_THE_CHECK = { [greenAt(1)]: finishing(WRONG_ADD) };
@@ -431,34 +433,76 @@ test("a Fallback taken in a recovery pass gets the Vertex's Brief, then the reco
   assert.deepEqual(calls, [RESUMED, FRESH]);
 });
 
-// The rule over every kind of retry, each with a first Attempt that gave its Session's id and one that ended before it
-// had one. A retry with a Session gets what its kind says; one with none, whatever its kind, gets both Briefs.
+// What the Attempt before a retry left of its Session. Only the first can be resumed: a Session with no transcript on
+// disk cannot, nor can one whose transcript path the Harness did not report, though the file is there (#828 Q1 A).
+const SESSIONS: Record<string, Record<string, null>> = {
+  'transcript there': {},
+  'transcript deleted': {},
+  'transcript path not reported': { transcriptPath: null },
+  'no Session id': { sessionId: null },
+};
+const RETRIES = [0, 1].flatMap((recovery) =>
+  Object.keys(SPENDS).flatMap((budget) =>
+    Object.keys(SESSIONS).flatMap((session) =>
+      [false, true].map((restarted) => ({ recovery, budget, session, restarted })),
+    ),
+  ),
+);
+type Retry = (typeof RETRIES)[number];
+
+// The case reads what the retry was sent, so the retry's own answer ends the Ticket there.
+const ENDS_THE_TICKET: fakeHarness.ScriptedResponse = {
+  files: {},
+  response: null,
+  failure: { failureClass: 'unknown', retryAfterMs: null },
+};
+
+// The retry after a first Attempt that spent the budget and left its Session so, in one Run or with gg stopped between
+// the two.
+async function retryOf(t: TestContext, { recovery, budget, session, restarted }: Retry) {
+  const spends = SPENDS[budget]!.response;
+  const fixture = await budgetedFixture(t, {
+    ...(recovery ? FAILS_THE_CHECK : {}),
+    [greenAt(1, recovery)]: { ...spends, result: { ...spends.result, ...SESSIONS[session] } },
+    [greenAt(2, recovery)]: ENDS_THE_TICKET,
+  });
+  const first = attemptMarker(fixture, 'green', 1, 'green', recovery, 1);
+  const run = fixture.harness.run;
+  fixture.harness.run = async (call, hooks) => {
+    const called = await run(call, hooks);
+    if (session === 'transcript deleted' && call.marker === first) rmSync(called.result.transcriptPath!);
+    return called;
+  };
+  if (restarted) {
+    const crashAt = { marker: first, point: 'after-completion' as const };
+    await assert.rejects(
+      interpreter.runExecution({ ...fixture.options, crashAt }),
+      (err) => err instanceof interpreter.CrashError,
+    );
+    await interpreter.runExecution({ ...fixture.options, record: loadTicket(fixture) });
+  } else await interpreter.runExecution(fixture.options);
+  return recoveryCalls(fixture, recovery)[1];
+}
+
+// A fresh Session knows nothing of the ticket, so it gets its pass's Briefs whole, and a hand-off's note after them; a
+// resumed one gets gg's nudge after a malformed answer, else its pass's own Brief.
+function expectedRetry({ recovery, budget, session }: Retry) {
+  const briefs = recovery ? BOTH_BRIEFS : VERTEX_BRIEF;
+  if (budget === 'handoff') return { resume: null, brief: [...briefs, NOTE] };
+  if (session !== 'transcript there') return { resume: null, brief: briefs };
+  if (budget === 'parse') return { resume: 'fake-session-2', brief: [NUDGE] };
+  return { resume: 'fake-session-2', brief: recovery ? RECOVERY_BRIEF : VERTEX_BRIEF };
+}
+
+// The rule over every kind of retry, in a first pass and a recovery pass, in one Run and after a restart (#822, #828).
 // eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
-test("every retry in a recovery pass that starts a fresh Session gets the Vertex's Brief, then the recovery Brief", async (t) => {
+test("every retry resumes its Session while the transcript is there, and else starts a fresh one with its pass's Briefs", async (t) => {
   const wrong: string[] = [];
-  const started: string[] = [];
-  for (const [budget, { response }] of Object.entries(SPENDS))
-    for (const session of ['given', 'none']) {
-      const spends = session === 'given' ? response : { ...response, result: { ...response.result, sessionId: null } };
-      const fixture = await budgetedFixture(t, {
-        ...FAILS_THE_CHECK,
-        [greenAt(1, 1)]: spends,
-        [greenAt(2, 1)]: finishing(RIGHT_ADD),
-      });
-      await interpreter.runExecution(fixture.options);
-      const retry = recoveryCalls(fixture)[1];
-      const site = `${budget}, Session ${session}`;
-      if (retry?.resume === null) started.push(site);
-      const briefed = JSON.stringify(retry?.brief.slice(0, BOTH_BRIEFS.length));
-      if (retry?.resume === null && briefed !== JSON.stringify(BOTH_BRIEFS)) wrong.push(`${site}: ${briefed}`);
-    }
-  assert.deepEqual(started, [
-    'transient, Session none',
-    'rateLimited, Session none',
-    'timeout, Session none',
-    'parse, Session none',
-    'handoff, Session given',
-    'handoff, Session none',
-  ]);
+  for (const retry of RETRIES) {
+    const [seen, expected] = [await retryOf(t, retry), expectedRetry(retry)].map((call) => JSON.stringify(call));
+    const { recovery, budget, session, restarted } = retry;
+    const site = [recovery ? 'recovery pass' : 'first pass', budget, session, restarted ? 'restarted' : 'one Run'];
+    if (seen !== expected) wrong.push(`${site.join(', ')}: ${seen}, expected ${expected}`);
+  }
   assert.deepEqual(wrong, []);
 });
