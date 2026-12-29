@@ -18,22 +18,24 @@ export const sessionKey = (actionIdentity: { vertex: string; visit: number; acti
   `${actionIdentity.vertex}/${actionIdentity.visit}/${actionIdentity.action}`;
 
 // The Session a call resumes: the one given while its transcript is there, else none, since a Session cannot be resumed
-// without it (request 3.5). A transcript path the Harness did not report counts as missing (#828 Q1 A).
+// without it (request 3.5). A transcript path the Harness did not report counts as missing (#828 Q1 A). `lostLine` says
+// so for the run log, and is left to the caller to log, since gg may yet end the Ticket before the call (#841 Q1 B).
 function sessionToResume(
   runContext: RunContext,
   actionIdentity: visitScope.Running['actionIdentity'],
   { sessionId, call }: { sessionId: string | null | undefined; call: string },
-): string | null {
-  if (!sessionId) return null;
+): Resuming {
+  if (!sessionId) return NO_SESSION;
   const { ticket, sessions } = runContext.record;
   const transcriptPath = sessions[sessionKey(actionIdentity)]?.transcriptPath;
-  if (transcriptPath && existsSync(transcriptPath)) return sessionId;
-  runContext.log(
+  if (transcriptPath && existsSync(transcriptPath)) return { resume: sessionId, lostLine: null };
+  const lostLine =
     `#${ticket} ${marker.actionKeyOf(actionIdentity)}: the ${actionIdentity.action} transcript is missing, so ` +
-      `${call} starts a fresh Session`,
-  );
-  return null;
+    `${call} starts a fresh Session`;
+  return { resume: null, lostLine };
 }
+type Resuming = { resume: string | null; lostLine: string | null };
+const NO_SESSION: Resuming = { resume: null, lostLine: null };
 
 // A recovery pass resumes its agent Action's own Session, or without its transcript starts fresh with the Brief, as it
 // does when another Agent ran the pass before's last call (#611 Q5 A).
@@ -41,8 +43,8 @@ export function firstResume(
   runContext: RunContext,
   { actionIdentity }: visitScope.Running,
   runningAgent: fallback.RunningAgent,
-): string | null {
-  if (!actionIdentity.recovery || runningAgent.changed) return null;
+): Resuming {
+  if (!actionIdentity.recovery || runningAgent.changed) return NO_SESSION;
   const sessionId = runContext.record.sessions[sessionKey(actionIdentity)]?.sessionId;
   return sessionToResume(runContext, actionIdentity, { sessionId, call: `recovery ${actionIdentity.recovery}` });
 }
@@ -71,17 +73,17 @@ function previousAttempt(
 export function takenOver(
   runContext: RunContext,
   { actionIdentity, attempt: number, resume, runningAgent }: TakingOver,
-): { resume: string | null; nudge: string | null; handoff: agentHandoff.Handoff | null } {
-  if (runningAgent.changed) return { resume: null, nudge: null, handoff: null };
+): Resuming & { nudge: string | null; handoff: agentHandoff.Handoff | null } {
+  if (runningAgent.changed) return { ...NO_SESSION, nudge: null, handoff: null };
   const previous = previousAttempt(runContext, actionIdentity, number, resume);
   const handoff = agentHandoff.handoffOf(runContext.record, actionIdentity, previous);
-  let resumed = resume;
+  let resuming: Resuming = { resume, lostLine: null };
   if (runContext.harnessOf(runningAgent.agent)!.capabilities.sessionResume?.supported)
-    resumed = handoff
-      ? null
+    resuming = handoff
+      ? NO_SESSION
       : sessionToResume(runContext, actionIdentity, { sessionId: previous.sessionId, call: `Attempt ${number}` });
   return {
-    resume: resumed,
+    ...resuming,
     nudge: previous.row === 'parse-retry' ? (previous.reason ?? null) : null,
     handoff,
   };
