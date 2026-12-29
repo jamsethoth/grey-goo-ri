@@ -1,6 +1,6 @@
 // How a person sets a Ticket's Execution Record aside and brings it back, for lib/work.ts's gg work abandon and gg work
-// restore alone (#818). A Ticket keeps one abandoned record beside its current one, and either move leaves its JSON
-// untouched.
+// restore alone (#818). A Ticket keeps every abandoned record beside its current one, each under its Execution id, and
+// either move leaves its JSON untouched.
 import type * as clockModule from './clock.ts';
 import type * as github from './github.ts';
 import * as labelRemoval from './label-removal.ts';
@@ -14,8 +14,16 @@ export interface Where {
   cwd: string;
   labelPrefix: string;
   gh: github.Gh;
-  database: Pick<record.StateDatabase, 'load' | 'abandonRecord' | 'restoreRecord'>;
+  database: Pick<record.StateDatabase, 'load' | 'abandonedIds' | 'abandonRecord' | 'restoreRecord'>;
 }
+
+// The id a record is kept under once abandoned: its Execution's, or, for one the reader refuses, the `corrupt` its
+// hold's comment names (lib/corrupt-record-hold.ts). So a Ticket keeps one unreadable record, the last (Q3 C).
+const keptAs = (ticket: number, executionRecord: record.ExecutionRecord | null) =>
+  executionRecord?.execution ?? `${ticket}.corrupt`;
+
+const replacedText = (replaced: boolean, id: string) =>
+  replaced ? ` It replaces the Ticket's earlier abandoned record ${id}, which is gone.` : '';
 
 const removedText = (gone: string[]) =>
   gone.length ? ` and removed the ${gone.join(', ')} label${gone.length > 1 ? 's' : ''}` : '';
@@ -31,7 +39,8 @@ export async function abandon(where: Where): Promise<string> {
   const { ticket, commonDir, database } = where;
   const { executionRecord, corrupt } = reconcile.loadExecutionRecord(commonDir, ticket, database);
   const run = `gg run ${ticket} --flow <name> starts a new Execution`;
-  const back = `gg work restore ${ticket} brings this record back`;
+  const id = keptAs(ticket, executionRecord);
+  const back = `gg work restore ${ticket} ${id} brings this record back`;
   // What the text says it set aside and kept: the row's Flow, worktree and branch, or why it could not be read.
   const setAside = executionRecord
     ? {
@@ -46,25 +55,27 @@ export async function abandon(where: Where): Promise<string> {
       };
   if (!setAside) throw new Error(`Ticket ${ticket} has no Execution Record to abandon`);
   const gone = await labelRemoval.takeDownStopLabels(where, `Execution Record ticket-${ticket} is kept`);
-  const replaced = database.abandonRecord(commonDir, ticket, '')
-    ? " It replaces the Ticket's earlier abandoned record, which is gone."
-    : '';
+  const replaced = replacedText(database.abandonRecord(commonDir, ticket, id), id);
   return (
     `gg work abandon marked as abandoned Execution Record ticket-${ticket}${setAside.record}${removedText(gone)}; ` +
     `the record, its Events, ${setAside.kept}${replaced}\n`
   );
 }
 
-function abandonedRecord({ ticket, commonDir, database }: Where): record.ExecutionRecord {
+// The abandoned record of the id a person gave, or the last abandoned, with the id it is kept under.
+function abandonedRecord({ ticket, commonDir, database }: Where, given?: string) {
+  const ids = database.abandonedIds(commonDir, ticket);
+  const id = given ?? ids[0];
+  if (id === undefined || !ids.length) throw new Error(`Ticket ${ticket} has no abandoned Execution Record to restore`);
   let abandoned: record.ExecutionRecord | null;
   try {
-    abandoned = database.load(commonDir, 'abandoned', ticket);
+    abandoned = database.load(commonDir, `abandoned:${id}`, ticket);
   } catch (err) {
     if (!(err instanceof record.RecordCorruptError)) throw err;
     throw new Error(`the abandoned Execution Record of Ticket ${ticket} could not be read (${err.reason}); it is kept`);
   }
-  if (!abandoned) throw new Error(`Ticket ${ticket} has no abandoned Execution Record to restore`);
-  return abandoned;
+  if (!abandoned) throw new Error(`Ticket ${ticket} has no abandoned Execution ${id}; it has ${ids.join(', ')}`);
+  return { id, abandoned };
 }
 
 // The commands that take a restored Execution on from its state, or null for a done one, which takes none.
@@ -75,17 +86,17 @@ function nextCommand({ state, ticket, flow }: record.ExecutionRecord): string | 
 }
 
 // The abandoned record made current again, at its exact position (#818, Q1 A), and a current one abandoned in its place
-// (Q3 A), which may be one the reader refuses. The current one's labels go first, and the records move only once GitHub
+// (Q3 C), which may be one the reader refuses. The current one's labels go first, and the records move only once GitHub
 // shows them gone (#663): the restored record did not set them, so a gg run that read its needs-human would take it for
 // a person's and abandon the Ticket.
-// `execution` is the id of the abandoned record to bring back; without one, it is the last abandoned (Q3 C).
-// Stub for #818's red: it ignores the id.
+// `given` is the id of the abandoned record to bring back; without one, it is the last abandoned.
 export async function restore({
   clock,
+  execution: given,
   ...where
 }: Where & { clock: clockModule.Clock; execution?: string }): Promise<string> {
   const { ticket, commonDir, database } = where;
-  const abandoned = abandonedRecord(where);
+  const { id, abandoned } = abandonedRecord(where, given);
   const { execution, flow, state, cursor } = abandoned;
   const back = `brought back Execution ${execution} of Flow ${flow}, ${state} at ${cursor.vertex}.`;
   const next = nextCommand(abandoned);
@@ -97,8 +108,7 @@ export async function restore({
         once: ' once gg can read the abandoned one',
       }
     : executionRecord && { record: `Execution ${executionRecord.execution}`, once: '' };
-  // Stub for #818's red: the database ignores these ids.
-  const ids = { restored: '', current: '' };
+  const ids = { restored: id, current: keptAs(ticket, executionRecord) };
   if (!current) {
     database.restoreRecord(commonDir, ticket, ids);
     return `gg work restore ${back}${next ? ` ${next}.` : ''}\n`;
@@ -107,11 +117,11 @@ export async function restore({
   const gone = await labelRemoval.takeDownStopLabels(where, kept);
   if (gone.length)
     await labelRemoval.confirmGone({ ...where, clock }, gone, `${kept}. Run gg work restore again to retry.`);
-  database.restoreRecord(commonDir, ticket, ids);
+  const replaced = replacedText(database.restoreRecord(commonDir, ticket, ids), ids.current);
   // With no label removed, no clause follows the comma.
   const marked = `${current.record}${removedText(gone)}`.replace(/,$/, '');
   return (
     `gg work restore marked as abandoned ${marked}; it ${back} ${next ? `${next}; ` : ''}` +
-    `gg work restore ${ticket} swaps the two again${current.once}.\n`
+    `gg work restore ${ticket} swaps the two again${current.once}.${replaced}\n`
   );
 }

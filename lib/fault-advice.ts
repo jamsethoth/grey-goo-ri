@@ -53,7 +53,7 @@ function fix(err: unknown): string {
 // What a fault's hand-back reads: the Ticket's record, whose worktree path it checks on disk, the Vertex or end state
 // its Terminal Reason names, the end its report interrupted, and the pinned Flow, for a Vertex's Visit Bound.
 export interface Faulted {
-  record: Pick<record.ExecutionRecord, 'ticket' | 'visits' | 'worktree'>;
+  record: Pick<record.ExecutionRecord, 'ticket' | 'execution' | 'visits' | 'worktree'>;
   vertex: string;
   interrupted: record.TerminalStop['interrupted'];
   flow: model.ResolvedFlow;
@@ -73,7 +73,9 @@ function ledToEnd(faulted: Faulted): string | null {
   return boundUsed(faulted, vertex) ? null : vertex;
 }
 
-const abandonOf = (ticket: number) => `To forget its position instead, run \`gg work abandon ${ticket}\`.`;
+const abandonOf = ({ ticket, execution }: Faulted['record']) =>
+  `To mark its record abandoned instead, run \`gg work abandon ${ticket}\`; ` +
+  `\`gg work restore ${ticket} ${execution}\` brings it back.`;
 
 // The hand-back of a fault at a Vertex: a resume there, when one can work. It runs git in the Ticket's worktree, so
 // with none made, or a folder at its path that is no git worktree, the Ticket starts over; and gg refuses it at a
@@ -83,17 +85,17 @@ function resumeAt(faulted: Faulted, vertex: string): string {
   if (!existsSync(worktree))
     return (
       'gg made no worktree for the Ticket, so there is nothing to resume: run ' +
-      `\`gg work abandon ${ticket}\`, which forgets its position, then run \`gg run ${ticket}\` again.`
+      `\`gg work abandon ${ticket}\`, which marks its record abandoned, then run \`gg run ${ticket}\` again.`
     );
   if (!existsSync(join(worktree, '.git')))
     return (
       "The folder at the Ticket's worktree path is not a git worktree, so there is nothing to resume: run " +
-      `\`gg work abandon ${ticket}\`, which forgets its position and prints that path, remove or move the folder, ` +
-      `then run \`gg run ${ticket}\` again.`
+      `\`gg work abandon ${ticket}\`, which marks its record abandoned and prints that path, remove or move ` +
+      `the folder, then run \`gg run ${ticket}\` again.`
     );
   const resume =
     `run \`gg work resume ${ticket} --at ${vertex}\`, which starts a new Visit of ${vertex} from the branch as it ` +
-    `is now. ${abandonOf(ticket)}`;
+    `is now. ${abandonOf(faulted.record)}`;
   return boundUsed(faulted, vertex)
     ? `Then commit or discard any changes in the worktree. ${vertex} has used its Visit Bound, so raise its ` +
         `\`max\` in the Flow first, then ${resume}`
@@ -105,7 +107,7 @@ function resumeAt(faulted: Faulted, vertex: string): string {
 function handBack(faulted: Faulted): string {
   const { vertex, interrupted } = faulted;
   const { ticket } = faulted.record;
-  const abandon = abandonOf(ticket);
+  const abandon = abandonOf(faulted.record);
   if (!flow.isEnd(vertex)) return resumeAt(faulted, vertex);
   const reached = interrupted
     ? `The Ticket had already reached ${interrupted.terminal}, and only gg's report of it failed: what that end ` +

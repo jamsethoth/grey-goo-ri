@@ -196,7 +196,12 @@ async function workCommand(parsed: options.ParsedOptions, gh: github.Gh, harness
           close: parsed.close === true,
           log: (line) => process.stdout.write(`${line}\n`),
         })
-      : await work[verb as 'abandon' | 'restore' | 'withdraw']({ ...where, gh, locks: locks.createLocks() });
+      : await work[verb as 'abandon' | 'restore' | 'withdraw']({
+          ...where,
+          gh,
+          locks: locks.createLocks(),
+          ...(verb === 'restore' && { execution: parsed._[2] }),
+        });
   process.stdout.write(text);
 }
 
@@ -233,9 +238,9 @@ const COMMANDS: Record<string, Command> = {
   },
   work: {
     summary:
-      'abandon <ticket> marks its Execution Record abandoned; restore <ticket> brings that record back, swapped with ' +
-      'a newer one; done <ticket> [--close] records it as finished, and removes the worktree, branch and Rescue Refs ' +
-      'of a ready-for-qa one whose PR is merged; resume <ticket> ' +
+      'abandon <ticket> marks its Execution Record abandoned; restore <ticket> [<Execution id>] brings ' +
+      'that record back, swapped with a newer one; done <ticket> [--close] records it as finished, and removes the ' +
+      'worktree, branch and Rescue Refs of a ready-for-qa one whose PR is merged; resume <ticket> ' +
       '--at <vertex> [--reply <text> | --reply-file <path>] hands it back with a Resume Note; approve <ticket> ' +
       '<outcome> [--replace] [--reply-file <path>] answers its Approval Request, with --replace in place of an ' +
       'answer gg run has not taken; withdraw <ticket> takes back such an answer; list, reset',
