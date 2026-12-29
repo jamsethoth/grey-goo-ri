@@ -8,6 +8,7 @@ import * as events from '../../lib/events.ts';
 import * as record from '../../lib/record.ts';
 import * as stateDatabase from '../../lib/state-database/index.ts';
 import * as writeAhead from '../../lib/write-ahead.ts';
+import * as caseDatabase from '../support/case-database.ts';
 import * as tempDirectory from '../support/temp-directory.ts';
 
 const dbPath = (commonDir: string) => join(commonDir, 'gg', 'gg.db');
@@ -101,7 +102,7 @@ const ENTRY_POINTS: Record<string, Record<string, ((commonDir: string) => unknow
     reusablePass: (commonDir) => stateDatabase.reusablePass(commonDir, 't', 'npm test'),
     createStateDatabase: null,
     load: (commonDir) => stateDatabase.load(commonDir, 'ticket', 8),
-    removeRecord: (commonDir) => stateDatabase.removeRecord(commonDir, 'ticket', 8),
+    abandonRecord: (commonDir) => stateDatabase.abandonRecord(commonDir, 8),
     loadAll: (commonDir) => stateDatabase.loadAll(commonDir, 'ticket'),
     save: (commonDir) => stateDatabase.save(knownRecord(commonDir)),
     intent: (commonDir) =>
@@ -129,7 +130,6 @@ const ENTRY_POINTS: Record<string, Record<string, ((commonDir: string) => unknow
     sessionTotal: null,
     admissionStopOf: null,
     load: (commonDir) => record.load(commonDir, 'ticket', 8),
-    removeRecord: (commonDir) => record.removeRecord(commonDir, 'ticket', 8),
     loadAll: (commonDir) => record.loadAll(commonDir, 'ticket'),
     save: (commonDir) => record.save(knownRecord(commonDir)),
     intent: (commonDir) =>
@@ -239,7 +239,7 @@ const directCalls = (text: string): string[] =>
 const TAKES_NO_DEPENDENCY: Record<string, string[]> = {
   'lib/doctor.ts': ['stateDatabase.open'],
   'lib/harnesses/ask-session.ts': ['stateDatabase.loadAll'],
-  'lib/work.ts': ['stateDatabase.open', 'stateDatabase.removeRecord'],
+  'lib/work.ts': ['stateDatabase.abandonRecord', 'stateDatabase.open'],
 };
 
 test("no lib module on a Run's path reaches the State Database by commonDir: each goes through database (#367)", () => {
@@ -259,6 +259,53 @@ test("no lib module on a Run's path reaches the State Database by commonDir: eac
       .filter(([, calls]) => calls.length > 0),
   );
   assert.deepEqual(found, TAKES_NO_DEPENDENCY);
+});
+
+// The records table whole, as kind, number and JSON, so a case sees every row a call moved, changed or left.
+const recordRows = (commonDir: string) =>
+  withDb(commonDir, (db) => db.prepare('SELECT kind, n, json FROM records ORDER BY kind, n').all()).map((row) =>
+    Object.values(row),
+  );
+
+// #818, Q2 A: the row stays in the table under another kind, so no read of a Ticket's record finds it and the next
+// Execution's first save does not overwrite it.
+test("abandonRecord keeps a Ticket's record as abandoned, its JSON untouched, and leaves every other row", (t) => {
+  const commonDir = tempDirectory.stateDatabaseDirectory(t, 'gg-state-');
+  record.save(knownRecord(commonDir));
+  record.save({ ...knownRecord(commonDir), ticket: 9 });
+  record.save(record.createEpicRecord({ commonDir, epic: 8 }));
+  const [epic, eight, nine] = recordRows(commonDir);
+  const replaced = stateDatabase.abandonRecord(commonDir, 8);
+  assert.deepEqual(recordRows(commonDir), [['abandoned', 8, eight?.[2]], epic, nine]);
+  assert.equal(replaced, false, 'it says it replaced no earlier abandoned record');
+  assert.equal(stateDatabase.load(commonDir, 'ticket', 8), null, 'load finds no record of the Ticket');
+  assert.deepEqual(
+    stateDatabase.loadAll(commonDir, 'ticket').map(({ ticket }) => ticket),
+    [9],
+    'loadAll leaves it out',
+  );
+});
+
+// #818, Q3 A: a Ticket keeps one abandoned record.
+test('abandonRecord replaces the earlier abandoned record of the Ticket and says so', (t) => {
+  const commonDir = tempDirectory.stateDatabaseDirectory(t, 'gg-state-');
+  record.save(knownRecord(commonDir));
+  stateDatabase.abandonRecord(commonDir, 8);
+  record.save({ ...knownRecord(commonDir), execution: '8.newer' });
+  const newer = caseDatabase.savedJson(commonDir, 'ticket', 8);
+  const replaced = stateDatabase.abandonRecord(commonDir, 8);
+  assert.deepEqual(recordRows(commonDir), [['abandoned', 8, newer]]);
+  assert.equal(replaced, true, 'it says it replaced one');
+});
+
+test('abandonRecord of a Ticket with no current record keeps its abandoned one', (t) => {
+  const commonDir = tempDirectory.stateDatabaseDirectory(t, 'gg-state-');
+  record.save(knownRecord(commonDir));
+  const saved = caseDatabase.savedJson(commonDir, 'ticket', 8);
+  stateDatabase.abandonRecord(commonDir, 8);
+  const replaced = stateDatabase.abandonRecord(commonDir, 8);
+  assert.deepEqual(recordRows(commonDir), [['abandoned', 8, saved]]);
+  assert.equal(replaced, false, 'it says it replaced none');
 });
 
 // A save whose Event fails and whose ROLLBACK then fails too is a failed save like any other, which stops the Run: the

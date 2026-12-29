@@ -97,7 +97,7 @@ for (const [name, databaseOf] of ADAPTERS) {
     assert.deepEqual(database.executionEvents(commonDir, 'e1'), [event]);
   });
 
-  test(`${name}: load and loadAll read the records save wrote, and removeRecord deletes one`, (t) => {
+  test(`${name}: load and loadAll read the records save wrote, and not one abandonRecord set aside`, (t) => {
     const commonDir = tempDirectory.stateDatabaseDirectory(t, 'gg-database-');
     const database = databaseOf(t);
     database.save(ticketRecord(commonDir, 2));
@@ -107,8 +107,11 @@ for (const [name, databaseOf] of ADAPTERS) {
       database.loadAll(commonDir, 'ticket').map((executionRecord) => executionRecord.ticket),
       [1, 2],
     );
-    assert.equal(database.removeRecord(commonDir, 'ticket', 2), true);
-    assert.equal(database.removeRecord(commonDir, 'ticket', 2), false);
+    database.abandonRecord(commonDir, 2);
     assert.equal(database.load(commonDir, 'ticket', 2), null);
+    assert.deepEqual(
+      database.loadAll(commonDir, 'ticket').map((executionRecord) => executionRecord.ticket),
+      [1],
+    );
   });
 }

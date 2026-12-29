@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { type TestContext, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -7,6 +7,8 @@ import * as locks from '../../lib/locks.ts';
 import * as record from '../../lib/record.ts';
 import * as run from '../../lib/run.ts';
 import * as work from '../../lib/work.ts';
+import * as caseDatabase from '../support/case-database.ts';
+import * as corruptRecords from '../support/corrupt-records.ts';
 import * as fakeGh from '../support/fake-gh.ts';
 import * as golden from '../support/golden.ts';
 import * as keys from '../support/keys.ts';
@@ -14,6 +16,7 @@ import * as mergedTicket from '../support/merged-ticket.ts';
 import * as reviewFlow from '../support/review-flow.ts';
 import * as runFixture from '../support/run-fixture.ts';
 import * as stoppedTicket from '../support/stopped-ticket.ts';
+import * as unvisitedExecution from '../support/unvisited-execution.ts';
 
 const loaded = (fixture: runFixture.RunFixture) => record.load(fixture.commonDir, 'ticket', runFixture.TICKET)!;
 const stateLabelsOf = (fixture: runFixture.RunFixture) =>
@@ -96,6 +99,39 @@ test('gg work resume takes a stopped or ready-for-qa Ticket and refuses the rest
     assert.equal(resumed.length, 0, `resume refuses ${state}`);
     assert.deepEqual(namedIn(refusal), [...RESUMABLE].sort(), `the refusal of ${state} names each state resume takes`);
   }
+});
+
+// Ticket 15 with a record `arrange` changes, abandoned and then run again: the new Execution ends ready-for-qa under an
+// id of its own, and the abandoned row holds the JSON it had before the abandon (#818).
+async function assertRunsAnew(t: TestContext, name: string, arrange: (fixture: runFixture.RunFixture) => void) {
+  const fixture = runFixture.fixture(t);
+  const { commonDir, mainRoot, worktree, options } = fixture;
+  await options.deps.git.ensureWorktree({ mainRoot, path: worktree, branch: runFixture.BRANCH, base: 'main' });
+  const seeded = unvisitedExecution.unvisitedExecution(fixture);
+  record.save(seeded);
+  arrange(fixture);
+  const saved = fixture.loadRow();
+  const { gh } = options.deps;
+  await work.abandon({ ticket: runFixture.TICKET, commonDir, cwd: mainRoot, labelPrefix: 'gg', gh, locks });
+  const [result] = await run.runTarget(options);
+  assert.equal(result?.outcome, 'ready-for-qa', `${name}: ${String(result?.error)}`);
+  assert.notEqual(loaded(fixture).execution, seeded.execution, `${name}: the Execution is a new one`);
+  assert.equal(
+    caseDatabase.savedJson(commonDir, 'abandoned', runFixture.TICKET),
+    saved,
+    `${name}: the new Execution leaves the abandoned record as it was`,
+  );
+}
+
+test('after gg work abandon in any record state, gg run starts a new Execution and keeps the record', async (t) => {
+  for (const state of RECORD_STATES) await assertRunsAnew(t, state, (fixture) => landedIn(fixture, state));
+});
+
+test('after gg work abandon of a corrupt record, gg run starts a new Execution and keeps the record', async (t) => {
+  for (const corruption of corruptRecords.CORRUPTIONS)
+    await assertRunsAnew(t, corruption.name, ({ commonDir }) =>
+      corruptRecords.plant(commonDir, runFixture.TICKET, corruption),
+    );
 });
 
 // GitHub refuses the ready-for-qa comment, so the Ticket stops at a fault with nothing of the Flow left to run. Its

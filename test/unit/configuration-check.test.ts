@@ -477,7 +477,7 @@ test('gg doctor reports a corrupt Execution Record', async (t) => {
   assert.equal(
     report.line('error', checked.recordProblems()[0]!),
     'error: records.ticket-1: Execution Record ticket-1 cannot be read: its flow is not a string; gg run holds ' +
-      'Ticket 1 for a human, and gg work abandon 1 forgets it [corrupt-record]',
+      'Ticket 1 for a human, and gg work abandon 1 marks it abandoned [corrupt-record]',
   );
 });
 

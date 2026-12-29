@@ -25,7 +25,7 @@ const ensureWorktree = (fixture: RunFixture, branch: string) =>
   fixture.options.deps.git.ensureWorktree({ mainRoot: fixture.mainRoot, path: fixture.worktree, branch, base: 'main' });
 const snapshot = (fixture: RunFixture) => integrity.snapshot(fixture.worktree, fixture.options.deps.git);
 const prTouched = (fixture: RunFixture) => fixture.gh.calls.some((call) => call.args[0] === 'pr');
-const ABANDON_ROW = `Then run gg work abandon ${TICKET}, which removes the row and its State Labels`;
+const ABANDON_ROW = `Then run gg work abandon ${TICKET}, which marks the record abandoned, removes its State Labels`;
 const CANNOT_RESUME = `Execution Record ticket-${TICKET} is held and cannot resume.`;
 
 // The hold of a resumed Execution found off its recorded branch says to switch back or abandon the record.

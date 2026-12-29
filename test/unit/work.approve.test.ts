@@ -10,6 +10,7 @@ import * as stateDatabase from '../../lib/state-database/index.ts';
 import * as terminal from '../../lib/terminal.ts';
 import * as work from '../../lib/work.ts';
 import * as approvalFlow from '../support/approval-flow.ts';
+import * as caseDatabase from '../support/case-database.ts';
 import * as exampleRun from '../support/example-run.ts';
 import * as executionReads from '../support/execution-reads.ts';
 import * as fakeGh from '../support/fake-gh.ts';
@@ -38,7 +39,7 @@ const REFUSALS: {
   {
     path: 'the Ticket has no Execution Record',
     outcome: 'approved',
-    arrange: ({ fixture }) => stateDatabase.removeRecord(fixture.commonDir, 'ticket', golden.TICKET),
+    arrange: ({ fixture }) => caseDatabase.deleteRecord(fixture.commonDir, golden.TICKET),
     names: ['Ticket 15 has no live Approval Request'],
   },
   {

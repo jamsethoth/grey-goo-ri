@@ -10,13 +10,21 @@ type AppendHook = (event: events.Event) => void;
 
 // A saved record's JSON as its row holds it, or undefined when none is saved, read without awaiting, for a getter that
 // cannot await.
-export function savedJson(commonDir: string, kind: 'ticket' | 'epic', number: number): string | undefined {
+export function savedJson(
+  commonDir: string,
+  kind: 'ticket' | 'epic' | 'abandoned',
+  number: number,
+): string | undefined {
   const row = stateDatabase
     .open(commonDir)
     .prepare('SELECT json FROM records WHERE kind = ? AND n = ?')
     .get(kind, number);
   return row?.json as string | undefined;
 }
+
+// Ticket `ticket`'s current record taken out of the State Database, as when gg never ran the Ticket there.
+export const deleteRecord = (commonDir: string, ticket: number): unknown =>
+  stateDatabase.open(commonDir).prepare("DELETE FROM records WHERE kind = 'ticket' AND n = ?").run(ticket);
 
 // The hooks of each case's State Database, keyed by the case's test context: every fixture the case builds writes
 // through them, and they end with the case, so none reaches the next one.

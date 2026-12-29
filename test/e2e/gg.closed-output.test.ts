@@ -5,6 +5,7 @@ import { globSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as stateDatabase from '../../lib/state-database/index.ts';
+import * as caseDatabase from '../support/case-database.ts';
 import * as childExit from '../support/child-exit.ts';
 import * as tempDirectory from '../support/temp-directory.ts';
 
@@ -78,7 +79,7 @@ test(
 );
 
 // Each gg work verb has saved what it did, so a lost line of its text leaves its exit code as it was (#720 D5 A).
-test('gg work abandon whose standard output has no reader exits 0 with its record gone', async (t) => {
+test('gg work abandon whose standard output has no reader exits 0 with its record abandoned', async (t) => {
   const repo = tempDirectory.tempDirectory(t, 'gg-closed-output-', (directory) => join(directory, '.git'));
   execFileSync('git', ['init', '-q', '-b', 'main', repo]);
   const env = { ...process.env, GG_HOME: join(repo, 'gg-home') };
@@ -94,4 +95,5 @@ test('gg work abandon whose standard output has no reader exits 0 with its recor
 
   assert.equal(code, 0, err);
   assert.deepEqual(stateDatabase.loadAll(commonDir, 'ticket'), []);
+  assert.notEqual(caseDatabase.savedJson(commonDir, 'abandoned', 1), undefined, 'the record is kept as abandoned');
 });
