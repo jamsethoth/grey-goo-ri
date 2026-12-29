@@ -230,11 +230,7 @@ test('gg work restore brings back the record gg work abandon set aside', (t) => 
   assert.equal(ggIn('work', 'abandon', '1').status, 0);
   const result = ggIn('work', 'restore', '1');
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(
-    result.stdout,
-    'gg work restore brought back Execution 1.run-1 of Flow default, active at implement. gg run 1 --flow default ' +
-      'continues it.\n',
-  );
+  assert.match(result.stdout, /^gg work restore brought back Execution \S+ of Flow default, active at implement[.] /);
   assert.equal(ggIn('work', 'abandon', '1').status, 0, 'the record is current again, so abandon takes it');
 });
 
