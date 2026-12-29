@@ -26,6 +26,13 @@ export function savedJson(
 export const deleteRecord = (commonDir: string, ticket: number): unknown =>
   stateDatabase.open(commonDir).prepare("DELETE FROM records WHERE kind = 'ticket' AND n = ?").run(ticket);
 
+// Ticket `ticket`'s current record kept as its abandoned one, as gg work abandon leaves it.
+export const keepAsAbandoned = (commonDir: string, ticket: number): unknown =>
+  stateDatabase
+    .open(commonDir)
+    .prepare("UPDATE records SET kind = 'abandoned' WHERE kind = 'ticket' AND n = ?")
+    .run(ticket);
+
 // The hooks of each case's State Database, keyed by the case's test context: every fixture the case builds writes
 // through them, and they end with the case, so none reaches the next one.
 const caseHooks = new WeakMap<TestContext, { saves: Set<SaveHook>; appends: Set<AppendHook> }>();

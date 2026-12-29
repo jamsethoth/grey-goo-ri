@@ -134,6 +134,29 @@ test('after gg work abandon of a corrupt record, gg run starts a new Execution a
     );
 });
 
+// The commands that take the Ticket on from each state (#818): gg run an active one, gg work resume or gg work done an
+// ended one, and none a done one.
+const nextCommands = (state: string) => {
+  if (state === 'active') return ['gg run 15'];
+  return RESUMABLE.includes(state) ? ['gg work resume 15', 'gg work done 15'] : [];
+};
+
+test('gg work restore brings back a record in each state as it was, naming the commands its state takes', async (t) => {
+  for (const state of RECORD_STATES) {
+    const fixture = runFixture.fixture(t);
+    const { commonDir, mainRoot, options } = fixture;
+    record.save(unvisitedExecution.unvisitedExecution(fixture));
+    landedIn(fixture, state);
+    const saved = fixture.loadRow();
+    caseDatabase.keepAsAbandoned(commonDir, runFixture.TICKET);
+    const where = { ticket: runFixture.TICKET, commonDir, cwd: mainRoot, labelPrefix: 'gg' };
+    const text = await work.restore({ ...where, gh: options.deps.gh, locks });
+    assert.equal(fixture.loadRow(), saved, `${state}: the record is current again, its JSON untouched`);
+    assert.ok(text.includes(` of Flow default, ${state} at red.`), text);
+    assert.deepEqual(text.match(/gg (?:run|work resume|work done) 15/g) ?? [], nextCommands(state), text);
+  }
+});
+
 // GitHub refuses the ready-for-qa comment, so the Ticket stops at a fault with nothing of the Flow left to run. Its
 // comment names the Vertex whose Visit led to the end, and the resume it gives reports the end again (#815 Q2 D).
 // eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it

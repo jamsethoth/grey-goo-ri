@@ -153,6 +153,11 @@ export const removeRecord = (commonDir: string, kind: RecordKind, recordNumber: 
 // Stub for #818's red: it keeps nothing.
 export const abandonRecord = (_commonDir: string, _ticket: number): boolean => true;
 
+// A Ticket's abandoned Execution Record made its current one again, and a current one abandoned in its place, each
+// row's JSON untouched; with no abandoned one it changes nothing.
+// Stub for #818's red: it brings nothing back.
+export const restoreRecord = (_commonDir: string, _ticket: number): void => {};
+
 // One corrupt record must not hide every other worktree's activity: it is reported, not fatal.
 interface LoadAllOptions {
   onCorrupt?: (err: recordJson.RecordCorruptError) => void;
@@ -230,6 +235,7 @@ const UNHOOKED = {
   loadAll,
   removeRecord,
   abandonRecord,
+  restoreRecord,
   readEvents,
   executionEvents,
   rowsNaming,

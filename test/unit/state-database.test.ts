@@ -103,6 +103,7 @@ const ENTRY_POINTS: Record<string, Record<string, ((commonDir: string) => unknow
     createStateDatabase: null,
     load: (commonDir) => stateDatabase.load(commonDir, 'ticket', 8),
     abandonRecord: (commonDir) => stateDatabase.abandonRecord(commonDir, 8),
+    restoreRecord: (commonDir) => stateDatabase.restoreRecord(commonDir, 8),
     loadAll: (commonDir) => stateDatabase.loadAll(commonDir, 'ticket'),
     save: (commonDir) => stateDatabase.save(knownRecord(commonDir)),
     intent: (commonDir) =>
@@ -234,12 +235,13 @@ const directCalls = (text: string): string[] =>
       ),
     )
     .sort();
-// Only the commands that take no dependency read or write it by commonDir: gg doctor and gg init (lib/doctor.ts) and gg
-// work abandon (lib/work.ts), the owner's decision 2, and gg ask-session, which runs outside any Run (#430).
+// Only the commands that take no dependency read or write it by commonDir: gg doctor and gg init (lib/doctor.ts), the
+// owner's decision 2, gg work (lib/work.ts), which opens it before the ticket lock and hands it to its verbs' modules,
+// and gg ask-session, which runs outside any Run (#430).
 const TAKES_NO_DEPENDENCY: Record<string, string[]> = {
   'lib/doctor.ts': ['stateDatabase.open'],
   'lib/harnesses/ask-session.ts': ['stateDatabase.loadAll'],
-  'lib/work.ts': ['stateDatabase.abandonRecord', 'stateDatabase.open'],
+  'lib/work.ts': ['stateDatabase.open'],
 };
 
 test("no lib module on a Run's path reaches the State Database by commonDir: each goes through database (#367)", () => {
@@ -307,6 +309,75 @@ test('abandonRecord of a Ticket with no current record keeps its abandoned one',
   assert.deepEqual(recordRows(commonDir), [['abandoned', 8, saved]]);
   assert.equal(replaced, false, 'it says it replaced none');
 });
+
+// #818, Q3 A: Ticket 8's record under each of `kinds`, each with an Execution of its own, beside another Ticket's
+// abandoned record and Epic 8. It gives the JSON of each of Ticket 8's rows, and the other rows.
+function restorable(commonDir: string, kinds: ('abandoned' | 'ticket')[]) {
+  record.save({ ...knownRecord(commonDir), ticket: 9 });
+  caseDatabase.keepAsAbandoned(commonDir, 9);
+  record.save(record.createEpicRecord({ commonDir, epic: 8 }));
+  const others = recordRows(commonDir);
+  for (const kind of kinds) {
+    record.save({ ...knownRecord(commonDir), execution: `8.${kind}` });
+    if (kind === 'abandoned') caseDatabase.keepAsAbandoned(commonDir, 8);
+  }
+  return {
+    abandoned: caseDatabase.savedJson(commonDir, 'abandoned', 8),
+    current: caseDatabase.savedJson(commonDir, 'ticket', 8),
+    others,
+  };
+}
+
+// Ticket 8's rows, once every row beside them is found as `restorable` left it.
+function ticketRows(commonDir: string, others: unknown[][]) {
+  const isTicket = ([kind, number]: unknown[]) => kind !== 'epic' && number === 8;
+  const rows = recordRows(commonDir);
+  const beside = rows.filter((row) => !isTicket(row));
+  assert.deepEqual(beside, others, 'every other row is as it was');
+  return rows.filter(isTicket);
+}
+
+test("restoreRecord makes a Ticket's abandoned record its current one, its JSON untouched", (t) => {
+  const commonDir = tempDirectory.stateDatabaseDirectory(t, 'gg-state-');
+  const { abandoned, others } = restorable(commonDir, ['abandoned']);
+  stateDatabase.restoreRecord(commonDir, 8);
+  assert.deepEqual(ticketRows(commonDir, others), [['ticket', 8, abandoned]]);
+});
+
+test("restoreRecord swaps a Ticket's abandoned record with its current one, each JSON untouched", (t) => {
+  const commonDir = tempDirectory.stateDatabaseDirectory(t, 'gg-state-');
+  const { abandoned, current, others } = restorable(commonDir, ['abandoned', 'ticket']);
+  stateDatabase.restoreRecord(commonDir, 8);
+  assert.deepEqual(ticketRows(commonDir, others), [
+    ['abandoned', 8, current],
+    ['ticket', 8, abandoned],
+  ]);
+});
+
+test('restoreRecord of a Ticket with no abandoned record keeps its current one', (t) => {
+  const commonDir = tempDirectory.stateDatabaseDirectory(t, 'gg-state-');
+  const { current, others } = restorable(commonDir, ['ticket']);
+  stateDatabase.restoreRecord(commonDir, 8);
+  assert.deepEqual(ticketRows(commonDir, others), [['ticket', 8, current]]);
+});
+
+// A swap writes more than one row, so a failure at either must undo the other. The triggers fail the write that leaves
+// a row under `kind`, whichever statement makes it.
+for (const kind of ['ticket', 'abandoned'])
+  test(`restoreRecord leaves both records as they were when the write of its ${kind} row fails`, (t) => {
+    const commonDir = tempDirectory.stateDatabaseDirectory(t, 'gg-state-');
+    restorable(commonDir, ['abandoned', 'ticket']);
+    const before = recordRows(commonDir);
+    for (const write of ['INSERT', 'UPDATE'])
+      stateDatabase
+        .open(commonDir)
+        .exec(
+          `CREATE TEMP TRIGGER fail_${write} AFTER ${write} ON records WHEN NEW.kind = '${kind}' ` +
+            "BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END",
+        );
+    assert.throws(() => stateDatabase.restoreRecord(commonDir, 8), { message: 'disk I/O error' });
+    assert.deepEqual(recordRows(commonDir), before);
+  });
 
 // A save whose Event fails and whose ROLLBACK then fails too is a failed save like any other, which stops the Run: the
 // next save on that connection would report success and never reach the disk (#367, D6 A).

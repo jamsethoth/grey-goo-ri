@@ -70,6 +70,9 @@ export async function abandon({ ticket, commonDir, cwd, labelPrefix, gh, locks }
   });
 }
 
+// Stub for #818's red: it brings nothing back.
+export const restore = async (_options: WithdrawOptions): Promise<string> => '';
+
 // What gg work approve reaches: the repository's State Database for the Approval Request, GitHub for the Ticket's
 // labels, the reply's comment and the Decide Label, and the reply file the person gave, if any (#708 Q2 A).
 export interface ApproveOptions extends Omit<approvalAnswer.Answer, 'reply' | 'database'> {
