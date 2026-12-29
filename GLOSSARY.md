@@ -484,7 +484,8 @@ _Avoid_: hung, orphaned
 
 **Abandoned**:
 An Execution Record retired, either because human action on GitHub superseded it or because a human abandoned it
-with the work command.
+with the work command. One abandoned with the command is kept beside the Ticket's current record, one a Ticket, until
+`gg work restore` makes it current again or a later abandon replaces it (#818).
 _Avoid_: discarded, cancelled
 
 **State Label**:

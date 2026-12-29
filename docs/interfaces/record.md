@@ -32,7 +32,8 @@ here outside the Reserved section needs a new ADR under `docs/adr/` and a versio
   rows `handed-off` and `handoff-exhausted`, and each Session an Action handed off, in `sessions.*.handedOff`.
 - Version 2 added the Harness Result's `repositoryDigest`, `agentCliVersion`, `effectiveModel` and `effectiveEffort`
   (#422).
-- The State Database version: `stateDatabase.SCHEMA_VERSION = 1`, its `user_version` (below).
+- The State Database version: `stateDatabase.SCHEMA_VERSION = 1`, its `user_version` (below). The row kind `abandoned`
+  raised neither version: it changes no saved record's shape and no table (ADR 0047).
 
 `test/unit/freeze.test.ts` holds every block below to the code: change one and the test names the difference.
 
@@ -1019,7 +1020,9 @@ index events_ts: CREATE INDEX events_ts ON events (ts)
 user_version: 1
 ```
 
-- `records`: one row per record, keyed by `kind` (`ticket` or `epic`) and number; `json` holds the record above.
+- `records`: one row per record, keyed by `kind` and number; `json` holds the record above. The kind is `ticket` for a
+  Ticket's current Execution Record, `abandoned` for the one `gg work abandon` set aside, its `json` untouched, `state`
+  included (#818, ADR 0047), and `epic` for an Epic Record.
 - `events`: one row per Event, its `json` the Event schema of `events.md`. The `ts` column keeps its name, while the
   Event's own field is `time` (#197, PR #227); `run`, `execution` and `ticket` are copied out for the indexes.
 - `configs`: each Pinned Configuration by its Config Hash, first seen at `firstSeen`.
