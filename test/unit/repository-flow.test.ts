@@ -423,8 +423,8 @@ const neededOf = (shown: string[]) =>
 // as "apply the second" reaches its Agent beside the items it answers (#613). gg pairs the two only on a Vertex entered
 // before what the gate showed runs again (D4 A): one every route into which comes from the gate or such a Vertex, or
 // the first producer of what it showed on a route from the gate, reading its own earlier output. A producer behind that
-// one, as QA is behind the review, reads what the step that applied the reply settled instead (#616 D2 A). A batch
-// lists the choices made too (#824 Q1 A).
+// one, as QA is behind the review, reads what the step that applied the reply settled instead (#616 D2 A). Any other
+// Vertex's input ends once an unpaired producer runs again (#786). A batch lists the choices made too (#824 Q1 A).
 test('an owner decision is read only where it pairs with what its Approval Request showed, beside that', () => {
   const vertices = repositoryFlow.source().flows.default!.ticket.vertices;
   const sources = (vertex: repositoryFlow.RepositoryVertex | undefined) =>
@@ -432,12 +432,9 @@ test('an owner decision is read only where it pairs with what its Approval Reque
   const routesFrom = (name: string) =>
     [...Object.values((vertices[name]?.route ?? {}) as object), vertices[name]?.exhausted].flatMap(entered);
   const routesInto = (target: string) => Object.keys(vertices).filter((name) => routesFrom(name).includes(target));
-  const readers = Object.entries(vertices).filter(([, vertex]) =>
-    sources(vertex).some((path) => path.endsWith('.ask.decision')),
-  );
-  const gates = [
-    ...new Set(readers.flatMap(([, vertex]) => sources(vertex)).filter((path) => path.endsWith('.ask.decision'))),
-  ];
+  const isDecision = (path: string) => path.endsWith('.ask.decision');
+  const readers = Object.entries(vertices).filter(([, vertex]) => sources(vertex).some(isDecision));
+  const gates = [...new Set(readers.flatMap(([, vertex]) => sources(vertex)).filter(isDecision))];
   const misread = gates.flatMap((decision) => {
     const gate = decision.split('.')[0]!;
     const producers = sources(vertices[gate]).map((path) => path.split('.')[0]!);
@@ -445,19 +442,22 @@ test('an owner decision is read only where it pairs with what its Approval Reque
     const met = new Set(routesFrom(gate));
     for (const name of met) if (!producers.includes(name)) for (const next of routesFrom(name)) met.add(next);
     const paired = new Set<string>();
-    for (let grew = true; grew;) {
-      grew = false;
+    for (let size = -1; size < paired.size;) {
+      size = paired.size;
       for (const name of Object.keys(vertices)) {
         const into = routesInto(name);
-        if (paired.has(name) || !into.length || !into.every((from) => from === gate || paired.has(from))) continue;
-        paired.add(name);
-        grew = true;
+        if (into.length && into.every((from) => from === gate || paired.has(from))) paired.add(name);
       }
     }
+    const rerun = producers.filter((name) => !paired.has(name));
+    const ends = ({ inputs = {} }: repositoryFlow.RepositoryVertex) =>
+      Object.values(inputs)
+        .filter(({ from }) => [from].flat().includes(decision))
+        .every(({ until }) => rerun.every((name) => [until].flat().some((path) => path?.startsWith(`${name}.`))));
     const reading = readers.filter(([, vertex]) => sources(vertex).includes(decision)).map(([name]) => name);
     return [
       ...reading
-        .filter((name) => !paired.has(name) && !(producers.includes(name) && met.has(name)))
+        .filter((name) => !paired.has(name) && !(producers.includes(name) && met.has(name)) && !ends(vertices[name]!))
         .map((name) => `${name} reads ${decision}`),
       ...[...paired].filter((name) => !reading.includes(name)).map((name) => `${name} does not read ${decision}`),
     ];
@@ -476,8 +476,7 @@ test('an owner decision is read only where it pairs with what its Approval Reque
   ]);
   const unread = readers.flatMap(([name, vertex]) => {
     const read = sources(vertex);
-    const gates = sources(vertex).filter((path) => path.endsWith('.ask.decision'));
-    return gates.flatMap((gate) =>
+    return read.filter(isDecision).flatMap((gate) =>
       neededOf(sources(vertices[gate.split('.')[0]!]))
         .filter((shown) => !read.some((path) => shown === path || shown.startsWith(`${path}.`)))
         .map((shown) => `${name} does not read ${shown}`),

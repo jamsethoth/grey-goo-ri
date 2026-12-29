@@ -129,10 +129,10 @@ const isNamed = (title: string) => !VALUE.test(title) || title.split(VALUE).join
 function check(files: ChangedFile[], url: string, body: string) {
   // The PR body's template starts the guide with its heading and ends it with the `Closes` line above its fold. The
   // guide may hold such a line too, so the last one ends it.
-  const below = /^## Reading guide$([^]*)/m.exec(body)?.[1];
-  if (below === undefined) return ['the PR body has no reading guide'];
+  const below = /^## Reading guide$([^]*)/m.exec(body)?.[1] ?? '';
   const closing = [...below.matchAll(/^Closes #(\d+)\s+<details>/gm)].at(-1);
   const guide = below.slice(0, closing?.index);
+  if (!guide.trim()) return ['the PR body has no reading guide'];
   const problems = new Set(harms(guide, closing?.[1]));
   const unlinked = guide.replace(LINK, (link: string, text: string, target: string) => {
     if (!target.startsWith(`${url}/files`)) return link;

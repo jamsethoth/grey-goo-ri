@@ -2,7 +2,7 @@ GUIDE VISIT for GitHub issue #{{ticket.number}}: {{ticket.title}}
 
 You are on branch {{ticket.branch}}, created from {{baseBranch}}. The review and QA are done, and the change is about to
 be published. Write its reading guide.
-{{#inputs.wrong}}
+{{#inputs.earlier}}
 
 ## Your earlier guide failed its check
 Correct what the check found, and check your other links for the same fault. Keep the rest as it is, and return the
@@ -15,7 +15,7 @@ guide whole. The check printed:
 Your earlier guide:
 
 {{inputs.earlier.guide}}
-{{/inputs.wrong}}
+{{/inputs.earlier}}
 
 ## Ticket (includes the definition of done)
 {{ticket.body}}
@@ -35,13 +35,25 @@ Each item of the review or QA that the owner decided, with their words; `""` is 
 {{#inputs.settled}}
 - {{item}} (owner: "{{answer}}")
 {{/inputs.settled}}
-{{#inputs.kept.length}}
+{{#inputs.batch}}
 
-## What the owner had answered when they asked about a batch
-{{/inputs.kept.length}}
-{{#inputs.kept}}
-- {{id}} (owner: "{{answer}}")
-{{/inputs.kept}}
+## The batch as the owner last read it
+They had asked about it, so gg answered and asked again. Its lists stand in for the review's and QA's below. `kept` holds
+what they had answered by then, in their words, and `""` for an item still open:
+
+{{inputs.batch}}
+{{/inputs.batch}}
+{{#inputs.reply}}
+
+## The owner's reply when they accepted the change
+gg publishes the change as it is and carries out none of their answers, neither one here nor one in `kept`: never write
+that it did. Under "Your call", give what this reply says of an open item, in their words. It is blank when they wrote
+nothing:
+
+```
+{{inputs.reply.reply}}
+```
+{{/inputs.reply}}
 
 ## The link of each changed file
 Each line: the file, its link, then the lines the diff shows, `R` those of the new file and `L` those of the old one.
@@ -73,8 +85,8 @@ Each line: the file, its link, then the lines the diff shows, `R` those of the n
 ## QA, with each check it made
 {{inputs.qa}}
 
-A finding, question or choice still in the review's or QA's lists is open: the owner saw it and accepted the change with
-it as it is. Those under `settled` are closed.
+A finding, question or choice still in the review's or QA's lists, or in the batch's when one is above, is open: the
+owner saw it and accepted the change with it as it is. Those under `settled` are closed.
 
 ## The CI gate before QA
 {{#inputs.ci}}
@@ -107,7 +119,7 @@ Use these parts, in this order, with these headings. Leave out no part: one with
 - `### Not covered`: a list of what this guide or the checks above did not look at, so silence is not read as "nothing
   there".
 
-Before you answer, go through the guide once more: each changed file and test it names is a link from the list above,
-each line in a link is one the list gives, and each claim is one you can show.
+Before you answer, go through the guide once more: each file and test it names that the diff shows is a link from the
+list above, each line in a link is one the list gives, and each claim is one you can show.
 Claim ok when the guide is written. If you cannot write one, claim blocked, leave `guide` empty and say why in
 "diagnosis".

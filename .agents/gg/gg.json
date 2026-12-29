@@ -813,7 +813,8 @@
             "inputs": {
               "answers": { "from": "clarify.clarify.response", "optional": true },
               "settled": { "from": ["owner-apply.fix.response.settled", "apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
-              "kept": { "from": ["answer-owner.answer.response.kept", "reviewer.review.response.kept"] },
+              "batch": { "from": "answer-owner.answer.response", "optional": true, "until": ["reviewer.review", "qa.qa"] },
+              "reply": { "from": "owner-review.ask.decision", "optional": true, "until": ["reviewer.review", "qa.qa"] },
               "report": { "from": ["green.green.response", "senior-green.green.response", "implementer-fix.fix.response", "senior-dev.fix.response", "ci-fix.fix.response", "owner-apply.fix.response", "apply-decisions.fix.response", "senior-apply.fix.response"] },
               "red": { "from": ["red.red-check.evidence", "senior-red.red-check.evidence"], "optional": true },
               "redReport": { "from": ["red.red.response", "senior-red.red.response"] },
@@ -823,7 +824,8 @@
               "ci": { "from": "ci-check.ci.evidence" },
               "links": { "from": "guide-links.list.evidence" },
               "earlier": { "from": "guide.guide.response", "optional": true, "until": ["guide-links.list"] },
-              "wrong": { "from": "guide-check.links.output", "optional": true, "until": ["guide-check.links", "guide-links.list"] }
+              "wrong": { "from": "guide-check.links.output", "optional": true, "until": ["guide-check.links", "guide-links.list"] },
+              "checked": { "from": "guide-check.links.evidence", "optional": true, "until": ["guide.guide", "guide-links.list"] }
             },
             "route": {
               "ok": "guide-check",
@@ -848,7 +850,8 @@
               "choices": { "from": "reviewer.review.response.choices" },
               "qaChoices": { "from": "qa.qa.response.choices" },
               "guide": { "from": "guide.guide.response", "optional": true, "until": ["guide-links.list"] },
-              "wrong": { "from": "guide-check.links.output", "optional": true, "until": ["guide.guide", "guide-check.links", "guide-links.list"] }
+              "wrong": { "from": "guide-check.links.output", "optional": true, "until": ["guide.guide", "guide-check.links", "guide-links.list"] },
+              "checked": { "from": "guide-check.links.evidence", "optional": true, "until": ["guide.guide", "guide-links.list"] }
             },
             "route": { "ok": "ready-check" }
           },

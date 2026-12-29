@@ -1,10 +1,18 @@
+{{^inputs.checked}}
+Closes #{{ticket.number}}
+
+{{#guide.guide}}
+**The reading guide below has not passed its check.** {{guide.diagnosis}}
 {{#inputs.wrong}}
-**The reading guide's links failed their check.** The last failed check printed:
+
+The last failed check printed:
 ```
 {{inputs.wrong}}
 ```
-
 {{/inputs.wrong}}
+
+{{/guide.guide}}
+{{/inputs.checked}}
 {{#guide.guide}}
 ## Reading guide
 

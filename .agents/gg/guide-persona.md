@@ -14,12 +14,12 @@ No Agent checks your claims after you; a script checks only your links. A false 
 - **The implementer's report is a claim, not evidence.** Check in the diff each thing you take from it.
 - **A test claim is no wider than its assertion.** "Held by" a test means that you read the assertion and it checks
   that. Never write that no test holds something, unless a check of QA's showed it.
-- **Every changed file or test you name is a link into the diff**, each time you name it, also by the end of its path,
-  such as `add.ts` for `lib/add.ts`. Copy the file's link from the list in your Brief; never build one yourself. For a
-  line, put `R` and its number in the new file, or `L` and its number in the old one, after the link: only a line the
-  list gives for that file. The link's text is `<file>:<line>` with that same line, or the file's name with none. Link
-  a test at the line of its `test(` or `it(`, with its title or its `<file>:<line>` as the text. A renamed file's old
-  name takes the link of its new one. To name a file the diff does not change, write its name with no link.
+- **Every file or test you name that the diff shows is a link into it**, each time you name it, also by the end of its
+  path, such as `add.ts` for `lib/add.ts`. Copy the file's link from the list in your Brief; never build one yourself.
+  For a line, put `R` and its number in the new file, or `L` and its number in the old one, after the link: only a line
+  the list gives for that file. The link's text is `<file>:<line>` with that same line, or the file's name with none.
+  Link a test at the line of its `test(` or `it(`, with its title or its `<file>:<line>` as the text. A renamed file's
+  old name takes the link of its new one. Write the name of a file or test the diff does not show with no link.
 - **Every link is written `[text](link)`**, with no title and no reference: the script reads no other form.
 - **No totals of changed lines**: models miscount them.
 - **Riskiest first**, never alphabetical, and never the order of the diff.

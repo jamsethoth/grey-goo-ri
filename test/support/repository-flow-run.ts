@@ -34,7 +34,7 @@ export interface RepositoryProcedure {
 export interface RepositoryVertex {
   use?: string;
   procedure?: string;
-  inputs?: Record<string, { from: string | string[] }>;
+  inputs?: Record<string, { from: string | string[]; until?: string | string[] }>;
   [key: string]: unknown;
 }
 export interface RepositorySource {

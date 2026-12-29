@@ -159,6 +159,10 @@ test('a PR body with no reading guide fails the check', async () => {
   });
 });
 
+test('a guide of blanks fails as a missing one does', async () => {
+  assert.deepEqual(await checked(bodyWith(' \n\t\n ')), { code: 1, lines: ['the PR body has no reading guide'] });
+});
+
 // The check's output reaches the PR's body (Q3 A), so a failed read prints its reason and no stack.
 test('a gh call that fails ends on one line that says why', async () => {
   const refused = () => Promise.reject(new Error('HTTP 406: the diff is too large\n  more'));
