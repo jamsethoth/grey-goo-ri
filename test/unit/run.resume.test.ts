@@ -362,7 +362,7 @@ test('a resumed Execution whose Flow is no longer declared is an error naming it
   );
 });
 
-// Request 3.5's abandon: keep the worktree, forget the position, so the Ticket starts over under another Flow.
+// Request 3.5's abandon: keep the worktree, set the position aside, so the Ticket starts over under another Flow.
 test('after gg work abandon, gg run --flow starts a new Execution under that Flow on the same branch', async (t) => {
   const fixture = await pinnedTo(t, 'gone');
   assert.equal(run.runExitCode(await run.runTarget(fixture.options)), 2);

@@ -17,8 +17,9 @@ Status: under construction, and not yet usable on a real ticket.
   names. A Run reads the repository's GitHub `owner/name` and puts each ticket worktree at
   `<worktreeRoot>/<owner>/<name>/ticket-<n>`.
 - `gg work abandon <ticket>` sets a Ticket's Execution Record aside as abandoned, so the next `gg run` starts over, and
-  keeps its worktree and branch. `gg work restore <ticket>` brings that record back, swapped with a newer one if there
-  is one. A Ticket keeps one abandoned record: abandoning again replaces it.
+  keeps its worktree and branch. `gg work restore <ticket> [<Execution id>]` brings back the one of that id, or the last
+  abandoned without an id, swapped with a newer one if there is one. A Ticket keeps every abandoned record; of those gg
+  cannot read, only the last.
 - `gg work approve <ticket> <outcome>` answers a Ticket's Approval Request. Until `gg run` takes the answer, `--replace`
   changes it and `gg work withdraw <ticket>` takes it back.
 - `gg work resume <ticket> --at <vertex>` hands a stopped Ticket back to its Flow and runs it, and

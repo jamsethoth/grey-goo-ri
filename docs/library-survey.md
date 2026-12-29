@@ -75,6 +75,6 @@ leniently, never throws, and sets an object's prototype from a `"__proto__"` key
 
 Agreed with the owner: nothing is purged automatically. `gg work archive --before <date>` (slice 6) exports and
 deletes events of ended executions, their run directories and unreferenced pinned configurations, then checkpoints
-and vacuums. Execution Records are deleted by `gg work reset`, an abandoned one also when a later `gg work abandon`
-replaces it (#818), and outlive the merged worktree (#825); an Epic Record when the epic is closed and its ticket records are gone. `gg doctor` reports database size and the oldest event, with no
+and vacuums. Execution Records are deleted by `gg work reset`, an unreadable abandoned one also when a
+Ticket's later unreadable one replaces it (#818), and outlive the merged worktree (#825); an Epic Record when the epic is closed and its ticket records are gone. `gg doctor` reports database size and the oldest event, with no
 threshold. Request 3.7 records this.

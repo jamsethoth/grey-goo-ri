@@ -37,7 +37,7 @@ export const selectAll = (connection: DatabaseSync, kind: Kind): recordJson.Reco
     .all(kind) as unknown as recordJson.RecordRow[];
 
 // The ids a Ticket's abandoned rows are kept under, the last abandoned first: `abandon` inserts each anew, so the last
-// has the highest rowid.
+// has the highest rowid, an order VACUUM keeps.
 export const abandonedIds = (connection: DatabaseSync, ticket: number): string[] =>
   connection
     .prepare("SELECT kind FROM records WHERE kind LIKE 'abandoned:%' AND n = ? ORDER BY rowid DESC")

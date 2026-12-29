@@ -513,7 +513,7 @@ that decided it and the Edge it took on the Visit's `visit_end` lifecycle event 
 
 ### 3.5 Execution record, approvals and work management
 
-One persisted record per work item (ticket), with one abandoned record kept beside it (#818, ADR 0047), plus
+One persisted record per work item (ticket), with each abandoned record kept beside it (#818, ADR 0047), plus
 one per epic for plan approval and epic-level pending state,
 each a schema-versioned JSON document stored as one row of the state database `<git common dir>/gg/gg.db`
 (`node:sqlite`, ADR 0009), readable with any SQLite client and with `gg work show` (slice 6). Contents: the repository's GitHub `owner/name`, the
@@ -671,11 +671,11 @@ Human recovery, `gg work`: list across every repo in the user-dir registry, resu
 `needs-human` Ticket back to gg), done (a person finished it, or merged its PR: the human end `done`, decision L12), abandon
 (keep the worktree, set the position aside), restore (bring an abandoned position back, #818), reset (as above), approve,
 withdraw (take an answer back). `gg work abandon <n>` marks the Ticket's Execution Record abandoned, readable or not, and
-keeps it with its Events, worktree and branch, in place of an earlier abandoned one (ADR 0047). It first removes every State Label the Ticket carries, since readiness refuses any, and every Await Label, since
+keeps it under its Execution id with its Events, worktree and branch (ADR 0047). It first removes every State Label the Ticket carries, since readiness refuses any, and every Await Label, since
 the Approval Request it stands for is set aside with the record, and every Decide Label, since with no Approval Request
 behind it one would show a Decision where none stands, so the next
 `gg run <n> --flow <name>` starts a new Execution on that branch; it refuses while the ticket lock is held. `gg work
-restore <n>` makes the abandoned record current again, at its exact position. A newer Execution's record is abandoned in
+restore <n> [<Execution id>]` makes that abandoned record, or the last abandoned, current again, at its exact position. A newer Execution's record is abandoned in
 its place, once those same labels are off the Ticket, so a second restore swaps the two back. `gg work
 resume <n>` clears the record's Approval Request, so it removes the same State, Await and Decide Labels first. Doctor validates records and reports disagreement with GitHub,
 and lists as an error every record a Run would resume whose Flow is no longer declared (a Run keeps such a record,
@@ -773,7 +773,7 @@ diff`, slice 6). Secrets never enter it (3.1).
 Retention: nothing in the state database is purged automatically. `gg work archive --before <date>` (slice 6) exports
 the events of executions that ended before the date as JSON lines under `<git common dir>/gg/archive/`, deletes those
 rows, their run directories and pinned configurations nothing references any more, then checkpoints and vacuums. An
-execution record is deleted by `gg work reset`, an abandoned one also when a later `gg work abandon` replaces it (#818),
+execution record is deleted by `gg work reset`, an unreadable abandoned one also when a Ticket's later unreadable one replaces it (#818),
 and outlives its merged worktree (#825); an epic record when the epic is
 closed and its ticket records are gone. `gg doctor` reports the database size and the oldest event, with no threshold.
 
