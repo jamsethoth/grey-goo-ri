@@ -6,8 +6,8 @@ import type * as record from './record.ts';
 
 // The branch tip the record proves: gg's last commit, or the tip a person's gg work resume took as the baseline when
 // that came later or in the same millisecond (Q2 A): a resume stamps a commit it recovers just before it saves its
-// own Event. Reconciliation holds a branch elsewhere as changed by hand, and publishing pushes and marks
-// ready this commit, never HEAD. Null before either.
+// own Event. Reconciliation holds a branch elsewhere as changed by a person or another Execution, and publishing
+// pushes and marks ready this commit, never HEAD. Null before either.
 export function provenTip(
   executionRecord: record.ExecutionRecord,
   database: Pick<record.StateDatabase, 'rowsNaming'>,

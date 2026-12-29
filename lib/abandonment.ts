@@ -23,7 +23,7 @@ const keptAs = (ticket: number, executionRecord: record.ExecutionRecord | null) 
   executionRecord?.execution ?? `${ticket}.corrupt`;
 
 const replacedText = (replaced: boolean, id: string) =>
-  replaced ? ` It replaces the Ticket's earlier abandoned record ${id}, which is gone.` : '';
+  replaced ? ` The record just marked abandoned replaces the Ticket's earlier one kept as ${id}, which is gone.` : '';
 
 const removedText = (gone: string[]) =>
   gone.length ? ` and removed the ${gone.join(', ')} label${gone.length > 1 ? 's' : ''}` : '';
@@ -72,7 +72,11 @@ function abandonedRecord({ ticket, commonDir, database }: Where, given?: string)
     abandoned = database.load(commonDir, `abandoned:${id}`, ticket);
   } catch (err) {
     if (!(err instanceof record.RecordCorruptError)) throw err;
-    throw new Error(`the abandoned Execution Record of Ticket ${ticket} could not be read (${err.reason}); it is kept`);
+    const others = ids.filter((other) => other !== id);
+    throw new Error(
+      `the abandoned Execution Record of Ticket ${ticket} could not be read (${err.reason}); it is kept` +
+        (others.length ? `; gg work restore ${ticket} <Execution id> can bring back ${others.join(', ')}` : ''),
+    );
   }
   if (!abandoned) throw new Error(`Ticket ${ticket} has no abandoned Execution ${id}; it has ${ids.join(', ')}`);
   return { id, abandoned };
@@ -116,7 +120,11 @@ export async function restore({
   const kept = `Ticket ${ticket} is not restored`;
   const gone = await labelRemoval.takeDownStopLabels(where, kept);
   if (gone.length)
-    await labelRemoval.confirmGone({ ...where, clock }, gone, `${kept}. Run gg work restore again to retry.`);
+    await labelRemoval.confirmGone(
+      { ...where, clock },
+      gone,
+      `${kept}. Run gg work restore ${ticket} ${id} again to retry.`,
+    );
   const replaced = replacedText(database.restoreRecord(commonDir, ticket, ids), ids.current);
   // With no label removed, no clause follows the comma.
   const marked = `${current.record}${removedText(gone)}`.replace(/,$/, '');

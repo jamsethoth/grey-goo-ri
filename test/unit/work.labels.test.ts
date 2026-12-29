@@ -148,7 +148,7 @@ test("gg work resume goes on when the first 3 of GitHub's reads still show the r
 // The refusal names the label gg removed (#663 Q2 A).
 const REFUSAL =
   "GitHub still shows gg:state:needs-human on #15, 7 s after gg removed it: GitHub's answer is out of date, or " +
-  'someone set the label again; Ticket 15 is not resumed. Run gg work resume again to retry.';
+  'someone set the label again; Ticket 15 is not resumed. Run the same gg work resume command again to retry.';
 
 // Refused before the record is saved, and gg puts no label back (#663 Q2 A).
 test('gg work resume refuses when GitHub still shows the removed label at the end of the wait', async (t) => {

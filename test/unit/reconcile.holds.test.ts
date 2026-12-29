@@ -451,7 +451,10 @@ test('a hold for a branch changed by hand advises the command that releases it (
     git: movedByHand(fixture),
   });
   assert.ok(decided.next === 'hold', JSON.stringify(decided));
-  assert.match(decided.reason, /so it was changed by hand; nothing was committed, pushed or discarded\.$/);
+  assert.match(
+    decided.reason,
+    /so a person or another Execution changed it; nothing was committed, pushed or discarded\.$/,
+  );
   assert.equal(
     decided.advice,
     'To hand the Ticket back, run `gg work resume 15 --at green`, which starts a new Visit of green from the branch ' +
@@ -548,7 +551,7 @@ test('a hold for a branch changed by hand, its cursor at an end state and no Ver
     git: movedByHand(fixture),
   });
   assert.ok(decided.next === 'hold', JSON.stringify(decided));
-  assert.match(decided.reason, /so it was changed by hand/);
+  assert.match(decided.reason, /so a person or another Execution changed it/);
   assert.equal(
     decided.advice,
     'To hand the Ticket back, run `gg work resume 15 --at <vertex>`, which starts a new Visit of <vertex> from the ' +

@@ -225,11 +225,29 @@ test('gg work restore over a current record gg cannot read replaces an earlier s
   assert.ok(
     text.endsWith(
       '; gg work restore 7 swaps the two again once gg can read the abandoned one. ' +
-        "It replaces the Ticket's earlier abandoned record 7.corrupt, which is gone.\n",
+        "The record just marked abandoned replaces the Ticket's earlier one kept as 7.corrupt, which is gone.\n",
     ),
     text,
   );
   assert.deepEqual(rowsOf(commonDir), { current: rows.abandoned[first], abandoned: { [UNREADABLE]: current } });
+});
+
+// The person learns which records they can still ask for by id (#818, Q3 C).
+test('gg work restore of a record gg cannot read names the others the Ticket keeps', async (t) => {
+  for (const newerAs of corruptRecords.CORRUPTIONS) {
+    const { options, first } = abandonedTicket(t, { newer: true, newerAs });
+    await work.abandon(options);
+    for (const execution of [undefined, UNREADABLE])
+      await assert.rejects(
+        work.restore({ ...options, execution }),
+        {
+          message:
+            `the abandoned Execution Record of Ticket 7 could not be read (${newerAs.reason}); it is kept; ` +
+            `gg work restore 7 <Execution id> can bring back ${first}`,
+        },
+        newerAs.name,
+      );
+  }
 });
 
 // A person who asks for a record gg cannot give back keeps what the Ticket has, whether or not a newer one is current.
@@ -322,14 +340,19 @@ test("gg work restore waits while the first 3 of GitHub's reads still show a rem
 
 test('gg work restore keeps both records when GitHub still shows a removed label at the end of the wait', async (t) => {
   const ticket = abandonedTicket(t, { newer: true });
+  await work.abandon(ticket.options);
+  record.save({ ...ticket.executionRecord, execution: '7.third' });
+  ticket.fake.labels.add(IN_PROGRESS);
+  const rows = rowsOf(ticket.commonDir);
   const { watched, options } = outOfDate(ticket, Infinity);
-  await assert.rejects(work.restore(options), {
+  // Not the last abandoned: the retry must name the one asked for.
+  await assert.rejects(work.restore({ ...options, execution: ticket.first }), {
     message:
       `GitHub still shows ${IN_PROGRESS} on #7, 7 s after gg removed it: GitHub's answer is out of date, or someone ` +
-      'set the label again; Ticket 7 is not restored. Run gg work restore again to retry.',
+      `set the label again; Ticket 7 is not restored. Run gg work restore 7 ${ticket.first} again to retry.`,
   });
   assert.deepEqual(watched.waits, [1000, 2000, 4000]);
-  assert.deepEqual(rowsOf(ticket.commonDir), ticket.rows);
+  assert.deepEqual(rowsOf(ticket.commonDir), rows);
 });
 
 const RED = keys.responseKey({ vertex: 'red', visit: 1, action: 'red' });

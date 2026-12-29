@@ -69,7 +69,7 @@ out of a grilling session; the numbers are its question numbers.
   keep the record instead, since a hold ends the Execution and a Flow can go missing harmlessly (another `GG_HOME`, a
   rename).
 - The remedies (Q32): declare the Flow again, and the next Run resumes; or `gg work abandon <n>` (request 3.5: keep
-  the worktree, forget the position), after which `gg run <n> --flow <new>` starts a new Execution at the new Flow's
+  the worktree, set the position aside), after which `gg run <n> --flow <new>` starts a new Execution at the new Flow's
   entry on the same `ticket/<n>-…` branch, its commits kept (`lib/ticket-worktree.ts:27-60`). Moving an Execution to
   another Flow while keeping its position (`gg work resume <n> --flow <new> --at <vertex>`) goes to the backlog: the
   record's visits, Bounds, Sessions and outputs are keyed by the old Flow's Vertex ids.

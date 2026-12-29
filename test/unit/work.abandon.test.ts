@@ -65,7 +65,7 @@ test('gg work abandon of a second record gg cannot read replaces the first alone
   assert.ok(
     replacing.endsWith(
       '; gg work restore 7 7.corrupt brings this record back once gg can read it. ' +
-        "It replaces the Ticket's earlier abandoned record 7.corrupt, which is gone.\n",
+        "The record just marked abandoned replaces the Ticket's earlier one kept as 7.corrupt, which is gone.\n",
     ),
     replacing,
   );

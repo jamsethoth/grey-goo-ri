@@ -320,7 +320,7 @@ async function removeStopLabels(executionRecord: record.ExecutionRecord, { deps,
   const kept = `Ticket ${ticket} is not resumed`;
   const removed = await labelRemoval.takeDownStopLabels({ gh, ticket, cwd, labelPrefix }, kept);
   if (!removed.length) return;
-  const then = `${kept}. Run gg work resume again to retry.`;
+  const then = `${kept}. Run the same gg work resume command again to retry.`;
   await labelRemoval.confirmGone({ gh, ticket, cwd, clock }, removed, then);
 }
 

@@ -246,7 +246,7 @@ test('fixing the worktree while a hold comment is pending still finishes the hol
   assert.equal(
     runFixture.ticketResult(third)?.outcome,
     'skipped',
-    'a held Execution with Visits needs its row deleted',
+    'a held Execution with Visits waits for a gg work command',
   );
   assert.equal(fixture.harness.calls.length, 2, 'no agent call beyond the seeded 2');
 });

@@ -308,8 +308,8 @@ export async function reconcile(options: ReconcileOptions): Promise<ReconcileRes
   const head = expected && (await git.headSha(executionRecord.worktree));
   if (expected && head !== expected.sha)
     return hold(
-      `The branch is at ${head}, not at ${expected.what}, so it was changed by hand; nothing was committed, ` +
-        'pushed or discarded.',
+      `The branch is at ${head}, not at ${expected.what}, so a person or another Execution changed it; ` +
+        'nothing was committed, pushed or discarded.',
     );
   return { next: 'continue', cursor: executionRecord.cursor, reason: null };
 }

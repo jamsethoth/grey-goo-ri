@@ -490,7 +490,7 @@ latest `gg work resume` when it has one (#642). A decided hold or
 abandonment whose comment or label fails is not a fault: the run exits 1 with that intent open, and the next run
 finishes those reporting actions, and only those, before it admits any work. A landed hold decided when no record
 existed before it restarts as a new Execution once a human removes needs-human; a hold on a record that already
-existed waits for its row to be deleted.
+existed waits for a person's `gg work resume`, `done` or `abandon`.
 
 | Admission outcome | Lifecycle events | Exit |
 |---|---|---|
