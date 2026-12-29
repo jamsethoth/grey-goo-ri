@@ -506,3 +506,29 @@ test("every retry resumes its Session while the transcript is there, and else st
   }
   assert.deepEqual(wrong, []);
 });
+
+// Each fresh start is logged once, for the call that makes it: a restart after a completed call says nothing of the
+// Session that call resumed (#828).
+test('a retry whose transcript is gone logs its fresh Session once, naming the Attempt', async (t) => {
+  const wrong: string[] = [];
+  for (const recovery of [0, 1]) {
+    const fixture = await budgetedFixture(t, {
+      ...(recovery ? FAILS_THE_CHECK : {}),
+      [greenAt(1, recovery)]: SPENDS.transient!.response,
+      [greenAt(2, recovery)]: ENDS_THE_TICKET,
+    });
+    const first = attemptMarker(fixture, 'green', 1, 'green', recovery, 1);
+    const crashAt = { marker: first, point: 'after-completion' as const };
+    await assert.rejects(
+      interpreter.runExecution({ ...fixture.options, crashAt }),
+      (err) => err instanceof interpreter.CrashError,
+    );
+    const loaded = loadTicket(fixture);
+    rmSync(loaded.sessions['green/1/green']!.transcriptPath!);
+    await interpreter.runExecution({ ...fixture.options, record: loaded });
+    const logged = fixture.logs.filter((line) => line.includes('transcript is missing'));
+    if (logged.length !== 1 || !logged[0]!.endsWith('so Attempt 2 starts a fresh Session'))
+      wrong.push(`recovery ${recovery}: ${JSON.stringify(logged)}`);
+  }
+  assert.deepEqual(wrong, []);
+});

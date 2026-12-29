@@ -45,7 +45,7 @@ export async function agent(runContext: RunContext, running: visitScope.Running)
   for (let attempt = first; ; attempt++) {
     const saved = savedCall(runContext, { ...actionIdentity, attempt });
     const runningAgent = saved ? null : fallback.running(runContext, { ...actionIdentity, attempt });
-    if (attempt === first) resume = agentSession.firstResume(runContext, running, runningAgent);
+    if (runningAgent && attempt === 1) resume = agentSession.firstResume(runContext, running, runningAgent);
     if (attempt > 1) {
       if (runningAgent)
         ({ resume, nudge, handoff } = agentSession.takenOver(runContext, {
@@ -100,14 +100,15 @@ const sectionsOf = (runContext: RunContext, state: visitScope.RunningVisit): bri
       ...state.runs.get(action.id),
     }));
 // A recovery pass gets the recovery Brief with a section for each Check that failed in the pass before it (T4b). A
-// fresh Session there knows nothing of the ticket: the Vertex's own Brief comes first, and no nudge is sent (#822). A
-// parse retry gets gg's own nudge; the Attempt after a hand-off gets its Brief and gg's hand-off section (#430). Each
-// Brief after a gg work resume also gets gg's section of why the Ticket stopped and the Resume Note (#675).
+// fresh Session, in any pass, knows nothing of the ticket: the Vertex's own Brief comes first, and no nudge is sent
+// (#822, #828). A parse retry that resumes its Session gets gg's own nudge; the Attempt after a hand-off gets its Brief
+// and gg's hand-off section (#430). Each Brief after a gg work resume also gets gg's section of why the Ticket stopped
+// and the Resume Note (#675).
 async function briefOf(runContext: RunContext, briefed: Attempt, commands: Record<string, unknown>): Promise<string> {
   const { record: executionRecord, ticket, base, git } = runContext;
   const { actionIdentity, action, state, resume, handoff } = briefed;
   const recoveryPass = actionIdentity.recovery > 0;
-  const nudge = recoveryPass && !resume ? null : briefed.nudge;
+  const nudge = resume ? briefed.nudge : null;
   const files = executionRecord.configurationSnapshot!.files;
   const context: briefs.BriefContext = {
     ...visitScope.scopeOf(executionRecord, actionIdentity, state),
