@@ -171,3 +171,104 @@ test('a gh call that fails ends on one line that says why', async () => {
 test('an argument other than list or check is a usage error', async () => {
   assert.deepEqual(await guideLinks.main(['lsit'], ghWith('')), { code: 2, lines: [guideLinks.USAGE] });
 });
+
+// git's own diff of what a path or a test's title can look like: paths git quotes, one that holds ` b/`, a renamed one,
+// and each form a test's title takes in a call.
+const NAMES_DIFF = readFileSync(new URL('../fixtures/guide-links/names.diff', import.meta.url), 'utf8');
+const ghWithNames = (body: string) => (args: string[]) =>
+  Promise.resolve(args[1] === 'diff' ? NAMES_DIFF : JSON.stringify({ url: PR, body }));
+const ODD_PATHS = {
+  'docs/c b/c.md': `${PR}/files#diff-15b2965ad00816fd19418ebb4b8833cfffdbcb0c1f9cf3411a82f44b3b4d22cd`,
+  'docs/résumé.md': `${PR}/files#diff-4ececb43af72e899057d578d52f8741470f65c2e553427bec1361d49dd7b3777`,
+  'docs/say "hi"\t\\.md': `${PR}/files#diff-f50876c92f05ec8bcbac8ec57dba0fb89b2ad0f774c805555bd0109a02d098b2`,
+};
+const THE = `${PR}/files#diff-8497efbf506b9c091dd026664e52ae187035d3a8b6b442130bea0f817318c830`;
+
+test('list gives a quoted path, one that holds " b/" and a renamed one as the PR has them', async () => {
+  const { lines } = await guideLinks.main(['list'], ghWithNames(''));
+  assert.deepEqual(lines.slice(0, 4), [
+    ...Object.entries(ODD_PATHS).map(([path, link]) => `${path} ${link} R 1; L 1`),
+    `docs/thé.md ${THE}`,
+  ]);
+});
+
+for (const [name, link] of [...Object.entries(ODD_PATHS), ['docs/thé.md', THE], ['docs/café.md', THE]] as const)
+  test(`a guide passes when it links ${JSON.stringify(name)}, and fails when it only names it`, async () => {
+    const linked = await guideLinks.main(['check'], ghWithNames(bodyWith(`Read [${name}](${link}).`)));
+    assert.deepEqual(linked, PASSED);
+    assert.deepEqual(await guideLinks.main(['check'], ghWithNames(bodyWith(`Read ${name} first.`))), {
+      code: 1,
+      lines: [`${name}: named with no link into the diff`],
+    });
+  });
+
+test("a renamed file's old name takes the link of its new one", async () => {
+  assert.deepEqual(await checked(bodyWith('Skim lib/count.ts.')), {
+    code: 1,
+    lines: ['lib/count.ts: named with no link into the diff'],
+  });
+  assert.deepEqual(await checked(bodyWith(`Skim [lib/count.ts](${LINKS['lib/total.ts']}).`)), PASSED);
+});
+
+for (const { form, named, title = named } of [
+  { form: 'shows only after its hunk, at @@,', named: 'a test git names above its hunk' },
+  {
+    form: 'git cuts short after @@',
+    named: 'a title longer than the eighty bytes that git gives of the line above a hunk is cut',
+    title: 'a title longer than the eighty bytes that git gives of the line above a hu${…}',
+  },
+  { form: 'is on the line after its call', named: 'a title on the line after its call' },
+  { form: 'is in a qualified and awaited call', named: 'a qualified and awaited call' },
+  { form: 'is in a call with a modifier', named: 'a call with a modifier' },
+  { form: 'holds an escaped quote', named: "a title with the caller's quote" },
+  { form: 'is joined of two strings', named: 'a title joined of two strings', title: 'a title joined of ${…}' },
+  {
+    form: 'is a template, by its name when run',
+    named: 'one is refused with a reason',
+    title: '${name} is refused with a reason',
+  },
+])
+  test(`a guide that names a test whose title ${form} fails with no link`, async () => {
+    assert.deepEqual(await guideLinks.main(['check'], ghWithNames(bodyWith(`Skim "${named}".`))), {
+      code: 1,
+      lines: [`${title}: named with no link into the diff`],
+    });
+  });
+
+test("a template title that is nearly all value matches none of the guide's prose", async () => {
+  assert.deepEqual(await guideLinks.main(['check'], ghWithNames(bodyWith('The rest of it is ok to skim.'))), PASSED);
+});
+
+// The guide stands above the line that closes the ticket and the folded body, so what it leaves open hides both, and
+// GitHub acts on a closing word wherever it stands in the body.
+const HIDES = 'the guide holds a code block or HTML, which can hide the rest of the PR body';
+const closes = (words: string) => `"${words}": GitHub would close that issue on merge`;
+for (const { held, guide, lines } of [
+  { held: 'a code fence', guide: 'Run:\n\n```\nnpm test', lines: [HIDES] },
+  { held: 'a code fence in a list', guide: '- Run:\n  1. ~~~sh\n     npm test', lines: [HIDES] },
+  { held: 'an HTML comment', guide: 'Read on. <!-- the rest', lines: [HIDES] },
+  { held: 'an HTML block that runs to its own end', guide: '<pre>\nnpm test', lines: [HIDES] },
+  {
+    held: 'a line that closes another issue, above a fold and an unlinked name',
+    guide: 'Closes #999\n\n<details><summary>Skim</summary>\n\nlib/add.ts\n\n</details>',
+    lines: [closes('Closes #999'), 'lib/add.ts: named with no link into the diff'],
+  },
+  { held: 'a closing word mid-sentence', guide: 'This fixes #357 too.', lines: [closes('fixes #357')] },
+  {
+    held: "a closing word before another repository's issue",
+    guide: 'It resolved: example/other#7.',
+    lines: [closes('resolved: example/other#7')],
+  },
+  {
+    held: "a closing word before an issue's address",
+    guide: 'Fix https://github.com/example/calc/issues/8 next.',
+    lines: [closes('Fix https://github.com/example/calc/issues/8')],
+  },
+])
+  test(`a guide that holds ${held} fails, saying so`, async () => {
+    assert.deepEqual(await checked(bodyWith(guide)), { code: 1, lines });
+  });
+
+test("a guide may name other issues, and close the ticket's own", async () => {
+  assert.deepEqual(await checked(bodyWith('Closes #7, which left the prefix #8 and #9 open.')), PASSED);
+});

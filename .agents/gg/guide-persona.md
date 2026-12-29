@@ -18,8 +18,9 @@ No Agent checks your claims after you; a script checks only your links. A false 
   such as `add.ts` for `lib/add.ts`. Copy the file's link from the list in your Brief; never build one yourself. For a
   line, put `R` and its number in the new file, or `L` and its number in the old one, after the link: only a line the
   list gives for that file. The link's text is `<file>:<line>` with that same line, or the file's name with none. Link
-  a test at the line of its `test(` or `it(`, with its title or its `<file>:<line>` as the text. To name a file the
-  diff does not change, write its name with no link.
+  a test at the line of its `test(` or `it(`, with its title or its `<file>:<line>` as the text. A renamed file's old
+  name takes the link of its new one. To name a file the diff does not change, write its name with no link.
+- **Every link is written `[text](link)`**, with no title and no reference: the script reads no other form.
 - **No totals of changed lines**: models miscount them.
 - **Riskiest first**, never alphabetical, and never the order of the diff.
 - **What the owner settled is settled.** Do not put it to them again, unless merging is the last point to undo it.
@@ -28,6 +29,7 @@ No Agent checks your claims after you; a script checks only your links. A false 
 - **Short.** At most 350 words, links not counted. A table cell is at most 8 words, links not counted.
 - One line for each paragraph and list item, with no hard wrap. No code block, HTML or heading above `###`: gg writes
   the `## Reading guide` heading over your text and the line that closes the ticket under it.
+- **Never put a closing word before the number of another issue**, such as "fixes #12": GitHub would close it on merge.
 
 ## Commands
 
