@@ -107,13 +107,13 @@ test('a fix after QA may change the test file the QA finding names, with no roll
 });
 
 // Q1 A, Q3 A and the Clarify record: a QA pass goes to the batch when QA or the review before it holds a finding, a
-// question or a choice for the owner (#824 Q1 A), else to publish; a blocker or major goes to fix, whatever QA claims;
-// and no row of the report routes.
+// question or a choice for the owner (#824 Q1 A), else to the guide; a blocker or major goes to fix, whatever QA
+// claims; and no row of the report routes.
 function afterQa({ response, review, repeatPassed }: repositoryQa.QaCase) {
   const passing = response.claim === 'ok' && response.findings.every(({ severity }) => severity === 'minor');
   if (!passing) return repeatPassed ? 'implementer-fix' : 'senior-dev';
   const owned = [response, review].flatMap(({ findings, forOwner, choices }) => [...findings, ...forOwner, ...choices]);
-  return owned.length ? 'owner-review' : 'publish';
+  return owned.length ? 'owner-review' : 'guide-links';
 }
 // A case in one line: node's diff of many whole cases takes memory by the square of their lines.
 const inOneLine = ({ response, review, repeatPassed }: repositoryQa.QaCase) => {

@@ -423,8 +423,8 @@ const neededOf = (shown: string[]) =>
 // as "apply the second" reaches its Agent beside the items it answers (#613). gg pairs the two only on a Vertex entered
 // before what the gate showed runs again (D4 A): one every route into which comes from the gate or such a Vertex, or
 // the first producer of what it showed on a route from the gate, reading its own earlier output. A producer behind that
-// one, as QA is behind the review, reads what the step that applied the reply settled instead (#616 D2 A). A batch
-// lists the choices made too (#824 Q1 A).
+// one, as QA is behind the review, reads what the step that applied the reply settled instead (#616 D2 A). Any other
+// Vertex's input ends once an unpaired producer runs again (#786). A batch lists the choices made too (#824 Q1 A).
 test('an owner decision is read only where it pairs with what its Approval Request showed, beside that', () => {
   const vertices = repositoryFlow.source().flows.default!.ticket.vertices;
   const sources = (vertex: repositoryFlow.RepositoryVertex | undefined) =>
@@ -432,32 +432,33 @@ test('an owner decision is read only where it pairs with what its Approval Reque
   const routesFrom = (name: string) =>
     [...Object.values((vertices[name]?.route ?? {}) as object), vertices[name]?.exhausted].flatMap(entered);
   const routesInto = (target: string) => Object.keys(vertices).filter((name) => routesFrom(name).includes(target));
-  const readers = Object.entries(vertices).filter(([, vertex]) =>
-    sources(vertex).some((path) => path.endsWith('.ask.decision')),
-  );
-  const gates = [
-    ...new Set(readers.flatMap(([, vertex]) => sources(vertex)).filter((path) => path.endsWith('.ask.decision'))),
-  ];
+  const isDecision = (path: string) => path.endsWith('.ask.decision');
+  const readers = Object.entries(vertices).filter(([, vertex]) => sources(vertex).some(isDecision));
+  const gates = [...new Set(readers.flatMap(([, vertex]) => sources(vertex)).filter(isDecision))];
   const misread = gates.flatMap((decision) => {
     const gate = decision.split('.')[0]!;
-    const producers = sources(vertices[gate]).map((path) => path.split('.')[0]!);
+    const shown = sources(vertices[gate]);
+    const producers = shown.map((path) => path.split('.')[0]!);
     // What a walk from the gate meets when it stops at each producer; a Set's loop also visits what it adds.
     const met = new Set(routesFrom(gate));
     for (const name of met) if (!producers.includes(name)) for (const next of routesFrom(name)) met.add(next);
     const paired = new Set<string>();
-    for (let grew = true; grew;) {
-      grew = false;
+    for (let size = -1; size < paired.size;) {
+      size = paired.size;
       for (const name of Object.keys(vertices)) {
         const into = routesInto(name);
-        if (paired.has(name) || !into.length || !into.every((from) => from === gate || paired.has(from))) continue;
-        paired.add(name);
-        grew = true;
+        if (into.length && into.every((from) => from === gate || paired.has(from))) paired.add(name);
       }
     }
+    const rerun = shown.filter((_, i) => !paired.has(producers[i]!)).map((path) => path.split('.', 2).join('.'));
+    const ends = ({ inputs = {} }: repositoryFlow.RepositoryVertex) =>
+      Object.values(inputs)
+        .filter(({ from }) => [from].flat().some((path) => path === decision || /^answer-(owner|fix)[.]/.test(path)))
+        .every(({ until }) => rerun.every((action) => [until].flat().includes(action)));
     const reading = readers.filter(([, vertex]) => sources(vertex).includes(decision)).map(([name]) => name);
     return [
       ...reading
-        .filter((name) => !paired.has(name) && !(producers.includes(name) && met.has(name)))
+        .filter((name) => !paired.has(name) && !(producers.includes(name) && met.has(name)) && !ends(vertices[name]!))
         .map((name) => `${name} reads ${decision}`),
       ...[...paired].filter((name) => !reading.includes(name)).map((name) => `${name} does not read ${decision}`),
     ];
@@ -476,8 +477,7 @@ test('an owner decision is read only where it pairs with what its Approval Reque
   ]);
   const unread = readers.flatMap(([name, vertex]) => {
     const read = sources(vertex);
-    const gates = sources(vertex).filter((path) => path.endsWith('.ask.decision'));
-    return gates.flatMap((gate) =>
+    return read.filter(isDecision).flatMap((gate) =>
       neededOf(sources(vertices[gate.split('.')[0]!]))
         .filter((shown) => !read.some((path) => shown === path || shown.startsWith(`${path}.`)))
         .map((shown) => `${name} does not read ${shown}`),
@@ -675,10 +675,10 @@ test('an owner-only batch whose apply step changes a test it names publishes wit
   ]);
 });
 
-// Baseline proves the base branch with the full suite, an agent's step runs the changed tests, and CI runs the full
-// suite at publish (#518 Q1 D, Q3 A). Every Check that names a command is read from gg.json, so a Procedure added later
-// cannot keep the full suite unseen. Only baseline reuses a result: the CI gate must read GitHub at each run.
-test("baseline runs the full suite, each agent's step the changed tests, and every other Check the CI gate", () => {
+// Baseline runs the full suite on the base branch, an agent's step the changed tests, CI the full suite at publish
+// (#518 Q1 D, Q3 A) and the guide's Check its script (#786). Every Check with a command is read from gg.json, so a
+// later Procedure cannot hide the full suite. Only baseline reuses a result: the CI gate must read GitHub each run.
+test("baseline runs the full suite, each agent's the changed tests, and each Check but the guide's the CI gate", () => {
   const { flows, procedures } = repositoryFlow.source();
   const { entry, vertices } = flows.default!.ticket;
   const baseline = vertices[entry as string]!.procedure!;
@@ -692,7 +692,7 @@ test("baseline runs the full suite, each agent's step the changed tests, and eve
     { check: 'base-check.setup', command: 'setup', reuse: undefined },
     { check: 'base-check.test', command: 'test', reuse: 'tree' },
   ]);
-  const others = Object.keys(procedures).filter((name) => name !== baseline);
+  const others = Object.keys(procedures).filter((name) => ![baseline, 'guide-links'].includes(name));
   const expected = others.flatMap((name) => {
     const command = procedures[name]!.actions.some((action) => action.do === 'agent') ? 'test-changed' : 'ci';
     return commandsOf(name).map(({ check }) => ({ check, command, reuse: undefined }));
@@ -739,8 +739,7 @@ test("a ready PR whose merge is blocked ends at needs-human with the gate's reas
   assert.equal(repositoryFlow.ticketComments(fixture, lastLine).length, 1, 'one Ticket comment gives the reason');
 });
 
-// Every Brief lists every Declared Command, so each Agent's Persona says which it runs (#580 Q2 A), and when the
-// orchestrator runs the gate, before QA too (#616 Q1 A).
+// Every Brief lists every Declared Command, so each Persona says which to run (#580 Q2 A) and when ci runs (#616 Q1 A).
 test('every Agent is told never to run ci, and each that writes to run test-changed and not test', () => {
   const told = Object.entries(repositoryFlow.source().agents).map(([name, { persona, access }]) => {
     // Persona lines wrap, so each is read as one line.
@@ -766,6 +765,7 @@ test('every Agent is told never to run ci, and each that writes to run test-chan
     { name: 'clarifier', neverCi: true, gateBeforeQa: true },
     { name: 'answerer', neverCi: true, gateBeforeQa: true },
     { name: 'qa', neverCi: true, gateBeforeQa: true },
+    { name: 'guide', neverCi: true, gateBeforeQa: true },
   ]);
 });
 
