@@ -61,7 +61,7 @@ export async function take(
 
 // The History a Brief's template prints: the Ticket's comments show under its body.
 export const briefHistory = (history: visit.HistoryItem[]): visit.HistoryItem[] =>
-  history.filter(({ kind }) => kind !== COMMENT && kind !== UNREAD.kind);
+  history.filter(({ kind }) => kind !== COMMENT);
 
 // The Ticket's body as a Brief prints it, with the comments taken under it; the body as it was when there was none.
 export async function underBody(body: string | undefined, history: visit.HistoryItem[]): Promise<string | undefined> {

@@ -2,6 +2,7 @@
 // posted: each long text that gg or a template puts in a code fence of its own, and the whole comment past what GitHub
 // takes, lose their middle, and one file in the Run directory, which the comment names, keeps the comment whole. gg
 // signs its own fences as it writes them (lib/fence.ts); one an Agent writes counts only toward the whole comment.
+// The Action Marker is put last here too, since gg knows its own comments by the line they end in (#809).
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';

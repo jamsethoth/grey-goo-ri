@@ -6,6 +6,7 @@ import * as interpreter from '../../lib/interpreter.ts';
 import * as marker from '../../lib/marker.ts';
 import * as run from '../../lib/run.ts';
 import * as addSuite from '../support/add-suite.ts';
+import * as executionReads from '../support/execution-reads.ts';
 import * as fakeGh from '../support/fake-gh.ts';
 import * as firstVisit from '../support/first-visit.ts';
 import * as golden from '../support/golden.ts';
@@ -153,6 +154,20 @@ for (const { ends, dies, goesOn } of [
     assert.equal(timesIn(brief, NOTE), dies ? 0 : 1, 'the Resume Note');
   });
 }
+
+test('the comments a start reads are saved before its next step, so a cut-off gg does not read again', async (t) => {
+  const fixture = runFixture.fixture(t);
+  const { gh } = fixture.options.deps;
+  const { setLabels } = gh;
+  const saved: string[][] = [];
+  gh.setLabels = async (...args) => {
+    saved.push(executionReads.ticketRow(fixture).history.map(({ kind }) => kind));
+    return setLabels(...args);
+  };
+  fixture.gh.humanComments(FOLLOW_UP, HUMAN_LOGIN);
+  await run.runTarget(fixture.options);
+  assert.deepEqual(saved[0], ['ticket-comment'], 'the record saved at the in-progress label');
+});
 
 // Fails each GitHub call `matches` takes with HTTP 502 while `on` is set.
 function failReads(fixture: RunFixture, matches: (args: string[]) => boolean) {
