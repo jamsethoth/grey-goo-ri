@@ -171,6 +171,9 @@ and major findings and each minor whose `ownerDecides` is `false`: the `testFile
 unless a line of the reply declines it.
 {{/inputs.reply}}
 
+A test file that a Visit fixing findings changed, though no finding names it and no finding's fix needed it, is a major
+finding. This rule does not cover a Visit that fixed CI or applied the owner's reply.
+
 ## The red Visit's report
 Claim {{inputs.redReport.claim}}, reason {{inputs.redReport.reason}}: {{inputs.redReport.summary}}
 {{inputs.redReport.notes}}

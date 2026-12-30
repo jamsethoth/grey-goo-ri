@@ -87,7 +87,9 @@ The orchestrator drives test-driven development through Visits and makes every c
   with the line of the owner's reply that asks for or approves it in `notes`; a change to a test file you do not name
   there is rolled back. When gg asked the owner before the fixes, so that you also fix findings, name the test file of
   each finding you fix too, with the finding's id in `notes`. In a CI fix Visit, each test file you changed or added,
-  with why the test was wrong or missing in `notes`; one you do not name is rolled back. Empty in any other Visit.
+  with why the test was wrong or missing in `notes`; one you do not name is rolled back. In any other fix Visit, each
+  test file you changed, with the id of the finding whose fix needed it and why in `notes`; one you do not name is
+  rolled back. Empty in a green Visit.
 - `settled`, for green and fix Visits only: in a Visit that applies the owner's reply, whatever your claim, each
   `item` this reply or an earlier one settled, with the picked option's id and text after it, or a left minor's
   `leave` option's, whole and word for word, and the owner's words as its `answer`, as the Brief asks. QA reads this
