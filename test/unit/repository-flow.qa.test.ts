@@ -45,7 +45,7 @@ const prComments = (fixture: repositoryFlow.RepositoryFixture, needle: string) =
   fixture.gh.comments.filter(({ target, body }) => target === 'pr' && body.includes(needle)).map(({ body }) => body);
 
 // The Ticket #616's DoD names: QA finds a blocker, then, once it is fixed, a minor. The fix changes the test file the
-// blocker names.
+// blocker names, and lists it.
 const BLOCKER = {
   class: 'input-types',
   severity: 'blocker',
@@ -64,7 +64,7 @@ async function runBlockerThenMinor(t: TestContext) {
         'test/adds.test.mjs':
           exampleRun.requires('lib/add.mjs', 'a + b') + exampleRun.requires('lib/add.mjs', 'strings rejected'),
       },
-      response: repositoryFlow.greenResponse(),
+      response: repositoryFlow.greenResponse([], ['test/adds.test.mjs']),
     },
     ...reviewed(2),
     ...qaAnswers(2, qaResponse('ok', { findings: [{ id: 'A2', ...minor('the error text is vague') }] })),
@@ -100,7 +100,7 @@ test("the fix after QA reads QA's finding, not the passing review's", async (t) 
   assert.ok(brief.includes('Fix: Reject strings.'), `its fix in:\n${brief}`);
 });
 
-test('a fix after QA may change the test file the QA finding names, with no rollback', async (t) => {
+test('a fix after QA may change the test file the QA finding names when it lists it, with no rollback', async (t) => {
   const { fixture } = await runBlockerThenMinor(t);
   const written = readFileSync(`${fixture.worktree}/test/adds.test.mjs`, 'utf8');
   assert.ok(written.includes('strings rejected'), `the named test file keeps the fix's change:\n${written}`);
@@ -177,7 +177,7 @@ test("QA's findings go twice to implementer-fix, then to senior-dev", async (t) 
         'test/adds.test.mjs':
           exampleRun.requires('lib/add.mjs', 'a + b') + exampleRun.requires('lib/add.mjs', 'senior'),
       },
-      response: repositoryFlow.greenResponse(),
+      response: repositoryFlow.greenResponse([], ['test/adds.test.mjs']),
     },
     ...reviewed(4),
   });
