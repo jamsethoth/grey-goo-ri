@@ -31,7 +31,7 @@ test('a review and QA that hold only choices ask the owner about each before pub
   });
   const { result } = await repositoryFlow.runAnswering(fixture, [answer('owner-review', 'accept', 'Keep both.')]);
   assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
-  assert.deepEqual(exampleRun.visited(fixture).slice(-5), ['qa', 'owner-review', ...repositoryFlow.PASSED]);
+  assert.deepEqual(exampleRun.visited(fixture).slice(-7), ['qa', 'owner-review', ...repositoryFlow.PASSED]);
   const [batch = '(no batch comment)'] = repositoryFlow.ticketComments(fixture, reviewChoice.text);
   const body = fixture.gh.pr()?.body ?? '(no PR)';
   for (const { text } of [reviewChoice, qaChoice]) {
@@ -40,16 +40,18 @@ test('a review and QA that hold only choices ask the owner about each before pub
   }
 });
 
-// #824: no way into publish carries an item the owner was not asked about: QA's `ok` holds none
-// (repository-flow.qa.test.ts), and `accept` answers a batch that lists them all. A Bound's `exhausted` is a way too.
-test("only QA's ok and an accepted batch lead to publish", () => {
+// #824: no way to publish, which the guide's steps lead to (#786), carries an item the owner was not asked about: QA's
+// `ok` holds none (repository-flow.qa.test.ts), and `accept` answers a batch that lists them all. A Bound's
+// `exhausted` is a way too.
+test("only QA's ok and an accepted batch lead to publish, through the reading guide's steps", () => {
   const { routes, vertices } = repositoryFlow.source().flows.default!.ticket;
   const ways = Object.entries(vertices).flatMap(([name, { route, exhausted }]) =>
     Object.entries({ ...routes, ...(route as object), exhausted: exhausted ?? null })
-      .filter(([, target]) => JSON.stringify(target).includes('"publish"'))
+      .filter(([, target]) => /"(guide(-links)?|publish)"/.test(JSON.stringify(target)))
       .map(([outcome]) => `${name} ${outcome}`),
   );
-  assert.deepEqual(ways.sort(), ['owner-review accept', 'qa ok']);
+  const intoGuide = ways.filter((way) => !way.startsWith('guide'));
+  assert.deepEqual(intoGuide.sort(), ['owner-review accept', 'qa ok']);
 });
 
 // A batch with an item in every list the review and QA give the owner (#699 Q3 A), answered by its ids.
@@ -467,7 +469,7 @@ async function runUnclearThirdBatch(t: Parameters<typeof repositoryFlow.reposito
     answer('owner-review', 'apply', 'R2 fix'),
     ...replies.map((reply) => answer('owner-review', 'apply', reply)),
   ]);
-  return { result, tail: exampleRun.visited(fixture).slice(-10) };
+  return { result, tail: exampleRun.visited(fixture).slice(-12) };
 }
 
 test('an unclear reply to the third batch is asked again and the clear one applied, not published', async (t) => {

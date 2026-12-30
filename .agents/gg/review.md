@@ -171,6 +171,9 @@ and major findings and each minor whose `ownerDecides` is `false`: the `testFile
 unless a line of the reply declines it.
 {{/inputs.reply}}
 
+A test file that a Visit fixing findings changed, though no finding names it and no finding's fix needed it, is a major
+finding. This rule does not cover a Visit that fixed CI or applied the owner's reply.
+
 ## The red Visit's report
 Claim {{inputs.redReport.claim}}, reason {{inputs.redReport.reason}}: {{inputs.redReport.summary}}
 {{inputs.redReport.notes}}
@@ -327,9 +330,9 @@ An owner's answer that was not carried out is `false`: the owner has chosen. Wha
 A choice is never a change to the ticket's scope or a Definition of done line: one built without the owner's answer is a
 major finding. Set `needsTest: true` when the change needed a test that red did not write. A finding names the rule it
 applies and every place in the change that breaks it, not only the first. Give each finding a `testFile`: the one test
-file its fix may add to or change, or `""` when the fix needs no test change; the fix may change no other test file. A
-rule broken in several test files is one finding per test file, each naming the rule, its places in that file and the
-other findings' ids.
+file its fix may add to or change, or `""` when the fix needs no test change; the fix may change another test
+file, or rename one, only when it needs to. A rule broken in several test files is one finding per test file, each
+naming the rule, its places in that file and the other findings' ids.
 Give each finding a `class`: a short lowercase name for the rule it breaks or the kind of gap it shows. Give a
 finding of the same kind as an earlier one the same `class`. When a blocker or major finding is of a kind your earlier
 review gave as a blocker or major, say in its `fix` that the kind came back and that every case of it must be checked.

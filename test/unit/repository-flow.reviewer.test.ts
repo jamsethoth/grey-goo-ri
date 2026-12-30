@@ -198,8 +198,7 @@ test("QA's Persona makes a broken AGENTS.md rule a failed check and a finding", 
   assert.ok(says('qa', rule), personaOf('qa'));
 });
 
-// The fix Visit may change only the test file a finding names, and a rename or split writes a path no finding names,
-// so Test Immutability stops the Ticket (#674). The owner's batch may change any test file it names (#676, Q1 B).
+// The owner approves each test file rename or split a finding would ask for (#676, Q1 B).
 test('every Persona and Brief that fills a finding testFile sends a test file rename or split to forOwner', () => {
   const rule =
     'Never ask in a finding to rename or split a test file: add it to `forOwner`, with each path, ' +
