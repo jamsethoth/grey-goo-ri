@@ -114,10 +114,10 @@ async function doctorCommand(parsed: options.ParsedOptions, gh: github.Gh, joine
   process.exitCode = exitCode;
 }
 
-// gg work's verbs: abandon forgets a Ticket's position and keeps its worktree (request 3.5); done and resume let a
-// person resolve or hand back a stopped Ticket (L12); approve answers its Approval Request (#708), and withdraw takes
-// the answer back (#712); the rest wait for gg work.
-const WORK_VERBS = ['list', 'resume', 'done', 'abandon', 'reset', 'approve', 'withdraw'];
+// gg work's verbs: abandon sets a Ticket's record aside and keeps its worktree (request 3.5), and restore brings
+// that record back (#818); done and resume let a person resolve or hand back a stopped Ticket (L12); approve answers
+// its Approval Request (#708), and withdraw takes the answer back (#712); the rest wait for gg work.
+const WORK_VERBS = ['list', 'resume', 'done', 'abandon', 'restore', 'reset', 'approve', 'withdraw'];
 
 // The flags a gg work verb takes, checked before gg reads the repository, and the outcome approve takes.
 function workUsage(parsed: options.ParsedOptions, verb: string): string | undefined {
@@ -167,7 +167,7 @@ async function workCommand(parsed: options.ParsedOptions, gh: github.Gh, harness
   const [verb, ticket] = parsed._;
   if (!WORK_VERBS.includes(verb as string))
     throw new options.UsageError(`work takes a verb, one of ${WORK_VERBS.join(', ')}`);
-  if (!['abandon', 'approve', 'done', 'resume', 'withdraw'].includes(verb as string)) {
+  if (!['abandon', 'approve', 'done', 'restore', 'resume', 'withdraw'].includes(verb as string)) {
     process.stderr.write(`gg work ${verb}: not implemented\n`);
     process.exitCode = 1;
     return;
@@ -196,7 +196,12 @@ async function workCommand(parsed: options.ParsedOptions, gh: github.Gh, harness
           close: parsed.close === true,
           log: (line) => process.stdout.write(`${line}\n`),
         })
-      : await work[verb as 'abandon' | 'withdraw']({ ...where, gh, locks: locks.createLocks() });
+      : await work[verb as 'abandon' | 'restore' | 'withdraw']({
+          ...where,
+          gh,
+          locks: locks.createLocks(),
+          ...(verb === 'restore' && { execution: parsed._[2] }),
+        });
   process.stdout.write(text);
 }
 
@@ -233,8 +238,9 @@ const COMMANDS: Record<string, Command> = {
   },
   work: {
     summary:
-      'abandon <ticket> forgets its Execution Record; done <ticket> [--close] records it as finished, and removes ' +
-      'the worktree, branch and Rescue Refs of a ready-for-qa one whose PR is merged; resume <ticket> ' +
+      'abandon <ticket> marks its Execution Record abandoned; restore <ticket> [<Execution id>] brings ' +
+      'that record back, swapped with a newer one; done <ticket> [--close] records it as finished, and removes the ' +
+      'worktree, branch and Rescue Refs of a ready-for-qa one whose PR is merged; resume <ticket> ' +
       '--at <vertex> [--reply <text> | --reply-file <path>] hands it back with a Resume Note; approve <ticket> ' +
       '<outcome> [--replace] [--reply-file <path>] answers its Approval Request, with --replace in place of an ' +
       'answer gg run has not taken; withdraw <ticket> takes back such an answer; list, reset',

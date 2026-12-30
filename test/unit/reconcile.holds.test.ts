@@ -376,8 +376,12 @@ test('a resumed Visit whose Procedure changed is held', async (t) => {
 });
 
 // What a hold Reconciliation decides advises (#499): the command that hands the Ticket back at the Vertex its cursor
-// names, and the one that forgets its position. Each case arranges its hold on Ticket 15, crashed after green's commit
-// completed, and its reason sentence stays as it was.
+// names, and the one that marks its record abandoned, with the one that brings that Execution back (#818 Q5). Each case
+// arranges its hold on Ticket 15, crashed after green's commit completed, and its reason sentence stays as it was.
+const abandonOf = ({ execution }: record.ExecutionRecord) =>
+  'To mark its record abandoned instead, run `gg work abandon 15`; ' +
+  `\`gg work restore 15 ${execution}\` brings it back.`;
+
 const RESET_HISTORY = { kind: 'integrity violation', text: 'The agent wrote outside its scope.' };
 
 // The branch as a person's commit leaves it: at a head no Action of gg's made.
@@ -415,7 +419,8 @@ test('a hold for a changed Procedure advises the command that releases it (#499)
   assert.equal(
     decided.advice,
     'To hand the Ticket back, run `gg work resume 15 --at green`, which starts a new Visit of green from the branch ' +
-      'as it is now. To forget its position instead, run `gg work abandon 15`.',
+      'as it is now. ' +
+      abandonOf(loaded),
   );
 });
 
@@ -433,7 +438,8 @@ test('a hold for a changed Harness launch profile or confinement advises the com
   assert.equal(
     decided.advice,
     'To hand the Ticket back, run `gg work resume 15 --at green`, which starts a new Visit of green from the branch ' +
-      'as it is now. To forget its position instead, run `gg work abandon 15`.',
+      'as it is now. ' +
+      abandonOf(loaded),
   );
 });
 
@@ -445,11 +451,15 @@ test('a hold for a branch changed by hand advises the command that releases it (
     git: movedByHand(fixture),
   });
   assert.ok(decided.next === 'hold', JSON.stringify(decided));
-  assert.match(decided.reason, /so it was changed by hand; nothing was committed, pushed or discarded\.$/);
+  assert.match(
+    decided.reason,
+    /so a person or another Execution changed it; nothing was committed, pushed or discarded\.$/,
+  );
   assert.equal(
     decided.advice,
     'To hand the Ticket back, run `gg work resume 15 --at green`, which starts a new Visit of green from the branch ' +
-      'as it is now. To forget its position instead, run `gg work abandon 15`.',
+      'as it is now. ' +
+      abandonOf(loaded),
   );
 });
 
@@ -470,7 +480,8 @@ test('a hold for an open intent whose effect conflicts advises the command that 
   assert.equal(
     decided.advice,
     'To hand the Ticket back, run `gg work resume 15 --at green`, which starts a new Visit of green from the branch ' +
-      'as it is now. To forget its position instead, run `gg work abandon 15`.',
+      'as it is now. ' +
+      abandonOf(loaded),
   );
 });
 
@@ -488,7 +499,8 @@ test('a hold for an open intent whose effect is not recognised advises the comma
   assert.equal(
     decided.advice,
     'To hand the Ticket back, run `gg work resume 15 --at green`, which starts a new Visit of green from the branch ' +
-      'as it is now. To forget its position instead, run `gg work abandon 15`.',
+      'as it is now. ' +
+      abandonOf(loaded),
   );
 });
 
@@ -509,8 +521,8 @@ test('a hold for an interrupted reset that did not leave the worktree clean advi
   assert.equal(
     decided.advice,
     'Commit or discard the changes in the worktree first. To hand the Ticket back, run `gg work resume 15 --at ' +
-      'green`, which starts a new Visit of green from the branch as it is now. To forget its position instead, run ' +
-      '`gg work abandon 15`.',
+      'green`, which starts a new Visit of green from the branch as it is now. ' +
+      abandonOf(loaded),
   );
 });
 
@@ -524,7 +536,8 @@ test('a hold for a Vertex the Flow no longer has advises the command that releas
   assert.equal(
     decided.advice,
     'To hand the Ticket back, run `gg work resume 15 --at <vertex>` with a Vertex the Flow has: red, builder, ' +
-      'publish. To forget its position instead, run `gg work abandon 15`.',
+      'publish. ' +
+      abandonOf(loaded),
   );
 });
 
@@ -538,11 +551,12 @@ test('a hold for a branch changed by hand, its cursor at an end state and no Ver
     git: movedByHand(fixture),
   });
   assert.ok(decided.next === 'hold', JSON.stringify(decided));
-  assert.match(decided.reason, /so it was changed by hand/);
+  assert.match(decided.reason, /so a person or another Execution changed it/);
   assert.equal(
     decided.advice,
     'To hand the Ticket back, run `gg work resume 15 --at <vertex>`, which starts a new Visit of <vertex> from the ' +
-      'branch as it is now. To forget its position instead, run `gg work abandon 15`.',
+      'branch as it is now. ' +
+      abandonOf(loaded),
   );
 });
 
@@ -561,8 +575,8 @@ test('a hold for an interrupted reset, its cursor at an end state and no Vertex 
   assert.equal(
     decided.advice,
     'Commit or discard the changes in the worktree first. To hand the Ticket back, run `gg work resume 15 --at ' +
-      '<vertex>`, which starts a new Visit of <vertex> from the branch as it is now. To forget its position ' +
-      'instead, run `gg work abandon 15`.',
+      '<vertex>`, which starts a new Visit of <vertex> from the branch as it is now. ' +
+      abandonOf(loaded),
   );
 });
 
@@ -582,7 +596,8 @@ test("a Reconciliation hold's comment and end line give its release command afte
   assert.equal(
     held.terminalStop?.advice,
     'To hand the Ticket back, run `gg work resume 15 --at green`, which starts a new Visit of green from the branch ' +
-      'as it is now. To forget its position instead, run `gg work abandon 15`.',
+      'as it is now. ' +
+      abandonOf(held),
     'the stop saves the advice',
   );
   const comment = fixture.gh.comments.at(-1)!.body;
@@ -590,7 +605,9 @@ test("a Reconciliation hold's comment and end line give its release command afte
     comment.includes(
       `**Terminal Reason:** ${reason}\n\n` +
         'To hand the Ticket back, run `gg work resume 15 --at green`, which starts a new Visit of green from the ' +
-        'branch as it is now. To forget its position instead, run `gg work abandon 15`.\n',
+        'branch as it is now. ' +
+        abandonOf(held) +
+        '\n',
     ),
     comment,
   );
@@ -598,7 +615,8 @@ test("a Reconciliation hold's comment and end line give its release command afte
     fixture.logs.includes(
       `#15 needs-human: ${reason} ` +
         'To hand the Ticket back, run `gg work resume 15 --at green`, which starts a new Visit of green from the ' +
-        'branch as it is now. To forget its position instead, run `gg work abandon 15`.',
+        'branch as it is now. ' +
+        abandonOf(held),
     ),
     fixture.logs.join('\n'),
   );

@@ -112,12 +112,13 @@ export async function stoppedAtPublish(t: TestContext, onRun: () => void) {
 }
 
 // Ticket 15 run once by gg run to the Approval Request between green and publish, where it waits at `approve`.
-// `configure` edits the fixture before its Run.
+// `configure` edits the fixture before its Run, and `fixtureOptions` go to the run fixture.
 export async function waitingForApproval(
   t: TestContext,
   configure: (fixture: runFixture.RunFixture) => void = () => {},
+  fixtureOptions: runFixture.RunFixtureOptions = {},
 ) {
-  const fixture = runFixture.fixture(t);
+  const fixture = runFixture.fixture(t, fixtureOptions);
   configure(fixture);
   const { repository } = fixture.options.config;
   approvalFlow.askBeforePublish({

@@ -1,4 +1,4 @@
-// A Ticket for gg work abandon to forget: its Execution Record, one Event and its worktree in a new State Database,
+// A Ticket for gg work abandon to set aside: its Execution Record, one Event and its worktree in a new State Database,
 // with the Ticket labelled in progress on the fake gh.
 import type { TestContext } from 'node:test';
 import { mkdirSync } from 'node:fs';

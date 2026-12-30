@@ -18,6 +18,21 @@ export async function remove({ gh, ticket, cwd }: Where, names: string[], kept: 
     throw new Error(`${failures.join('; ')}; ${kept}`);
 }
 
+// Every State, Await and Decide Label the Ticket carries, removed in one label update, as abandon, restore and resume
+// leave it: each discards the Approval Request or sets it aside, so a Decide Label left on would show a Decision where
+// none stands (#698); the names it removed, or an error ending in `kept` when the update fails.
+export async function takeDownStopLabels(
+  { gh, ticket, cwd, labelPrefix }: Where & { labelPrefix: string },
+  kept: string,
+): Promise<string[]> {
+  const names = labels.labelsFor(labelPrefix);
+  const gone = gh
+    .labelNames(await gh.viewIssue(ticket, cwd))
+    .filter((name) => ['state', 'await', 'decide'].includes(names.parse(name)?.family ?? ''));
+  await remove({ gh, ticket, cwd }, gone, kept);
+  return gone;
+}
+
 // The waits between the reads of the issue after the removal, in ms: up to 4 reads, 7 s at most (#663 Q1 A).
 const WAITS = [1000, 2000, 4000];
 

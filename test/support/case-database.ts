@@ -18,6 +18,28 @@ export function savedJson(commonDir: string, kind: 'ticket' | 'epic', number: nu
   return row?.json as string | undefined;
 }
 
+// The JSON of each abandoned record of Ticket `ticket`, by the id it is kept under (#818, Q3 C).
+export const abandonedJson = (commonDir: string, ticket: number): Record<string, unknown> =>
+  Object.fromEntries(
+    stateDatabase
+      .open(commonDir)
+      .prepare("SELECT kind, json FROM records WHERE kind LIKE 'abandoned%' AND n = ?")
+      .all(ticket)
+      .map(({ kind, json }) => [String(kind).slice('abandoned:'.length), json]),
+  );
+
+// Ticket `ticket`'s current record taken out of the State Database, as when gg never ran the Ticket there.
+export const deleteRecord = (commonDir: string, ticket: number): unknown =>
+  stateDatabase.open(commonDir).prepare("DELETE FROM records WHERE kind = 'ticket' AND n = ?").run(ticket);
+
+// Ticket `ticket`'s current record kept as its abandoned one of id `execution`, as gg work abandon leaves it. A case
+// that keeps several saves each after it kept the one before, so their rows are in the order they were abandoned.
+export const keepAsAbandoned = (commonDir: string, ticket: number, execution: string): unknown =>
+  stateDatabase
+    .open(commonDir)
+    .prepare("UPDATE records SET kind = 'abandoned:' || ? WHERE kind = 'ticket' AND n = ?")
+    .run(execution, ticket);
+
 // The hooks of each case's State Database, keyed by the case's test context: every fixture the case builds writes
 // through them, and they end with the case, so none reaches the next one.
 const caseHooks = new WeakMap<TestContext, { saves: Set<SaveHook>; appends: Set<AppendHook> }>();

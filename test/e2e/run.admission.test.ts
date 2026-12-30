@@ -114,8 +114,8 @@ async function assertHeldRecordAdvice(fixture: RunFixture) {
   );
   const inspect =
     'Inspect the row first in the State Database at .git/gg/gg.db (relative to the main checkout) using a SQLite ' +
-    `client if you need what it held. Then run gg work abandon ${TICKET}, which removes the row and its State Labels ` +
-    `and keeps the worktree and branch, and re-run gg run ${TICKET}.`;
+    `client if you need what it held. Then run gg work abandon ${TICKET}, which marks the record abandoned, ` +
+    `removes its State Labels and keeps the worktree and branch, and re-run gg run ${TICKET}.`;
   assert.ok(fixture.comments().some((body) => body.includes(inspect)));
   assert.equal(
     paths.pathKey((await fixture.options.deps.git.repoInfo(fixture.worktree)).gitCommonDir),

@@ -103,8 +103,8 @@ async function openAdmission(issue: github.Issue, context: AdmissionContext) {
   const state = labels.labelsFor(settings.labelPrefix).state;
   const recovery =
     `Inspect the row first in the State Database at ${recordLocation} (relative to the main checkout) using a SQLite ` +
-    `client if you need what it held. Then run gg work abandon ${ticket}, which removes the row and its State Labels ` +
-    `and keeps the worktree and branch, and re-run gg run ${ticket}.`;
+    `client if you need what it held. Then run gg work abandon ${ticket}, which marks the record abandoned, ` +
+    `removes its State Labels and keeps the worktree and branch, and re-run gg run ${ticket}.`;
   const issueLabels = deps.gh.labelNames(issue);
   const admitting = { issue, context, ticket, cwd, issueLabels, state, recovery, labelFailed: false } as Admitting;
   admitting.events = (type, data) => {
@@ -137,9 +137,9 @@ async function holdCorruptRecord(admitting: Admitting, corrupt: record.RecordCor
 }
 
 // A held or finished record is never resumed, whatever intents its log leaves open (a fault report leaves one for
-// good), and an Interrupted Attempt's warning comes before the recovery that deletes the row and its saved baseline. A
-// resumed record runs the Flow it pins (X2): one no longer declared is kept until it is again, or a person abandons
-// it, and the Run says so loudly and exits 2 (A2).
+// good), and an Interrupted Attempt's warning comes before the recovery that sets the record aside with its saved
+// baseline. A resumed record runs the Flow it pins (X2): one no longer declared is kept until it is again, or a person
+// abandons it, and the Run says so loudly and exits 2 (A2).
 function notResumedSkip(admitting: Admitting, resumption: interpreter.Resumption | null): TicketResult | null {
   const { executionRecord, ticket, state, context } = admitting;
   if (!executionRecord)
@@ -196,7 +196,7 @@ async function startTicket(
   admitting.started = true;
 }
 
-// A held record cannot resume, so its recovery also deletes the row; a fresh hold has none to delete.
+// A held record cannot resume, so its recovery also abandons it; a fresh hold has none to abandon.
 function advise(admitting: Admitting, fresh: boolean, next: string | undefined): string {
   const { ticket, recovery } = admitting;
   if (fresh)
