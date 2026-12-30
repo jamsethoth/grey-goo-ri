@@ -54,19 +54,19 @@ Each finding or item of the review or QA that the owner decided, with the option
 - {{id}} {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
   `ownerDecides`: {{ownerDecides}}
+  Test file: {{testFile}}
   Evidence: {{evidence}}
 {{/inputs.findings}}
 {{#inputs.reviewFindings.length}}
 
 ## Minor findings of the last review to fix in this round
-Those that need no decision and no change to a test file, whether the review or QA sent you here:
+Those that need no decision, whether the review or QA sent you here:
 {{/inputs.reviewFindings.length}}
 {{#inputs.reviewFindings}}
 {{^ownerDecides}}
-{{^testFile}}
 - {{id}} {{severity}} in {{file}}: {{issue}}
   Fix: {{fix}}
-{{/testFile}}
+  Test file: {{testFile}}
 {{/ownerDecides}}
 {{/inputs.reviewFindings}}
 {{#inputs.report.change}}
@@ -117,6 +117,9 @@ A finding under the id of an item the owner settled is that answer not carried o
 A finding names a rule: fix every like case of it in the change, not only the places it names, and give in "notes" each
 place you changed. A like case in a test file no finding names stays as it is: name it in "notes" as not yet carried
 out; the next review gives it to a fix under the same answer.
+Change a test file only when it is the test file of a finding you fix, or when that fix needs it, as when it moves,
+renames or adds a test. Name in `testFiles` each test file you change, both paths of one you rename, and give in "notes"
+the finding's id and why; a change to a test file you do not name is rolled back.
 If a fix changes behaviour, add or adjust a failing test first. Finish with the test command passing.
 Return the Structured Response: claim ok with reason none; every definition-of-done item with evidence, QA
 instructions, and notes. If you cannot, claim blocked and say why in "diagnosis", with reason misscoped when the ticket
