@@ -4,7 +4,11 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type * as commandCleanup from '../../lib/command-cleanup.ts';
+import * as commentText from '../../lib/comment-text.ts';
+import * as effects from '../../lib/effects/index.ts';
 import * as github from '../../lib/github.ts';
+import * as interpreter from '../../lib/interpreter.ts';
+import * as leftFiles from '../../lib/left-files.ts';
 import * as locks from '../../lib/locks.ts';
 import * as marker from '../../lib/marker.ts';
 import * as render from '../../lib/render.ts';
@@ -133,6 +137,21 @@ const POSTS: Record<string, Post[]> = {
         return fixture;
       },
     },
+    {
+      says: 'Left in the worktree',
+      on: async (t) => {
+        const fixture = runFixture.fixture(t);
+        const { commonDir, mainRoot, options, worktree } = fixture;
+        await options.deps.git.ensureWorktree({ mainRoot, path: worktree, branch: golden.BRANCH, base: 'main' });
+        writeFileSync(join(worktree, 'left.txt'), 'x');
+        stateDatabase
+          .open(commonDir)
+          .prepare("INSERT INTO records (kind, n, json) VALUES ('ticket', ?, ?)")
+          .run(TICKET, '{');
+        await run.runTarget(options);
+        return fixture;
+      },
+    },
   ],
   'effect-actions.ts': [
     {
@@ -163,6 +182,17 @@ const POSTS: Record<string, Post[]> = {
         const redCall = keys.responseKey({ vertex: 'red', visit: 1, action: 'red' });
         const fixture = runFixture.fixture(t, { responses: { [redCall]: blocked } });
         fixture.options.config.files.repository['templates/stop.md'] = golden.sourceFile(UNMARKED);
+        await run.runTarget(fixture.options);
+        return fixture;
+      },
+    },
+    {
+      says: 'Left in the worktree',
+      on: async (t) => {
+        const blocked = { files: { 'left.txt': 'x' }, response: { ...golden.redResponse, claim: 'blocked' } };
+        const redCall = keys.responseKey({ vertex: 'red', visit: 1, action: 'red' });
+        const fixture = runFixture.fixture(t, { responses: { [redCall]: blocked } });
+        fixture.options.config.files.repository['templates/stop.md'] = golden.sourceFile('{{marker}}\n');
         await run.runTarget(fixture.options);
         return fixture;
       },
@@ -266,3 +296,48 @@ for (const { template, expected } of [
     assert.deepEqual(await passing(fake), []);
   });
 }
+
+// Every way a comment reaches GitHub from a template: where its marker stands, the white space after it, whether gg
+// adds the files left in the worktree, and whether it is cut. Each must be told as gg's own, and be found by a resume.
+const LEFT = {
+  git: { statusPaths: async () => ({ untracked: ['left.txt'], changed: [] }) },
+  publicText: String,
+  log: () => undefined,
+};
+const LONG = 'x\n'.repeat(150_000);
+for (const template of ['{{marker}}', 'Words.\n\n{{marker}}', 'Trace: {{marker}}', '{{marker}}\n\nWords.', 'Words.'])
+  for (const named of [false, true])
+    for (const long of ['', LONG]) {
+      const how = `${named ? ', with files left in the worktree' : ''}${long && ', past the limit'}`;
+      test(`the comment posted from ${JSON.stringify(template)}${how} is gg's own`, async () => {
+        for (const space of ['', '\n', '\r\n', ' \t\n', '\v\n', '\f\n', '\u00a0\n', '\u2003\n', '\u2028', '\ufeff\n']) {
+          const body = await render.publicComment(`${long}${template}${space}`, {}, QUOTED_MARKER);
+          const end = { name: 'needs-human', worktree: '/repo', ticket: TICKET };
+          const saved = named ? await leftFiles.withLeftFiles(LEFT, end, body) : body;
+          const posted = commentText.posted(saved, () => 'the file keeps it all');
+          const fake = newGh();
+          fake.humanComments(posted, HUMAN_LOGIN);
+          assert.deepEqual(await passing(fake), [], JSON.stringify(space));
+          assert.ok(effects.carries(posted, QUOTED_MARKER), `found by its marker before ${JSON.stringify(space)}`);
+        }
+      });
+    }
+
+test("a stop's comment and its copy on the Epic are gg's own, each found by its own marker", async (t) => {
+  const misscoped = { files: {}, response: { ...golden.redResponse, claim: 'misscoped', diagnosis: 'No.' } };
+  const redCall = keys.responseKey({ vertex: 'red', visit: 1, action: 'red' });
+  const fixture = await golden.fixture(t, { responses: { [redCall]: misscoped } });
+  golden.configure(fixture, ({ files }) => {
+    files['templates/stop.md'] = golden.sourceFile('Words.\n\n{{marker}}\u00a0\n');
+  });
+  await interpreter.runExecution(fixture.options);
+
+  const fake = underOwnLogin(fixture.gh);
+  const posted = fake.comments.map(({ number, body }) => ({ number, action: marker.parseMarker(body)?.action }));
+  assert.deepEqual(posted, [
+    { number: TICKET, action: 'end-comment' },
+    { number: fixture.executionRecord.epic, action: 'end-epic-comment' },
+  ]);
+  for (const { number } of posted)
+    assert.deepEqual(await ticketComments.read(number, { gh: github.createGh(fake.gh), settings: {} }), []);
+});
