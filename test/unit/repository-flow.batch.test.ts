@@ -31,7 +31,7 @@ test('a review and QA that hold only choices ask the owner about each before pub
   });
   const { result } = await repositoryFlow.runAnswering(fixture, [answer('owner-review', 'accept', 'Keep both.')]);
   assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
-  assert.deepEqual(exampleRun.visited(fixture).slice(-8), ['qa', 'owner-review', ...repositoryFlow.PASSED]);
+  assert.deepEqual(exampleRun.visited(fixture).slice(-7), ['qa', 'owner-review', ...repositoryFlow.PASSED]);
   const [batch = '(no batch comment)'] = repositoryFlow.ticketComments(fixture, reviewChoice.text);
   const body = fixture.gh.pr()?.body ?? '(no PR)';
   for (const { text } of [reviewChoice, qaChoice]) {
@@ -47,7 +47,7 @@ test("only QA's ok and an accepted batch lead to publish, through the reading gu
   const { routes, vertices } = repositoryFlow.source().flows.default!.ticket;
   const ways = Object.entries(vertices).flatMap(([name, { route, exhausted }]) =>
     Object.entries({ ...routes, ...(route as object), exhausted: exhausted ?? null })
-      .filter(([, target]) => /"(guide(-links|-check)?|publish)"/.test(JSON.stringify(target)))
+      .filter(([, target]) => /"(guide(-links)?|publish)"/.test(JSON.stringify(target)))
       .map(([outcome]) => `${name} ${outcome}`),
   );
   const intoGuide = ways.filter((way) => !way.startsWith('guide'));
@@ -469,7 +469,7 @@ async function runUnclearThirdBatch(t: Parameters<typeof repositoryFlow.reposito
     answer('owner-review', 'apply', 'R2 fix'),
     ...replies.map((reply) => answer('owner-review', 'apply', reply)),
   ]);
-  return { result, tail: exampleRun.visited(fixture).slice(-13) };
+  return { result, tail: exampleRun.visited(fixture).slice(-12) };
 }
 
 test('an unclear reply to the third batch is asked again and the clear one applied, not published', async (t) => {

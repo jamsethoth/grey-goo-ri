@@ -6,7 +6,6 @@
     "test-file": "node --test --test-timeout=180000",
     "ci": "node scripts/ci-gate.ts --workflow ci --dispatch-after 5 --find-cap 20 --poll 1 --unstable-wait 20 --deadline 28",
     "guide-links": "node scripts/guide-links.ts list",
-    "guide-check": "node scripts/guide-links.ts check",
     "lint": "node node_modules/eslint/bin/eslint.js .",
     "typecheck": "node node_modules/typescript/bin/tsc -p tsconfig.json",
     "format": "node node_modules/prettier/bin/prettier.cjs --check ."
@@ -401,13 +400,6 @@
       "passed": [],
       "failed": []
     },
-    "guide-check": {
-      "actions": [
-        { "id": "links", "do": "check", "kind": "command", "command": "guide-check" }
-      ],
-      "passed": [],
-      "failed": []
-    },
     "publish": {
       "actions": [
         { "id": "test", "do": "check", "kind": "command", "command": "ci" },
@@ -429,7 +421,7 @@
   },
   "flows": {
     "default": {
-      "actionCap": 846,
+      "actionCap": 842,
       "ticket": {
         "entry": "baseline",
         "routes": {
@@ -822,23 +814,16 @@
               "review": { "from": "reviewer.review.response" },
               "qa": { "from": "qa.qa.response" },
               "ci": { "from": "ci-check.ci.evidence" },
-              "links": { "from": "guide-links.list.evidence" },
-              "earlier": { "from": "guide.guide.response", "optional": true, "until": ["guide-links.list"] },
-              "wrong": { "from": "guide-check.links.output", "optional": true, "until": ["guide-check.links", "guide-links.list"] },
-              "checked": { "from": ["guide-check.links.evidence", "ci-check.ci.evidence"], "optional": true, "until": ["guide.guide", "guide-links.list"] }
+              "links": { "from": "guide-links.list.evidence" }
             },
             "route": {
-              "ok": "guide-check",
+              "ok": "publish",
               "blocked": "publish",
               "harness-timeout": "publish",
               "harness-transient": "publish",
               "harness-unparsed": "publish",
               "harness-handoff": "publish"
             }
-          },
-          "guide-check": {
-            "procedure": "guide-check",
-            "route": { "ok": "publish", "failed": { "to": "guide", "max": 1, "exhausted": "publish" } }
           },
           "publish": {
             "procedure": "publish",
@@ -850,8 +835,7 @@
               "choices": { "from": "reviewer.review.response.choices" },
               "qaChoices": { "from": "qa.qa.response.choices" },
               "guide": { "from": "guide.guide.response", "optional": true, "until": ["guide-links.list"] },
-              "wrong": { "from": "guide-check.links.output", "optional": true, "until": ["guide.guide", "guide-check.links", "guide-links.list"] },
-              "checked": { "from": "guide-check.links.evidence", "optional": true, "until": ["guide.guide", "guide-links.list"] }
+              "links": { "from": "guide-links.list.evidence", "optional": true }
             },
             "route": { "ok": "ready-check" }
           },

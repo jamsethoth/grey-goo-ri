@@ -676,7 +676,7 @@ test('an owner-only batch whose apply step changes a test it names publishes wit
 });
 
 // Baseline runs the full suite on the base branch, an agent's step the changed tests, CI the full suite at publish
-// (#518 Q1 D, Q3 A) and the guide's Checks its script (#786). Every Check with a command is read from gg.json, so a
+// (#518 Q1 D, Q3 A) and the guide's Check its script (#786). Every Check with a command is read from gg.json, so a
 // later Procedure cannot hide the full suite. Only baseline reuses a result: the CI gate must read GitHub each run.
 test("baseline runs the full suite, each agent's the changed tests, and each Check but the guide's the CI gate", () => {
   const { flows, procedures } = repositoryFlow.source();
@@ -692,7 +692,7 @@ test("baseline runs the full suite, each agent's the changed tests, and each Che
     { check: 'base-check.setup', command: 'setup', reuse: undefined },
     { check: 'base-check.test', command: 'test', reuse: 'tree' },
   ]);
-  const others = Object.keys(procedures).filter((name) => ![baseline, 'guide-links', 'guide-check'].includes(name));
+  const others = Object.keys(procedures).filter((name) => ![baseline, 'guide-links'].includes(name));
   const expected = others.flatMap((name) => {
     const command = procedures[name]!.actions.some((action) => action.do === 'agent') ? 'test-changed' : 'ci';
     return commandsOf(name).map(({ check }) => ({ check, command, reuse: undefined }));

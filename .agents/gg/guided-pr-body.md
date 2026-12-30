@@ -1,19 +1,10 @@
-{{^inputs.checked}}
 Closes #{{ticket.number}}
 
 {{#guide.guide}}
-**The reading guide below has not passed its check.** {{guide.diagnosis}}
-{{#inputs.wrong}}
+{{#guide.diagnosis}}
+**The guide's writer reported a problem**: {{guide.diagnosis}}
 
-The last failed check printed:
-```
-{{inputs.wrong}}
-```
-{{/inputs.wrong}}
-
-{{/guide.guide}}
-{{/inputs.checked}}
-{{#guide.guide}}
+{{/guide.diagnosis}}
 ## Reading guide
 
 {{guide.guide}}
@@ -21,8 +12,6 @@ The last failed check printed:
 {{^guide.guide}}
 **This PR has no reading guide**: the step that writes it gave none. {{guide.diagnosis}}
 {{/guide.guide}}
-
-Closes #{{ticket.number}}
 
 <details><summary>Summary, definition of done, TDD evidence and QA instructions</summary>
 
@@ -123,5 +112,9 @@ _none_
 {{/provenance}}
 
 </details>
+
+{{#inputs.links}}
+{{output}}
+{{/inputs.links}}
 
 {{marker}}

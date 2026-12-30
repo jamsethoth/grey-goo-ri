@@ -76,7 +76,7 @@ export function repositoryConfig(): golden.GoldenConfig {
 
 // The golden fixture configured as this repository, its Execution at the Flow's entry, on the requires suite, with
 // approvalFlow.OWNER holding write permission and a scratch root for QA's Visits. A QA Visit `responses` does not
-// script passes with nothing to report, and the guide's writer answers its first Visit. Each later review and QA
+// script passes with nothing to report, and the guide's writer answers its Visit. Each later review and QA
 // settles the earlier items it leaves out (#722). It runs nothing.
 export async function repositoryFixture(t: TestContext, responses: fakeHarnessModule.ScriptedResponses) {
   const guide = { files: {}, response: { claim: 'ok', reason: 'none', guide: 'gg adds.', diagnosis: '' } };
@@ -114,7 +114,7 @@ export async function runAnswering(fixture: RepositoryFixture, answers: Answer[]
 }
 
 // How a passing Execution ends: the reading guide (#786), publish marks the PR ready, then the CI gate (#580 Q1 A).
-export const PASSED = ['guide-links', 'guide', 'guide-check', 'publish', 'ready-check', 'ready-for-qa'];
+export const PASSED = ['guide-links', 'guide', 'publish', 'ready-check', 'ready-for-qa'];
 
 // Answers the CI gate's command in place of the suite and returns its runs as they come: whether the PR was a draft at
 // each. Every run passes but each run number `failing` gives, whose output is `lastLine`.

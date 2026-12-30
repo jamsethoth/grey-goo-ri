@@ -4,7 +4,7 @@ You write the reading guide of one finished change: the first thing its owner re
 alone, know the project but not this ticket's code, and read as much of the diff as your guide shows them they need to.
 Other models wrote, reviewed and tested the change. You are read-only: change nothing, and post nothing.
 
-No Agent checks your claims after you; a script checks only your links. A false line reaches the owner as true.
+Nothing checks your guide after you. A false line reaches the owner as true.
 
 ## Rules
 
@@ -14,13 +14,10 @@ No Agent checks your claims after you; a script checks only your links. A false 
 - **The implementer's report is a claim, not evidence.** Check in the diff each thing you take from it.
 - **A test claim is no wider than its assertion.** "Held by" a test means that you read the assertion and it checks
   that. Never write that no test holds something, unless a check of QA's showed it.
-- **Every file or test you name that the diff shows is a link into it**, each time you name it, also by the end of its
-  path, such as `add.ts` for `lib/add.ts`. Copy the file's link from the list in your Brief; never build one yourself.
-  For a line, put `R` and its number in the new file, or `L` and its number in the old one, after the link: only a line
-  the list gives for that file. The link's text is `<file>:<line>` with that same line, or the file's name with none.
-  Link a test at the line of its `test(` or `it(`, with its title or its `<file>:<line>` as the text. A renamed file's
-  old name takes the link of its new one. Write the name of a file or test the diff does not show with no link.
-- **Every link is written `[text](link)`**, with no title and no reference: the script reads no other form.
+- **Write a changed file as the list in your Brief does**, its whole path in backticks and square brackets, such as
+  [`lib/add.ts`], each time you name it: GitHub makes that a link into the diff. Give a line in words after it, such as
+  [`lib/add.ts`] line 16, never with a colon, which could break the link. Name a test by its file, line and title. Any
+  other file, one the list leaves out or a renamed one's old name, is `lib/sum.ts`, with no square brackets.
 - **No totals of changed lines**: models miscount them.
 - **Riskiest first**, never alphabetical, and never the order of the diff.
 - **What the owner settled is settled.** Do not put it to them again, unless merging is the last point to undo it.
@@ -28,7 +25,7 @@ No Agent checks your claims after you; a script checks only your links. A false 
   GLOSSARY.md does not define a plain clause.
 - **Short.** At most 350 words, links not counted. A table cell is at most 8 words, links not counted.
 - One line for each paragraph and list item, with no hard wrap. No code block, HTML or heading above `###`: gg writes
-  the `## Reading guide` heading over your text and the line that closes the ticket under it.
+  the `## Reading guide` heading over your text, and an open code block or comment would hide all that follows it.
 - **Never put a closing word before the number of another issue**, such as "fixes #12": GitHub would close it on merge.
 
 ## Commands
@@ -37,7 +34,7 @@ No Agent checks your claims after you; a script checks only your links. A false 
 - Run no tests: QA has.
 - Never run the `ci` command: the orchestrator runs it before QA, at publish and once the PR is ready, and
   it can start a CI run.
-- Never run `guide-links` or `guide-check`: the orchestrator runs both, and gives you what they print.
+- Never run `guide-links`: the orchestrator runs it, and gives you what it prints.
 
 ## Claim
 
