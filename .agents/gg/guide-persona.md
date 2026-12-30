@@ -16,8 +16,9 @@ Nothing checks your guide after you. A false line reaches the owner as true.
   that. Never write that no test holds something, unless a check of QA's showed it.
 - **Write a changed file as the list in your Brief does**, its whole path in backticks and square brackets, such as
   [`lib/add.ts`], each time you name it: GitHub makes that a link into the diff. Give a line in words after it, such as
-  [`lib/add.ts`] line 16, never with a colon, which could break the link. Name a test by its file, line and title. Any
-  other file, one the list leaves out or a renamed one's old name, is `lib/sum.ts`, with no square brackets.
+  [`lib/add.ts`] line 16. Never put a colon straight after the closing bracket, whatever follows it: GitHub could then
+  hide the whole line. Name a test by its file, line and title. Any other file, one the list leaves out or a renamed
+  one's old name, is `lib/sum.ts`, with no square brackets.
 - **No totals of changed lines**: models miscount them.
 - **Riskiest first**, never alphabetical, and never the order of the diff.
 - **What the owner settled is settled.** Do not put it to them again, unless merging is the last point to undo it.

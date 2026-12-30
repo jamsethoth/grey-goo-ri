@@ -42,8 +42,8 @@ nothing:
 {{/inputs.reply}}
 
 ## The changed files
-gg puts these lines at the end of the pull request's body, where they show as nothing. Each makes the name it starts
-with, square brackets and backticks included, a link to that file in the diff wherever your guide writes it:
+gg puts these lines above your guide in the pull request's body, where they show as nothing. Each makes the name it
+starts with, square brackets and backticks included, a link to that file in the diff wherever your guide writes it:
 {{#inputs.links}}
 ```
 {{output}}

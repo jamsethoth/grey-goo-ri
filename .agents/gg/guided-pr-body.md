@@ -1,5 +1,9 @@
 Closes #{{ticket.number}}
 
+{{#inputs.links}}
+{{output}}
+{{/inputs.links}}
+
 {{#guide.guide}}
 {{#guide.diagnosis}}
 **The guide's writer reported a problem**: {{guide.diagnosis}}
@@ -112,9 +116,5 @@ _none_
 {{/provenance}}
 
 </details>
-
-{{#inputs.links}}
-{{output}}
-{{/inputs.links}}
 
 {{marker}}

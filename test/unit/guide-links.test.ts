@@ -19,7 +19,10 @@ const ghWith =
   (...pages: string[][]) =>
   (args: string[]) => {
     if (args[0] === 'pr') return Promise.resolve(JSON.stringify({ url: PR, number: 12 }));
-    assert.ok(args.includes('--paginate') && args.at(-1)?.includes('/pulls/12/files'), args.join(' '));
+    assert.ok(
+      args.includes('--paginate') && args.includes('--slurp') && args.at(-1)?.includes('/pulls/12/files'),
+      args.join(' '),
+    );
     return Promise.resolve(JSON.stringify(pages.map((page) => page.map((filename) => ({ filename })))));
   };
 
@@ -32,7 +35,7 @@ test('list gives each changed file, on every page, the line that makes its name 
 });
 
 test('list leaves out a path that holds a square bracket, whose line would end the list for Markdown', async () => {
-  assert.deepEqual(await guideLinks.main(['list'], ghWith(['app/[id].ts', 'lib/add.ts'])), {
+  assert.deepEqual(await guideLinks.main(['list'], ghWith(['app/[id].ts', 'a].ts', '[b.ts', 'lib/add.ts'])), {
     code: 0,
     lines: [`[\`lib/add.ts\`]: ${LINKS['lib/add.ts']}`],
   });
