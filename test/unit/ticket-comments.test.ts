@@ -7,6 +7,7 @@ import type * as commandCleanup from '../../lib/command-cleanup.ts';
 import * as github from '../../lib/github.ts';
 import * as locks from '../../lib/locks.ts';
 import * as marker from '../../lib/marker.ts';
+import * as render from '../../lib/render.ts';
 import * as run from '../../lib/run.ts';
 import * as stateDatabase from '../../lib/state-database/index.ts';
 import * as ticketComments from '../../lib/ticket-comments.ts';
@@ -98,6 +99,9 @@ const CLEANUP_UNCONFIRMED: commandCleanup.CleanupReport = {
 };
 const GREEN_CALL = keys.responseKey({ vertex: 'green', visit: 1, action: 'green' });
 
+// A comment template of a Flow whose author left the Action Marker out.
+const UNMARKED = '### The heading\n\nThe last line.\n';
+
 // What each module of lib that posts on a Ticket says there, and a Ticket it has said it on.
 interface Post {
   says: string;
@@ -140,9 +144,29 @@ const POSTS: Record<string, Post[]> = {
         return fixture;
       },
     },
+    {
+      says: 'The last line.',
+      on: async (t) => {
+        const fixture = ownerBatchFlow.ticketRun(t, ownerBatchFlow.reviewed(1, {}));
+        fixture.options.config.files.repository['batch.md'] = golden.sourceFile(UNMARKED);
+        await run.runTarget(fixture.options);
+        return fixture;
+      },
+    },
   ],
   'terminal-report.ts': [
     { says: 'gg: needs-human', on: (t) => stoppedTicket.faulted(t) },
+    {
+      says: 'The last line.',
+      on: async (t) => {
+        const blocked = { files: {}, response: { ...golden.redResponse, claim: 'blocked', diagnosis: 'No.' } };
+        const redCall = keys.responseKey({ vertex: 'red', visit: 1, action: 'red' });
+        const fixture = runFixture.fixture(t, { responses: { [redCall]: blocked } });
+        fixture.options.config.files.repository['templates/stop.md'] = golden.sourceFile(UNMARKED);
+        await run.runTarget(fixture.options);
+        return fixture;
+      },
+    },
     {
       says: 'gg: done',
       on: async (t) => {
@@ -222,3 +246,23 @@ test("gg's comment is told as its own when its lines end in CRLF and white space
   fake.humanComments(`${quotedComment} \n\n`.replaceAll('\n', '\r\n'), HUMAN_LOGIN);
   assert.deepEqual(await passing(fake), []);
 });
+
+// gg tells its own comments by the marker line at their end, wherever a Flow's template puts it (#809).
+const [OWN_LINE, OTHER_LINE] = [QUOTED_MARKER, 'gg:809.a:red:1:red:0:r1:2'].map(marker.markerComment);
+for (const { template, expected } of [
+  { template: 'Words.\n\n{{marker}}\n', expected: `Words.\n\n${OWN_LINE}\n` },
+  { template: 'Words.\r\n\r\n{{marker}}\r\n', expected: `Words.\r\n\r\n${OWN_LINE}\r\n` },
+  { template: '{{marker}}', expected: OWN_LINE },
+  { template: 'Words.\n', expected: `Words.\n\n${OWN_LINE}\n` },
+  { template: 'Trace: {{marker}}\n', expected: `Trace: ${OWN_LINE}\n\n${OWN_LINE}\n` },
+  { template: '{{marker}}\n\nWords.\n', expected: `${OWN_LINE}\n\nWords.\n\n${OWN_LINE}\n` },
+  { template: `Words.\n\n${OTHER_LINE}\n`, expected: `Words.\n\n${OTHER_LINE}\n\n${OWN_LINE}\n` },
+]) {
+  test(`a comment from the template ${JSON.stringify(template)} ends in its own Action Marker`, async () => {
+    const body = await render.publicComment(template, {}, QUOTED_MARKER);
+    assert.equal(body, expected);
+    const fake = newGh();
+    fake.humanComments(body, HUMAN_LOGIN);
+    assert.deepEqual(await passing(fake), []);
+  });
+}
