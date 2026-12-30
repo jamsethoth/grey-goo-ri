@@ -119,10 +119,11 @@ function markerLine(body: string): string {
   return parts ? marker.markerComment(marker.formatMarker(parts)) : '';
 }
 
-// A comment that carries the Action Marker of `body`, which a resume finds it by, wherever the marker was cut from.
+// A comment that ends in the Action Marker of `body`, which a resume finds it by and gg knows its own comments by,
+// wherever the marker stood or was cut from.
 function marked(text: string, body: string): string {
   const given = markerLine(body);
-  return !given || markerLine(text) === given ? text : `${text}\n${given}\n`;
+  return !given || (marker.endsMarked(text) && markerLine(text) === given) ? text : `${text}\n${given}\n`;
 }
 
 // A comment as gg posts it. A long text in a fence, and then the whole past GitHub's limit, keep their start and their

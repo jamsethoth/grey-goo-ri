@@ -36,7 +36,7 @@ export const actionKeyOf = (actionIdentity: {
 export const markerTrailer = (actionMarker: string): string => `Gg-Action: ${actionMarker}`;
 export const markerComment = (actionMarker: string): string => `<!-- gg-action ${actionMarker} -->`;
 
-const LINE = /^[ \t]*(?:Gg-Action: (gg(?::[^:\s]+){7})|<!-- gg-action (gg(?::[^:\s]+){7}) -->)[ \t]*$/gm;
+const LINE = /^[ \t]*(?:Gg-Action: (gg(?::[^:\s]+){7})|<!-- gg-action (gg(?::[^:\s]+){7}) -->)[^\S\n]*$/gm;
 
 // The last marker line wins: rendered text puts the canonical marker after any agent text that mimics one.
 export function parseMarker(text: string | null | undefined): Record<MarkerPart, string> | null {
