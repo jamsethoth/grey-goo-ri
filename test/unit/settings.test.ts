@@ -59,6 +59,11 @@ for (const [key, value, fired] of [
   ['baseBranch', 'feature/a-b_c@1', []],
   ['baseBranch', 'main\u0001', ['baseBranch invalid-name']],
   ['baseBranch', 'main\u007f', ['baseBranch invalid-name']],
+  ['approverComments', true, []],
+  ['approverComments', false, []],
+  ['approverComments', 'true', ['approverComments not-a-boolean']],
+  ['approverComments', 1, ['approverComments not-a-boolean']],
+  ['approverComments', null, ['approverComments not-a-boolean']],
 ] as const) {
   test(`a repository ${key} of ${JSON.stringify(value)} fires ${JSON.stringify(fired)}`, () => {
     assert.deepEqual(firedSettings({ repository: { [key]: value } }), fired);
@@ -130,6 +135,16 @@ test('each setting Problem names its file and key', () => {
   ]);
 });
 
+test('an approverComments that is not true or false is a Problem naming the file and key', () => {
+  assert.deepEqual(settingsProblems({ repository: { approverComments: 'true' } }), [
+    {
+      at: 'approverComments',
+      code: 'not-a-boolean',
+      message: `${REPOSITORY_FILE}: approverComments must be true or false`,
+    },
+  ]);
+});
+
 test('an unknown key in either gg.json is a Problem naming the file and key', () => {
   assert.deepEqual(settingsProblems({ repository: { maxParalel: 2 }, user: { labelprefix: 'gg' } }), [
     {
@@ -152,6 +167,7 @@ for (const [key, value] of [
   ['commands', { test: 'npm test' }],
   ['testPaths', ['test/**']],
   ['approvers', ['some-login']],
+  ['approverComments', true],
   ['labelPrefix', 'gg'],
   ['baseBranch', 'main'],
 ] as const) {
@@ -366,11 +382,12 @@ test('each repository contract problem carries its location, code and params', (
 });
 
 // eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
-test('the repository contract problems are its commands, testPaths, approvers, labelPrefix and baseBranch problems, in that order', () => {
+test('the repository contract problems are its commands, testPaths, approvers, approverComments, labelPrefix and baseBranch problems, in that order', () => {
   const repository = {
     commands: { Test: 'x', test: 'x' },
     testPaths: [],
     approvers: 3,
+    approverComments: 'true',
     labelPrefix: 'a:b',
     baseBranch: 1,
   };
@@ -380,6 +397,7 @@ test('the repository contract problems are its commands, testPaths, approvers, l
       'commands invalid-name',
       'testPaths empty-list',
       'approvers not-a-list',
+      'approverComments not-a-boolean',
       'labelPrefix invalid-name',
       'baseBranch not-a-string',
     ],
@@ -390,7 +408,7 @@ test('the repository contract problems are its commands, testPaths, approvers, l
 // it has not checked (#362, decision 4).
 test('the parse gives every Setting with no error, else the errors and the Declared Commands that hold none', () => {
   const configuration = (repository: object) => ({
-    repository: { ...SETTINGS.repository, approvers: ['some-login'], ...repository },
+    repository: { ...SETTINGS.repository, approvers: ['some-login'], approverComments: true, ...repository },
     user: SETTINGS.user,
     repositoryFile: REPOSITORY_FILE,
     userFile: USER_FILE,
@@ -405,13 +423,13 @@ test('the parse gives every Setting with no error, else the errors and the Decla
       commands: { test: 'npm test' },
       testPaths: ['test/**'],
       approvers: ['some-login'],
+      approverComments: true,
     },
   });
-  const { approvers: _approvers, ...withoutApprovers } = configuration({}).repository;
-  assert.deepEqual(
-    settings.parse({ ...configuration({}), repository: withoutApprovers }).settings?.approvers,
-    undefined,
-  );
+  const { approvers: _approvers, approverComments: _approverComments, ...required } = configuration({}).repository;
+  const { settings: withoutOptional } = settings.parse({ ...configuration({}), repository: required });
+  assert.deepEqual(withoutOptional?.approvers, undefined);
+  assert.deepEqual(withoutOptional?.approverComments, undefined);
   const failed = settings.parse(configuration({ labelPrefix: 'a:b' }));
   assert.deepEqual(Object.keys(failed), ['errors', 'commands']);
   assert.deepEqual(failed.commands, { test: 'npm test' });
@@ -446,7 +464,8 @@ const ANY_VALUES = [
 // Each setting is judged once, by the check that gives it (#391, #438): whatever a key holds, the parse gives that
 // value as the setting or gives an error, never neither. The keys are those of the Settings a valid parse gives.
 test('each setting the parse gives is its value as written, else the parse gives an error', () => {
-  const valid = { repository: { ...SETTINGS.repository, approvers: ['some-login'] }, user: SETTINGS.user };
+  const repository = { ...SETTINGS.repository, approvers: ['some-login'], approverComments: true };
+  const valid = { repository, user: SETTINGS.user };
   const parseWith = (changes: { repository?: object; user?: object }) =>
     settings.parse({
       repository: { ...valid.repository, ...changes.repository },
@@ -456,7 +475,7 @@ test('each setting the parse gives is its value as written, else the parse gives
       files: { repository: {}, user: {} },
     });
   const keys = Object.keys(parseWith({}).settings ?? {}) as (keyof config.Settings)[];
-  assert.deepEqual(keys.length, 7);
+  assert.deepEqual(keys.length, 8);
   for (const key of keys) {
     const source = Object.hasOwn(valid.repository, key) ? 'repository' : 'user';
     for (const value of ANY_VALUES) {

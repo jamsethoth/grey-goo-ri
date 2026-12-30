@@ -43,6 +43,8 @@ export interface Settings {
   commands: Record<string, string>;
   testPaths: string[];
   approvers?: string[];
+  // Whether every Approver's comments on a Ticket reach its Agents, not only those by the login gg runs under.
+  approverComments?: boolean;
 }
 
 export const repositoryDirectory = (repoRoot: string): string => join(repoRoot, '.agents', 'gg');

@@ -76,6 +76,7 @@
 | `lib/event-declaration.ts` | how lib/events.ts declares and checks an Event's fields: required or optional, in their saved order, and a closed Usage; only lib/events.ts imports it |
 | `lib/event-read.ts` | the event log read back: each row `lib/state-database/` reads checked against its Event's declaration, its fields gg reads and its indexed columns, a refused row an `EventCorruptError` naming it |
 | `lib/labels.ts` | State, Await and Decide Label names and prefix, and the end states |
+| `lib/ticket-comments.ts` | which comments on a Ticket reach its Agents (#809): those by the login gg runs under, or by every Approver under `approverComments`, and none of gg's own |
 | `lib/approval.ts` | Pending Instance, Approval Digest, timeline read, consumption |
 | `lib/locks.ts` | ticket, epic and repo locks as `node:sqlite` exclusive transactions |
 | `lib/harnesses/contract.ts` | the Harness contract check, the shared Usage shape and its delta (`usageDelta`: a call's Session total less the total before it) |
