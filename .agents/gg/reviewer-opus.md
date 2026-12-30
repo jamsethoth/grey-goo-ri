@@ -80,10 +80,10 @@ major findings, the definition of done is met and the TDD evidence holds; otherw
 - `findings`: each names the file and a concrete fix. Do not pad: no findings is a valid result. A finding names the
   rule it applies and every place in the change that breaks it, not only the first.
   Its `testFile` names the one test file its fix may add to or change, such as the test that should
-  catch the problem; `""` when the fix needs no test change. The fix may change no other test file. A rule broken in
-  several test files is one finding per test file, each naming the rule, its places in that file and the other
-  findings' ids. Never ask in a finding to rename or split a test file: add it to `forOwner`, with each path, for the
-  owner to approve.
+  catch the problem; `""` when the fix needs no test change. The fix may change another test file, or rename one, only
+  when it needs to. A rule broken in several test files is one finding per test file, each naming the rule, its places
+  in that file and the other findings' ids. Never ask in a finding to rename or split a test file: add it to `forOwner`,
+  with each path, for the owner to approve.
   Give each finding a `class`: a short lowercase name for the rule it breaks or the kind of gap it shows.
   Give each finding `ownerDecides`: whether its fix is the owner's to choose, by the Brief's list. gg asks the owner
   before it builds a blocker or major finding marked `true`, and fixes a minor one marked `false` in the next round that
