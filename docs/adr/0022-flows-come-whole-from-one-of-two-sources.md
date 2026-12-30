@@ -19,12 +19,12 @@ gg therefore reads two sources and merges neither into the other:
   declares `flows`, `procedures` and `agents`, and the files they name sit beside it. A Flow resolves Procedures,
   Agents, Briefs, Personas and schemas only in its own source.
 - **A user Flow is always named `user:<name>`**; an unqualified name is the repository's, so no Flow shadows another.
-- **The repository contract** is `commands`, `testPaths`, `approvers`, `labelPrefix` and `baseBranch`: a Run takes
-  them from the target repository whichever Flow runs, and no Flow sets them. A Flow names commands; admission refuses
-  one the repository does not declare.
+- **The repository contract** is `commands`, `testPaths`, `approvers`, `approverComments`, `labelPrefix` and
+  `baseBranch`: a Run takes them from the target repository whichever Flow runs, and no Flow sets them. A Flow names
+  commands; admission refuses one the repository does not declare.
 - **The user's `gg.json`** also holds the machine settings `maxParallel` and `worktreeRoot`. There are no shipped
-  defaults: every setting is required, and its absence is a Problem in `gg doctor` and `gg run` preflight alike, as are
-  an unknown key and a bad value.
+  defaults: every setting is required but `approvers` (absent: none) and `approverComments` (absent: off, #809), and
+  its absence is a Problem in `gg doctor` and `gg run` preflight alike, as are an unknown key and a bad value.
 - **A Run records its repository** (`owner/name`) and its Flow with its source. The Config Hash fingerprints the Flow's
   content, not its source: the Pinned Configuration takes only the files the selected Flow uses.
 

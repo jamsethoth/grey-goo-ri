@@ -72,6 +72,17 @@ test('with approverComments true, the login gg runs under passes only as an Appr
   assert.deepEqual(await passing(fake, { approverComments: true }), ['by a writer']);
 });
 
+test('with approverComments true, GitHub is asked once for each commenter, however often they commented', async () => {
+  const fake = newGh();
+  fake.permissions.set('a-writer', 'write');
+  for (const login of ['a-writer', 'a-stranger', 'a-writer', 'a-stranger']) fake.humanComments(`by ${login}`, login);
+  assert.deepEqual(await passing(fake, { approverComments: true }), ['by a-writer', 'by a-writer']);
+  const asked = fake.calls.flatMap(
+    ({ args }) => args.join(' ').match(/collaborators\/([^/\s]+)\/permission/)?.[1] ?? [],
+  );
+  assert.deepEqual(asked.toSorted(), ['a-stranger', 'a-writer']);
+});
+
 // gg posts under the login of whoever runs it, where the fake gives its comments a login of their own.
 function underOwnLogin(fake: fakeGh.FakeGh): fakeGh.FakeGh {
   for (const comment of fake.comments) comment.user.login = HUMAN_LOGIN;

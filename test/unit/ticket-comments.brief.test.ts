@@ -212,6 +212,22 @@ test('when the resume fails to read the comments too, the next resume takes them
   assert.equal(timesIn(brief, NOTE), 1, 'the Resume Note');
 });
 
+test('a start that fails before it reads the comments leaves them to the resume', async (t) => {
+  const fixture = commentedTicket(t, false);
+  const { git } = fixture.options.deps;
+  const { conflictedPaths } = git;
+  git.conflictedPaths = async () => {
+    throw new Error('git status failed');
+  };
+  await run.runTarget(fixture.options);
+  assert.equal(fixture.harness.calls.length, 0, 'no Agent is called');
+  assert.ok(!fixture.gh.calls.some(({ args }) => isCommentRead(args)), 'no comment is read');
+
+  git.conflictedPaths = conflictedPaths;
+  await resumed(fixture, 'red', NOTE);
+  assert.equal(timesIn(underBody(briefsOf(fixture)[0] ?? ''), FOLLOW_UP), 1, 'the comment, under the body');
+});
+
 // Comments are taken once, at the start (Q2 A of #809), so a start that found none has still taken them.
 test('after a start that found no comment, a later one reaches the Agents only as the Resume Note', async (t) => {
   const fixture = runFixture.fixture(t, { responses: firstVisit.firstVisitWith(redAgain()) });

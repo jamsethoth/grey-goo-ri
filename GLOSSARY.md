@@ -542,8 +542,9 @@ _Avoid_: node library, agent registry, catalog
 One of the two places gg reads configuration from, each a `gg.json` with the files it names beside it: the
 repository's `.agents/gg/` and the user's `GG_HOME` (default `~/.agents/gg/`). Each is read whole and nothing merges
 between them. Either declares Flows, Procedures and Agents, and a Flow resolves them only in its own Source; a user
-Flow is named `user:<name>`. The repository contract (Declared Commands, test paths, approvers, label prefix and base
-branch) is the repository's alone, and the machine settings (`maxParallel`, `worktreeRoot`) the user's.
+Flow is named `user:<name>`. The repository contract (Declared Commands, test paths, approvers, `approverComments`,
+label prefix and base branch) is the repository's alone, and the machine settings (`maxParallel`, `worktreeRoot`) the
+user's.
 _Avoid_: Layer, tier, override file
 
 **Resolved Flow**:
