@@ -43,3 +43,6 @@ export function parseMarker(text: string | null | undefined): Record<MarkerPart,
   const match = [...String(text ?? '').matchAll(LINE)].at(-1);
   return match ? partsOf((match[1] ?? match[2]) as string) : null;
 }
+
+// Whether `text` ends in the marker line, as gg's own comments do. A comment that quotes the line elsewhere does not.
+export const endsMarked = (text: string): boolean => /(?:^|\n)<!-- gg-action gg(?::[^:\s]+){7} -->\s*$/.test(text);

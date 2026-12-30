@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import type * as commandCleanup from '../../lib/command-cleanup.ts';
 import * as github from '../../lib/github.ts';
 import * as locks from '../../lib/locks.ts';
+import * as marker from '../../lib/marker.ts';
 import * as run from '../../lib/run.ts';
 import * as stateDatabase from '../../lib/state-database/index.ts';
 import * as ticketComments from '../../lib/ticket-comments.ts';
@@ -197,4 +198,27 @@ test("the owner's answers to an earlier try pass, posted by gg work approve or q
   gh.permissions.set(HUMAN_LOGIN, 'write');
 
   assert.deepEqual(await passing(gh, { approverComments: true }), [quoting, 'Q1a q3a']);
+});
+
+const QUOTED_MARKER = 'gg:809.a:red:1:red:0:r1:1';
+const quotedComment = `### gg: needs-human\n${marker.markerComment(QUOTED_MARKER)}`;
+for (const { quotes, body } of [
+  { quotes: "a fenced copy of gg's comment", body: `\`\`\`\n${quotedComment}\n\`\`\`\n\nAlso add a --json flag.` },
+  { quotes: "an unfenced copy of gg's comment", body: `${quotedComment}\n\nAlso add a --json flag.` },
+  {
+    quotes: "the message of gg's commit",
+    body: `Also undo this one:\n\n    Add it\n\n    ${marker.markerTrailer(QUOTED_MARKER)}`,
+  },
+]) {
+  test(`the owner's comment passes when it quotes ${quotes}`, async () => {
+    const fake = newGh();
+    fake.humanComments(body, HUMAN_LOGIN);
+    assert.deepEqual(await passing(fake), [body]);
+  });
+}
+
+test("gg's comment is told as its own when its lines end in CRLF and white space follows the marker", async () => {
+  const fake = newGh();
+  fake.humanComments(`${quotedComment} \n\n`.replaceAll('\n', '\r\n'), HUMAN_LOGIN);
+  assert.deepEqual(await passing(fake), []);
 });

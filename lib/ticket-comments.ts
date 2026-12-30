@@ -1,6 +1,6 @@
 // The comments people wrote on a Ticket that reach its Agents beside its title and body (#809): by the login gg runs
 // under, or by every Approver where the repository's gg.json sets `approverComments`. gg posts under the owner's login,
-// so its own comments are told by the Action Marker they carry. An Execution takes them once, at its start, and keeps
+// so its own comments are told by the Action Marker they end in. An Execution takes them once, at its start, and keeps
 // them as History entries, which every Brief that prints the Ticket's body shows under it.
 import * as approval from './approval.ts';
 import * as briefs from './briefs.ts';
@@ -37,7 +37,7 @@ async function approversOf(logins: Set<string>, { gh, cwd, settings }: Reading):
 // The comments of `ticket` that pass, oldest first. A read GitHub fails rejects, so no comment is dropped in silence.
 export async function read(ticket: number, reading: Reading): Promise<github.IssueComment[]> {
   const { gh, cwd, settings } = reading;
-  const written = (await gh.comments(ticket, cwd)).filter(({ body }) => !marker.parseMarker(body));
+  const written = (await gh.comments(ticket, cwd)).filter(({ body }) => !marker.endsMarked(body));
   const authors = new Set(written.flatMap(({ author }) => author ?? []));
   const passing = settings.approverComments ? await approversOf(authors, reading) : [await gh.login(cwd)];
   return written.filter(({ author }) => author !== undefined && labels.hasLabel(passing, author));
