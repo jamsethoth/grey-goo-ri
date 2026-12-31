@@ -13,7 +13,7 @@ const actionOutputs = (action: { do: string; kind?: string }, schema?: reference
 
 test('the Action kinds and the keys each may declare', () => {
   assert.deepEqual(procedures.ACTION_KEYS, {
-    agent: ['brief', 'schema'],
+    agent: ['brief', 'schema', 'since'],
     check: ['kind', 'recoverBrief', 'recoverable'],
     commit: ['type'],
     push: [],
@@ -41,7 +41,11 @@ test("an agent Action's response is typed by its schema; a Check gives evidence 
     required: ['claim'],
     additionalProperties: false,
   };
-  assert.deepEqual(Object.keys(actionOutputs({ do: 'agent' }, schema).properties), ['response', 'cleanup']);
+  assert.deepEqual(Object.keys(actionOutputs({ do: 'agent' }, schema).properties), [
+    'response',
+    'startCommit',
+    'cleanup',
+  ]);
   assert.equal(actionOutputs({ do: 'agent' }, schema).properties.response, schema);
   assert.deepEqual(actionOutputs({ do: 'check', kind: 'command' }).properties.evidence.properties, {
     command: { type: 'string' },
