@@ -58,6 +58,9 @@ const runScenario = async (t: Parameters<typeof repositoryFlow.repositoryFixture
   return { fixture, ...(await repositoryFlow.runAnswering(fixture, SCENARIO.answers)) };
 };
 
+// The Vertices from a passing review to QA.
+const REVIEWED = ['reviewer', 'ci-check', 'size-qa', 'qa'];
+
 test(
   "golden: this repository's Flow asks two question rounds, stops asking when Clarify has none, " +
     'and applies one owner batch before it publishes',
@@ -73,16 +76,10 @@ test(
       'clarify',
       'red',
       'green',
-      'reviewer',
-      'ci-check',
-      'size-qa',
-      'qa',
+      ...REVIEWED,
       'owner-review',
       'apply-decisions',
-      'reviewer',
-      'ci-check',
-      'size-qa',
-      'qa',
+      ...REVIEWED,
       ...repositoryFlow.PASSED,
     ]);
   },
@@ -162,10 +159,7 @@ test('an accepted batch publishes with no further review', async (t) => {
     'clarify',
     'red',
     'green',
-    'reviewer',
-    'ci-check',
-    'size-qa',
-    'qa',
+    ...REVIEWED,
     'owner-review',
     ...repositoryFlow.PASSED,
   ]);
@@ -666,16 +660,10 @@ test('an owner-only batch whose apply step changes a test it names publishes wit
     'clarify',
     'red',
     'green',
-    'reviewer',
-    'ci-check',
-    'size-qa',
-    'qa',
+    ...REVIEWED,
     'owner-review',
     'apply-decisions',
-    'reviewer',
-    'ci-check',
-    'size-qa',
-    'qa',
+    ...REVIEWED,
     ...repositoryFlow.PASSED,
   ]);
 });
