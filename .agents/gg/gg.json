@@ -274,7 +274,7 @@
         "blocked": { "stop": true, "comment": "blocked.md" }
       },
       "actions": [
-        { "id": "review", "do": "agent", "brief": "review.md", "schema": "review.schema.json" },
+        { "id": "review", "do": "agent", "brief": "review.md", "schema": "review.schema.json", "since": "inputs.lastRead" },
         { "id": "review-pass", "do": "check", "kind": "response", "recoverBrief": "verdict-recovery.md",
           "allOf": [
             { "field": "definitionOfDoneMet", "is": true },
@@ -331,6 +331,26 @@
         { "when": { "response.reason": "misscoped" }, "outcome": "misscoped" }
       ]
     },
+    "size-qa": {
+      "actions": [
+        { "id": "size", "do": "check", "kind": "change-class", "since": "inputs.lastRead",
+          "classes": [
+            { "name": "docs", "paths": ["docs/**", "*.md", "LICENSE"] },
+            { "name": "tests", "paths": ["test/**"] },
+            { "name": "ordinary", "paths": [] },
+            { "name": "risky", "paths": ["lib/exec.ts", "lib/process-*", "lib/containment*", "lib/command-*", "lib/job-watcher.ts",
+              "lib/snapshot-worker.ts", "lib/launch-clock.ts", "lib/cleanup-hold.ts", "lib/harnesses/**", "lib/record*",
+              "lib/write-ahead.ts", "lib/reconcile.ts", "lib/locks.ts", "lib/state-database/**", "lib/event*", "lib/json-value.ts",
+              "lib/visit.ts", "lib/integrity.ts", "lib/effects/**", "lib/remote-effects.ts", "lib/git*", "lib/locked-git.ts",
+              "lib/run-gh.ts", "lib/rescue.ts", "lib/scratch.ts", "lib/ticket-worktree.ts", "lib/close-out.ts",
+              "lib/abandonment.ts", "lib/approval*", "scripts/run-suite.ts", "scripts/ci-gate.ts", ".github/**", ".agents/**",
+              ".claude/**", ".codex/rules/**", "package.json", "package-lock.json"] }
+          ],
+          "otherwise": "ordinary" }
+      ],
+      "passed": [],
+      "failed": []
+    },
     "qa": {
       "access": "read-only",
       "scratch": true,
@@ -340,7 +360,7 @@
         "blocked": { "stop": true, "comment": "blocked.md" }
       },
       "actions": [
-        { "id": "qa", "do": "agent", "brief": "qa.md", "schema": "qa.schema.json" },
+        { "id": "qa", "do": "agent", "brief": "qa.md", "schema": "qa.schema.json", "since": "inputs.lastRead" },
         { "id": "qa-pass", "do": "check", "kind": "response", "recoverBrief": "verdict-recovery.md",
           "none": "findings", "where": { "severity": ["blocker", "major"] } },
         { "id": "owner-fix", "do": "check", "kind": "response", "recoverBrief": "verdict-recovery.md",
@@ -421,7 +441,7 @@
   },
   "flows": {
     "default": {
-      "actionCap": 842,
+      "actionCap": 852,
       "ticket": {
         "entry": "baseline",
         "routes": {
@@ -518,6 +538,7 @@
               "redReport": { "from": ["red.red.response", "senior-red.red.response"] },
               "green": { "from": ["green.test.evidence", "senior-green.test.evidence", "implementer-fix.test.evidence", "senior-dev.test.evidence", "ci-fix.test.evidence", "owner-apply.test.evidence", "apply-decisions.test.evidence", "senior-apply.test.evidence"] },
               "earlier": { "from": "reviewer.review.response", "optional": true },
+              "lastRead": { "from": "reviewer.review.startCommit", "optional": true },
               "qa": { "from": "qa.qa.response", "optional": true },
               "settled": { "from": ["owner-apply.fix.response.settled", "apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true },
               "reply": { "from": ["owner-review.ask.decision", "owner-fix.ask.decision"], "once": true },
@@ -534,7 +555,12 @@
           },
           "ci-check": {
             "procedure": "ready-check",
-            "route": { "ok": "qa", "failed": { "to": "ci-fix", "max": 2, "exhausted": { "end": "needs-human" } } }
+            "route": { "ok": "size-qa", "failed": { "to": "ci-fix", "max": 2, "exhausted": { "end": "needs-human" } } }
+          },
+          "size-qa": {
+            "procedure": "size-qa",
+            "inputs": { "lastRead": { "from": "qa.qa.startCommit", "optional": true } },
+            "route": { "ok": "qa" }
           },
           "qa": {
             "use": "qa",
@@ -547,6 +573,8 @@
               "items": { "from": "reviewer.review.response.forOwner" },
               "choices": { "from": "reviewer.review.response.choices" },
               "earlier": { "from": "qa.qa.response", "optional": true },
+              "lastRead": { "from": "qa.qa.startCommit", "optional": true },
+              "size": { "from": "size-qa.size.evidence.class", "until": ["qa.qa", "size-qa.size"] },
               "settled": { "from": ["owner-apply.fix.response.settled", "apply-decisions.fix.response.settled", "senior-apply.fix.response.settled"], "optional": true }
             },
             "route": {

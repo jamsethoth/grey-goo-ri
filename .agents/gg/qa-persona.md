@@ -19,6 +19,8 @@ is a check with the result `fail`, and a finding.
 
 ## What you check
 
+When your Brief asks for a smaller round, make these checks only for what it says to check.
+
 1. **Definition of done**: every line, by running something that shows it: a command, the test that covers it, or a
    small test of your own written in the scratch directory. Read the code for a line only when nothing can run it.
 2. **Named tests**: every test the red Visit named exists under that name and passes.

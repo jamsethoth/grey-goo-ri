@@ -32,7 +32,15 @@ async function runFailingGate(t: TestContext, failing: number[], responses: fake
 
 test('a CI gate that fails before QA goes to a CI fix, then the review, the gate and QA', async (t) => {
   const { result, afterReview } = await runFailingGate(t, [1], { ...ciFixes(1), ...reviewed(2) });
-  assert.deepEqual(afterReview, ['ci-check', 'ci-fix', 'reviewer', 'ci-check', 'qa', ...repositoryFlow.PASSED]);
+  assert.deepEqual(afterReview, [
+    'ci-check',
+    'ci-fix',
+    'reviewer',
+    'ci-check',
+    'size-qa',
+    'qa',
+    ...repositoryFlow.PASSED,
+  ]);
   assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
 });
 
