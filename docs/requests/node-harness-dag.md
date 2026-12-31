@@ -298,8 +298,8 @@ definition holds or forwards a token; retries on an agent whose harness options 
 ### 3.4 Procedures, outcomes and resolution
 
 Procedures are data (ADR 0014), declared in either source (ADR 0022) and built only from gg's Actions (agent, check, commit,
-push, pr-upsert, pr-ready, comment, await-approval) and Check kinds (`command`, `tests-fail`, `response`, `repeat`, `items-kept`; `changes`
-is named but built after option 1). A
+push, pr-upsert, pr-ready, comment, await-approval) and Check kinds (`command`, `tests-fail`, `response`, `repeat`, `items-kept`,
+`change-class`; `changes` is named but built after option 1). A
 Procedure has at most one agent Action. It declares its Claim tokens, each `{ requires: [<check ids>] }` or
 `{ stop: true }`; its Checks; `tests: frozen | named | write`; optionally `access: read-only`; `recover: { max, brief }`;
 and its `passed`, `failed` and `stopped` rule tables with `otherwise`. Multi-step work is composed from Vertices, and
@@ -384,13 +384,22 @@ branch equal to its base is pushed and no PR is created for one (ADR 0034). Its 
 | `response` | `field`, `is`, `none`, `any`, `all`, `count`, `where`, `unnamedIn`, `<`, `<=`, `>`, `>=`, `=`, `allOf` | one condition: `{ field, is }`, `{ none \| any \| all: <list>, where }` or `{ count: <list>, where, <op>: <integer> }`, with `<op>` one of the comparison keys, where a list condition may also take `unnamedIn: { list, field }`, which leaves out each item whose `id` an item of the response's `list` names in its `field`, a list of ids (#802); or `allOf: [<condition>, ...]`, passing when every one holds | `output` |
 | `repeat` | `list`, `fields`, `match`, `where` | the reference path to a list of objects; the item fields compared, which its Findings Hash covers; optional, when it fails (#334): `list` (the default), the Findings Hash equals an earlier Visit's, `any`, an item equals one an earlier Visit listed, or `all`, the list is not empty and every item does, `any` and `all` over a list of the Visit's own outputs only; optional, the field values of the items that count, here and in the earlier lists | `findingsHash` |
 | `items-kept` | `lists`, `settled` | the lists of the response whose items are held, each an object naming the list, the fields that are an item's words and, optionally, a where for the items a later response must account for; the list of the response that settles an earlier item, each by its id with why (#722) | `output` |
+| `change-class` | `since`, `classes`, `otherwise` | optional, the reference path to the commit the change is measured from; the classes, lightest first, each `{ name, paths }`, its paths globs as `testPaths` takes them; the name of the class a path that no class takes is in (#785) | `evidence`, `output` |
 
 A failed Check that the claimed token requires starts a recovery pass, while the Procedure's `recover` has one left,
 when its kind can recover from the failure and it does not set `recoverable: false`: a `command` Check from a non-zero
 exit other than 127 (the command could not start), a `tests-fail` Check from the failures named above, a `response`
-or an `items-kept` Check from any failure, and a `repeat` Check from none. A Check whose command changed the worktree fails and starts none,
-whatever its exit. A Check with no `recoverBrief` gets gg's own section, which gives its reason and its output, each when
-it has one.
+or an `items-kept` Check from any failure, and a `repeat` or a `change-class` Check from none. A Check whose command
+changed the worktree fails and starts none, whatever its exit. A Check with no `recoverBrief` gets gg's own section,
+which gives its reason and its output, each when it has one.
+
+A `change-class` Check names the class of a change, for a rule table to match on as `<action id>.evidence.class` (#785).
+The change is each path that differs in the worktree from the commit `since` reads, uncommitted and untracked files
+included and ignored ones not. A path is in the heaviest class that takes it, and the change in the heaviest class of its
+paths, so the order of `classes` is their weight; a change of no path is in the lightest. When `since` is left out or
+reads nothing, the change is measured from where the branch left origin's base, fetched. A merge of the base after the
+commit `since` reads counts what it brought, so it can only make the class heavier. When the branch's history no longer
+holds that commit, the Check fails and starts no recovery pass: a lighter class could be wrong.
 
 A response sent back keeps its marks (#813, ADR 0045): on a later pass of the Visit, whichever Check sent the response
 back, a `none` condition with `unnamedIn` also fails for each item its `where` matched in a replaced response and no
@@ -415,8 +424,9 @@ An `await-approval` Action's `decision` is `{ outcome, actor, reply }`: the Deci
 reply its actor wrote in non-blank comments (3.5), or `null` when there is none.
 
 A Check's `evidence` is `{ command, output }`, and a `tests-fail` Check's adds `foundByNameOnly`, true when the runner
-printed no per-test statuses and the test was found by its name alone. A `cleanup` is `{ confirmed, survivors, reason,
-containment }`, each survivor `{ pid, created, commandLine, error }`, or `{ confirmed: true, survivors: [] }` for a Check
+printed no per-test statuses and the test was found by its name alone. A `change-class` Check's adds `class` and
+`commit`, the commit it measured from, and its `output` is the changed paths, one a line. A `cleanup` is
+`{ confirmed, survivors, reason, containment }`, each survivor `{ pid, created, commandLine, error }`, or `{ confirmed: true, survivors: [] }` for a Check
 that ran no command (a reused pass, or `tests-fail` with no test changed). A `<vertex>.rescue` is
 `{ ref, output, diffStat }`.
 

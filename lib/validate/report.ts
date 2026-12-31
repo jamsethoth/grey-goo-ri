@@ -78,7 +78,9 @@ interface ProblemParams {
   'file-not-named': { key: string };
   'pr-ready-without-checks': { token: string };
   'repeated-action-id': { id: string };
+  'repeated-class-name': { name: string };
   'undeclared-check': { check: unknown };
+  'undeclared-class': { class: unknown };
   'undeclared-command': { id?: unknown; command: unknown };
   'unknown-action-kind': { kind: unknown };
   'unknown-check-kind': { kind: unknown };
@@ -107,7 +109,7 @@ interface ProblemParams {
   'not-a-list': { table?: string; value?: unknown } & InSourceFile;
   'not-an-object': { value?: unknown } & InSourceFile;
   'invalid-command-line': { command: string; file: string };
-  'invalid-glob': { glob: unknown; file: string };
+  'invalid-glob': { glob: unknown } & InSourceFile;
   'harness-preflight-failed': { vertex: string; harness: string; reason: string };
   'harness-preflight-covered': { vertex: string; harness: string; reason: string };
   'mcp-server-refused': { vertex: string; harness: string; server: string; key: string };

@@ -148,6 +148,10 @@ function repeatReferences(found: Found[], check: Record<string, unknown>, { wher
   for (const finding of conditions.whereProblems(check.where, node)) found.push({ where, path, ...finding });
 }
 
+// On any other kind `since` is an unknown key, which is all it reports.
+const readsSince = ({ since, do: kind, kind: checkKind }: Record<string, unknown>) =>
+  since !== undefined && (kind === 'agent' || (kind === 'check' && checkKind === 'change-class'));
+
 // `tests: named` and each Action's reference parameters, all read when the Visit passes.
 function actionReferences(found: Found[], procedure: checked.CheckedProcedure, scope: referencePaths.SchemaNode) {
   if (referencePaths.isRecord(procedure.tests) && procedure.tests.named !== undefined)
@@ -155,8 +159,7 @@ function actionReferences(found: Found[], procedure: checked.CheckedProcedure, s
   procedure.actions.forEach((action, index) => {
     if (!referencePaths.isRecord(action)) return;
     const where = `actions[${index}]`;
-    // An agent Action's, or a change-class Check's.
-    if (action.since !== undefined) typeReference(found, { where, path: action.since, scope }, commit);
+    if (readsSince(action)) typeReference(found, { where, path: action.since, scope }, commit);
     if (action.do === 'check' && action.kind === 'tests-fail') {
       if (action.testNames === undefined) leftOut(found, where, 'testNames', 'a tests-fail Check must name testNames');
       else typeReference(found, { where, path: action.testNames, scope }, stringList('testNames'));

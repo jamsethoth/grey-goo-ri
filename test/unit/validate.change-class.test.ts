@@ -35,6 +35,25 @@ test('a rule may match on a class the Check declares, and on no other', () => {
   ]);
 });
 
+// What a refused value would decide is unknown, so nothing is reported from it.
+test('neither a rule on the class nor otherwise is judged by classes that are refused', () => {
+  const unnamed = [{ ...DOCS, name: 1 }];
+  // eslint-disable-next-line id-denylist -- a Problem's key is at
+  assert.deepEqual(firedBy({ classes: undefined }, 'docs'), [{ at: CLASSED_AT, code: 'required-key-missing' }]);
+  // eslint-disable-next-line id-denylist -- a Problem's key is at
+  assert.deepEqual(firedBy({ classes: unnamed }, 'docs'), [{ at: CLASSED_AT, code: 'invalid-name' }]);
+});
+
+test('a since on a Check that takes none is an unknown key, and nothing more', () => {
+  const answered = { kind: 'response', field: 'summary', since: 'inputs.lastRead' };
+  const errors = firedBy({ ...answered, classes: undefined, otherwise: undefined }).filter(
+    // eslint-disable-next-line id-denylist -- a Problem's key is at
+    ({ at, code }) => at === CLASSED_AT && code !== 'invalid-condition-field',
+  );
+  // eslint-disable-next-line id-denylist -- a Problem's key is at
+  assert.deepEqual(errors, [{ at: CLASSED_AT, code: 'unknown-key' }]);
+});
+
 const MALFORMED: [string, Record<string, unknown>, string][] = [
   ['no classes', { classes: undefined }, 'required-key-missing'],
   ['classes that are an object', { classes: { docs: ['docs/**'] } }, 'not-a-list'],

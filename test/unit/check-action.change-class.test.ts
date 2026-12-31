@@ -159,6 +159,41 @@ const SIZED_FLOW = {
   },
 };
 
+// Finding origin's base ends the Check's own busy bracket, and other Tickets' Integrity Assertions read an idle
+// worktree.
+test('the worktree is busy while a Check with no since reads what changed in it', async (t) => {
+  const { inputs: _, ...unread } = SIZED_FLOW.vertices.size;
+  const size = { ...SIZED_FLOW.procedures.size, actions: [{ ...SIZE, since: undefined }] };
+  const fixture = reviewFixFlow.reviewFixRun(
+    t,
+    {
+      ...answer('review', 1, 'changes'),
+      ...answer('fix', 1, 'ok', { 'docs/a.md': 'one\n' }),
+      ...answer('review', 2, 'ok'),
+    },
+    { procedures: { size }, vertices: { ...SIZED_FLOW.vertices, size: unread } },
+  );
+  const { git } = fixture.options.deps;
+  const reads: [string, boolean][] = [];
+  const noted = (verb: 'mergeBase' | 'changedSince' | 'untrackedPaths') => {
+    const read = git[verb] as (...given: unknown[]) => Promise<unknown>;
+    const noting = (...given: unknown[]) => {
+      const { configurationSnapshot, activity } = record.load(fixture.commonDir, 'ticket', runFixture.TICKET)!;
+      if (configurationSnapshot?.vertex === 'size') reads.push([verb, activity.busy]);
+      return read(...given);
+    };
+    return { [verb]: noting };
+  };
+  fixture.options.deps.git = { ...git, ...noted('mergeBase'), ...noted('changedSince'), ...noted('untrackedPaths') };
+  await ownerBatchFlow.ran(fixture);
+
+  assert.deepEqual(new Set(reads.map(([verb]) => verb)), new Set(['mergeBase', 'changedSince', 'untrackedPaths']));
+  assert.deepEqual(
+    reads.filter(([, busy]) => !busy),
+    [],
+  );
+});
+
 test('a route matches on the class of what each fix changed since the review before it', async (t) => {
   const fixture = reviewFixFlow.reviewFixRun(
     t,
