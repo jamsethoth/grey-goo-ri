@@ -257,7 +257,7 @@ The rule each code names, and its severity: an error unless the row says "(warni
 | `repository-unread` | the repository's GitHub `owner/name` could not be read |
 | `state-database-missing` | the repository has no State Database: run `gg init` |
 | `invalid-command-line` | a Declared Command is not a valid command line |
-| `invalid-glob` | a glob of `testPaths`, or of a `change-class` Check's class, is one gg's readers do not read alike |
+| `invalid-glob` | a glob is one gg's readers do not read alike |
 | `unknown-flow` | an Execution Record a Run would resume names a Flow that is gone |
 | `corrupt-record` | an Execution Record's row cannot be read, so gg run holds its Ticket for a human |
 
