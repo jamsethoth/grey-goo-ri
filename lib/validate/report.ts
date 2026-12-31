@@ -50,7 +50,7 @@ interface ProblemParams {
   'empty-list': InSourceFile;
   'unknown-key': { key: string } & InSourceFile;
   'not-a-positive-integer': InSourceFile;
-  'not-a-string': InSourceFile;
+  'not-a-string': { path?: unknown; type?: unknown } & AtVertex & InSourceFile;
   'invalid-name': { name?: unknown; index?: number } & InSourceFile;
   'reserved-name': { name: string } & InSourceFile;
   'reserved-handoff-name': { name: string };

@@ -16,6 +16,7 @@ import * as marker from './marker.ts';
 import * as paths from './paths.ts';
 import * as outcome from './outcome.ts';
 import * as record from './record.ts';
+import * as referencePaths from './reference-paths.ts';
 import * as remoteEffects from './remote-effects.ts';
 import * as render from './render.ts';
 import * as rescue from './rescue.ts';
@@ -113,8 +114,9 @@ async function briefOf(runContext: RunContext, briefed: Attempt, commands: Recor
   const recoveryPass = actionIdentity.recovery > 0;
   const nudge = resume ? briefed.nudge : null;
   const files = executionRecord.configurationSnapshot!.files;
+  const scope = visitScope.scopeOf(executionRecord, actionIdentity, state);
   const context: briefs.BriefContext = {
-    ...visitScope.scopeOf(executionRecord, actionIdentity, state),
+    ...scope,
     ticket,
     baseBranch: base,
     commands: commands as Record<string, string>,
@@ -127,8 +129,16 @@ async function briefOf(runContext: RunContext, briefed: Attempt, commands: Recor
       const latestBase = await remoteEffects.latestBase(runContext, base!);
       return attempt.whileBusy(runContext, () => git.branchDiff(executionRecord.worktree, latestBase));
     },
-    // Stub (#785): the diff since the commit the Action's `since` names.
-    diffSince: '',
+    // The diff since the commit the Action's `since` reads, or since the branch left it when it was rewritten (#785).
+    // Empty when there is none, or git has deleted it, so the Brief shows only the whole diff.
+    diffSince: async () => {
+      const since = referencePaths.read(scope, action.since) as string | undefined;
+      if (!since) return '';
+      return attempt.whileBusy(runContext, async () => {
+        const left = await git.mergeBase(executionRecord.worktree, since);
+        return left === null ? '' : git.branchDiff(executionRecord.worktree, left);
+      });
+    },
     // A red Visit that needed no test committed none (N6), so no test file changed since.
     changedTestFiles: async () => {
       const first = executionRecord.testCommits.first;

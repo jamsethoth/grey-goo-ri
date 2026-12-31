@@ -148,7 +148,7 @@ The rule each code names, and its severity: an error unless the row says "(warni
 | `not-a-list` | a value must be a list |
 | `not-a-positive-integer` | a value must be a positive integer |
 | `not-a-non-negative-integer` | a value must be a whole number 0 or more |
-| `not-a-string` | a value must be a string |
+| `not-a-string` | a value, or what a reference that must read a string reads, must be a string |
 | `not-an-object` | a value must be an object |
 | `null-value` | `null` is never a value in a configuration file: set a value or leave the key out |
 | `required-key-missing` | a required key is left out |
@@ -305,7 +305,11 @@ unknown-key.file?: string
 not-a-positive-integer: object (report.ProblemParams)
 not-a-positive-integer.file?: string (report.InSourceFile)
 not-a-string: object (report.ProblemParams)
-not-a-string.file?: string (report.InSourceFile)
+not-a-string.path?: unknown
+not-a-string.type?: unknown
+not-a-string.flow?: string
+not-a-string.vertex?: string
+not-a-string.file?: string
 invalid-name: object (report.ProblemParams)
 invalid-name.name?: unknown
 invalid-name.index?: number

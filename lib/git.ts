@@ -205,9 +205,10 @@ function refVerbs(gitRunner: Runner) {
 
   const commitLog = (cwd: string, branch: string) => readCommitLog(gitRunner, cwd, branch);
 
-  // Stub (#785): the commit where HEAD left `commit`, which is `commit` while HEAD's history holds it; null when git
-  // holds no such commit or the two share none.
-  const mergeBase = async (cwd: string, commit: string): Promise<string | null> => `${cwd} ${commit}`;
+  // The commit where HEAD left `commit`, which is `commit` while HEAD's history holds it; null when git holds no such
+  // commit or the two share none.
+  const mergeBase = async (cwd: string, commit: string): Promise<string | null> =>
+    (await runGit(['merge-base', commit, 'HEAD'], { cwd, allowFail: true })).stdout.trim() || null;
 
   // The commits `sha` holds that origin's `base` lacks, counted after fetching it: zero when a branch has nothing to
   // publish (#490).

@@ -352,6 +352,10 @@ it printed nothing or ran no command. A `repeat` Check has neither, so it leaves
 reads it to diagnose the failure, never as proof, and through an input that is `optional` or `once`, since the Check may
 not be the one that failed. A pass leaves none, but an input then still reads an earlier failed Visit's; `once` ends that
 at the reading Vertex's next Visit.
+`startCommit` (#785) is the commit an Agent's last call in the Visit started from, given beside its `response` and read
+from the write-ahead log, not saved again: an `optional` input that reads the Vertex's own, named by `since`, has the
+Brief's `{{diffSince}}` show what changed since the last Visit that answered. After a rewrite of the branch the diff
+starts where the branch left that commit, and it is empty when git no longer holds the commit.
 `cleanup` (decision L11) is written when its Action's call returns, and `<vertex>.rescue` (W3) when a failure routed to
 another Vertex is rescued, which a worktree with nothing to rescue is not, so it cannot alone meet a required input.
 
@@ -360,7 +364,7 @@ admission (`lib/procedures.ts` holds the lists):
 
 | `do` | Keys | What each key takes | Outputs |
 |---|---|---|---|
-| `agent` | `brief`, `schema` | the Brief template; the Structured Response schema | `response`, `cleanup` |
+| `agent` | `brief`, `schema`, `since` | the Brief template; the Structured Response schema; optional, the reference path to the commit the Brief's `{{diffSince}}` starts from (#785) | `response`, `startCommit`, `cleanup` |
 | `check` | `kind`, `recoverBrief`, `recoverable`, and the Check kind's keys below | the Check kind; optional, the recovery Brief section for a failure; optional, `false` opts out of recovery | by its Check kind, below |
 | `commit` | `type` | the commit type, such as `test`, `feat` or `fix` | `files` |
 | `push`, `pr-ready` | none | | none |

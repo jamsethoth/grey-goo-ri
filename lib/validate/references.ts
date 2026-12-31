@@ -85,6 +85,14 @@ const stringList =
           params: { path, type },
         };
 const anyType: Want = () => null;
+const commit: Want = (type, _, path) =>
+  conditions.isStringType(type)
+    ? null
+    : {
+        code: 'not-a-string',
+        message: `since must read a commit, a string; ${JSON.stringify(path)} is ${JSON.stringify(type)}`,
+        params: { path, type },
+      };
 // A list of objects whose items carry `fields`: a repeat Check's `list`, or a reply check's `ids` (#710).
 const objectList =
   (key: string, path: unknown, fields: unknown): Want =>
@@ -147,6 +155,8 @@ function actionReferences(found: Found[], procedure: checked.CheckedProcedure, s
   procedure.actions.forEach((action, index) => {
     if (!referencePaths.isRecord(action)) return;
     const where = `actions[${index}]`;
+    // An agent Action's, or a change-class Check's.
+    if (action.since !== undefined) typeReference(found, { where, path: action.since, scope }, commit);
     if (action.do === 'check' && action.kind === 'tests-fail') {
       if (action.testNames === undefined) leftOut(found, where, 'testNames', 'a tests-fail Check must name testNames');
       else typeReference(found, { where, path: action.testNames, scope }, stringList('testNames'));

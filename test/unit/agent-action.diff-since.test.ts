@@ -86,6 +86,24 @@ test('a review resumed after one that gave no answer shows the diff since the la
   });
 });
 
+// Git deletes a replaced commit once its reflog entry expires, and a Brief that failed on one would stop every resume.
+test('a review after one whose start commit git has since deleted shows only the whole diff', async (t) => {
+  const fixture = reviewed(t, { ...ONE_FIX, ...answer('review', 2, 'blocked'), ...answer('review', 3, 'ok') });
+  const { deps } = fixture.options;
+  const integrity = deps.integrity!;
+  const takeBaseline: typeof integrity.takeBaseline = async (options) => {
+    const baseline = await integrity.takeBaseline(options);
+    // The second review's is the third call.
+    return fixture.harness.calls.length === 2 ? { ...baseline, head: 'f'.repeat(40) } : baseline;
+  };
+  deps.integrity = { ...integrity, takeBaseline };
+  await ownerBatchFlow.ran(fixture);
+  deps.integrity = integrity;
+  await ownerBatchFlow.ran(fixture, { vertex: 'review' });
+
+  assert.deepEqual(shown(fixture, 3), { whole: ['docs/a.md'], since: [] });
+});
+
 // The last review read a commit an amend then replaced, so all the branch holds past their common commit is unread.
 test('a branch rewritten past the last review shows the diff since the two part', async (t) => {
   const fixture = reviewed(t, { ...ONE_FIX, ...answer('review', 2, 'blocked'), ...answer('review', 3, 'ok') });

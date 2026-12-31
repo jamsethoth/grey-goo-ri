@@ -16,13 +16,16 @@ interface Source {
 }
 
 // The latest output that produced any of `sources`, with its value and the outputs after it.
-function latestValue(outputs: visit.ActionOutput[], sources: Source[]) {
+function latestValue(executionRecord: record.ExecutionRecord, sources: Source[]) {
+  const { outputs } = executionRecord;
   for (let index = outputs.length - 1; index >= 0; index--) {
     const output = outputs[index]!;
     for (const source of sources) {
       if (output.vertex !== source.vertex || output.action !== source.action) continue;
       // `<vertex>.rescue` names the whole output, with no path into it (W3).
-      const value = source.path ? referencePaths.read(output.value, source.path) : output.value;
+      const value = source.path
+        ? referencePaths.read(visitScope.readable(executionRecord, output), source.path)
+        : output.value;
       if (value !== undefined) return { output, value, later: outputs.slice(index + 1) };
     }
   }
@@ -68,7 +71,7 @@ export function resolveInputs(
         const [vertex, action, ...path] = referencePaths.parse(ref).steps ?? [];
         return { vertex, action, path: path.join('.') };
       });
-      const found = latestValue(executionRecord.outputs, sources);
+      const found = latestValue(executionRecord, sources);
       if (found && !(once && remade(found, vertexId, vertices)) && !ended(found.later, until)) {
         const { output, value } = found;
         const picked = pick === undefined ? value : (value as unknown[]).map((item) => referencePaths.read(item, pick));
