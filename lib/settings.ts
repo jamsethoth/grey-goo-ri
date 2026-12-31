@@ -10,7 +10,7 @@ type Reported = report.Reported;
 // What each source's gg.json may hold. The repository contract is the repository's alone, whichever Flow runs, and the
 // machine settings the person's (ADR 0022).
 const FLOW_KEYS = ['flows', 'procedures', 'agents'];
-const CONTRACT_KEYS = ['commands', 'testPaths', 'approvers', 'labelPrefix', 'baseBranch'];
+const CONTRACT_KEYS = ['commands', 'testPaths', 'approvers', 'approverComments', 'labelPrefix', 'baseBranch'];
 const MACHINE_KEYS = ['maxParallel', 'worktreeRoot'];
 // Request 3.9's migration table: a key feature-flow read, and where gg declares what it did. Its four stages became a
 // Flow's Vertices.
@@ -148,7 +148,8 @@ export function parse({ repository, user, repositoryFile, userFile }: config.Con
         ? `${repositoryFile}: ${key} is a machine setting, which only the user's gg.json declares, at ${userFile}`
         : null,
   });
-  const { commands, testPaths, approvers, labelPrefix, baseBranch } = contractOf(found, repository, repositoryFile);
+  const contract = contractOf(found, repository, repositoryFile);
+  const { commands, testPaths, approvers, approverComments, labelPrefix, baseBranch } = contract;
   reservedNameProblems(found, repository, repositoryFile);
   keyProblems(found, user, {
     file: userFile,
@@ -166,6 +167,7 @@ export function parse({ repository, user, repositoryFile, userFile }: config.Con
     report.isReported(commands) ||
     report.isReported(testPaths) ||
     report.isReported(approvers) ||
+    report.isReported(approverComments) ||
     report.isReported(labelPrefix) ||
     report.isReported(baseBranch) ||
     report.isReported(maxParallel) ||
@@ -182,6 +184,7 @@ export function parse({ repository, user, repositoryFile, userFile }: config.Con
       commands,
       testPaths,
       ...(approvers !== undefined && { approvers }),
+      ...(approverComments !== undefined && { approverComments }),
     },
   };
 }
@@ -237,6 +240,12 @@ function approversOf(found: report.Report, approvers: unknown, file: string): st
   return report.error(found, 'approvers', 'invalid-name', message, { file });
 }
 
+// The repository's approverComments, undefined when absent, which leaves it off (#809), or Reported naming `file`.
+function approverCommentsOf(found: report.Report, value: unknown, file: string): boolean | undefined | Reported {
+  if (value === undefined || typeof value === 'boolean') return value;
+  return report.error(found, 'approverComments', 'not-a-boolean', `${file}: approverComments must be true or false`);
+}
+
 // The repository's Declared Commands, or Reported, each sentence naming `file`; a valid set has a test.
 function commandsOf(found: report.Report, declared: unknown, file: string): Record<string, string> | Reported {
   const commands = declared === undefined ? {} : declared;
@@ -269,6 +278,7 @@ const contractOf = (found: report.Report, repository: config.Source, file: strin
   commands: commandsOf(found, repository.commands, file),
   testPaths: testPathsOf(found, repository.testPaths, file),
   approvers: approversOf(found, repository.approvers, file),
+  approverComments: approverCommentsOf(found, repository.approverComments, file),
   labelPrefix: labelPrefixOf(found, repository.labelPrefix, file),
   baseBranch: baseBranchOf(found, repository.baseBranch, file),
 });

@@ -424,6 +424,32 @@ test('approvers change the Config Hash, and none leaves it as it was', () => {
   assert.equal(config.configHash({ ...pinned, approvers: undefined }), hash);
 });
 
+// An Execution keeps the comments it took at its start, so the setting that chose them pins nothing (#809).
+test('approverComments leaves the Config Hash as it was', () => {
+  const flow = { name: 'default', actionCap: 1, procedures: {}, ticket: { entry: 'red', routes: {}, vertices: {} } };
+  const hashWith = (setting: { approverComments?: boolean }) => {
+    const { settings: parsed } = settings.parse({
+      repository: {
+        commands: { test: 'npm test' },
+        testPaths: ['test/**'],
+        labelPrefix: 'gg',
+        baseBranch: 'main',
+        ...setting,
+      },
+      user: { maxParallel: 2, worktreeRoot: '~/worktrees' },
+      repositoryFile: '/repo/.agents/gg/gg.json',
+      userFile: '/home/gg.json',
+      files: { repository: {}, user: {} },
+    });
+    return (
+      parsed && config.configHash(config.pinnedConfiguration({ flow, files: {}, settings: parsed, harnesses: {} }))
+    );
+  };
+  const absent = hashWith({});
+  assert.ok(absent, 'the settings pass with the key absent');
+  assert.equal(hashWith({ approverComments: true }), absent);
+});
+
 // The run fixture's default Flow, every Agent on the Harness `fake`, as gg run's admission pins it over `harnesses`.
 async function pinnedDefault(t: TestContext, harnesses: Record<string, unknown>): Promise<run.PinnedFlow> {
   const { files, ...repository } = runFixture.testConfig('');

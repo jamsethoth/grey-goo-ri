@@ -24,8 +24,10 @@ Request slices 2 to 7 build on these, frozen at #23. `test/unit/freeze.test.ts` 
   `stateDatabase.SCHEMA_VERSION`).
 - `docs/interfaces/events.md`: the Action Event and each Lifecycle Event (`EVENT_SCHEMA_VERSION`).
 
-Changing anything these three list, outside their Reserved sections, needs a new ADR under `docs/adr/` and a version
-bump of the constant it names. A Reserved shape lands in the ticket its entry names, inside the field it names.
+Changing what any of these three specifies, outside their Reserved sections, needs a new ADR under `docs/adr/`. It
+also needs a version bump of the constant it names when a shape, or what a field means, changes. Correcting a
+description to match what the code already does needs neither; the PR says so. A Reserved shape lands in the ticket its
+entry names, inside the field it names.
 
 - `docs/interfaces/problems.md`: the validator's Problem codes, under the promise it states instead: a code keeps its
   meaning; adding one needs no ADR; renaming or removing one, or changing what it means, needs a new ADR.

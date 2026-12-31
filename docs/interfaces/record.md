@@ -1,8 +1,10 @@
 # Execution Record and Epic Record
 
 Frozen (#23). The Execution Record is the saved state of one Execution, from which it resumes; the Epic Record holds an
-Epic's plan decision and its open Approval Request. Each is one row of the State Database. A change to anything listed
-here outside the Reserved section needs a new ADR under `docs/adr/` and a version bump.
+Epic's plan decision and its open Approval Request. Each is one row of the State Database. Changing what anything
+listed here specifies, outside the Reserved section, needs a new ADR under `docs/adr/`. It also needs a version bump
+when a shape, or what a field means, changes. Correcting a description to match what the code already does needs
+neither; the PR says so.
 
 - Code source: `ExecutionRecord` and `EpicRecord` (`lib/record.ts`), saved as `ExecutionRecordJson` and `EpicRecordJson`
   (`lib/record-json.ts`), and read back field by field by `lib/record-read.ts`, which refuses any other shape. The
@@ -113,7 +115,7 @@ writeAheadLog
 | `attempts` | the Flow Attempts entered, which the Action Cap bounds |
 | `outputs` | each Action's outputs, `{ vertex, visit, action, value }`, which later Visits' inputs read |
 | `testCommits` | gg's first test commit, and the commit whose tests a Green Check holds immutable |
-| `history` | what happened to the worktree, for the next Brief |
+| `history` | what gg keeps to tell Agents in later Briefs: the Ticket's comments taken at the start, or a note that they are still unread (#809); what happened to the worktree; and, for each resume, why the Ticket stopped and the Resume Note (#675) |
 | `worktree`, `branch`, `base`, `pr` | the Ticket's worktree, branch, base branch and pull request |
 | `approvalRequest` | the open Approval Request's Pending Instance (`await-approval`) |
 | `configurationSnapshot` | what the current Visit entered with: its Agent, Procedure, inputs, commands and pinned files |

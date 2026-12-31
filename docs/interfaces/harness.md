@@ -6,9 +6,10 @@ declaration as plain values and `createCli(exec)`, which builds from `exec` the 
 `shipped(exec)` in `lib/harnesses/shipped.ts` joins the two, without `createCli`, into an object with the
 same contract as the test fake's (`test/support/fake-harness.ts`) (#423, Q1 A). `assertHarness(obj)` in
 `lib/harnesses/contract.ts` checks it and throws naming the first missing method or Capability field. Behaviour is
-decided by request section 3.2; Usage token rules by section 3.7. A change to anything listed here outside the Reserved
-section needs a new ADR under `docs/adr/` and a version bump; `test/unit/freeze.test.ts` holds every block below to the
-code.
+decided by request section 3.2; Usage token rules by section 3.7. Changing what anything listed here specifies, outside
+the Reserved section, needs a new ADR under `docs/adr/`. It also needs a version bump when a shape, or what a field
+means, changes. Correcting a description to match what the code already does needs neither; the PR says so.
+`test/unit/freeze.test.ts` holds every block below to the code.
 
 ## Members
 

@@ -1,8 +1,10 @@
 # Events
 
 Frozen (#23). An Event is one row of the State Database's append-only `events` table (`record.md`), written by
-`events.eventLog` and read back, checked against its declaration, by `lib/event-read.ts`. A change to anything listed
-here outside the Reserved section needs a new ADR under `docs/adr/` and a version bump.
+`events.eventLog` and read back, checked against its declaration, by `lib/event-read.ts`. Changing what anything
+listed here specifies, outside the Reserved section, needs a new ADR under `docs/adr/`. It also needs a version bump
+when a shape, or what a field means, changes. Correcting a description to match what the code already does needs
+neither; the PR says so.
 
 - Code source: `ActionEvent` (`DeterministicActionEvent` and `AgentActionEvent`) and each Lifecycle Event
   (`RunStartEvent`, `RunEndEvent`, `TicketStartEvent`, `TicketEndEvent`, `LabelFailedEvent`, `VisitEndEvent`,

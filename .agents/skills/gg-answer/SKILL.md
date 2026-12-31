@@ -373,9 +373,6 @@ gh issue view <number> --json state,labels,comments
 gh issue comment <number> --body-file <comment-file>
 ```
 
-Tell the owner to add the follow-up to that ticket's body before gg runs it: gg gives its Agents a ticket's body, never
-its comments.
-
 Then run gg:
 
 ```

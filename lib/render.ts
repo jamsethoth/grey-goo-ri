@@ -282,14 +282,19 @@ function publicTemplate(
   return renderTemplate(fences.unsigned(text), { ...context, marker: line }, emit, fenceOf);
 }
 
-// A comment's text, whole, its fences signed: lib/comment-text.ts cuts it as it is posted.
-export const publicComment = (
+// A comment's text, whole, its fences signed: lib/comment-text.ts cuts it as it is posted. gg knows its own comments by
+// the Action Marker line they end in, so one whose template does not end in it gets it here.
+export async function publicComment(
   text: string,
   context: Record<string, unknown>,
   actionMarker: string,
   redact: publicText.Redact = publicText.publicText,
-): Promise<string> =>
-  publicTemplate(text, context, actionMarker, { redact, limit: Infinity, fenceOf: fences.signedFenceOf });
+): Promise<string> {
+  const fenceOf = fences.signedFenceOf;
+  const body = await publicTemplate(text, context, actionMarker, { redact, limit: Infinity, fenceOf });
+  const [given, line] = [body.trimEnd(), marker.markerComment(actionMarker)];
+  return given.split('\n').at(-1) === line ? body : `${given}\n\n${line}\n`;
+}
 
 // A PR's description, which is not posted as a comment is (#774 Q4 A), so each fenced value is cut here.
 export const publicBody = (
