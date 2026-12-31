@@ -2,6 +2,7 @@
 // Check signal { id, kind, state, tree }, with the output and reason the recovery Brief and Terminal Reason read.
 import * as agentCall from './agent-call.ts';
 import * as attempt from './attempt.ts';
+import * as changeClass from './change-class.ts';
 import * as checks from './checks.ts';
 import * as cleanupHold from './cleanup-hold.ts';
 import * as commandCleanup from './command-cleanup.ts';
@@ -183,6 +184,18 @@ const CHECK_KINDS: Record<procedures.CheckKind, CheckKind> = {
         ran: false,
         recoverable: true,
         reason: misses.join('\n') || undefined,
+      });
+    },
+  },
+  // Stub (#785): the class of what the branch changed since the commit `since` reads.
+  'change-class': {
+    tree: true,
+    run(_runContext, { action }) {
+      const named = changeClass.classOf(action as unknown as changeClass.ChangeClass, []);
+      return Promise.resolve({
+        passed: true,
+        ran: false,
+        evidence: { command: '', output: '', class: named, commit: '' },
       });
     },
   },

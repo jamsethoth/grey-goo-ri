@@ -116,6 +116,7 @@ export const CHECK_KEYS = {
   response: [...CONDITION_KEYS, 'allOf'],
   repeat: ['list', 'fields', 'match', 'where'],
   'items-kept': ['lists', 'settled'],
+  'change-class': ['since', 'classes', 'otherwise'],
 };
 export type CheckKind = keyof typeof CHECK_KEYS;
 
@@ -163,6 +164,16 @@ const CHECK_OUTPUTS: Record<CheckKind, Record<string, referencePaths.SchemaNode>
   response: { output: STRING },
   repeat: { findingsHash: STRING },
   'items-kept': { output: STRING },
+  // Stub (#785): the classes are those the Check declares.
+  'change-class': {
+    evidence: object({
+      command: STRING,
+      output: STRING,
+      class: { type: 'string', enum: ['docs', 'dcos'] },
+      commit: STRING,
+    }),
+    output: STRING,
+  },
 };
 
 // What each Action kind produces; an agent's response is typed by its schema.

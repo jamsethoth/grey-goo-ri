@@ -525,6 +525,7 @@ const LEAVES_OUTPUT: Record<Exclude<procedures.CheckKind, 'repeat'>, object> = {
   'tests-fail': { command: 'test', testNames: 'response.tests' },
   response: { field: 'done', is: true },
   'items-kept': { lists: [{ list: 'items', fields: ['text'] }], settled: 'settled' },
+  'change-class': { classes: [{ name: 'docs', paths: ['docs/**'] }], otherwise: 'docs' },
 };
 // The Problems of a Flow whose entry runs those Checks, all required by ok, and routes ok and failed to a Vertex each,
 // which reads every Check's output under its kind's name.

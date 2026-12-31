@@ -131,7 +131,7 @@ export function refs(store: Store) {
       to: store.tree(store.commit(head).tree),
     };
   };
-  return { headOf, move, commitOf, resolve, treeFiles, ancestors, sinceBase };
+  return { headOf, move, commitOf, resolve, treeFiles, ancestors, mergeBase, sinceBase };
 }
 
 // A worktree's files on disk and what `add -A` would make of them.
