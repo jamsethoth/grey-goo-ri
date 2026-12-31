@@ -60,7 +60,7 @@ async function sized(t: TestContext, branch: Awaited<ReturnType<typeof branchOf>
   const { context, executionRecord } = await support.executionContext(t);
   Object.assign(executionRecord, { worktree: branch.worktree });
   executionRecord.configurationSnapshot = {
-    inputs: { ...(lastRead && { lastRead }) },
+    inputs: { ...(lastRead && { lastRead: { value: lastRead } }) },
   } as unknown as visit.ConfigurationSnapshot;
   // The context's locks and integrity hold this same git.
   Object.assign(context.git, branch.fake.git);

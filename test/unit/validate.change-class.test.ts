@@ -31,7 +31,7 @@ test('a rule may match on a class the Check declares, and on no other', () => {
   assert.deepEqual(firedBy({ since: 'response.summary' }, 'docs'), []);
   assert.deepEqual(firedBy({}, 'dcos'), [
     // eslint-disable-next-line id-denylist -- a Problem's key is at
-    { at: 'procedures.review.passed[0]', code: 'unreachable-row' },
+    { at: 'procedures.review.passed', code: 'unreachable-row' },
   ]);
 });
 
