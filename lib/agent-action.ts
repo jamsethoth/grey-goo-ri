@@ -127,6 +127,8 @@ async function briefOf(runContext: RunContext, briefed: Attempt, commands: Recor
       const latestBase = await remoteEffects.latestBase(runContext, base!);
       return attempt.whileBusy(runContext, () => git.branchDiff(executionRecord.worktree, latestBase));
     },
+    // Stub (#785): the diff since the commit the Action's `since` names.
+    diffSince: '',
     // A red Visit that needed no test committed none (N6), so no test file changed since.
     changedTestFiles: async () => {
       const first = executionRecord.testCommits.first;

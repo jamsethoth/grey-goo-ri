@@ -7,7 +7,7 @@ import type * as referencePaths from './reference-paths.ts';
 import type * as rules from './rules.ts';
 
 export const ACTION_KEYS = {
-  agent: ['brief', 'schema'],
+  agent: ['brief', 'schema', 'since'],
   check: ['kind', 'recoverBrief', 'recoverable'],
   commit: ['type'],
   push: [],
@@ -167,7 +167,7 @@ const CHECK_OUTPUTS: Record<CheckKind, Record<string, referencePaths.SchemaNode>
 
 // What each Action kind produces; an agent's response is typed by its schema.
 export function outputs(action: Action, schema: referencePaths.SchemaNode) {
-  if (action.do === 'agent') return object({ response: schema, cleanup: CLEANUP });
+  if (action.do === 'agent') return object({ response: schema, startCommit: STRING, cleanup: CLEANUP });
   if (action.do === 'check') return object(CHECK_OUTPUTS[action.kind as CheckKind] ?? {});
   if (action.do === 'commit') return object({ files: STRING_LIST });
   // A Decision's reply is null when its actor wrote no non-blank comment after the request.

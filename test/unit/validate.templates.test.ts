@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as exampleSource from '../support/example-source.ts';
+import * as procedureActions from '../support/procedure-actions.ts';
 
 // A case about a rule asserts which one fired and where: a Problem's `code` and `at` (lib/validate/report.ts).
 /* eslint-disable id-denylist -- a Problem's key is at */
@@ -124,4 +125,32 @@ test("a comment reads its Agent's Persona hash as agent.personaHash", () => {
     errors.map((problem) => problem.params),
     [{ path: 'agent.hash', missing: 'agent.hash', template: 'review-comment.md', flow: 'default', vertex: 'reviewer' }],
   );
+});
+
+// An agent Action's `since` names the commit its Brief's diffSince starts from (#785).
+test('since that names nothing its Vertex reads is an error at its Action', () => {
+  const config = exampleSource.config();
+  exampleSource.putAt(procedureActions.actionById(config.procedures.review, 'review'), ['since'], 'inputs.lastRead');
+  assert.deepEqual(exampleSource.firedAtVertices(exampleSource.check(config).errors), [
+    { at: 'procedures.review.actions[0]', code: 'undefined-reference', flow: 'default', vertex: 'reviewer' },
+  ]);
+});
+
+test('since that reads anything but a string is an error', () => {
+  const config = exampleSource.config();
+  exampleSource.putAt(procedureActions.actionById(config.procedures.review, 'review'), ['since'], 'response.findings');
+  assert.deepEqual(exampleSource.firedRules(exampleSource.check(config).errors), [
+    { at: 'procedures.review.actions[0]', code: 'not-a-string' },
+  ]);
+});
+
+test('a Brief may not name diffSince when its Action declares no since, as it would always be empty', () => {
+  const { errors } = exampleSource.check(
+    exampleSource.config(),
+    exampleSource.schemas(),
+    exampleSource.templates({ 'review.md': '{{diff}} {{diffSince}}\n' }),
+  );
+  assert.deepEqual(exampleSource.firedAtVertices(errors), [
+    { at: 'procedures.review.actions[0]', code: 'undefined-reference', flow: 'default', vertex: 'reviewer' },
+  ]);
 });

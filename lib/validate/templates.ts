@@ -24,6 +24,7 @@ const BRIEF = {
   commands: { type: 'array', items: procedures.object({ name: procedures.STRING, command: procedures.STRING }) },
   history: ANY_LIST,
   diff: procedures.STRING,
+  diffSince: procedures.STRING,
   changedTestFiles: procedures.STRING_LIST,
 };
 const SECTION = {

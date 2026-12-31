@@ -613,3 +613,12 @@ test("the example's reviewer input from its own earlier Findings is accepted", (
   );
   assert.deepEqual(exampleSource.check(config).errors, []);
 });
+
+// An answered call always has its start commit, so it is as sure on a route as its response (#785, Q3 C).
+test("a required input may read an Agent's start commit where every route runs the Agent", () => {
+  const config = exampleSource.config();
+  exampleSource.putAt(config.flows.default.ticket.vertices.green.inputs, ['redStart'], {
+    from: ['red.red.startCommit', 'senior-red.red.startCommit'],
+  });
+  assert.deepEqual(exampleSource.firedRules(exampleSource.check(config).errors), []);
+});
