@@ -210,7 +210,8 @@ The text an Agent supplies as the system prompt of its Sessions, defining how th
 _Avoid_: role, character
 
 **History**:
-The account of earlier failed Attempts on a Ticket that is fed back into a Brief.
+What gg keeps in the Execution Record to tell Agents in later Briefs: the Ticket's comments taken at the start, what
+happened to the worktree, and why the Ticket stopped before each resume, with its Resume Note.
 _Avoid_: memory
 
 **Declared Command**:
