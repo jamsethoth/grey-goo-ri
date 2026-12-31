@@ -342,9 +342,10 @@
               "lib/snapshot-worker.ts", "lib/launch-clock.ts", "lib/cleanup-hold.ts", "lib/harnesses/**", "lib/record*",
               "lib/write-ahead.ts", "lib/reconcile.ts", "lib/locks.ts", "lib/state-database/**", "lib/event*", "lib/json-value.ts",
               "lib/visit.ts", "lib/integrity.ts", "lib/effects/**", "lib/remote-effects.ts", "lib/git*", "lib/locked-git.ts",
-              "lib/run-gh.ts", "lib/rescue.ts", "lib/scratch.ts", "lib/ticket-worktree.ts", "lib/close-out.ts",
-              "lib/abandonment.ts", "lib/approval*", "scripts/run-suite.ts", "scripts/ci-gate.ts", ".github/**", ".agents/**",
-              ".claude/**", ".codex/rules/**", "package.json", "package-lock.json"] }
+              "lib/run-gh.ts", "lib/rescue.ts", "lib/scratch.ts", "lib/ticket-comments.ts", "lib/ticket-worktree.ts",
+              "lib/close-out.ts", "lib/abandonment.ts", "lib/approval*", "scripts/**", ".github/**", ".agents/**",
+              ".claude/**", ".codex/rules/**", "package.json", "package-lock.json", "eslint.config.mjs", "tsconfig.json",
+              ".prettier*"] }
           ],
           "otherwise": "ordinary" }
       ],
