@@ -822,9 +822,11 @@ writes the harness, model and effort `examples/<name>.json` holds into the examp
 adds ponytail or anything else. The repository contract is the repository's alone, whichever Flow runs: Declared
 Commands (`commands`; preflight checks each name and command line, ADR 0013), `testPaths` (required, ADR 0014),
 `approvers` (an optional list of GitHub logins whose Decision counts below write permission, 3.5, pinned in the Config
-Hash, #119), `labelPrefix` (required, with no `:` or whitespace) and `baseBranch` (required). A Flow reaches commands
-only by name: a repository Flow that names one the repository does not declare is an error, and a user Flow that does
-is a warning in `gg doctor` and an error in preflight when selected. The user's `gg.json` holds the machine settings
+Hash, #119), `approverComments` (optional, `true` or `false`: whether every Approver's comments on a Ticket reach its
+Agents, or only those by the login gg runs under, #809), `labelPrefix` (required, with no `:` or whitespace) and
+`baseBranch` (required). A Flow reaches commands only by name: a repository Flow that names one the repository does
+not declare is an error, and a user Flow that does is a warning in `gg doctor` and an error in preflight when
+selected. The user's `gg.json` holds the machine settings
 `maxParallel` (a positive integer) and `worktreeRoot`, both required. Each `gg.json` takes only its own keys: any other
 is an `unknown-key` Problem naming the file, as is a contract key in the user's or a machine setting in the
 repository's, and a missing or malformed setting is a Problem too; `gg doctor` and preflight list them alike. The four

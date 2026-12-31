@@ -20,6 +20,7 @@ import * as record from './record.ts';
 import * as publicText from './public-text.ts';
 import type * as runContext from './run-context.ts';
 import type * as run from './run.ts';
+import * as ticketComments from './ticket-comments.ts';
 import * as ticketWorktree from './ticket-worktree.ts';
 
 // The repository a Run works in: its main checkout, shared .git directory and folder, and its GitHub owner/name.
@@ -171,18 +172,21 @@ async function startTicket(
 ) {
   if (admitting.started) return;
   const { context, ticket } = admitting;
-  admitting.executionRecord ??= record.createExecutionRecord({
-    commonDir: context.repo.gitCommonDir,
-    repository: context.repo.repository,
-    ticket,
-    epic: context.epic,
-    flow: { name: context.flow.name, entry: context.flow.ticket.entry },
-    configHash: context.hash,
-    run: context.runId,
-    worktree: worktree?.path ?? admitting.path,
-    branch: worktree?.branch ?? admitting.branch,
-    base: context.config.baseBranch,
-  });
+  admitting.executionRecord ??= {
+    ...record.createExecutionRecord({
+      commonDir: context.repo.gitCommonDir,
+      repository: context.repo.repository,
+      ticket,
+      epic: context.epic,
+      flow: { name: context.flow.name, entry: context.flow.ticket.entry },
+      configHash: context.hash,
+      run: context.runId,
+      worktree: worktree?.path ?? admitting.path,
+      branch: worktree?.branch ?? admitting.branch,
+      base: context.config.baseBranch,
+    }),
+    history: [ticketComments.UNREAD],
+  };
   const executionRecord = admitting.executionRecord;
   if (decision) executionRecord.admissionStop = record.admissionStopOf(decision);
   context.deps.database.save(executionRecord, () =>
@@ -286,6 +290,11 @@ async function decide(admitting: Admitting, decided: Decided): Promise<TicketRes
       ({ worktree } = ready);
     }
     await startTicket(admitting, worktree, decided.admission);
+    if (!decided.admission) {
+      const { gh, database } = context.deps;
+      const reading = { gh, database, cwd: admitting.cwd, settings: context.config };
+      await ticketComments.take(admitting.executionRecord!, reading);
+    }
     // At an end only its report is left, whose label Action may be complete and would not take in-progress down (#656).
     // gg work resume moves the cursor back to a Vertex, so a Ticket handed back is labelled.
     const ending = executionRecord !== null && flow.isEnd(executionRecord.cursor.vertex);

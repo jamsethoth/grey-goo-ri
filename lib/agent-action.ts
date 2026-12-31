@@ -24,6 +24,7 @@ import * as resumeNote from './resume-note.ts';
 import * as scratch from './scratch.ts';
 import type { Harness, HarnessResult, RunContext } from './run-context.ts';
 import * as terminal from './terminal.ts';
+import * as ticketComments from './ticket-comments.ts';
 import type * as visit from './visit.ts';
 import * as visitScope from './visit-scope.ts';
 import * as writeAhead from './write-ahead.ts';
@@ -117,10 +118,10 @@ async function briefOf(runContext: RunContext, briefed: Attempt, commands: Recor
   const scope = visitScope.scopeOf(executionRecord, actionIdentity, state);
   const context: briefs.BriefContext = {
     ...scope,
-    ticket,
+    ticket: ticket && { ...ticket, body: await ticketComments.underBody(ticket.body, executionRecord.history) },
     baseBranch: base,
     commands: commands as Record<string, string>,
-    history: resumeNote.briefHistory(executionRecord.history),
+    history: ticketComments.briefHistory(resumeNote.briefHistory(executionRecord.history)),
     reason: nudge,
     // The branch diff and every test file changed since the Execution's first test commit, including a fix's named
     // ones, read git only for a Brief that names them. The diff is against origin's base as it is now: gg never moves

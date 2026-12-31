@@ -36,10 +36,13 @@ export const actionKeyOf = (actionIdentity: {
 export const markerTrailer = (actionMarker: string): string => `Gg-Action: ${actionMarker}`;
 export const markerComment = (actionMarker: string): string => `<!-- gg-action ${actionMarker} -->`;
 
-const LINE = /^[ \t]*(?:Gg-Action: (gg(?::[^:\s]+){7})|<!-- gg-action (gg(?::[^:\s]+){7}) -->)[ \t]*$/gm;
+const LINE = /^[ \t]*(?:Gg-Action: (gg(?::[^:\s]+){7})|<!-- gg-action (gg(?::[^:\s]+){7}) -->)[^\S\n]*$/gm;
 
 // The last marker line wins: rendered text puts the canonical marker after any agent text that mimics one.
 export function parseMarker(text: string | null | undefined): Record<MarkerPart, string> | null {
   const match = [...String(text ?? '').matchAll(LINE)].at(-1);
   return match ? partsOf((match[1] ?? match[2]) as string) : null;
 }
+
+// Whether `text` ends in the marker line, as gg's own comments do. A comment that quotes the line elsewhere does not.
+export const endsMarked = (text: string): boolean => /(?:^|\n)<!-- gg-action gg(?::[^:\s]+){7} -->\s*$/.test(text);

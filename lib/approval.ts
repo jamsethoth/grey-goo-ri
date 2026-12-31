@@ -71,6 +71,10 @@ export function request({
 // The REST collaborator permission field, where maintain reads as write and triage as read (L5).
 const WRITE = ['admin', 'write'];
 
+// Whether gg accepts `login` as an Approver: by its write permission, or as one of the configured `approvers`.
+export const isApprover = (login: string, permission: string | undefined, approvers: string[] = []): boolean =>
+  WRITE.includes(permission ?? '') || labels.hasLabel(approvers, login);
+
 const labelOf = (issueEvent: IssueEvent): string => issueEvent.label?.name ?? '';
 const byTime = (left: string, right: string): number => (left < right ? -1 : Number(left > right));
 
@@ -147,8 +151,7 @@ export function read({
   );
   if (last < 0) return { kind: 'missing' };
   if (current !== approvalRequest.digest) return { kind: 'stale' };
-  const accepts = (actor: string | undefined) =>
-    WRITE.includes(permission.get(actor?.toLowerCase() as string) as string) || labels.hasLabel(approvers, actor ?? '');
+  const accepts = (actor = '') => isApprover(actor, permission.get(actor.toLowerCase()), approvers);
   const found = decisionsAfter(events.slice(last + 1), { approvalRequest, issueLabels, names, accepts, decisions });
   if (found.length > 1) return { kind: 'ambiguous', decisions: found };
   return found.length ? { kind: 'consume', decision: found[0] as Decision } : { kind: 'waiting' };
