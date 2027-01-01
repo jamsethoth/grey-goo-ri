@@ -1,9 +1,10 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import * as closeOut from '../../lib/close-out.ts';
 import * as exec from '../../lib/exec.ts';
 import * as gitModule from '../../lib/git.ts';
@@ -177,9 +178,8 @@ const LATE: { late: string; act: (source: Merged, refs: string[]) => ((printed: 
 
 // gg judges the worktree and the refs, then deletes them, and someone may act at any moment between. So the act comes
 // before each git command of the close-out in turn, whichever they are; the file's act stops once gg has moved the
-// worktree's folder aside, so a file put in the moved folder is not covered. This holds that nothing is lost, and not
-// that a refusal changes nothing: a commit made while the removal waits is kept on the branch, but its worktree goes
-// (#835).
+// worktree's folder aside, so a file put in the moved folder is not covered. This holds that nothing is lost; that a
+// refusal changes nothing is held below.
 for (const { late, act } of LATE)
   test(`gg work done loses no ${late}`, async (t) => {
     const source = await mergedTicket.withRescues(t, { git: 'real' });
@@ -213,6 +213,132 @@ for (const { late, act } of LATE)
     }
     assert.deepEqual(lost, []);
   });
+
+// What a refusal must leave as it was in git: the worktree's folder in its place, clean, with no folder moved aside,
+// git's list of worktrees, less the commit of each, and what each of `refs` holds.
+const leftInGit = ({ mainRoot, worktree }: Merged, refs: string[]) => ({
+  folder: existsSync(worktree) ? readdirSync(worktree, { recursive: true, encoding: 'utf8' }).sort() : null,
+  status: existsSync(worktree) ? gitShell.sh(worktree, 'status', '--porcelain') : null,
+  movedAside: existsSync(`${worktree}.removing`),
+  worktrees: gitShell
+    .sh(mainRoot, 'worktree', 'list', '--porcelain')
+    .split('\n')
+    .filter((line) => !line.startsWith('HEAD ')),
+  held: [...heldBy(mainRoot, refs)],
+});
+
+const AUTHOR = ['-c', 'user.name=t', '-c', 'user.email=t@example.com'];
+// A commit someone makes while gg closes the Ticket out. `move` is false once what it would be made on is gone from
+// its place: the refs, or the worktree's folder, which gg moves aside.
+const MOVES: { moved: string; move: (source: Merged, refs: string[]) => boolean }[] = [
+  {
+    moved: 'commit is put on its branch and its Rescue Refs from outside its worktree',
+    move: ({ mainRoot }, refs) => {
+      const held = [...heldBy(mainRoot, refs).keys()];
+      if (held.length === 0) return false;
+      const parent = held[0] as string;
+      const late = gitShell.sh(mainRoot, ...AUTHOR, 'commit-tree', `${parent}^{tree}`, '-p', parent, '-m', 'late');
+      pointAt(
+        mainRoot,
+        held.map((ref) => [ref, late]),
+      );
+      return true;
+    },
+  },
+  {
+    moved: 'commit is made in its worktree',
+    move: ({ worktree }) => {
+      if (!existsSync(worktree)) return false;
+      gitShell.sh(worktree, ...AUTHOR, 'commit', '-q', '--allow-empty', '-m', 'late');
+      return true;
+    },
+  },
+];
+
+// The removal deletes the refs in one step while the folder is moved aside, and puts the folder back when git refuses,
+// so a commit that lands at any moment before that step costs nothing: gg refuses, and the worktree, git's list of
+// worktrees, the branch and the Rescue Refs are as the commit left them (#835). The refusal names each ref whose commit
+// is not the one gg read. When gg read the branch after the commit, its first check refuses the commit itself.
+for (const { moved, move } of MOVES)
+  test(`gg work done refuses and changes nothing when a ${moved} just before any of its git commands`, async (t) => {
+    const source = await mergedTicket.withRescues(t, { git: 'real' });
+    const { commonDir, mainRoot, worktree } = source;
+    const ticket = record.load(commonDir, 'ticket', runFixture.TICKET)!;
+    const refs = [gitModule.branchRef(ticket.branch), ...Object.keys(source.rescues)];
+    const before = leftInGit(source, refs);
+    const wrong: string[] = [];
+    for (let nth = 1; ; nth += 1) {
+      const acted: { held: [string, string][] | null } = { held: null };
+      const racing = racingGit(nth, () => {
+        if (move(source, refs)) acted.held = [...heldBy(mainRoot, refs)];
+      });
+      // The commit gg read of each ref, which is the one it gives git to delete the ref at.
+      const read = new Map<string, string | null>();
+      const git: typeof racing = {
+        ...racing,
+        refTarget: async (cwd, ref) => {
+          read.set(ref, await racing.refTarget(cwd, ref));
+          return read.get(ref) as string | null;
+        },
+      };
+      const answer = await closeOut
+        .closeOut(ticket, { deps: { ...source.deps, git, locks }, commonDir, cwd: mainRoot, log: () => {} })
+        .catch((err: Error) => err.message);
+      if (!acted.held) {
+        assert.ok(nth > 1, 'someone acted before the first git command');
+        assert.equal(answer, 7, 'with nothing left to act on, gg closes the Ticket out');
+        break;
+      }
+      const held = new Map(acted.held);
+      const stale = refs.filter((ref) => read.get(ref) !== held.get(ref));
+      const names = stale.map((ref) => ref.replace('refs/heads/', '')).join(', ');
+      const again = `run gg work done ${runFixture.TICKET} again`;
+      const refusal = stale.includes(refs[0] as string)
+        ? `${names} moved while gg work done ran; nothing was changed; Ticket ${runFixture.TICKET} is still ` +
+          `ready-for-qa: ${again}`
+        : `${ticket.branch} has commits its merged PR #7 lacks; save them on another branch and take them off this ` +
+          `one, then ${again}; this one changed nothing`;
+      if (answer !== refusal) wrong.push(`before git command ${nth}, gg answered: ${answer}`);
+      const left = leftInGit(source, refs);
+      if (!isDeepStrictEqual(left, { ...before, held: acted.held }))
+        wrong.push(`before git command ${nth}, gg left: ${JSON.stringify(left)}`);
+      // The Ticket as it was, for the next command.
+      pointAt(mainRoot, before.held);
+      rmSync(`${worktree}.removing`, { recursive: true, force: true });
+      if (!existsSync(worktree)) gitShell.sh(mainRoot, 'worktree', 'add', '-qf', worktree, ticket.branch);
+    }
+    assert.deepEqual(wrong, []);
+  });
+
+// A close-out cut off after git deleted the refs and before gg deleted the folder leaves the folder moved aside, on a
+// branch that is gone. gg cannot tell it from a person's own folder, so it names it for the person to delete (#835).
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test('gg work done cut off after its refs were deleted names the folder left aside, and finishes once it is deleted', async (t) => {
+  const source = await mergedTicket.withRescues(t, { git: 'real' });
+  const { commonDir, mainRoot, worktree } = source;
+  const { branch } = record.load(commonDir, 'ticket', runFixture.TICKET)!;
+  const aside = `${worktree}.removing`;
+  renameSync(worktree, aside);
+  const deletes = [gitModule.branchRef(branch), ...Object.keys(source.rescues)].map((ref) => `delete ${ref}\n`);
+  gitShell.sh(mainRoot, 'update-ref', '--stdin', { input: deletes.join('') });
+  const answer = () =>
+    work.done(mergedTicket.doneOptions(source)).then(
+      () => 'closed out',
+      (err: Error) => err.message,
+    );
+
+  const refusal = await answer();
+  assert.ok(refusal.startsWith(`${aside} is not a worktree on ${branch}; `), refusal);
+  assert.ok(refusal.includes('move the folder away or delete it'), refusal);
+  assert.equal(record.load(commonDir, 'ticket', runFixture.TICKET)?.state, 'ready-for-qa');
+  assert.equal(existsSync(aside), true, 'the folder is left for the person to delete');
+
+  rmSync(aside, { recursive: true, force: true });
+  assert.equal(await answer(), 'closed out');
+  assert.equal(record.load(commonDir, 'ticket', runFixture.TICKET)?.state, 'done');
+  assert.equal(source.worktrees(), 1, 'git lists the main checkout alone');
+  assert.equal(gitShell.sh(mainRoot, 'for-each-ref', 'refs/heads/ticket', 'refs/gg'), '');
+});
 
 // #712: an owner who changes their mind before gg run takes the Decision, each step a gg command (bin/gg.ts) on real
 // git, the State Database and the locks. The owner answers `unclear`, which would ask again without a review, then

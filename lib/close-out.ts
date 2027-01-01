@@ -57,20 +57,20 @@ const rescueRefs = ({ writeAheadLog }: Ticket) => [
   ),
 ];
 
-// The worktree goes first, since a folder in use is what may refuse; what is already gone is skipped, so gg work done
-// run again finishes.
+// One removal takes the worktree, the branch at its checked tip and the Rescue Refs, so a ref that moved since it was
+// read leaves all of them as they were (#835). What is already gone is skipped, so gg work done run again finishes.
 async function remove({ git, mainRoot, log }: CloseOut, executionRecord: Ticket, tip: string | null) {
   const { ticket, worktree, branch } = executionRecord;
   try {
-    await git.removeWorktree(mainRoot, worktree, branch);
-    if (tip !== null) await git.deleteRef(mainRoot, git.branchRef(branch), tip);
+    const deletes = tip === null ? [] : [{ ref: git.branchRef(branch), commit: tip }];
     for (const ref of rescueRefs(executionRecord)) {
       const commit = await git.refTarget(mainRoot, ref);
       if (commit === null) continue;
       // Printed before the delete: a ref can hold a person's own edit (Q5 A), and nothing else names its commit after.
       log(`#${ticket} deletes Rescue Ref ${ref}, which holds ${commit}; git update-ref ${ref} ${commit} restores it`);
-      await git.deleteRef(mainRoot, ref, commit);
+      deletes.push({ ref, commit });
     }
+    await git.removeWorktree(mainRoot, worktree, branch, deletes);
   } catch (err) {
     throw new Error(`${(err as Error).message}; Ticket ${ticket} is still ready-for-qa: ${again(ticket)}`);
   }

@@ -16,6 +16,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import * as exec from '../../../lib/exec.ts';
 import * as gitModule from '../../../lib/git.ts';
 import * as gitRemoval from '../../../lib/git-removal.ts';
 import * as paths from '../../../lib/paths.ts';
@@ -25,7 +26,9 @@ import * as gitSides from '../../support/git-sides.ts';
 
 type Repo = gitSides.Repo;
 const BRANCH = 'ticket/4-title';
+const BRANCH_REF = `refs/heads/${BRANCH}`;
 const RESCUE_REF = `refs/gg/rescue/${'a'.repeat(64)}`;
+const GONE_REF = `refs/gg/rescue/${'c'.repeat(64)}`;
 
 // Ticket 4's worktree, one commit past main, with that commit.
 async function ticketWorktree({ git, root, mainRoot, commit }: Repo) {
@@ -34,6 +37,14 @@ async function ticketWorktree({ git, root, mainRoot, commit }: Repo) {
   writeFileSync(join(path, 'a.txt'), 'a');
   writeFileSync(join(path, '.gitignore'), 'out/\n');
   return { path, head: commit(path, 'feat: a') };
+}
+
+// A Rescue Ref of the Ticket's, with the commit it holds, which no branch holds, and that commit's tree.
+async function rescueOf({ git, mainRoot }: Repo, head: string) {
+  const tree = await git.treeOf(mainRoot, head);
+  const rescued = await git.rescueCommit(mainRoot, { tree, parent: head, message: 'rescue' });
+  await git.createRef(mainRoot, RESCUE_REF, rescued);
+  return { rescued, tree };
 }
 
 const worktreeKeys = async ({ git, mainRoot }: Repo) =>
@@ -150,48 +161,87 @@ for (const [name, repoOf] of gitSides.sides) {
     assert.equal(await git.branchHead(mainRoot, BRANCH), head);
   });
 
-  contract("deleteRef deletes a removed worktree's branch, and the Ticket can start again from main", async (repo) => {
-    const { git, mainRoot } = repo;
-    const { path, head } = await ticketWorktree(repo);
-    const main = await git.headSha(mainRoot);
-    await git.removeWorktree(mainRoot, path, BRANCH);
+  contract(
+    'removeWorktree deletes the branch it is given with the worktree, and the Ticket can start again from main',
+    async (repo) => {
+      const { git, root, mainRoot } = repo;
+      const { path, head } = await ticketWorktree(repo);
+      const main = await git.headSha(mainRoot);
 
-    assert.equal(git.branchRef(BRANCH), `refs/heads/${BRANCH}`);
-    await git.deleteRef(mainRoot, git.branchRef(BRANCH), head);
+      assert.equal(git.branchRef(BRANCH), `refs/heads/${BRANCH}`);
+      await git.removeWorktree(mainRoot, path, BRANCH, [{ ref: git.branchRef(BRANCH), commit: head }]);
 
-    assert.equal(await git.refTarget(mainRoot, `refs/heads/${BRANCH}`), null);
-    await git.ensureWorktree({ mainRoot, path, branch: BRANCH, base: 'main' });
-    assert.equal(await git.headSha(path), main);
-  });
+      assert.deepEqual(readdirSync(join(root, 'wt')), []);
+      assert.deepEqual(await worktreeKeys(repo), keysOf(mainRoot));
+      assert.equal(await git.refTarget(mainRoot, `refs/heads/${BRANCH}`), null);
+      await git.ensureWorktree({ mainRoot, path, branch: BRANCH, base: 'main' });
+      assert.equal(await git.headSha(path), main);
+    },
+  );
 
-  // gg work done prints the ref and its commit, which is what a person needs to bring the ref back (Q5 A).
-  contract('deleteRef deletes a Rescue Ref and no other, and its commit can be given the ref again', async (repo) => {
-    const { git, mainRoot } = repo;
-    const { head } = await ticketWorktree(repo);
-    const tree = await git.treeOf(mainRoot, head);
-    const rescued = await git.rescueCommit(mainRoot, { tree, parent: head, message: 'rescue' });
-    const kept = `refs/gg/rescue/${'b'.repeat(64)}`;
-    await git.createRef(mainRoot, RESCUE_REF, rescued);
-    await git.createRef(mainRoot, kept, rescued);
+  // gg work done prints each Rescue Ref and its commit, which is what a person needs to bring the ref back (Q5 A). A
+  // worktree a person removed leaves the refs for the same call to delete.
+  contract(
+    'removeWorktree deletes each ref it is given and no other, also once the worktree is gone, and a commit can be ' +
+      'given its ref again',
+    async (repo) => {
+      const { git, mainRoot } = repo;
+      const { path, head } = await ticketWorktree(repo);
+      const { rescued, tree } = await rescueOf(repo, head);
+      const kept = `refs/gg/rescue/${'b'.repeat(64)}`;
+      await git.createRef(mainRoot, kept, rescued);
+      await git.removeWorktree(mainRoot, path, BRANCH);
+      assert.equal(await git.branchHead(mainRoot, BRANCH), head, 'no ref is deleted unless it is given');
 
-    await git.deleteRef(mainRoot, RESCUE_REF, rescued);
+      await git.removeWorktree(mainRoot, path, BRANCH, [
+        { ref: git.branchRef(BRANCH), commit: head },
+        { ref: RESCUE_REF, commit: rescued },
+      ]);
 
-    assert.equal(await git.refTarget(mainRoot, RESCUE_REF), null);
-    assert.equal(await git.refTarget(mainRoot, kept), rescued);
-    assert.equal(await git.createRef(mainRoot, RESCUE_REF, rescued), true);
-    assert.equal(await git.treeOf(mainRoot, RESCUE_REF), tree);
-  });
+      assert.equal(await git.refTarget(mainRoot, `refs/heads/${BRANCH}`), null);
+      assert.equal(await git.refTarget(mainRoot, RESCUE_REF), null);
+      assert.equal(await git.refTarget(mainRoot, kept), rescued);
+      assert.equal(await git.createRef(mainRoot, RESCUE_REF, rescued), true);
+      assert.equal(await git.treeOf(mainRoot, RESCUE_REF), tree);
+    },
+  );
 
-  contract('deleteRef refuses a branch that moved past the commit it is given, and keeps it', async (repo) => {
-    const { git, mainRoot, commit } = repo;
-    const { path, head } = await ticketWorktree(repo);
-    writeFileSync(join(path, 'late.txt'), 'late');
-    const late = commit(path, 'feat: late');
+  // The refs go in one step or not at all, so a refusal leaves the worktree, the branch and the Rescue Ref as they
+  // were (#835 Q1 B). It names each ref that no longer holds the commit given for it: the branch by its short name, any
+  // other by its full name, in the order given (Q3 A, Q4 A).
+  for (const { moved, stale, names } of [
+    { moved: 'the branch', stale: [BRANCH_REF], names: BRANCH },
+    { moved: 'a Rescue Ref', stale: [RESCUE_REF], names: RESCUE_REF },
+    { moved: 'the branch and a Rescue Ref', stale: [BRANCH_REF, RESCUE_REF], names: `${BRANCH}, ${RESCUE_REF}` },
+    { moved: 'a Rescue Ref that is gone', stale: [GONE_REF], names: GONE_REF },
+  ])
+    contract(`removeWorktree refuses when ${moved} moved, names it and changes nothing`, async (repo) => {
+      const { git, root, mainRoot, commit } = repo;
+      const { path, head } = await ticketWorktree(repo);
+      const { rescued } = await rescueOf(repo, head);
+      writeFileSync(join(path, 'late.txt'), 'late');
+      const late = commit(path, 'feat: late');
+      // What each ref holds now, and the commit it held before it moved; the ref that is gone held one too.
+      const given = [
+        { ref: BRANCH_REF, commit: late },
+        { ref: RESCUE_REF, commit: rescued },
+        { ref: GONE_REF, commit: rescued },
+      ]
+        .filter(({ ref }) => ref !== GONE_REF || stale.includes(ref))
+        .map(({ ref, commit: held }) => ({ ref, commit: stale.includes(ref) ? head : held }));
 
-    await assert.rejects(git.deleteRef(mainRoot, `refs/heads/${BRANCH}`, head));
+      await assert.rejects(git.removeWorktree(mainRoot, path, BRANCH, given), {
+        message: `${names} moved while gg work done ran; nothing was changed`,
+      });
 
-    assert.equal(await git.branchHead(mainRoot, BRANCH), late);
-  });
+      assert.deepEqual(readdirSync(join(root, 'wt')), ['ticket-4']);
+      assert.equal(readFileSync(join(path, 'late.txt'), 'utf8'), 'late');
+      assert.deepEqual(await git.statusPaths(path), { untracked: [], changed: [] });
+      assert.deepEqual(await worktreeKeys(repo), keysOf(mainRoot, path));
+      assert.equal(await git.headSha(path), late);
+      assert.equal(await git.branchHead(mainRoot, BRANCH), late);
+      assert.equal(await git.refTarget(mainRoot, RESCUE_REF), rescued);
+    });
 
   // The merge deletes origin's branch and a squash leaves the commits out of main, so the PR's head is what counts.
   contract(
@@ -356,23 +406,192 @@ test('removeWorktree removes a worktree with a sparse checkout (real git)', asyn
   assert.deepEqual(readdirSync(join(root, 'wt')), []);
 });
 
-// Another process can move the branch at any moment, so git itself must compare the commit as it deletes the ref.
-test('deleteRef keeps a branch that moves just before git deletes it (real git)', async (t) => {
+// The removal's verbs over real git, with `before` called ahead of each git command they run.
+function removalOver(before: (args: string[]) => void) {
+  const runGit: gitModule.Runner['runGit'] = (args, options = {}) => {
+    before(args);
+    return exec.run('git', args, options);
+  };
+  const runner: gitModule.Runner = {
+    runGit,
+    git: async (args, cwd, options = {}) => (await runGit(args, { ...options, cwd })).stdout.trim(),
+    listPaths: async (args, cwd, options = {}) =>
+      (await runGit(args, { ...options, cwd })).stdout.split('\0').filter(Boolean),
+  };
+  return gitRemoval.removalVerbs(runner, (work) => work());
+}
+
+// Another process can move the branch at any moment, so git itself must compare the commit as it deletes the refs, and
+// the worktree must still be there to keep when git refuses (#835).
+test('removeWorktree keeps the worktree and a branch that moves just before git deletes it (real git)', async (t) => {
+  const repo = gitSides.realRepo(t);
+  const { git, root, mainRoot } = repo;
+  const { path, head } = await ticketWorktree(repo);
+  const { rescued } = await rescueOf(repo, head);
+  const late = gitShell.sh(mainRoot, 'commit-tree', `${head}^{tree}`, '-p', head, '-m', 'late');
+  const racing = removalOver((args) => {
+    if (args.includes('update-ref')) gitShell.sh(mainRoot, 'update-ref', BRANCH_REF, late);
+  });
+  const given = [
+    { ref: BRANCH_REF, commit: head },
+    { ref: RESCUE_REF, commit: rescued },
+  ];
+
+  await assert.rejects(racing.removeWorktree(mainRoot, path, BRANCH, given), {
+    message: `${BRANCH} moved while gg work done ran; nothing was changed`,
+  });
+
+  assert.equal(await git.branchHead(mainRoot, BRANCH), late);
+  assert.equal(await git.refTarget(mainRoot, RESCUE_REF), rescued, 'the Rescue Ref that did not move is kept too');
+  assert.deepEqual(readdirSync(join(root, 'wt')), ['ticket-4']);
+  assert.equal(readFileSync(join(path, 'a.txt'), 'utf8'), 'a');
+  assert.deepEqual(await worktreeKeys(repo), keysOf(mainRoot, path));
+});
+
+// gg compares commits to tell a moved ref, and never reads git's error, so any other failure of the delete is git's
+// own to tell (#835 Q3 A). Another git process's lock on the branch is one.
+test("removeWorktree gives git's own error when no ref moved, and changes nothing (real git)", async (t) => {
+  const repo = gitSides.realRepo(t);
+  const { git, root, mainRoot } = repo;
+  const { path, head } = await ticketWorktree(repo);
+  const { rescued } = await rescueOf(repo, head);
+  const lock = join(await git.commonDir(mainRoot), 'refs', 'heads', `${BRANCH}.lock`);
+  mkdirSync(join(lock, '..'), { recursive: true });
+  writeFileSync(lock, '');
+  const given = [
+    { ref: BRANCH_REF, commit: head },
+    { ref: RESCUE_REF, commit: rescued },
+  ];
+
+  await assert.rejects(
+    git.removeWorktree(mainRoot, path, BRANCH, given),
+    (err: Error) => err.message.includes('.lock') && !err.message.includes('moved while gg work done ran'),
+  );
+
+  assert.equal(await git.branchHead(mainRoot, BRANCH), head);
+  assert.equal(await git.refTarget(mainRoot, RESCUE_REF), rescued);
+  assert.deepEqual(readdirSync(join(root, 'wt')), ['ticket-4']);
+  assert.deepEqual(await git.statusPaths(path), { untracked: [], changed: [] });
+  assert.deepEqual(await worktreeKeys(repo), keysOf(mainRoot, path));
+  rmSync(lock);
+  await git.removeWorktree(mainRoot, path, BRANCH, given);
+  assert.deepEqual(readdirSync(join(root, 'wt')), []);
+  assert.equal(await git.refTarget(mainRoot, BRANCH_REF), null);
+  assert.equal(await git.refTarget(mainRoot, RESCUE_REF), null);
+});
+
+// A branch can be an alias of another (git symbolic-ref), and a delete that follows the alias takes the other branch's
+// name. gg makes no alias; a person can (#835 Q2 C).
+test('removeWorktree deletes a branch that is an alias, and keeps the branch it names (real git)', async (t) => {
   const repo = gitSides.realRepo(t);
   const { git, mainRoot } = repo;
   const { path, head } = await ticketWorktree(repo);
   await git.removeWorktree(mainRoot, path, BRANCH);
-  const ref = git.branchRef(BRANCH);
-  const late = gitShell.sh(mainRoot, 'commit-tree', `${head}^{tree}`, '-p', head, '-m', 'late');
-  const run: gitModule.Runner['git'] = async (args, cwd) => {
-    if (args.some((arg) => /^-d$/i.test(arg))) gitShell.sh(mainRoot, 'update-ref', ref, late);
-    return gitShell.sh(cwd, ...args);
-  };
-  const racing = { git: run } as gitModule.Runner;
+  gitShell.sh(mainRoot, 'branch', 'renamed', head);
+  gitShell.sh(mainRoot, 'update-ref', '-d', BRANCH_REF);
+  gitShell.sh(mainRoot, 'symbolic-ref', BRANCH_REF, 'refs/heads/renamed');
+  assert.equal(await git.branchHead(mainRoot, BRANCH), head, 'the alias gives the commit of the branch it names');
 
-  await assert.rejects(gitRemoval.removalVerbs(racing, (work) => work()).deleteRef(mainRoot, ref, head));
+  await git.removeWorktree(mainRoot, path, BRANCH, [{ ref: BRANCH_REF, commit: head }]);
 
-  assert.equal(await git.branchHead(mainRoot, BRANCH), late);
+  assert.equal(gitShell.sh(mainRoot, 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/heads/ticket'), '');
+  assert.equal(
+    gitShell.sh(mainRoot, 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/heads/renamed'),
+    `refs/heads/renamed ${head}`,
+  );
+});
+
+// A sparse checkout leaves a.txt out. A person who makes the file again can still have git hide it, and add -A then
+// skips it as a file outside the sparse checkout (#835 Q2 C, D6).
+const sparse = (path: string) => gitShell.sh(path, 'sparse-checkout', 'set', '--no-cone', '/package.json');
+const HIDDEN_OUTSIDE: { hiddenBy: string; hide: (path: string) => unknown }[] = [
+  { hiddenBy: '--assume-unchanged', hide: (path) => gitShell.sh(path, 'update-index', '--assume-unchanged', 'a.txt') },
+  {
+    hiddenBy: 'sparse.expectFilesOutsideOfPatterns',
+    hide: (path) => gitShell.sh(path, 'config', '--worktree', 'sparse.expectFilesOutsideOfPatterns', 'true'),
+  },
+];
+for (const { hiddenBy, hide } of HIDDEN_OUTSIDE)
+  // eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+  test(`removalLoss and removeWorktree name an edit to a file a sparse checkout leaves out that ${hiddenBy} hides, and keep it (real git)`, async (t) => {
+    const repo = gitSides.realRepo(t);
+    const { git, root, mainRoot } = repo;
+    const { path } = await ticketWorktree(repo);
+    sparse(path);
+    assert.equal(existsSync(join(path, 'a.txt')), false);
+    const mine = mineIn(path, 'a.txt');
+    hide(path);
+    assert.equal(gitShell.sh(path, 'status', '--porcelain'), '', 'git status shows nothing');
+    const says = `${path} has uncommitted changes that git status hides, in a.txt; `;
+
+    const loss = await git.removalLoss(mainRoot, path, BRANCH);
+    assert.ok(loss?.startsWith(says), String(loss));
+    await assert.rejects(git.removeWorktree(mainRoot, path, BRANCH), (err: Error) => err.message.startsWith(says));
+
+    assert.equal(readFileSync(mine, 'utf8'), 'mine');
+    assert.deepEqual(readdirSync(join(root, 'wt')), ['ticket-4']);
+    assert.deepEqual(await worktreeKeys(repo), keysOf(mainRoot, path));
+  });
+
+// git status shows nothing of such an edit and git restore <file> fails, so the refusal names the file and the command
+// that makes git show it (#835 Q2 C, D8). A change git status shows keeps the plain text.
+test('removalLoss and removeWorktree name the file of an edit that --skip-worktree hides (real git)', async (t) => {
+  const repo = gitSides.realRepo(t);
+  const { git, mainRoot, commit } = repo;
+  const { path } = await ticketWorktree(repo);
+  // A name git would quote is named as it is, so that a person can act on it.
+  writeFileSync(join(path, 'café.txt'), 'a');
+  commit(path, 'feat: café');
+  const shown = 'has uncommitted changes; discard them, or save them on another branch';
+  const says = (loss: string | null) =>
+    loss?.startsWith(`${path} has uncommitted changes that git status hides, in a.txt, café.txt; git update-index `) &&
+    loss.includes('--no-skip-worktree') &&
+    loss.endsWith(' shows one that skip-worktree hides; discard them, or save them on another branch');
+  gitShell.sh(path, 'update-index', '--skip-worktree', 'a.txt', 'café.txt');
+  mineIn(path, 'a.txt');
+  mineIn(path, 'café.txt');
+
+  const loss = await git.removalLoss(mainRoot, path, BRANCH);
+  assert.ok(says(loss), String(loss));
+  await assert.rejects(git.removeWorktree(mainRoot, path, BRANCH), (err: Error) => says(err.message) === true);
+
+  gitShell.sh(path, 'update-index', '--no-skip-worktree', 'a.txt', 'café.txt');
+  assert.equal(await git.removalLoss(mainRoot, path, BRANCH), `${path} ${shown}`, 'a change git status shows');
+  await assert.rejects(git.removeWorktree(mainRoot, path, BRANCH), { message: `${path} ${shown}` });
+  gitShell.sh(path, 'restore', 'a.txt', 'café.txt');
+  assert.equal(await git.removalLoss(mainRoot, path, BRANCH), null);
+});
+
+// git cannot read a submodule in a folder that was moved, so the removal would fail on git's raw error at every run.
+// gg says what to do first instead (#835 Q2 C, D7).
+// eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
+test('removalLoss names a submodule checked out in the worktree, which is removed once it is deinitialised (real git)', async (t) => {
+  const repo = gitSides.realRepo(t);
+  const { git, root, mainRoot, commit } = repo;
+  const { path } = await ticketWorktree(repo);
+  const library = join(root, 'library');
+  mkdirSync(library);
+  gitShell.sh(library, 'init', '-q', '-b', 'main');
+  mineIn(library, 'lib.txt');
+  gitShell.sh(library, 'add', '-A');
+  gitShell.sh(library, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'library');
+  gitShell.sh(path, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', library, 'library');
+  commit(path, 'feat: library');
+  assert.deepEqual(await git.statusPaths(path), { untracked: [], changed: [] });
+
+  assert.equal(
+    await git.removalLoss(mainRoot, path, BRANCH),
+    `${path} has a submodule checked out; save its work and push its commits, then run git submodule deinit --all ` +
+      'in it',
+  );
+  assert.equal(readFileSync(join(path, 'library', 'lib.txt'), 'utf8'), 'mine');
+  assert.deepEqual(await worktreeKeys(repo), keysOf(mainRoot, path));
+
+  gitShell.sh(path, 'submodule', '--quiet', 'deinit', '--all');
+  assert.equal(await git.removalLoss(mainRoot, path, BRANCH), null);
+  await git.removeWorktree(mainRoot, path, BRANCH);
+  assert.deepEqual(readdirSync(join(root, 'wt')), []);
+  assert.deepEqual(await worktreeKeys(repo), keysOf(mainRoot));
 });
 
 // Runs `during` while another process has `cwd` as its current directory, and returns once that process has ended. The

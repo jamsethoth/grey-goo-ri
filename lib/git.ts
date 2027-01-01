@@ -385,6 +385,5 @@ export const {
   pruneWorktrees,
   removalLoss,
   removeWorktree,
-  deleteRef,
   prHolds,
 } = createGit();
