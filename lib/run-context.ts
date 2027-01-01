@@ -30,6 +30,7 @@ export type RunGit = reconcile.ReconcileGit &
   checks.ChangedPaths &
   terminalReport.TerminalContext['git'] & {
     branchDiff(worktree: string, base: string): Promise<string>;
+    mergeBase(worktree: string, commit: string): Promise<string | null>;
     stageAll(worktree: string): Promise<unknown>;
     writeTree(worktree: string): Promise<string>;
     commitTree(worktree: string, payload: { message: string; tree: string; parent: string }): Promise<string | null>;

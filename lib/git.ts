@@ -205,13 +205,18 @@ function refVerbs(gitRunner: Runner) {
 
   const commitLog = (cwd: string, branch: string) => readCommitLog(gitRunner, cwd, branch);
 
+  // The commit where HEAD left `commit`, which is `commit` while HEAD's history holds it; null when git holds no such
+  // commit or the two share none.
+  const mergeBase = async (cwd: string, commit: string): Promise<string | null> =>
+    (await runGit(['merge-base', commit, 'HEAD'], { cwd, allowFail: true })).stdout.trim() || null;
+
   // The commits `sha` holds that origin's `base` lacks, counted after fetching it: zero when a branch has nothing to
   // publish (#490).
   async function commitsAhead(cwd: string, base: string, sha = 'HEAD') {
     await git(['fetch', 'origin', base], cwd);
     return Number(await git(['rev-list', '--count', `origin/${base}..${sha}`], cwd));
   }
-  return { push, headSha, remoteSha, branchHead, treeOf, hasTree, commitLog, commitsAhead };
+  return { push, headSha, remoteSha, branchHead, treeOf, hasTree, commitLog, mergeBase, commitsAhead };
 }
 
 function commitVerbs(gitRunner: Runner, { headSha, treeOf }: ReturnType<typeof refVerbs>) {
@@ -363,6 +368,7 @@ export const {
   treeOf,
   hasTree,
   commitLog,
+  mergeBase,
   commitsAhead,
   treeDiff,
   changedPaths,

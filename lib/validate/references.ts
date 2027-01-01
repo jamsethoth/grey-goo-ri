@@ -85,6 +85,14 @@ const stringList =
           params: { path, type },
         };
 const anyType: Want = () => null;
+const commit: Want = (type, _, path) =>
+  conditions.isStringType(type)
+    ? null
+    : {
+        code: 'not-a-string',
+        message: `since must read a commit, a string; ${JSON.stringify(path)} is ${JSON.stringify(type)}`,
+        params: { path, type },
+      };
 // A list of objects whose items carry `fields`: a repeat Check's `list`, or a reply check's `ids` (#710).
 const objectList =
   (key: string, path: unknown, fields: unknown): Want =>
@@ -140,6 +148,10 @@ function repeatReferences(found: Found[], check: Record<string, unknown>, { wher
   for (const finding of conditions.whereProblems(check.where, node)) found.push({ where, path, ...finding });
 }
 
+// On any other kind `since` is an unknown key, which is all it reports.
+const readsSince = ({ since, do: kind, kind: checkKind }: Record<string, unknown>) =>
+  since !== undefined && (kind === 'agent' || (kind === 'check' && checkKind === 'change-class'));
+
 // `tests: named` and each Action's reference parameters, all read when the Visit passes.
 function actionReferences(found: Found[], procedure: checked.CheckedProcedure, scope: referencePaths.SchemaNode) {
   if (referencePaths.isRecord(procedure.tests) && procedure.tests.named !== undefined)
@@ -147,6 +159,7 @@ function actionReferences(found: Found[], procedure: checked.CheckedProcedure, s
   procedure.actions.forEach((action, index) => {
     if (!referencePaths.isRecord(action)) return;
     const where = `actions[${index}]`;
+    if (readsSince(action)) typeReference(found, { where, path: action.since, scope }, commit);
     if (action.do === 'check' && action.kind === 'tests-fail') {
       if (action.testNames === undefined) leftOut(found, where, 'testNames', 'a tests-fail Check must name testNames');
       else typeReference(found, { where, path: action.testNames, scope }, stringList('testNames'));

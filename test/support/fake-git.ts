@@ -178,7 +178,7 @@ function rescueVerbs({ store, placeAt, ...files }: Parts) {
   };
 }
 
-function refVerbs({ store, placeAt, headOf, commitOf, resolve, ancestors }: Parts) {
+function refVerbs({ store, placeAt, headOf, commitOf, resolve, ancestors, mergeBase }: Parts) {
   return {
     headSha: async (cwd: string) => headOf(placeAt(cwd)),
     async remoteSha(cwd: string, branch: string) {
@@ -207,6 +207,8 @@ function refVerbs({ store, placeAt, headOf, commitOf, resolve, ancestors }: Part
           message: store.commit(sha).message.replace(/\n+$/, ''),
         }));
     },
+    mergeBase: async (cwd: string, commit: string) =>
+      store.commits.has(commit) ? (mergeBase(commit, headOf(placeAt(cwd))) ?? null) : null,
     async commitsAhead(cwd: string, base: string, sha = 'HEAD') {
       const place = placeAt(cwd);
       const { repo } = place;

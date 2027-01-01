@@ -2,6 +2,7 @@
 // Check signal { id, kind, state, tree }, with the output and reason the recovery Brief and Terminal Reason read.
 import * as agentCall from './agent-call.ts';
 import * as attempt from './attempt.ts';
+import * as changeClass from './change-class.ts';
 import * as checks from './checks.ts';
 import * as cleanupHold from './cleanup-hold.ts';
 import * as commandCleanup from './command-cleanup.ts';
@@ -11,6 +12,7 @@ import type * as marker from './marker.ts';
 import type * as procedures from './procedures.ts';
 import type * as record from './record.ts';
 import * as referencePaths from './reference-paths.ts';
+import * as remoteEffects from './remote-effects.ts';
 import type { RunContext } from './run-context.ts';
 import type * as visit from './visit.ts';
 import * as visitScope from './visit-scope.ts';
@@ -142,6 +144,40 @@ function earlierLists(runContext: RunContext, { actionIdentity, action }: visitS
   };
 }
 
+// The class of what the worktree changed since the commit `since` reads, uncommitted and untracked files included, or
+// since the branch left origin's base when it reads none (#785).
+async function changeClassCheck(runContext: RunContext, checking: Checking): Promise<Checked> {
+  const { actionIdentity, action, state } = checking;
+  const scope = visitScope.scopeOf(runContext.record, actionIdentity, state);
+  const since = referencePaths.read(scope, action.since) as string | undefined;
+  if (since) return classSince(runContext, action, since);
+  const base = await remoteEffects.latestBase(runContext, runContext.base!);
+  // The fetch leaves the worktree idle, so what reads it after marks it busy again.
+  return attempt.whileBusy(runContext, async () => {
+    const left = await runContext.git.mergeBase(runContext.record.worktree, base);
+    return classSince(runContext, action, left ?? base);
+  });
+}
+
+// The class of what changed since `from`. When the branch no longer holds it, what changed since cannot be told, so no
+// class is safe and the Check fails for good.
+async function classSince(runContext: RunContext, action: procedures.Action, from: string): Promise<Checked> {
+  const { git } = runContext;
+  const { worktree } = runContext.record;
+  if ((await git.mergeBase(worktree, from)) !== from) {
+    const reason = `${from} is no longer in the branch's history, so what changed since it cannot be told.`;
+    return { passed: false, ran: false, reason };
+  }
+  const paths = [...(await git.changedSince(worktree, from)), ...(await git.untrackedPaths(worktree))];
+  const command = `git diff --name-only --no-renames ${from} && git ls-files --others --exclude-standard`;
+  const evidence = {
+    ...checks.checkEvidence(command, { output: paths.join('\n') }),
+    class: changeClass.classOf(action as unknown as changeClass.ChangeClass, paths),
+    commit: from,
+  };
+  return { passed: true, ran: false, evidence };
+}
+
 const CHECK_KINDS: Record<procedures.CheckKind, CheckKind> = {
   command: { tree: true, run: commandCheck },
   'tests-fail': { tree: true, run: testsFailCheck },
@@ -186,6 +222,7 @@ const CHECK_KINDS: Record<procedures.CheckKind, CheckKind> = {
       });
     },
   },
+  'change-class': { tree: true, run: changeClassCheck },
 };
 
 // A recovery pass is about to replace the Visit's response, and the next one may rewrite the fields that marked an

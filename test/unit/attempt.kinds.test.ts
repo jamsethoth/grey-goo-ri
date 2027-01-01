@@ -261,8 +261,9 @@ async function checkBrackets(t: Parameters<typeof golden.fixture>[0], fixture: g
     });
 }
 
-// The example's Execution, its review also holding its Findings, each given an id, to an items-kept Check (#722).
-async function itemsKeptFixture(t: Parameters<typeof golden.fixture>[0]) {
+// The example's Execution, its review also holding its Findings, each given an id, to an items-kept Check (#722), and
+// classing what changed since its call started (#785).
+async function everyKindFixture(t: Parameters<typeof golden.fixture>[0]) {
   const review = exampleRun.reviewResponse('ok', { settled: [] });
   const fixture = await exampleRun.exampleFixture(t, {
     responses: {
@@ -286,12 +287,20 @@ async function itemsKeptFixture(t: Parameters<typeof golden.fixture>[0]) {
       lists: [{ list: 'findings', fields: ['issue'] }],
       settled: 'settled',
     });
+    configured.procedures.review!.actions.splice(4, 0, {
+      id: 'classed',
+      do: 'check',
+      kind: 'change-class',
+      since: 'review.startCommit',
+      classes: [{ name: 'docs', paths: ['docs/**'] }],
+      otherwise: 'docs',
+    });
   });
   return fixture;
 }
 
 test('a Check opens one bracket when its kind reads the tree and none otherwise, in any recovery pass', async (t) => {
-  const example = await checkBrackets(t, await itemsKeptFixture(t));
+  const example = await checkBrackets(t, await everyKindFixture(t));
   // green's Check fails, its recover call fixes the sum, and the Check runs again in recovery pass 1.
   const recovered = await checkBrackets(
     t,
@@ -310,6 +319,7 @@ test('a Check opens one bracket when its kind reads the tree and none otherwise,
     { place: 'reviewer/review-pass recovery 0', kind: 'response', brackets: 0 },
     { place: 'reviewer/repeat recovery 0', kind: 'repeat', brackets: 0 },
     { place: 'reviewer/kept recovery 0', kind: 'items-kept', brackets: 0 },
+    { place: 'reviewer/classed recovery 0', kind: 'change-class', brackets: 1 },
     { place: 'reviewer/class-repeat recovery 0', kind: 'repeat', brackets: 0 },
     { place: 'reviewer/new-findings recovery 0', kind: 'repeat', brackets: 0 },
     { place: 'publish/test recovery 0', kind: 'command', brackets: 1 },

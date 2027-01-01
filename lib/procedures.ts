@@ -3,11 +3,11 @@
 // runs each kind.
 
 import type * as jsonValue from './json-value.ts';
-import type * as referencePaths from './reference-paths.ts';
+import * as referencePaths from './reference-paths.ts';
 import type * as rules from './rules.ts';
 
 export const ACTION_KEYS = {
-  agent: ['brief', 'schema'],
+  agent: ['brief', 'schema', 'since'],
   check: ['kind', 'recoverBrief', 'recoverable'],
   commit: ['type'],
   push: [],
@@ -116,6 +116,7 @@ export const CHECK_KEYS = {
   response: [...CONDITION_KEYS, 'allOf'],
   repeat: ['list', 'fields', 'match', 'where'],
   'items-kept': ['lists', 'settled'],
+  'change-class': ['since', 'classes', 'otherwise'],
 };
 export type CheckKind = keyof typeof CHECK_KEYS;
 
@@ -163,11 +164,29 @@ const CHECK_OUTPUTS: Record<CheckKind, Record<string, referencePaths.SchemaNode>
   response: { output: STRING },
   repeat: { findingsHash: STRING },
   'items-kept': { output: STRING },
+  // outputs adds its evidence, whose class is one of those the Check declares (#785).
+  'change-class': { output: STRING },
 };
+// A change-class Check's evidence: its class, untyped while a declared name is no string, and the commit it measured
+// from.
+function classEvidence({ classes }: Action) {
+  const names = Array.isArray(classes)
+    ? classes.map((declared) => referencePaths.isRecord(declared) && declared.name)
+    : [];
+  const typed = names.length && names.every((name) => typeof name === 'string');
+  return object({
+    command: STRING,
+    output: STRING,
+    class: typed ? { type: 'string', enum: names } : referencePaths.ANY,
+    commit: STRING,
+  });
+}
 
 // What each Action kind produces; an agent's response is typed by its schema.
 export function outputs(action: Action, schema: referencePaths.SchemaNode) {
-  if (action.do === 'agent') return object({ response: schema, cleanup: CLEANUP });
+  if (action.do === 'agent') return object({ response: schema, startCommit: STRING, cleanup: CLEANUP });
+  if (action.do === 'check' && action.kind === 'change-class')
+    return object({ evidence: classEvidence(action), ...CHECK_OUTPUTS['change-class'] });
   if (action.do === 'check') return object(CHECK_OUTPUTS[action.kind as CheckKind] ?? {});
   if (action.do === 'commit') return object({ files: STRING_LIST });
   // A Decision's reply is null when its actor wrote no non-blank comment after the request.

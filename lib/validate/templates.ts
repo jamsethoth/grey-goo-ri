@@ -26,6 +26,13 @@ const BRIEF = {
   diff: procedures.STRING,
   changedTestFiles: procedures.STRING_LIST,
 };
+// ...and the diff since the commit the agent Action's `since` reads, only when it declares one (#785).
+const briefScope = (procedure: checked.CheckedProcedure, visitScope: Scope): Scope => {
+  const since = procedure.actions.some(
+    (action) => referencePaths.isRecord(action) && action.do === 'agent' && action.since !== undefined,
+  );
+  return { ...visitScope, ...BRIEF, ...(since && { diffSince: procedures.STRING }) };
+};
 const SECTION = {
   id: procedures.STRING,
   kind: procedures.STRING,
@@ -169,7 +176,7 @@ function prBodyScope(action: Record<string, unknown>, visitScope: Scope): Scope 
 }
 
 function actionTemplates(reading: Reading, procedure: checked.CheckedProcedure, visitScope: Scope) {
-  const brief = { ...visitScope, ...BRIEF };
+  const brief = briefScope(procedure, visitScope);
   procedure.actions.forEach((action, index) => {
     if (!referencePaths.isRecord(action)) return;
     const where = `actions[${index}]`;
@@ -196,7 +203,7 @@ export function templateReferences(
   const visitScope: Scope = references.visitScopeSchema(procedure, 'passed', inputs);
   actionTemplates(reading, procedure, visitScope);
   if (referencePaths.isRecord(procedure.recover)) {
-    const scope = { ...visitScope, ...BRIEF, sections: procedures.STRING_LIST };
+    const scope = { ...briefScope(procedure, visitScope), sections: procedures.STRING_LIST };
     readTemplate(reading, { where: 'recover', key: 'brief' }, procedure.recover.brief, scope);
   }
   for (const [token, claimToken] of Object.entries(procedure.claimTokens)) {

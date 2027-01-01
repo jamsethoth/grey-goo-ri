@@ -5,6 +5,7 @@ import type * as inputs from '../../lib/validate/inputs.ts';
 import type * as visit from '../../lib/visit.ts';
 import * as visitInputs from '../../lib/visit-inputs.ts';
 import * as visitScope from '../../lib/visit-scope.ts';
+import * as startedCall from '../support/started-call.ts';
 
 // A reviewer that reads the owner's latest Decision once, as the clarify and reviewer Vertices do (#747, Q1 A).
 const REPLY: Record<string, inputs.ResolvedInput> = {
@@ -326,4 +327,60 @@ test("an input from two Actions of one Vertex reads a recovery pass's answer ove
   const executionRecord = recorded([...FIRST_ANSWER_FAILS, ['make', { response: { text: 'new' } }]]);
 
   assert.equal(visitInputs.resolveInputs(executionRecord, 'read', latest).latest?.value, 'new');
+});
+
+// A Vertex that reads which commit the last review started from (#785, Q3 C).
+const LAST_READ: Record<string, inputs.ResolvedInput> = {
+  lastRead: { from: ['reviewer.review.startCommit'], optional: true, once: false },
+};
+const reviewCall = (visitNumber: number, head: string, attempt = 1) =>
+  startedCall.startedCall({ vertex: 'reviewer', visit: visitNumber, action: 'review', attempt }, head);
+const fixCall = startedCall.startedCall({ vertex: 'implementer-fix', visit: 1, action: 'fix' }, 'fix-start');
+
+test("an input reads the commit an Agent's call started from, the latest answered Visit's", () => {
+  const executionRecord = entering(
+    [
+      output('reviewer', 1, 'review', review(['R1'])),
+      output('implementer-fix', 1, 'fix', { response: {} }),
+      output('reviewer', 2, 'review', review(['R2'])),
+    ],
+    'reviewer',
+    3,
+  );
+  executionRecord.writeAheadLog = [reviewCall(1, 'first'), fixCall, reviewCall(2, 'second')];
+
+  assert.deepEqual(visitInputs.resolveInputs(executionRecord, 'reviewer', LAST_READ).lastRead, {
+    value: 'second',
+    vertex: 'reviewer',
+    visit: 2,
+    action: 'review',
+    absent: false,
+  });
+});
+
+test('a Visit whose call gave no answer has no start commit, so the answered Visit before it is read', () => {
+  const executionRecord = entering(
+    [
+      output('reviewer', 1, 'review', review(['R1'])),
+      output('reviewer', 2, 'review', { cleanup: { confirmed: true, survivors: [] } }),
+    ],
+    'reviewer',
+    3,
+  );
+  executionRecord.writeAheadLog = [reviewCall(1, 'first'), reviewCall(2, 'second')];
+
+  assert.deepEqual(visitInputs.resolveInputs(executionRecord, 'reviewer', LAST_READ).lastRead, {
+    value: 'first',
+    vertex: 'reviewer',
+    visit: 1,
+    action: 'review',
+    absent: false,
+  });
+});
+
+test('a call made again in one Visit gives the commit its last Attempt started from', () => {
+  const executionRecord = entering([output('reviewer', 1, 'review', review(['R1']))], 'reviewer', 2);
+  executionRecord.writeAheadLog = [reviewCall(1, 'interrupted'), reviewCall(1, 'answered', 2)];
+
+  assert.equal(visitInputs.resolveInputs(executionRecord, 'reviewer', LAST_READ).lastRead?.value, 'answered');
 });

@@ -28,17 +28,17 @@ const PASSED_OUTPUTS = new Map<unknown, string>([
   ['await-approval', 'decision'],
 ]);
 
-// The outputs a Visit that ends in `ending` and takes `edge` leaves (H3): the agent's response on any Claim (N10);
-// effects, and the evidence of each Check the token requires (N9), only from the passed table (S4). Unless `every`
-// asks for the sure ones alone, also what may arrive: the output of each Check the ending does not show passed (#782),
-// and the rescue when failing work moves on to a Vertex (R5a, W3).
+// The outputs a Visit that ends in `ending` and takes `edge` leaves (H3): the agent's response and start commit on any
+// Claim (N10); effects, and the evidence of each Check the token requires (N9), only from the passed table (S4). Unless
+// `every` asks for the sure ones alone, also what may arrive: the output of each Check the ending does not show passed
+// (#782), and the rescue when failing work moves on to a Vertex (R5a, W3).
 function leaves(edge: graph.Edge, { procedure, actions }: Held, ending: OutcomeCase, every: boolean) {
   const id = edge.from;
   const passed = ending.table === 'passed';
   const required = passed ? checked.requiredCheckIds(procedure, ending.token as string) : [];
   const keys = [];
   for (const action of ending.table === null ? [] : actions) {
-    if (action.do === 'agent') keys.push(`${id}.${action.id}.response`);
+    if (action.do === 'agent') keys.push(`${id}.${action.id}.response`, `${id}.${action.id}.startCommit`);
     else if (action.do === 'check') {
       if (required.includes(action.id)) keys.push(`${id}.${action.id}.evidence`);
       else if (!every) keys.push(`${id}.${action.id}.output`);

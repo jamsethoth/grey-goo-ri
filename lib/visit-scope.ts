@@ -3,7 +3,7 @@
 import type * as attempt from './attempt.ts';
 import * as contract from './harnesses/contract.ts';
 import * as integrity from './integrity.ts';
-import type * as marker from './marker.ts';
+import * as marker from './marker.ts';
 import type * as model from './model.ts';
 import * as outcome from './outcome.ts';
 import type * as procedures from './procedures.ts';
@@ -11,6 +11,7 @@ import * as record from './record.ts';
 import * as referencePaths from './reference-paths.ts';
 import type { RunContext } from './run-context.ts';
 import type * as visit from './visit.ts';
+import * as writeAhead from './write-ahead.ts';
 
 // The Visit's saved progress (visit.VisitState), with its Procedure and Claim tokens, which runVisit adds as
 // non-enumerable properties so they stay out of the saved record.
@@ -81,6 +82,22 @@ export function checkRun(state: Pick<visit.VisitState, 'runs'>, id: string): vis
   return found;
 }
 
+// An Action's outputs as a reference reads them: as saved, and for an Agent that answered also `startCommit`, the
+// commit its last call started from, which that call's intent already holds, so the record keeps no second copy (#785).
+export function readable(
+  { writeAheadLog }: record.ExecutionRecord,
+  { vertex, visit, action, value }: visit.ActionOutput,
+): visit.ActionOutputValue & { startCommit?: string } {
+  if (value.response === undefined) return value;
+  const intent = writeAheadLog.findLast(({ step, effect, actionMarker }) => {
+    if (step !== 'intent' || effect !== 'call') return false;
+    const parts = marker.partsOf(actionMarker);
+    return parts.vertex === vertex && parts.visit === String(visit) && parts.action === action;
+  });
+  if (!intent) return value;
+  return { ...value, startCommit: writeAhead.payloadOf(intent, writeAhead.readCallPayload).baseline.head };
+}
+
 // What a reference or template may name of a Visit (W2): its own outputs by Action id, and its `inputs`, where an
 // absent input reads as nothing so a template renders it empty (T10).
 export const visitScope = (
@@ -90,7 +107,7 @@ export const visitScope = (
   ...Object.fromEntries(
     executionRecord.outputs
       .filter((output) => output.vertex === vertex && output.visit === visit)
-      .map((output) => [output.action, output.value]),
+      .map((output) => [output.action, readable(executionRecord, output)]),
   ),
   inputs: Object.fromEntries(
     Object.entries((executionRecord.configurationSnapshot as visit.ConfigurationSnapshot).inputs).map(

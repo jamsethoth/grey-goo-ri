@@ -191,13 +191,18 @@ export function parse({ repository, user, repositoryFile, userFile }: config.Con
 
 // Only globs that git's pathspecs (rollback) and checks.testPathMatcher (Test Immutability) read alike, and that git
 // accepts inside the repository: git's `?` takes one byte of a UTF-8 name, and its brackets and backslash are syntax.
-const isGlob = (glob: unknown): glob is string =>
+export const isGlob = (glob: unknown): glob is string =>
   typeof glob === 'string' &&
   !!glob.trim() &&
   !/[[\]?\\:\x00-\x1f]/.test(glob) &&
   !glob
     .split('/')
     .some((segment) => !segment || segment === '.' || segment === '..' || (segment.includes('**') && segment !== '**'));
+// That rule, as each message of a glob that breaks it says it.
+export const GLOB_RULE =
+  'must be a glob relative to the repository root: ' +
+  'non-empty segments split by "/", no "." or ".." segment, "**" only as a whole segment, ' +
+  'and no [ ] ? \\ : or control character';
 
 // The repository's testPaths, or Reported, each sentence naming `file`.
 function testPathsOf(found: report.Report, testPaths: unknown, file: string): string[] | Reported {
@@ -217,10 +222,7 @@ function testPathsOf(found: report.Report, testPaths: unknown, file: string): st
       globs.push(glob);
       continue;
     }
-    const message =
-      `${file}: testPaths entry ${JSON.stringify(glob)} must be a glob relative to the repository root: ` +
-      'non-empty segments split by "/", no "." or ".." segment, "**" only as a whole segment, ' +
-      'and no [ ] ? \\ : or control character';
+    const message = `${file}: testPaths entry ${JSON.stringify(glob)} ${GLOB_RULE}`;
     report.error(found, `testPaths[${index}]`, 'invalid-glob', message, { glob, file });
   }
   return report.reportedSince(found, before) ?? globs;

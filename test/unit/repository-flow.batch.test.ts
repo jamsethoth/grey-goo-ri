@@ -341,7 +341,7 @@ test('a reply the apply step finds unclear goes back to the owner with why; the 
     answer('owner-review', 'apply', 'R1 fix'),
   ]);
   assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
-  assert.deepEqual(exampleRun.visited(fixture).slice(7), [
+  assert.deepEqual(exampleRun.visited(fixture).slice(8), [
     'owner-review',
     'apply-decisions',
     'reply-unclear',
@@ -350,6 +350,7 @@ test('a reply the apply step finds unclear goes back to the owner with why; the 
     'apply-decisions',
     'reviewer',
     'ci-check',
+    'size-qa',
     'qa',
     ...repositoryFlow.PASSED,
   ]);
@@ -387,7 +388,7 @@ test('a choice found after three applied batches holds the Ticket for a person, 
   ]);
   assert.equal(result.outcome, 'needs-human', JSON.stringify(result));
   assert.equal(fixture.gh.pr()?.isDraft, true, 'the PR is not marked ready');
-  const batch = ['owner-review', 'apply-decisions', 'reviewer', 'ci-check', 'qa'];
+  const batch = ['owner-review', 'apply-decisions', 'reviewer', 'ci-check', 'size-qa', 'qa'];
   assert.deepEqual(exampleRun.visited(fixture), [
     'baseline',
     'clarify',
@@ -395,6 +396,7 @@ test('a choice found after three applied batches holds the Ticket for a person, 
     'green',
     'reviewer',
     'ci-check',
+    'size-qa',
     'qa',
     ...batch,
     ...batch,
@@ -469,7 +471,7 @@ async function runUnclearThirdBatch(t: Parameters<typeof repositoryFlow.reposito
     answer('owner-review', 'apply', 'R2 fix'),
     ...replies.map((reply) => answer('owner-review', 'apply', reply)),
   ]);
-  return { result, tail: exampleRun.visited(fixture).slice(-12) };
+  return { result, tail: exampleRun.visited(fixture).slice(-13) };
 }
 
 test('an unclear reply to the third batch is asked again and the clear one applied, not published', async (t) => {
@@ -482,6 +484,7 @@ test('an unclear reply to the third batch is asked again and the clear one appli
     'apply-decisions',
     'reviewer',
     'ci-check',
+    'size-qa',
     'qa',
     ...repositoryFlow.PASSED,
   ]);

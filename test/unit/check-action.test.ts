@@ -145,6 +145,14 @@ const KEPT = {
   lists: [{ list: 'items', fields: ['text'] }],
   settled: 'settled',
 };
+const CLASSED = {
+  id: 'gate',
+  do: 'check',
+  kind: 'change-class',
+  since: 'response.lastRead',
+  classes: [{ name: 'docs', paths: ['docs/**'] }],
+  otherwise: 'docs',
+};
 const AGAIN = { id: 'gate', do: 'check', kind: 'repeat', list: 'response.items', fields: ['text'] };
 
 // One pass of a Check at GATE: the response it reads, the run its command reports, the test files changed since the
@@ -182,6 +190,7 @@ async function passesOf(t: TestContext, passes: Pass[], earlier: visit.ActionOut
       fingerprint: async () => ({ head: 'base', index: tree, tree }),
       changedSince: async () => changed,
       untrackedPaths: async () => [],
+      mergeBase: async () => 'base',
     } as unknown as runContext.RunGit;
     context.exec = {
       runShell: async () => {
@@ -265,6 +274,14 @@ const FAILURES: Record<procedures.CheckKind, Failure[]> = {
       earlier: earlierItems({ response: { items: [{ id: 'R1', text: 'The name is vague.' }], settled: [] } }),
       response: { items: [], settled: [] },
       output: 'R1 is missing. Return it as it was, or in settled with why: {"id":"R1","text":"The name is vague."}',
+    },
+  ],
+  'change-class': [
+    {
+      what: "finds its commit gone from the branch's history",
+      action: CLASSED,
+      response: { lastRead: 'gone' },
+      output: "gone is no longer in the branch's history, so what changed since it cannot be told.",
     },
   ],
   repeat: [

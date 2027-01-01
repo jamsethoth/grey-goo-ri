@@ -58,6 +58,9 @@ const runScenario = async (t: Parameters<typeof repositoryFlow.repositoryFixture
   return { fixture, ...(await repositoryFlow.runAnswering(fixture, SCENARIO.answers)) };
 };
 
+// The Vertices from a passing review to QA.
+const REVIEWED = ['reviewer', 'ci-check', 'size-qa', 'qa'];
+
 test(
   "golden: this repository's Flow asks two question rounds, stops asking when Clarify has none, " +
     'and applies one owner batch before it publishes',
@@ -73,14 +76,10 @@ test(
       'clarify',
       'red',
       'green',
-      'reviewer',
-      'ci-check',
-      'qa',
+      ...REVIEWED,
       'owner-review',
       'apply-decisions',
-      'reviewer',
-      'ci-check',
-      'qa',
+      ...REVIEWED,
       ...repositoryFlow.PASSED,
     ]);
   },
@@ -160,9 +159,7 @@ test('an accepted batch publishes with no further review', async (t) => {
     'clarify',
     'red',
     'green',
-    'reviewer',
-    'ci-check',
-    'qa',
+    ...REVIEWED,
     'owner-review',
     ...repositoryFlow.PASSED,
   ]);
@@ -521,7 +518,7 @@ test('a failed apply retries on the senior Agent with the owner reply and the it
   });
   const { result } = await repositoryFlow.runAnswering(fixture, [answer('owner-review', 'apply', 'Reject NaN.')]);
   assert.equal(result.outcome, 'ready-for-qa', JSON.stringify(result));
-  assert.deepEqual(exampleRun.visited(fixture).slice(7, 11), [
+  assert.deepEqual(exampleRun.visited(fixture).slice(8, 12), [
     'owner-review',
     'apply-decisions',
     'senior-apply',
@@ -663,14 +660,10 @@ test('an owner-only batch whose apply step changes a test it names publishes wit
     'clarify',
     'red',
     'green',
-    'reviewer',
-    'ci-check',
-    'qa',
+    ...REVIEWED,
     'owner-review',
     'apply-decisions',
-    'reviewer',
-    'ci-check',
-    'qa',
+    ...REVIEWED,
     ...repositoryFlow.PASSED,
   ]);
 });

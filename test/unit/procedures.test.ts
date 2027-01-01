@@ -13,7 +13,7 @@ const actionOutputs = (action: { do: string; kind?: string }, schema?: reference
 
 test('the Action kinds and the keys each may declare', () => {
   assert.deepEqual(procedures.ACTION_KEYS, {
-    agent: ['brief', 'schema'],
+    agent: ['brief', 'schema', 'since'],
     check: ['kind', 'recoverBrief', 'recoverable'],
     commit: ['type'],
     push: [],
@@ -31,6 +31,7 @@ test('the Check kinds and the keys each may declare', () => {
     response: ['field', 'is', 'none', 'any', 'all', 'count', 'where', 'unnamedIn', '<', '<=', '>', '>=', '=', 'allOf'],
     repeat: ['list', 'fields', 'match', 'where'],
     'items-kept': ['lists', 'settled'],
+    'change-class': ['since', 'classes', 'otherwise'],
   });
 });
 
@@ -41,7 +42,11 @@ test("an agent Action's response is typed by its schema; a Check gives evidence 
     required: ['claim'],
     additionalProperties: false,
   };
-  assert.deepEqual(Object.keys(actionOutputs({ do: 'agent' }, schema).properties), ['response', 'cleanup']);
+  assert.deepEqual(Object.keys(actionOutputs({ do: 'agent' }, schema).properties), [
+    'response',
+    'startCommit',
+    'cleanup',
+  ]);
   assert.equal(actionOutputs({ do: 'agent' }, schema).properties.response, schema);
   assert.deepEqual(actionOutputs({ do: 'check', kind: 'command' }).properties.evidence.properties, {
     command: { type: 'string' },
@@ -61,6 +66,20 @@ test("a tests-fail Check's evidence says whether it found the failing test by it
   });
 });
 
+test("a change-class Check's evidence gives one of the classes it declares and the commit it measured from", () => {
+  const classes = [
+    { name: 'docs', paths: ['docs/**'] },
+    { name: 'logic', paths: [] },
+  ];
+  const declared = { do: 'check', kind: 'change-class', classes, otherwise: 'logic' };
+  assert.deepEqual(actionOutputs(declared).properties.evidence.properties, {
+    command: { type: 'string' },
+    output: { type: 'string' },
+    class: { type: 'string', enum: ['docs', 'logic'] },
+    commit: { type: 'string' },
+  });
+});
+
 test('a repeat Check gives its Findings Hash', () => {
   assert.deepEqual(actionOutputs({ do: 'check', kind: 'repeat' }).properties.findingsHash, { type: 'string' });
 });
@@ -74,6 +93,7 @@ test('a Check kind declares only the outputs it produces', () => {
   assert.deepEqual(kinds('response'), ['output']);
   assert.deepEqual(kinds('repeat'), ['findingsHash']);
   assert.deepEqual(kinds('items-kept'), ['output']);
+  assert.deepEqual(kinds('change-class'), ['evidence', 'output']);
 });
 
 test("a Check's output is text, whatever its kind", () => {
@@ -84,6 +104,7 @@ test("a Check's output is text, whatever its kind", () => {
     response: { type: 'string' },
     repeat: undefined,
     'items-kept': { type: 'string' },
+    'change-class': { type: 'string' },
   });
 });
 

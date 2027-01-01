@@ -106,6 +106,14 @@ const FORMS: Record<string, Edit> = {
       settled: 'settled',
     });
   },
+  'a change-class Check': (source) =>
+    exampleSource.putAt(source.procedures.review.actions, ['2'], {
+      id: 'repeat',
+      do: 'check',
+      kind: 'change-class',
+      classes: [{ name: 'docs', paths: ['docs/**'] }],
+      otherwise: 'docs',
+    }),
   'an integer rule condition': scoreRow(3),
   ...Object.fromEntries(
     procedures.OPERATORS.map((operator) => [`a ${operator} rule condition`, scoreRow({ [operator]: 2 })]),

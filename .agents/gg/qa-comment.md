@@ -4,6 +4,16 @@ _{{agent.harness}} {{agent.model}} ({{agent.effort}}), persona {{agent.persona}}
 ```
 {{qa.response.summary}}
 ```
+{{#inputs.earlier}}
+{{#inputs.size}}
+
+**A later QA, sized by what changed since `{{inputs.lastRead}}`**: `{{inputs.size}}`. The QA before it answered `{{inputs.earlier.claim}}`. For `risky`, or after a `blocked` QA, it makes every check again. For any other class it checks what the change touched and its earlier findings, and copies its other results from the earlier QA.
+{{/inputs.size}}
+{{^inputs.size}}
+
+**A later QA, not sized**: it makes every check again.
+{{/inputs.size}}
+{{/inputs.earlier}}
 
 **Checks**
 {{#qa.response.checks}}

@@ -82,9 +82,11 @@ malformed-reply-check
 needs-agent-action
 pr-ready-without-checks
 repeated-action-id
+repeated-class-name
 repeated-decision
 second-agent-action
 undeclared-check
+undeclared-class
 undeclared-command
 unknown-action-kind
 unknown-check-kind
@@ -148,7 +150,7 @@ The rule each code names, and its severity: an error unless the row says "(warni
 | `not-a-list` | a value must be a list |
 | `not-a-positive-integer` | a value must be a positive integer |
 | `not-a-non-negative-integer` | a value must be a whole number 0 or more |
-| `not-a-string` | a value must be a string |
+| `not-a-string` | a value, or what a reference that must read a string reads, must be a string |
 | `not-an-object` | a value must be an object |
 | `null-value` | `null` is never a value in a configuration file: set a value or leave the key out |
 | `required-key-missing` | a required key is left out |
@@ -203,9 +205,11 @@ The rule each code names, and its severity: an error unless the row says "(warni
 | `needs-agent-action` | what reads or serves the agent Action (a `commit` carrying its summary, `recover`, a `response` or `items-kept` Check, `scratch`) is in a Procedure that has none |
 | `pr-ready-without-checks` | `pr-ready` publishes under a Claim token that requires no Check |
 | `repeated-action-id` | an Action id is repeated in a Procedure |
+| `repeated-class-name` | two classes of a `change-class` Check have one name |
 | `repeated-decision` | a Decision is repeated |
 | `second-agent-action` | a Procedure declares a second agent Action |
 | `undeclared-check` | a Claim token requires a Check its Procedure does not declare |
+| `undeclared-class` | a `change-class` Check's `otherwise` names no class it declares |
 | `undeclared-command` | a Check names a command the repository does not declare (error; a warning when gg doctor finds it in a user Flow that does not fit the repository) |
 | `unknown-action-kind` | an Action's `do` is not an Action kind |
 | `unknown-check-kind` | a Check's `kind` is not a Check kind |
@@ -253,7 +257,7 @@ The rule each code names, and its severity: an error unless the row says "(warni
 | `repository-unread` | the repository's GitHub `owner/name` could not be read |
 | `state-database-missing` | the repository has no State Database: run `gg init` |
 | `invalid-command-line` | a Declared Command is not a valid command line |
-| `invalid-glob` | a `testPaths` glob is one gg's readers do not read alike |
+| `invalid-glob` | a glob is one gg's readers do not read alike |
 | `unknown-flow` | an Execution Record a Run would resume names a Flow that is gone |
 | `corrupt-record` | an Execution Record's row cannot be read, so gg run holds its Ticket for a human |
 
@@ -305,7 +309,11 @@ unknown-key.file?: string
 not-a-positive-integer: object (report.ProblemParams)
 not-a-positive-integer.file?: string (report.InSourceFile)
 not-a-string: object (report.ProblemParams)
-not-a-string.file?: string (report.InSourceFile)
+not-a-string.path?: unknown
+not-a-string.type?: unknown
+not-a-string.flow?: string
+not-a-string.vertex?: string
+not-a-string.file?: string
 invalid-name: object (report.ProblemParams)
 invalid-name.name?: unknown
 invalid-name.index?: number
@@ -384,8 +392,12 @@ pr-ready-without-checks: object (report.ProblemParams)
 pr-ready-without-checks.token: string
 repeated-action-id: object (report.ProblemParams)
 repeated-action-id.id: string
+repeated-class-name: object (report.ProblemParams)
+repeated-class-name.name: string
 undeclared-check: object (report.ProblemParams)
 undeclared-check.check: unknown
+undeclared-class: object (report.ProblemParams)
+undeclared-class.class: unknown
 undeclared-command: object (report.ProblemParams)
 undeclared-command.id?: unknown
 undeclared-command.command: unknown
@@ -531,7 +543,7 @@ invalid-command-line.command: string
 invalid-command-line.file: string
 invalid-glob: object (report.ProblemParams)
 invalid-glob.glob: unknown
-invalid-glob.file: string
+invalid-glob.file?: string
 harness-preflight-failed: object (report.ProblemParams)
 harness-preflight-failed.vertex: string
 harness-preflight-failed.harness: string

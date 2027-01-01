@@ -525,6 +525,7 @@ const LEAVES_OUTPUT: Record<Exclude<procedures.CheckKind, 'repeat'>, object> = {
   'tests-fail': { command: 'test', testNames: 'response.tests' },
   response: { field: 'done', is: true },
   'items-kept': { lists: [{ list: 'items', fields: ['text'] }], settled: 'settled' },
+  'change-class': { classes: [{ name: 'docs', paths: ['docs/**'] }], otherwise: 'docs' },
 };
 // The Problems of a Flow whose entry runs those Checks, all required by ok, and routes ok and failed to a Vertex each,
 // which reads every Check's output under its kind's name.
@@ -612,4 +613,13 @@ test("the example's reviewer input from its own earlier Findings is accepted", (
     [true],
   );
   assert.deepEqual(exampleSource.check(config).errors, []);
+});
+
+// An answered call always has its start commit, so it is as sure on a route as its response (#785, Q3 C).
+test("a required input may read an Agent's start commit where every route runs the Agent", () => {
+  const config = exampleSource.config();
+  exampleSource.putAt(config.flows.default.ticket.vertices.green.inputs, ['redStart'], {
+    from: ['red.red.startCommit', 'senior-red.red.startCommit'],
+  });
+  assert.deepEqual(exampleSource.firedRules(exampleSource.check(config).errors), []);
 });

@@ -59,6 +59,19 @@ item of yours or of QA's, open or settled, already covers it:
 {{#inputs.earlier}}
 
 ## Your earlier review
+Claim {{inputs.earlier.claim}}. When that claim is `blocked`, or no diff since that review is below, review the whole
+diff as if for the first time. Otherwise start from what changed since, and judge again only what that change touches,
+each finding you gave, and the definition of done. Your answer is still about the whole change.
+{{/inputs.earlier}}
+{{#diffSince}}
+
+The diff since that review:
+```diff
+{{diffSince}}
+```
+{{/diffSince}}
+{{#inputs.earlier}}
+
 Each item it gave, whole. Copy or settle each one as the rules on an `id` below say:
 {{/inputs.earlier}}
 {{#inputs.earlier.findings}}

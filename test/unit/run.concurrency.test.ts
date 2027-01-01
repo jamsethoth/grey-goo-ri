@@ -429,6 +429,7 @@ const UNLOCKED_VERBS = [
   'treeOf',
   'hasTree',
   'commitLog',
+  'mergeBase',
   'treeDiff',
   'changedPaths',
   'changedSince',

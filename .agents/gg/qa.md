@@ -57,8 +57,38 @@ Its minor findings, questions and choices, each by its id. The owner gets these 
 
 ## Your earlier round
 Claim {{inputs.earlier.claim}}: {{inputs.earlier.summary}}
-The branch has changed since, so make every check again. Each item you gave is here, whole: copy or settle each one as
-the rules on an `id` below say.
+{{#inputs.size}}
+gg puts what changed on the branch since then in the class `{{inputs.size}}`.
+{{/inputs.size}}
+{{^inputs.size}}
+gg has no class for what changed on the branch since then.
+{{/inputs.size}}
+For `risky`, for no class, or when the claim above is `blocked`, make every check again. For any other class, make a
+smaller round:
+
+- Check what the change since then touched, each finding you gave, and each definition-of-done line the change touches.
+- Copy every other check of that round, listed below, into `checks` with its `result`. Do not run it again, and start
+  its `observed` with `Not run again:`, once.
+{{/inputs.earlier}}
+{{#diffSince}}
+
+The diff since that round:
+```diff
+{{diffSince}}
+```
+{{/diffSince}}
+{{#inputs.earlier.checks.length}}
+
+The checks of that round:
+{{/inputs.earlier.checks.length}}
+{{#inputs.earlier.checks}}
+- {{result}}: {{item}}
+  Expected: {{expected}}
+  Observed: {{observed}}
+{{/inputs.earlier.checks}}
+{{#inputs.earlier}}
+
+Each item you gave is here, whole: copy or settle each one as the rules on an `id` below say.
 {{/inputs.earlier}}
 {{#inputs.earlier.findings}}
 - {{id}} {{severity}} in {{file}}: {{issue}}
@@ -116,6 +146,9 @@ below allow:
 
 Check every definition-of-done line, named test, QA instruction and edge case by running it, and probe each changed
 behaviour's test in your scratch directory: run it unbroken, break the behaviour, and show that it fails.
+{{#inputs.earlier}}
+In a smaller round, do that only for what "Your earlier round" above says to check.
+{{/inputs.earlier}}
 Return claim ok only if there are no blocker or major findings, changes otherwise. A finding names the rule it applies
 and every place in the change that breaks it, not only the first. Give each finding a `testFile`: the one test file its
 fix may add to or change, or `""` when the fix needs no test change; the fix may change another test file, or

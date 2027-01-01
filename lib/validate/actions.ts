@@ -5,6 +5,7 @@ import * as labels from '../labels.ts';
 import * as procedures from '../procedures.ts';
 import * as referencePaths from '../reference-paths.ts';
 import * as awaitApproval from './await-approval.ts';
+import * as changeClass from './change-class.ts';
 import * as conditions from './conditions.ts';
 import * as declaredFlows from './declared.ts';
 import * as report from './report.ts';
@@ -205,6 +206,7 @@ function checkCheckAction(declaring: ProcedureContext, declared: DeclaredSoFar, 
     report.error(problems, location, 'invalid-reuse', 'reuse may only be tree');
   if (check.kind === 'response' || check.kind === 'items-kept') declared.responseChecks.push([check, location]);
   if (check.kind === 'repeat') checkRepeat(problems, check, location);
+  if (check.kind === 'change-class') changeClass.checkChangeClass(problems, check, location);
 }
 
 // What a repeat Check declares beyond its list, which references.ts types, with the item fields `where` names.
