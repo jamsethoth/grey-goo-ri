@@ -23,7 +23,7 @@ const DISCARD = 'discard them, or save them on another branch';
 
 // What deleting a folder would lose.
 function lossReads(gitRunner: git.Runner) {
-  const { git, runGit } = gitRunner;
+  const { git, runGit, listPaths } = gitRunner;
   // Why deleting `folder` would lose something that is not `branch`'s, or null. The folder is asked itself, since git's
   // entry can outlive a folder that something else replaced.
   async function lossIn(mainRoot: string, folder: string, branch: string): Promise<string | null> {
@@ -45,11 +45,12 @@ function lossReads(gitRunner: git.Runner) {
     const { untracked, changed } = await gitStatus.statusVerbs(gitRunner).statusPaths(folder);
     if (untracked.length + changed.length > 0) return `has uncommitted changes; ${DISCARD}`;
     // git status leaves out an edit or a deletion that assume-unchanged or skip-worktree hides, and an edit to a file
-    // that a sparse checkout leaves out. git restore fails for one that skip-worktree hides, so the files are named.
+    // that a sparse checkout leaves out. git restore fails for one that skip-worktree hides, so the files are named,
+    // with -z as they are and not as git quotes them.
     const { tree } = await gitTempIndex.fingerprint(gitRunner, folder);
-    const hidden = await git(['diff-tree', '-r', '--name-only', 'HEAD^{tree}', tree], folder);
-    return hidden
-      ? `has uncommitted changes that git status hides, in ${hidden.split(/\r?\n/).join(', ')}; git update-index ` +
+    const hidden = await listPaths(['diff-tree', '-r', '--name-only', '-z', 'HEAD^{tree}', tree], folder);
+    return hidden.length > 0
+      ? `has uncommitted changes that git status hides, in ${hidden.join(', ')}; git update-index ` +
           `--no-skip-worktree <file> shows one that skip-worktree hides; ${DISCARD}`
       : null;
   }

@@ -537,24 +537,28 @@ for (const { hiddenBy, hide } of HIDDEN_OUTSIDE)
 // that makes git show it (#835 Q2 C, D8). A change git status shows keeps the plain text.
 test('removalLoss and removeWorktree name the file of an edit that --skip-worktree hides (real git)', async (t) => {
   const repo = gitSides.realRepo(t);
-  const { git, mainRoot } = repo;
+  const { git, mainRoot, commit } = repo;
   const { path } = await ticketWorktree(repo);
+  // A name git would quote is named as it is, so that a person can act on it.
+  writeFileSync(join(path, 'café.txt'), 'a');
+  commit(path, 'feat: café');
   const shown = 'has uncommitted changes; discard them, or save them on another branch';
   const says = (loss: string | null) =>
-    loss?.startsWith(`${path} has uncommitted changes that git status hides, in a.txt; git update-index `) &&
+    loss?.startsWith(`${path} has uncommitted changes that git status hides, in a.txt, café.txt; git update-index `) &&
     loss.includes('--no-skip-worktree') &&
     loss.endsWith(' shows one that skip-worktree hides; discard them, or save them on another branch');
-  gitShell.sh(path, 'update-index', '--skip-worktree', 'a.txt');
+  gitShell.sh(path, 'update-index', '--skip-worktree', 'a.txt', 'café.txt');
   mineIn(path, 'a.txt');
+  mineIn(path, 'café.txt');
 
   const loss = await git.removalLoss(mainRoot, path, BRANCH);
   assert.ok(says(loss), String(loss));
   await assert.rejects(git.removeWorktree(mainRoot, path, BRANCH), (err: Error) => says(err.message) === true);
 
-  gitShell.sh(path, 'update-index', '--no-skip-worktree', 'a.txt');
+  gitShell.sh(path, 'update-index', '--no-skip-worktree', 'a.txt', 'café.txt');
   assert.equal(await git.removalLoss(mainRoot, path, BRANCH), `${path} ${shown}`, 'a change git status shows');
   await assert.rejects(git.removeWorktree(mainRoot, path, BRANCH), { message: `${path} ${shown}` });
-  gitShell.sh(path, 'restore', 'a.txt');
+  gitShell.sh(path, 'restore', 'a.txt', 'café.txt');
   assert.equal(await git.removalLoss(mainRoot, path, BRANCH), null);
 });
 
