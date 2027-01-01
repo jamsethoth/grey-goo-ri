@@ -1,5 +1,5 @@
 // lib/git.ts's mergeBase, run against real git and the fake: where HEAD left a commit, by which the change-class Check
-// tells whether the branch still holds the commit an earlier round read (#785).
+// tells whether the branch still holds the commit an earlier Visit read (#785).
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';

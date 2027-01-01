@@ -103,7 +103,7 @@ test('the class is of what changed since the commit its input names, which its e
 });
 
 // origin's base moves on under the branch, and what it changed there is no change of the branch.
-test("with no earlier round the class is of what the branch changed since it left origin's base", async (t) => {
+test("with no earlier Visit the class is of what the branch changed since it left origin's base", async (t) => {
   const branch = await branchOf(t);
   branch.commits('docs/a.md');
   branch.write('lib/git.ts', branch.mainRoot);
@@ -129,7 +129,7 @@ test('changes not yet committed count: an edited, a new and a deleted file, but 
   });
 });
 
-// Never a light class: what the last round read cannot be told from what it did not. The Agent cannot mend it.
+// Never a light class: what the last Visit read cannot be told from what it did not. The Agent cannot mend it.
 test("a commit no longer in the branch's history, or gone from git, fails the Check for good", async (t) => {
   const branch = await branchOf(t);
   const rewritten = branch.commits('docs/a.md');

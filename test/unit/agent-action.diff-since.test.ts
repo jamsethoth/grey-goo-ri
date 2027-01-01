@@ -2,11 +2,12 @@ import { type TestContext, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import * as record from '../../lib/record.ts';
 import type * as fakeHarness from '../support/fake-harness.ts';
 import * as keys from '../support/keys.ts';
 import * as ownerBatchFlow from '../support/owner-batch-flow.ts';
 import * as reviewFixFlow from '../support/review-fix-flow.ts';
-import type * as runFixture from '../support/run-fixture.ts';
+import * as runFixture from '../support/run-fixture.ts';
 
 // A later review's Brief shows what changed since the last review beside the whole branch diff (#785).
 
@@ -112,4 +113,30 @@ test('a branch rewritten past the last review shows the diff since the two part'
   await ownerBatchFlow.ran(fixture, { vertex: 'review' });
 
   assert.deepEqual(shown(fixture, 3), { whole: ['docs/a.md'], since: ['docs/a.md'] });
+});
+
+// Other Tickets' Integrity Assertions read an idle worktree.
+test('the worktree is busy while a Brief reads its diffs', async (t) => {
+  const fixture = reviewed(t, { ...ONE_FIX, ...answer('review', 2, 'ok') });
+  const { git } = fixture.options.deps;
+  const reads: [string, boolean][] = [];
+  const noted = (verb: 'mergeBase' | 'branchDiff') => {
+    const read = git[verb] as (...given: unknown[]) => Promise<unknown>;
+    const noting = (...given: unknown[]) => {
+      const { activity } = record.load(fixture.commonDir, 'ticket', runFixture.TICKET)!;
+      reads.push([verb, activity.busy]);
+      return read(...given);
+    };
+    return { [verb]: noting };
+  };
+  fixture.options.deps.git = { ...git, ...noted('mergeBase'), ...noted('branchDiff') };
+  await ownerBatchFlow.ran(fixture);
+
+  // One whole diff a review, and the second's diff since.
+  assert.deepEqual(reads, [
+    ['branchDiff', true],
+    ['branchDiff', true],
+    ['mergeBase', true],
+    ['branchDiff', true],
+  ]);
 });

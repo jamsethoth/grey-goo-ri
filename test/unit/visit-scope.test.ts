@@ -31,3 +31,20 @@ test("a Visit's own Actions read the commit its Agent's call started from", () =
 
   assert.deepEqual(scope.review, { response: { claim: 'ok' }, startCommit: 'c1' });
 });
+
+// Two Vertices may share a Procedure, so an Action id and a Visit number do not name one call (#785).
+test("an Agent's start commit is its own call's, not another Vertex's of the same Action id", () => {
+  const red = { vertex: 'red', visit: 1, action: 'red' };
+  const executionRecord = {
+    outputs: [{ ...red, value: { response: { claim: 'ok' } } }],
+    writeAheadLog: [
+      startedCall.startedCall(red, 'c1'),
+      startedCall.startedCall({ ...red, vertex: 'senior-red' }, 'c2'),
+    ],
+    configurationSnapshot: { inputs: {} },
+  } as unknown as record.ExecutionRecord;
+
+  const scope = visitScope.visitScope(executionRecord, red);
+
+  assert.deepEqual(scope.red, { response: { claim: 'ok' }, startCommit: 'c1' });
+});

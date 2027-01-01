@@ -154,3 +154,40 @@ test('a Brief may not name diffSince when its Action declares no since, as it wo
     { at: 'procedures.review.actions[0]', code: 'undefined-reference', flow: 'default', vertex: 'reviewer' },
   ]);
 });
+
+test("a Check's since gives its Vertex's Brief no diffSince", () => {
+  const config = exampleSource.config();
+  const { actions } = config.procedures.review;
+  exampleSource.putAt(actions, [String(actions.length)], {
+    id: 'size',
+    do: 'check',
+    kind: 'change-class',
+    since: 'response.summary',
+    classes: [{ name: 'docs', paths: ['docs/**'] }],
+    otherwise: 'docs',
+  });
+  const { errors } = exampleSource.check(
+    config,
+    exampleSource.schemas(),
+    exampleSource.templates({ 'review.md': '{{diffSince}}\n' }),
+  );
+  assert.ok(
+    exampleSource
+      .firedAtVertices(errors)
+      .some(({ at, code }) => at === 'procedures.review.actions[0]' && code === 'undefined-reference'),
+    JSON.stringify(errors),
+  );
+});
+
+test("a recovery Brief may name diffSince when its Procedure's Agent declares since", () => {
+  const config = exampleSource.config();
+  const { review } = config.procedures;
+  exampleSource.putAt(procedureActions.actionById(review, 'review'), ['since'], 'response.summary');
+  exampleSource.putAt(review, ['recover'], { max: 1, brief: 'review-again.md' });
+  const { errors } = exampleSource.check(
+    config,
+    exampleSource.schemas(),
+    exampleSource.templates({ 'review-again.md': '{{diffSince}}\n' }),
+  );
+  assert.deepEqual(errors, []);
+});
