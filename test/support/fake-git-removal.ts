@@ -1,6 +1,6 @@
-// The fake git's removals and its check of what a PR holds: lib/git.ts's removalLoss, removeWorktree, deleteRef and
-// prHolds over the fake's store (test/support/fake-git.ts), and the step a person takes on GitHub that prHolds answers
-// for. It has no index flags and never moves a folder aside.
+// The fake git's removals and its check of what a PR holds: lib/git.ts's removalLoss, removeWorktree and prHolds over
+// the fake's store (test/support/fake-git.ts), and the step a person takes on GitHub that prHolds answers for. It has
+// no index flags, no alias of a branch, no sparse checkout and no submodule, and never moves a folder aside.
 import { existsSync, rmSync } from 'node:fs';
 import type * as github from '../../lib/github.ts';
 import * as paths from '../../lib/paths.ts';
@@ -8,6 +8,18 @@ import * as fakeGitStatus from './fake-git-status.ts';
 import * as fakeGitStore from './fake-git-store.ts';
 
 const HEADS = 'refs/heads/';
+type RefDelete = { ref: string; commit: string };
+
+// Deletes every ref of `deletes`, or none: one that no longer holds its commit is named, a branch by its short name.
+function deleteRefs(repo: fakeGitStore.Repo, deletes: RefDelete[]) {
+  const held = deletes.map(({ ref, commit }) => {
+    const [holder, name] = ref.startsWith(HEADS) ? [repo.branches, ref.slice(HEADS.length)] : [repo.refs, ref];
+    return { holder, name, moved: holder.get(name) !== commit };
+  });
+  const moved = held.filter((ref) => ref.moved).map(({ name }) => name);
+  if (moved.length) throw fakeGitStore.fail(`${moved.join(', ')} moved while gg work done ran; nothing was changed`);
+  for (const { holder, name } of held) holder.delete(name);
+}
 
 export function removalVerbs(parts: fakeGitStore.Parts) {
   const { store, placeAt, ancestors } = parts;
@@ -35,18 +47,14 @@ export function removalVerbs(parts: fakeGitStore.Parts) {
       const listed = elsewhere && paths.canonical(elsewhere.path).replaceAll('\\', '/');
       return (await lossIn(mainRoot, path, branch)) ?? (listed ? `${branch} is checked out in ${listed}` : null);
     },
-    async removeWorktree(mainRoot: string, path: string, branch: string): Promise<void> {
+    // Every ref of `deletes` goes with the worktree, or nothing does.
+    async removeWorktree(mainRoot: string, path: string, branch: string, deletes: RefDelete[] = []): Promise<void> {
       const loss = await lossIn(mainRoot, path, branch);
       if (loss) throw fakeGitStore.fail(loss);
       const { repo } = placeAt(mainRoot);
+      deleteRefs(repo, deletes);
       rmSync(path, { recursive: true, force: true });
       repo.worktrees = repo.worktrees.filter((worktree) => paths.pathKey(worktree.path) !== paths.pathKey(path));
-    },
-    async deleteRef(cwd: string, ref: string, sha: string): Promise<void> {
-      const { refs, branches } = placeAt(cwd).repo;
-      const [held, name] = ref.startsWith(HEADS) ? [branches, ref.slice(HEADS.length)] : [refs, ref];
-      if (held.get(name) !== sha) throw fakeGitStore.fail(`error: cannot lock ref '${ref}': expected ${sha}`);
-      held.delete(name);
     },
     async prHolds(
       cwd: string,

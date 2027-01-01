@@ -23,7 +23,6 @@ const GIT_WRITES = [
   'pruneWorktrees',
   'removalLoss',
   'removeWorktree',
-  'deleteRef',
   'prHolds',
 ] as const;
 type Guard = (verb: string, args: unknown[], unlocked: runContext.RunGit) => Promise<unknown>;

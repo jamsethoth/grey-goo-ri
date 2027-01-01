@@ -214,20 +214,62 @@ test('gg work done closes the Ticket out once the person has dealt with what it 
   assert.deepEqual(await mergedTicket.onMachine(source, source.rescues), NOTHING_LEFT);
 });
 
-// Tickets merged before gg could close one out had their worktrees and branches removed by hand. No verb but the ones
+type Deletes = Parameters<runContext.RunGit['removeWorktree']>[3];
+// The Ticket's git, which notes the refs each removal is told to delete, with the commit each must still hold.
+function notingDeletes(source: Merged) {
+  const { git } = source.deps;
+  const told: Deletes[] = [];
+  source.deps.git = {
+    ...git,
+    removeWorktree: async (mainRoot, path, branch, deletes) => {
+      told.push(deletes);
+      await git.removeWorktree(mainRoot, path, branch, deletes);
+    },
+  };
+  return told;
+}
+const branchDelete = (commit: string) => ({ ref: `refs/heads/${BRANCH}`, commit });
+const rescueDeletes = ({ rescues }: Merged) => Object.entries(rescues).map(([ref, commit]) => ({ ref, commit }));
+
+// Tickets merged before gg could close one out had their worktrees and branches removed by hand. No verb but the one
 // under test deletes a ref, so git's answer that there is none stands in for a person's deletes.
 test('gg work done closes out a merged Ticket whose worktree, branch and Rescue Refs are already gone', async (t) => {
   const source = await mergedTicket.withRescues(t);
   await removeByHand(source);
-  source.deps.git = {
-    ...source.deps.git,
-    refTarget: async () => null,
-    deleteRef: (_cwd, ref) => Promise.reject(new Error(`${ref} is already gone`)),
-  };
+  source.deps.git = { ...source.deps.git, refTarget: async () => null };
+  const told = notingDeletes(source);
   const logged: string[] = [];
   assert.equal(await answerOf(source, { log: (line) => logged.push(line) }), 'closed out');
   assert.equal(loaded(source).state, 'done');
   assert.deepEqual(logged, [], 'no Rescue Ref is said to be deleted');
+  assert.deepEqual(
+    told.map((deletes) => deletes ?? []),
+    [[]],
+    'and no ref is given to delete',
+  );
+});
+
+// One removal takes the worktree, the branch and the Rescue Refs, so git deletes all of them or none (#835 Q1 B).
+test('gg work done gives its one removal the branch and each Rescue Ref, at the commit it read', async (t) => {
+  const source = await mergedTicket.withRescues(t);
+  const tip = await source.deps.git.headSha(source.worktree);
+  const told = notingDeletes(source);
+  assert.equal(await answerOf(source), 'closed out');
+  assert.deepEqual(told, [[branchDelete(tip), ...rescueDeletes(source)]]);
+  assert.deepEqual(await mergedTicket.onMachine(source, source.rescues), NOTHING_LEFT);
+});
+
+// With the worktree's folder and git's entry gone, the same removal still deletes the refs that are left.
+test('gg work done leaves a branch that is already gone out of the refs its removal deletes', async (t) => {
+  const source = await mergedTicket.withRescues(t);
+  await removeByHand(source);
+  const { git } = source.deps;
+  const isBranch = (ref: string) => ref === `refs/heads/${BRANCH}`;
+  source.deps.git = { ...git, refTarget: async (cwd, ref) => (isBranch(ref) ? null : git.refTarget(cwd, ref)) };
+  const told = notingDeletes(source);
+  assert.equal(await answerOf(source), 'closed out');
+  assert.deepEqual(told, [rescueDeletes(source)]);
+  assert.deepEqual((await mergedTicket.onMachine(source, source.rescues)).rescued, [null, null]);
 });
 
 test('gg work done drops the entry git keeps of a worktree folder a person deleted', async (t) => {
@@ -269,42 +311,79 @@ test('gg work done keeps a file that appears in the worktree while the removal w
   assert.deepEqual(await mergedTicket.everything(source, source.rescues), waiting.everything);
 });
 
-// The Ticket's git with its `failing`th removal failing, as git or the disk would, before it removes anything.
-function failingRemoval(git: runContext.RunGit, failing: number): runContext.RunGit {
-  const removals = { made: 0 };
-  const count = () => {
-    removals.made += 1;
-    if (removals.made === failing) throw new Error(`removal ${failing} failed`);
-  };
-  return {
-    ...git,
-    removeWorktree: async (...args) => {
-      count();
-      await git.removeWorktree(...args);
-    },
-    deleteRef: async (...args) => {
-      count();
-      await git.deleteRef(...args);
-    },
-  };
-}
+test('gg work done whose removal failed leaves the Ticket ready-for-qa, and the next one finishes', async (t) => {
+  const source = await mergedTicket.withRescues(t);
+  const { git } = source.deps;
+  // As git or the disk would fail it, before it removes anything.
+  source.deps.git = { ...git, removeWorktree: () => Promise.reject(new Error('the removal failed')) };
+  const answer = await answerOf(source);
+  assert.ok(answer.includes('the removal failed'), answer);
+  assert.ok(answer.includes(AGAIN), answer);
+  assert.equal(loaded(source).state, 'ready-for-qa');
+  assert.deepEqual([...source.gh.labels], ['gg:state:ready-for-qa']);
+  source.deps.git = git;
+  assert.equal(await answerOf(source), 'closed out');
+  assert.equal(loaded(source).state, 'done');
+  assert.deepEqual(await mergedTicket.onMachine(source, source.rescues), NOTHING_LEFT);
+});
 
-for (const failing of [1, 2, 3, 4])
-  // eslint-disable-next-line @stylistic/max-len -- a case name stays whole, so grep finds it
-  test(`gg work done whose removal ${failing} of 4 failed leaves the Ticket ready-for-qa, and the next one finishes`, async (t) => {
+const STILL = `; Ticket 15 is still ready-for-qa: ${AGAIN}`;
+// What moves after gg read it and before the removal, and the names the refusal gives: the branch by its short name, a
+// Rescue Ref by its full name, in the order gg deletes them (#835 Q3 A, Q4 A).
+const MOVED: { moved: string; branch: boolean; rescues: number[] }[] = [
+  { moved: 'its branch', branch: true, rescues: [] },
+  { moved: 'one Rescue Ref', branch: false, rescues: [1] },
+  { moved: 'its branch and both Rescue Refs', branch: true, rescues: [0, 1] },
+];
+for (const { moved, branch, rescues } of MOVED)
+  test(`gg work done refuses when ${moved} moved while its removal waited, names it and changes nothing`, async (t) => {
     const source = await mergedTicket.withRescues(t);
     const { git } = source.deps;
-    source.deps.git = failingRemoval(git, failing);
-    const answer = await answerOf(source);
-    assert.ok(answer.includes(`removal ${failing} failed`), answer);
-    assert.ok(answer.includes(AGAIN), answer);
+    const stale = await git.headSha(source.mainRoot);
+    const movedRefs = rescues.map((index) => Object.keys(source.rescues)[index] as string);
+    const waiting: { everything?: unknown } = {};
+    source.deps.git = {
+      ...git,
+      // The fake git moves no ref that is there, so gg is given a commit that such a ref no longer holds.
+      refTarget: async (cwd, ref) => (movedRefs.includes(ref) ? stale : git.refTarget(cwd, ref)),
+      removeWorktree: async (...args) => {
+        if (branch) lateCommit(source);
+        waiting.everything = await mergedTicket.everything(source, source.rescues);
+        await git.removeWorktree(...args);
+      },
+    };
+    const logged: string[] = [];
+    const answer = await answerOf(source, { log: (line) => logged.push(line) });
+    const names = [...(branch ? [BRANCH] : []), ...movedRefs].join(', ');
+    assert.equal(answer, `${names} moved while gg work done ran; nothing was changed${STILL}`);
     assert.equal(loaded(source).state, 'ready-for-qa');
-    assert.deepEqual([...source.gh.labels], ['gg:state:ready-for-qa']);
-    source.deps.git = git;
-    assert.equal(await answerOf(source), 'closed out');
-    assert.equal(loaded(source).state, 'done');
-    assert.deepEqual(await mergedTicket.onMachine(source, source.rescues), NOTHING_LEFT);
+    assert.deepEqual(await mergedTicket.everything(source, source.rescues), waiting.everything);
+    // The lines are printed before the removal, so they name deletes that the refusal did not make.
+    assert.equal(logged.filter((line) => /deletes Rescue Ref/.test(line)).length, 2);
   });
+
+test('gg work done run again after its branch moved refuses the commit the merged PR lacks', async (t) => {
+  const source = await mergedTicket.withRescues(t);
+  const { git } = source.deps;
+  const late = { made: false };
+  source.deps.git = {
+    ...git,
+    removeWorktree: async (...args) => {
+      if (!late.made) lateCommit(source);
+      late.made = true;
+      await git.removeWorktree(...args);
+    },
+  };
+  assert.equal(await answerOf(source), `${BRANCH} moved while gg work done ran; nothing was changed${STILL}`);
+  const before = await mergedTicket.everything(source, source.rescues);
+  const answer = await answerOf(source);
+  assert.deepEqual(
+    unmerged().filter((words) => !answer.includes(words)),
+    [],
+    answer,
+  );
+  assert.deepEqual(await mergedTicket.everything(source, source.rescues), before);
+});
 
 // A Rescue Ref can hold a person's own edit (Q5 A), and once it is gone only the printed line names its commit. The
 // next gg work done finds no ref to name, so the lines cannot wait for GitHub.
@@ -359,13 +438,9 @@ test('gg work done makes each of its git writes under the repo lock', async (t) 
       await locking('removeWorktree');
       await git.removeWorktree(...args);
     },
-    deleteRef: async (...args) => {
-      await locking('deleteRef');
-      await git.deleteRef(...args);
-    },
   };
   assert.equal(await answerOf(source), 'closed out');
-  const verbs = ['deleteRef', 'prHolds', 'removalLoss', 'removeWorktree'];
+  const verbs = ['prHolds', 'removalLoss', 'removeWorktree'];
   assert.deepEqual(
     [...new Set(writes)].sort(),
     verbs.map((verb) => `${verb} locked`),

@@ -110,7 +110,14 @@ export function removalVerbs(gitRunner: git.Runner, oneAtATime: <T>(work: () => 
   // it is moved aside before anything is deleted. It is checked there, where no person works, so that what is deleted
   // is what was checked; a folder whose delete would lose something is put back. fs.rm deletes a link and never what it
   // points to.
-  const removeWorktree = (mainRoot: string, path: string, branch: string): Promise<void> =>
+  // Red's stub (#835): `_deletes`, the refs to delete with the worktree and the commit each must still hold, is not
+  // read yet, so no ref is deleted.
+  const removeWorktree = (
+    mainRoot: string,
+    path: string,
+    branch: string,
+    _deletes: { ref: string; commit: string }[] = [],
+  ): Promise<void> =>
     oneAtATime(async () => {
       const entry = (await entries(mainRoot)).find(entryOf(path));
       if (entry?.locked) throw new Error(`${path} is locked; git worktree unlock ${path} lets it go`);
@@ -134,10 +141,5 @@ export function removalVerbs(gitRunner: git.Runner, oneAtATime: <T>(work: () => 
       if (entry) await git(['worktree', 'remove', entry.path], mainRoot);
     });
 
-  // Deletes a ref only while it still holds `sha`; one that moved is kept, and the call throws.
-  async function deleteRef(cwd: string, ref: string, sha: string): Promise<void> {
-    await git(['update-ref', '-d', ref, sha], cwd);
-  }
-
-  return { removalLoss, removeWorktree, deleteRef, ...prVerbs(gitRunner) };
+  return { removalLoss, removeWorktree, ...prVerbs(gitRunner) };
 }
