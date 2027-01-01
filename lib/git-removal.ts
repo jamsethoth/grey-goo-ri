@@ -2,6 +2,7 @@
 // of its worktree, its branch and its Rescue Refs (#825).
 import { existsSync } from 'node:fs';
 import { rename, rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import type * as git from './git.ts';
 import type * as github from './github.ts';
 import * as gitStatus from './git-status.ts';
@@ -18,19 +19,11 @@ const inTheWay = (path: string) =>
     : null;
 const entryOf = (path: string) => (entry: { path: string }) => paths.pathKey(entry.path) === paths.pathKey(path);
 
-// What a removal reads first: git's entries, and what deleting a folder would lose.
-function removalReads(gitRunner: git.Runner) {
-  const { git, runGit } = gitRunner;
-  // git's entries for its worktrees; a detached one has no branch.
-  async function entries(mainRoot: string) {
-    const listing = await git(['worktree', 'list', '--porcelain'], mainRoot);
-    return listing.split(/\r?\n\r?\n/).map((block) => ({
-      path: block.match(/^worktree (.+)$/m)?.[1] ?? '',
-      branch: block.match(/^branch refs\/heads\/(.+)$/m)?.[1],
-      locked: /^locked\b/m.test(block),
-    }));
-  }
+const DISCARD = 'discard them, or save them on another branch';
 
+// What deleting a folder would lose.
+function lossReads(gitRunner: git.Runner) {
+  const { git, runGit } = gitRunner;
   // Why deleting `folder` would lose something that is not `branch`'s, or null. The folder is asked itself, since git's
   // entry can outlive a folder that something else replaced.
   async function lossIn(mainRoot: string, folder: string, branch: string): Promise<string | null> {
@@ -50,14 +43,39 @@ function removalReads(gitRunner: git.Runner) {
         'move the folder away or delete it'
       );
     const { untracked, changed } = await gitStatus.statusVerbs(gitRunner).statusPaths(folder);
-    // git status leaves out an edit or a deletion that assume-unchanged or skip-worktree hides.
-    const hidden = async () => {
-      const { tree } = await gitTempIndex.fingerprint(gitRunner, folder);
-      return git(['diff-tree', '-r', '--name-only', 'HEAD^{tree}', tree], folder);
-    };
-    return untracked.length + changed.length > 0 || (await hidden())
-      ? 'has uncommitted changes; discard them, or save them on another branch'
+    if (untracked.length + changed.length > 0) return `has uncommitted changes; ${DISCARD}`;
+    // git status leaves out an edit or a deletion that assume-unchanged or skip-worktree hides, and an edit to a file
+    // that a sparse checkout leaves out. git restore fails for one that skip-worktree hides, so the files are named.
+    const { tree } = await gitTempIndex.fingerprint(gitRunner, folder);
+    const hidden = await git(['diff-tree', '-r', '--name-only', 'HEAD^{tree}', tree], folder);
+    return hidden
+      ? `has uncommitted changes that git status hides, in ${hidden.split(/\r?\n/).join(', ')}; git update-index ` +
+          `--no-skip-worktree <file> shows one that skip-worktree hides; ${DISCARD}`
       : null;
+  }
+
+  // Whether a submodule is checked out in `folder`: git cannot read one once the folder is moved aside, and its own
+  // store, with any commit nobody pushed, goes with the folder. git submodule status starts the line of one that is
+  // not checked out with `-`.
+  const hasSubmodule = async (folder: string) =>
+    existsSync(join(folder, '.gitmodules')) &&
+    (await git(['submodule', 'status'], folder)).split(/\r?\n/).some((line) => line !== '' && !line.startsWith('-'));
+
+  return { lossIn, hasSubmodule };
+}
+
+// What a removal reads first: git's entries, and what deleting a folder would lose.
+function removalReads(gitRunner: git.Runner) {
+  const { git } = gitRunner;
+  const { lossIn, hasSubmodule } = lossReads(gitRunner);
+  // git's entries for its worktrees; a detached one has no branch.
+  async function entries(mainRoot: string) {
+    const listing = await git(['worktree', 'list', '--porcelain'], mainRoot);
+    return listing.split(/\r?\n\r?\n/).map((block) => ({
+      path: block.match(/^worktree (.+)$/m)?.[1] ?? '',
+      branch: block.match(/^branch refs\/heads\/(.+)$/m)?.[1],
+      locked: /^locked\b/m.test(block),
+    }));
   }
 
   // Why a worktree and its branch cannot be removed without losing or breaking a person's work, or null.
@@ -67,6 +85,11 @@ function removalReads(gitRunner: git.Runner) {
     for (const folder of [path, asideOf(path)].filter((candidate) => existsSync(candidate))) {
       const loss = await lossIn(mainRoot, folder, branch);
       if (loss) return `${folder} ${loss}`;
+      if (await hasSubmodule(folder))
+        return (
+          `${folder} has a submodule checked out; save its work and push its commits, then run git submodule deinit ` +
+          '--all in it'
+        );
     }
     const isOurs = entryOf(path);
     const elsewhere = (await entries(mainRoot)).find((entry) => entry.branch === branch && !isOurs(entry));
@@ -101,23 +124,45 @@ function prVerbs({ runGit }: git.Runner) {
   return { prHolds };
 }
 
+type RefDelete = { ref: string; commit: string };
+
+function refDeletes({ runGit }: git.Runner) {
+  // Deletes every ref of `deletes` that still holds the commit given for it, or none: git compares and deletes them in
+  // one transaction. --no-deref deletes a branch that is an alias, not the branch it names. Gives git's error, or null.
+  async function deleteRefs(mainRoot: string, deletes: RefDelete[]): Promise<string | null> {
+    if (deletes.length === 0) return null;
+    const input = deletes.map(({ ref, commit }) => `delete ${ref} ${commit}\n`).join('');
+    const args = ['update-ref', '--no-deref', '--stdin'];
+    const deleted = await runGit(args, { cwd: mainRoot, input, allowFail: true });
+    return deleted.code === 0 ? null : deleted.stderr.trim() || `git update-ref exited ${deleted.code}`;
+  }
+
+  // Why git refused the delete: the refs that no longer hold the commit given for them, a branch by its short name, or
+  // else git's own error. The commits are compared; git's error is never read to decide.
+  async function refusal(mainRoot: string, deletes: RefDelete[], gitError: string): Promise<string> {
+    const moved: string[] = [];
+    for (const { ref, commit } of deletes) {
+      const found = await runGit(['rev-parse', '--verify', '--quiet', ref], { cwd: mainRoot, allowFail: true });
+      if (found.code !== 0 || found.stdout.trim() !== commit) moved.push(ref.replace(/^refs\/heads\//, ''));
+    }
+    return moved.length ? `${moved.join(', ')} moved while gg work done ran; nothing was changed` : gitError;
+  }
+  return { deleteRefs, refusal };
+}
+
 export function removalVerbs(gitRunner: git.Runner, oneAtATime: <T>(work: () => Promise<T>) => Promise<T>) {
   const { git } = gitRunner;
   const { entries, lossIn, removalLoss } = removalReads(gitRunner);
+  const { deleteRefs, refusal } = refDeletes(gitRunner);
 
-  // Removes a worktree's folder and git's entry for it. Run again, it finishes a removal that was cut short. A folder
-  // another program holds is left whole, with its entry, and the call throws: Windows refuses to move such a folder, so
-  // it is moved aside before anything is deleted. It is checked there, where no person works, so that what is deleted
-  // is what was checked; a folder whose delete would lose something is put back. fs.rm deletes a link and never what it
-  // points to.
-  // Red's stub (#835): `_deletes`, the refs to delete with the worktree and the commit each must still hold, is not
-  // read yet, so no ref is deleted.
-  const removeWorktree = (
-    mainRoot: string,
-    path: string,
-    branch: string,
-    _deletes: { ref: string; commit: string }[] = [],
-  ): Promise<void> =>
+  // Removes a worktree's folder and git's entry for it, and with them each ref of `deletes` that still holds the commit
+  // given for it. Run again, it finishes a removal that was cut short. A folder another program holds is left whole,
+  // with its entry, and the call throws: Windows refuses to move such a folder, so it is moved aside before anything is
+  // deleted. It is checked there, where no person works, so that what is deleted is what was checked; a folder whose
+  // delete would lose something is put back. The refs are deleted while the folder is aside, all or none, so a ref that
+  // moved puts the folder back too, and nothing has changed (#835). A crash after the refs' delete leaves the folder
+  // aside, which the next removal names for the person to delete. fs.rm deletes a link and never what it points to.
+  const removeWorktree = (mainRoot: string, path: string, branch: string, deletes: RefDelete[] = []): Promise<void> =>
     oneAtATime(async () => {
       const entry = (await entries(mainRoot)).find(entryOf(path));
       if (entry?.locked) throw new Error(`${path} is locked; git worktree unlock ${path} lets it go`);
@@ -129,14 +174,22 @@ export function removalVerbs(gitRunner: git.Runner, oneAtATime: <T>(work: () => 
         await rename(path, aside).catch((err: Error) => {
           throw new Error(`${path} is in use by another program (${err.message})`);
         });
+      const putBack = async () => {
+        if (found === path) await rename(aside, path);
+      };
       if (existsSync(aside)) {
         const loss = await lossIn(mainRoot, aside, branch).catch((err: Error) => err.message);
         if (loss) {
-          if (found === path) await rename(aside, path);
+          await putBack();
           throw new Error(`${found} ${loss}`);
         }
-        await rm(aside, integrity.RM_OPTIONS);
       }
+      const gitError = await deleteRefs(mainRoot, deletes);
+      if (gitError !== null) {
+        await putBack();
+        throw new Error(await refusal(mainRoot, deletes, gitError));
+      }
+      await rm(aside, integrity.RM_OPTIONS);
       // The folder is gone by now, so git drops this entry alone, where a prune would drop others' too.
       if (entry) await git(['worktree', 'remove', entry.path], mainRoot);
     });

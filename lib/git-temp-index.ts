@@ -44,6 +44,9 @@ async function inTempIndex<Result>(
         await runGit(['update-index', flag, '-z', '--stdin'], { cwd: worktree, env, input: flagged.join('\0') });
     }
     await git(['add', '-A'], worktree, { env });
+    // add -A skips a file that a sparse checkout leaves out and a person made again. --sparse on the add -A itself
+    // would stage the files left out as deleted.
+    await git(['add', '--sparse', '--ignore-removal', '.'], worktree, { env });
     return await read(env);
   } finally {
     await rm(tempDir, integrity.RM_OPTIONS);
