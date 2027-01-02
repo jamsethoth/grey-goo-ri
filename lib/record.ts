@@ -281,11 +281,12 @@ const declaredFields = (kind: RecordKind): string[] =>
       ? createExecutionRecord({ flow: {}, ticket: 0 } as ExecutionStart)
       : createEpicRecord({ commonDir: null, epic: 0 } as unknown as { commonDir: string; epic: number }),
   );
-const DECLARED = { ticket: declaredFields('ticket'), epic: declaredFields('epic') };
 
 // A field no create function declares, or one a module deleted, would change the record's shape after the freeze (#23).
+// The list is built at each check, not at load and not kept: lib/record.ts can be loaded while lib/record-json.ts,
+// which it imports and which imports it, is still initialising (#761).
 function assertDeclared(kind: RecordKind, record: ExecutionRecord | EpicRecord): void {
-  const declared = DECLARED[kind];
+  const declared = declaredFields(kind);
   const undeclared = Object.keys(record).filter((key) => !declared.includes(key));
   const missing = declared.filter((key) => !Object.hasOwn(record, key));
   if (undeclared.length) throw new Error(`the ${kind} record has undeclared fields ${undeclared.join(', ')}`);
