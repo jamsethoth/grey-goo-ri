@@ -354,3 +354,27 @@ test("a template's own fence in a list item is cut inside the item (#774 Q2 A, D
     ['  xxxxx', '  [... ', '  xxxxx'],
   );
 });
+
+// A template's fence closes at whatever starts a line for lib/fence.ts `FENCE`, a line feed or not, so gg signs a fence
+// whose closing run follows one of these. Each is cut as it was when a closing run was sought at every character.
+const LINE_ENDS = { 'a carriage return': '\r', 'a line separator': '\u2028', 'a paragraph separator': '\u2029' };
+
+test('a long text whose closing fence follows a line end that is no line feed is still cut (#817 R1)', async () => {
+  const wrong: string[] = [];
+  for (const [name, end] of Object.entries(LINE_ENDS)) {
+    for (const run of ['```', '~~~']) {
+      for (const spaces of [0, 1, 2, 3]) {
+        const indent = ' '.repeat(spaces);
+        const template = `${indent}${run}text\n${indent}{{value}}${end}${indent}${run}\n\n{{marker}}\n`;
+        const body = await render.publicComment(template, { value: 'x'.repeat(5000) }, ACTION_MARKER, String);
+        // The line end and the indent before the closing run are part of the text, whose last line they end.
+        const expected =
+          `${indent}${run}text\n${indent}${'x'.repeat(1460 - spaces)}\n` +
+          `${indent}[... ${2081 + 2 * spaces} characters left out: the file keeps it all ...]\n` +
+          `${indent}${'x'.repeat(1459 - spaces)}${end}${indent}\n${indent}${run}\n\n${MARKER_LINE}\n`;
+        if (commentText.posted(body, KEPT) !== expected) wrong.push(`${run} after ${name} and ${spaces} spaces`);
+      }
+    }
+  }
+  assert.deepEqual(wrong, []);
+});
