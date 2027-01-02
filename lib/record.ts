@@ -281,11 +281,18 @@ const declaredFields = (kind: RecordKind): string[] =>
       ? createExecutionRecord({ flow: {}, ticket: 0 } as ExecutionStart)
       : createEpicRecord({ commonDir: null, epic: 0 } as unknown as { commonDir: string; epic: number }),
   );
-const DECLARED = { ticket: declaredFields('ticket'), epic: declaredFields('epic') };
+// Built on first use and kept, not at load: lib/record.ts can be loaded while lib/record-json.ts, which it imports and
+// which imports it, is still initialising (#761).
+// eslint-disable-next-line no-restricted-syntax -- what the create functions declare, the same for every caller
+let declaredLists: Record<RecordKind, string[]> | undefined;
+function declaredByKind(): Record<RecordKind, string[]> {
+  declaredLists ??= { ticket: declaredFields('ticket'), epic: declaredFields('epic') };
+  return declaredLists;
+}
 
 // A field no create function declares, or one a module deleted, would change the record's shape after the freeze (#23).
 function assertDeclared(kind: RecordKind, record: ExecutionRecord | EpicRecord): void {
-  const declared = DECLARED[kind];
+  const declared = declaredByKind()[kind];
   const undeclared = Object.keys(record).filter((key) => !declared.includes(key));
   const missing = declared.filter((key) => !Object.hasOwn(record, key));
   if (undeclared.length) throw new Error(`the ${kind} record has undeclared fields ${undeclared.join(', ')}`);
