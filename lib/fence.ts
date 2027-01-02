@@ -49,7 +49,7 @@ export function fenceOf(held: string, { char, ticks }: FenceOpening): string {
 // lib/comment-text.ts cuts the signed ones alone (`SIGNED`: indent, run, info string, what it holds). Only the saved
 // comment carries the sign (#774 D6 A).
 const SIGN = '\u2063';
-export const SIGNED = /^( {0,3})(`{3,}(?!`)|~{3,}(?!~))([^\n]*)\u2063\r?\n([^]*?)(?<=^ {0,3})\2/gm;
+export const SIGNED = /^( {0,3})(`{3,}(?!`)|~{3,}(?!~))([^\n]*)\u2063\r?\n([^]*?)(?:(?<!`)(?=`)|(?<!~)(?=~))\2/gm;
 export const signedFenceOf = (held: string, opening: FenceOpening): string =>
   fenceOf(held.replace(/(?=\r?\n)/, SIGN), opening);
 export const unsigned = (text: string): string => text.replaceAll(SIGN, '');

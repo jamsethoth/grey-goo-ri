@@ -127,7 +127,10 @@ test('a text that is one run of 240,000 backticks is shortened at once (#817)', 
   const posted = commentText.posted(body, KEPT);
   const elapsedMs = performance.now() - started;
   assert.match(posted, /left out/);
-  assert.ok(elapsedMs < 1000, `shortening took ${Math.round(elapsedMs)} ms, so a closing run is sought mid-line`);
+  assert.ok(
+    elapsedMs < 1000,
+    `shortening took ${Math.round(elapsedMs)} ms, so a closing run is sought at every character`,
+  );
 });
 
 test('a comment whose Action Marker alone passes the limit is returned, for GitHub to refuse (#774 D4 A)', () => {
@@ -377,4 +380,14 @@ test('a long text whose closing fence follows a line end that is no line feed is
     }
   }
   assert.deepEqual(wrong, []);
+});
+
+// The info string of a signed fence runs over a line separator, so the fence found here opens on the Agent's line and
+// closes at the first `~~~` after it, which starts no line.
+test('a long text in a fence that opens after a line separator is posted as it was (#817)', async () => {
+  const template = '{{agent}}\u2028~~~\n{{error}}\n~~~\n\n{{marker}}\n';
+  const error = 'error line\n'.repeat(250) + 'see a ~~~ b here\n' + 'error line\n'.repeat(250);
+  const body = await render.publicComment(template, { agent: 'See:\n~~~ts', error }, ACTION_MARKER, String);
+  const saved = 'See:\n~~~ts\u2028~~~~\n' + error.trimEnd() + '\n~~~~\n\n' + MARKER_LINE + '\n';
+  assert.equal(commentText.posted(body, KEPT), saved);
 });
