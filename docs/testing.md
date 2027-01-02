@@ -20,8 +20,8 @@ entry point since #199 (ADR 0019).
    waits on the event it
    asserts on (a PID file written, a lock taken, a run settled), never on a fixed duration; a wait may be bounded
    only by the case timeout (#143, #600). Time-dependent logic takes the injected clock (`{ now, sleep }`), not the
-   wall clock. Five cases measure real time, recorded as exceptions because their subject is real time across
-   processes, or in two a regular expression's own running time, which no injected clock reaches. None compares one
+   wall clock. Six cases measure real time, recorded as exceptions because their subject is real time across
+   processes, or in three a regular expression's own running time, which no injected clock reaches. None compares one
    process's clock with another's: two processes' `Date.now()` can disagree by a millisecond on Windows, so an order
    between processes is shown causally, by what one saw of the other's writes (#260):
    - `test/contract/sqlite/record.test.ts`, `a save waits out another process that holds the write lock for longer
@@ -40,6 +40,9 @@ entry point since #199 (ADR 0019).
    - `test/unit/codex-skills.test.ts`, `a long commented policy block is read at once`: the same bound on the regular
      expression that reads whether a skill is request-only, over 22 comment lines (measured under 2 ms at 20), so a
      return of the overlapping form #481 F24 replaced fails it by name in about 11 s.
+   - `test/unit/comment-text.test.ts`, `a text that is one run of 240,000 backticks is shortened at once`: the same
+     bound on the regular expression that finds the fences gg signed (measured about 3 ms), so a return of the closing
+     run sought at every character, which #817 fixed, fails it by name in about 10 s.
 2. **Test behaviour through the public interface.** Call a module's exports (the namespace import of AGENTS.md
    Tests), not its private helpers or internal shapes. A refactor that keeps behaviour must not break a test.
 3. **Assert state, not interactions.** Check the result (the record, the events, the worktree, the labels), not

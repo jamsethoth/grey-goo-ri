@@ -120,6 +120,19 @@ test('a text of many runs of backticks is fenced and cut as any other (#774 D4 A
   assert.ok(posted.length < 3300, `posted at ${posted.length} characters`);
 });
 
+test('a text that is one run of 240,000 backticks is shortened at once (#817)', () => {
+  const body = `${ggFence('`'.repeat(240_000), '`')}\n${MARKER_LINE}\n`;
+  // No test timeout can stop a synchronous regular expression, so the case times it and fails by name.
+  const started = performance.now();
+  const posted = commentText.posted(body, KEPT);
+  const elapsedMs = performance.now() - started;
+  assert.match(posted, /left out/);
+  assert.ok(
+    elapsedMs < 1000,
+    `shortening took ${Math.round(elapsedMs)} ms, so a closing run is sought at every character`,
+  );
+});
+
 test('a comment whose Action Marker alone passes the limit is returned, for GitHub to refuse (#774 D4 A)', () => {
   const line = marker.markerComment(marker.formatMarker({ ...actionMarkerParts.parts, vertex: 'v'.repeat(270_000) }));
   const posted = commentText.posted(`It stopped.\n${line}\n`, KEPT);
@@ -343,4 +356,209 @@ test("a template's own fence in a list item is cut inside the item (#774 Q2 A, D
     lines.map((line) => line.slice(0, 7)),
     ['  xxxxx', '  [... ', '  xxxxx'],
   );
+});
+
+// A template's fence closes at whatever starts a line for lib/fence.ts `FENCE`, a line feed or not, so gg signs a fence
+// whose closing run follows one of these. Each is cut as it was when a closing run was sought at every character.
+// The line end and the indent before the closing run are part of the text, whose last line they end.
+test('a long text whose closing ``` follows a carriage return is still cut (#817 R1)', async () => {
+  const template = '```text\n{{value}}\r```\n\n{{marker}}\n';
+  const body = await render.publicComment(template, { value: 'x'.repeat(5000) }, ACTION_MARKER, String);
+  const start = `\`\`\`text\n${'x'.repeat(1460)}\n[... 2081 characters left out: the file keeps it all ...]`;
+  const end = `\n${'x'.repeat(1459)}\r\n\`\`\`\n\n${MARKER_LINE}\n`;
+  assert.equal(commentText.posted(body, KEPT), start + end);
+});
+
+test('a long text whose closing ``` follows a carriage return and 1 space is still cut (#817 R1)', async () => {
+  const template = ' ```text\n {{value}}\r ```\n\n{{marker}}\n';
+  const body = await render.publicComment(template, { value: 'x'.repeat(5000) }, ACTION_MARKER, String);
+  const start = ` \`\`\`text\n ${'x'.repeat(1459)}\n [... 2083 characters left out: the file keeps it all ...]`;
+  const end = `\n ${'x'.repeat(1458)}\r \n \`\`\`\n\n${MARKER_LINE}\n`;
+  assert.equal(commentText.posted(body, KEPT), start + end);
+});
+
+test('a long text whose closing ``` follows a carriage return and 2 spaces is still cut (#817 R1)', async () => {
+  const template = '  ```text\n  {{value}}\r  ```\n\n{{marker}}\n';
+  const body = await render.publicComment(template, { value: 'x'.repeat(5000) }, ACTION_MARKER, String);
+  const start = `  \`\`\`text\n  ${'x'.repeat(1458)}\n  [... 2085 characters left out: the file keeps it all ...]`;
+  const end = `\n  ${'x'.repeat(1457)}\r  \n  \`\`\`\n\n${MARKER_LINE}\n`;
+  assert.equal(commentText.posted(body, KEPT), start + end);
+});
+
+test('a long text whose closing ``` follows a carriage return and 3 spaces is still cut (#817 R1)', async () => {
+  const template = '   ```text\n   {{value}}\r   ```\n\n{{marker}}\n';
+  const body = await render.publicComment(template, { value: 'x'.repeat(5000) }, ACTION_MARKER, String);
+  const start = `   \`\`\`text\n   ${'x'.repeat(1457)}\n   [... 2087 characters left out: the file keeps it all ...]`;
+  const end = `\n   ${'x'.repeat(1456)}\r   \n   \`\`\`\n\n${MARKER_LINE}\n`;
+  assert.equal(commentText.posted(body, KEPT), start + end);
+});
+
+test('a long text whose closing ~~~ follows a carriage return is still cut (#817 R1)', async () => {
+  const template = '~~~text\n{{value}}\r~~~\n\n{{marker}}\n';
+  const body = await render.publicComment(template, { value: 'x'.repeat(5000) }, ACTION_MARKER, String);
+  const start = `~~~text\n${'x'.repeat(1460)}\n[... 2081 characters left out: the file keeps it all ...]`;
+  const end = `\n${'x'.repeat(1459)}\r\n~~~\n\n${MARKER_LINE}\n`;
+  assert.equal(commentText.posted(body, KEPT), start + end);
+});
+
+test('a long text whose closing ~~~ follows a carriage return and 1 space is still cut (#817 R1)', async () => {
+  const template = ' ~~~text\n {{value}}\r ~~~\n\n{{marker}}\n';
+  const body = await render.publicComment(template, { value: 'x'.repeat(5000) }, ACTION_MARKER, String);
+  const start = ` ~~~text\n ${'x'.repeat(1459)}\n [... 2083 characters left out: the file keeps it all ...]`;
+  const end = `\n ${'x'.repeat(1458)}\r \n ~~~\n\n${MARKER_LINE}\n`;
+  assert.equal(commentText.posted(body, KEPT), start + end);
+});
+
+test('a long text whose closing ~~~ follows a carriage return and 2 spaces is still cut (#817 R1)', async () => {
+  const template = '  ~~~text\n  {{value}}\r  ~~~\n\n{{marker}}\n';
+  const body = await render.publicComment(template, { value: 'x'.repeat(5000) }, ACTION_MARKER, String);
+  const start = `  ~~~text\n  ${'x'.repeat(1458)}\n  [... 2085 characters left out: the file keeps it all ...]`;
+  const end = `\n  ${'x'.repeat(1457)}\r  \n  ~~~\n\n${MARKER_LINE}\n`;
+  assert.equal(commentText.posted(body, KEPT), start + end);
+});
+
+test('a long text whose closing ~~~ follows a carriage return and 3 spaces is still cut (#817 R1)', async () => {
+  const template = '   ~~~text\n   {{value}}\r   ~~~\n\n{{marker}}\n';
+  const body = await render.publicComment(template, { value: 'x'.repeat(5000) }, ACTION_MARKER, String);
+  const start = `   ~~~text\n   ${'x'.repeat(1457)}\n   [... 2087 characters left out: the file keeps it all ...]`;
+  const end = `\n   ${'x'.repeat(1456)}\r   \n   ~~~\n\n${MARKER_LINE}\n`;
+  assert.equal(commentText.posted(body, KEPT), start + end);
+});
+
+test('a long text whose closing ``` follows a line separator is still cut (#817 R1)', async () => {
+  const template = '```text\n{{value}}\u2028```\n\n{{marker}}\n';
+  const body = await render.publicComment(template, { value: 'x'.repeat(5000) }, ACTION_MARKER, String);
+  const start = `\`\`\`text\n${'x'.repeat(1460)}\n[... 2081 characters left out: the file keeps it all ...]`;
+  const end = `\n${'x'.repeat(1459)}\u2028\n\`\`\`\n\n${MARKER_LINE}\n`;
+  assert.equal(commentText.posted(body, KEPT), start + end);
+});
+
+test('a long text whose closing ``` follows a line separator and 1 space is still cut (#817 R1)', async () => {
+  const template = ' ```text\n {{value}}\u2028 ```\n\n{{marker}}\n';
+  const body = await render.publicComment(template, { value: 'x'.repeat(5000) }, ACTION_MARKER, String);
+  const start = ` \`\`\`text\n ${'x'.repeat(1459)}\n [... 2083 characters left out: the file keeps it all ...]`;
+  const end = `\n ${'x'.repeat(1458)}\u2028 \n \`\`\`\n\n${MARKER_LINE}\n`;
+  assert.equal(commentText.posted(body, KEPT), start + end);
+});
+
+test('a long text whose closing ``` follows a line separator and 2 spaces is still cut (#817 R1)', async () => {
+  const template = '  ```text\n  {{value}}\u2028  ```\n\n{{marker}}\n';
+  const body = await render.publicComment(template, { value: 'x'.repeat(5000) }, ACTION_MARKER, String);
+  const start = `  \`\`\`text\n  ${'x'.repeat(1458)}\n  [... 2085 characters left out: the file keeps it all ...]`;
+  const end = `\n  ${'x'.repeat(1457)}\u2028  \n  \`\`\`\n\n${MARKER_LINE}\n`;
+  assert.equal(commentText.posted(body, KEPT), start + end);
+});
+
+test('a long text whose closing ``` follows a line separator and 3 spaces is still cut (#817 R1)', async () => {
+  const template = '   ```text\n   {{value}}\u2028   ```\n\n{{marker}}\n';
+  const body = await render.publicComment(template, { value: 'x'.repeat(5000) }, ACTION_MARKER, String);
+  const start = `   \`\`\`text\n   ${'x'.repeat(1457)}\n   [... 2087 characters left out: the file keeps it all ...]`;
+  const end = `\n   ${'x'.repeat(1456)}\u2028   \n   \`\`\`\n\n${MARKER_LINE}\n`;
+  assert.equal(commentText.posted(body, KEPT), start + end);
+});
+
+test('a long text whose closing ~~~ follows a line separator is still cut (#817 R1)', async () => {
+  const template = '~~~text\n{{value}}\u2028~~~\n\n{{marker}}\n';
+  const body = await render.publicComment(template, { value: 'x'.repeat(5000) }, ACTION_MARKER, String);
+  const start = `~~~text\n${'x'.repeat(1460)}\n[... 2081 characters left out: the file keeps it all ...]`;
+  const end = `\n${'x'.repeat(1459)}\u2028\n~~~\n\n${MARKER_LINE}\n`;
+  assert.equal(commentText.posted(body, KEPT), start + end);
+});
+
+test('a long text whose closing ~~~ follows a line separator and 1 space is still cut (#817 R1)', async () => {
+  const template = ' ~~~text\n {{value}}\u2028 ~~~\n\n{{marker}}\n';
+  const body = await render.publicComment(template, { value: 'x'.repeat(5000) }, ACTION_MARKER, String);
+  const start = ` ~~~text\n ${'x'.repeat(1459)}\n [... 2083 characters left out: the file keeps it all ...]`;
+  const end = `\n ${'x'.repeat(1458)}\u2028 \n ~~~\n\n${MARKER_LINE}\n`;
+  assert.equal(commentText.posted(body, KEPT), start + end);
+});
+
+test('a long text whose closing ~~~ follows a line separator and 2 spaces is still cut (#817 R1)', async () => {
+  const template = '  ~~~text\n  {{value}}\u2028  ~~~\n\n{{marker}}\n';
+  const body = await render.publicComment(template, { value: 'x'.repeat(5000) }, ACTION_MARKER, String);
+  const start = `  ~~~text\n  ${'x'.repeat(1458)}\n  [... 2085 characters left out: the file keeps it all ...]`;
+  const end = `\n  ${'x'.repeat(1457)}\u2028  \n  ~~~\n\n${MARKER_LINE}\n`;
+  assert.equal(commentText.posted(body, KEPT), start + end);
+});
+
+test('a long text whose closing ~~~ follows a line separator and 3 spaces is still cut (#817 R1)', async () => {
+  const template = '   ~~~text\n   {{value}}\u2028   ~~~\n\n{{marker}}\n';
+  const body = await render.publicComment(template, { value: 'x'.repeat(5000) }, ACTION_MARKER, String);
+  const start = `   ~~~text\n   ${'x'.repeat(1457)}\n   [... 2087 characters left out: the file keeps it all ...]`;
+  const end = `\n   ${'x'.repeat(1456)}\u2028   \n   ~~~\n\n${MARKER_LINE}\n`;
+  assert.equal(commentText.posted(body, KEPT), start + end);
+});
+
+test('a long text whose closing ``` follows a paragraph separator is still cut (#817 R1)', async () => {
+  const template = '```text\n{{value}}\u2029```\n\n{{marker}}\n';
+  const body = await render.publicComment(template, { value: 'x'.repeat(5000) }, ACTION_MARKER, String);
+  const start = `\`\`\`text\n${'x'.repeat(1460)}\n[... 2081 characters left out: the file keeps it all ...]`;
+  const end = `\n${'x'.repeat(1459)}\u2029\n\`\`\`\n\n${MARKER_LINE}\n`;
+  assert.equal(commentText.posted(body, KEPT), start + end);
+});
+
+test('a long text whose closing ``` follows a paragraph separator and 1 space is still cut (#817 R1)', async () => {
+  const template = ' ```text\n {{value}}\u2029 ```\n\n{{marker}}\n';
+  const body = await render.publicComment(template, { value: 'x'.repeat(5000) }, ACTION_MARKER, String);
+  const start = ` \`\`\`text\n ${'x'.repeat(1459)}\n [... 2083 characters left out: the file keeps it all ...]`;
+  const end = `\n ${'x'.repeat(1458)}\u2029 \n \`\`\`\n\n${MARKER_LINE}\n`;
+  assert.equal(commentText.posted(body, KEPT), start + end);
+});
+
+test('a long text whose closing ``` follows a paragraph separator and 2 spaces is still cut (#817 R1)', async () => {
+  const template = '  ```text\n  {{value}}\u2029  ```\n\n{{marker}}\n';
+  const body = await render.publicComment(template, { value: 'x'.repeat(5000) }, ACTION_MARKER, String);
+  const start = `  \`\`\`text\n  ${'x'.repeat(1458)}\n  [... 2085 characters left out: the file keeps it all ...]`;
+  const end = `\n  ${'x'.repeat(1457)}\u2029  \n  \`\`\`\n\n${MARKER_LINE}\n`;
+  assert.equal(commentText.posted(body, KEPT), start + end);
+});
+
+test('a long text whose closing ``` follows a paragraph separator and 3 spaces is still cut (#817 R1)', async () => {
+  const template = '   ```text\n   {{value}}\u2029   ```\n\n{{marker}}\n';
+  const body = await render.publicComment(template, { value: 'x'.repeat(5000) }, ACTION_MARKER, String);
+  const start = `   \`\`\`text\n   ${'x'.repeat(1457)}\n   [... 2087 characters left out: the file keeps it all ...]`;
+  const end = `\n   ${'x'.repeat(1456)}\u2029   \n   \`\`\`\n\n${MARKER_LINE}\n`;
+  assert.equal(commentText.posted(body, KEPT), start + end);
+});
+
+test('a long text whose closing ~~~ follows a paragraph separator is still cut (#817 R1)', async () => {
+  const template = '~~~text\n{{value}}\u2029~~~\n\n{{marker}}\n';
+  const body = await render.publicComment(template, { value: 'x'.repeat(5000) }, ACTION_MARKER, String);
+  const start = `~~~text\n${'x'.repeat(1460)}\n[... 2081 characters left out: the file keeps it all ...]`;
+  const end = `\n${'x'.repeat(1459)}\u2029\n~~~\n\n${MARKER_LINE}\n`;
+  assert.equal(commentText.posted(body, KEPT), start + end);
+});
+
+test('a long text whose closing ~~~ follows a paragraph separator and 1 space is still cut (#817 R1)', async () => {
+  const template = ' ~~~text\n {{value}}\u2029 ~~~\n\n{{marker}}\n';
+  const body = await render.publicComment(template, { value: 'x'.repeat(5000) }, ACTION_MARKER, String);
+  const start = ` ~~~text\n ${'x'.repeat(1459)}\n [... 2083 characters left out: the file keeps it all ...]`;
+  const end = `\n ${'x'.repeat(1458)}\u2029 \n ~~~\n\n${MARKER_LINE}\n`;
+  assert.equal(commentText.posted(body, KEPT), start + end);
+});
+
+test('a long text whose closing ~~~ follows a paragraph separator and 2 spaces is still cut (#817 R1)', async () => {
+  const template = '  ~~~text\n  {{value}}\u2029  ~~~\n\n{{marker}}\n';
+  const body = await render.publicComment(template, { value: 'x'.repeat(5000) }, ACTION_MARKER, String);
+  const start = `  ~~~text\n  ${'x'.repeat(1458)}\n  [... 2085 characters left out: the file keeps it all ...]`;
+  const end = `\n  ${'x'.repeat(1457)}\u2029  \n  ~~~\n\n${MARKER_LINE}\n`;
+  assert.equal(commentText.posted(body, KEPT), start + end);
+});
+
+test('a long text whose closing ~~~ follows a paragraph separator and 3 spaces is still cut (#817 R1)', async () => {
+  const template = '   ~~~text\n   {{value}}\u2029   ~~~\n\n{{marker}}\n';
+  const body = await render.publicComment(template, { value: 'x'.repeat(5000) }, ACTION_MARKER, String);
+  const start = `   ~~~text\n   ${'x'.repeat(1457)}\n   [... 2087 characters left out: the file keeps it all ...]`;
+  const end = `\n   ${'x'.repeat(1456)}\u2029   \n   ~~~\n\n${MARKER_LINE}\n`;
+  assert.equal(commentText.posted(body, KEPT), start + end);
+});
+
+// The info string of a signed fence runs over a line separator, so the fence found here opens on the Agent's line and
+// closes at the first `~~~` after it, which starts no line.
+test('a long text in a fence that opens after a line separator is posted as it was (#817)', async () => {
+  const template = '{{agent}}\u2028~~~\n{{error}}\n~~~\n\n{{marker}}\n';
+  const error = 'error line\n'.repeat(250) + 'see a ~~~ b here\n' + 'error line\n'.repeat(250);
+  const body = await render.publicComment(template, { agent: 'See:\n~~~ts', error }, ACTION_MARKER, String);
+  const saved = 'See:\n~~~ts\u2028~~~~\n' + error.trimEnd() + '\n~~~~\n\n' + MARKER_LINE + '\n';
+  assert.equal(commentText.posted(body, KEPT), saved);
 });
