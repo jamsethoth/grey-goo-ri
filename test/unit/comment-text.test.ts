@@ -120,6 +120,16 @@ test('a text of many runs of backticks is fenced and cut as any other (#774 D4 A
   assert.ok(posted.length < 3300, `posted at ${posted.length} characters`);
 });
 
+test('a text that is one run of 240,000 backticks is shortened at once (#817)', () => {
+  const body = `${ggFence('`'.repeat(240_000), '`')}\n${MARKER_LINE}\n`;
+  // No test timeout can stop a synchronous regular expression, so the case times it and fails by name.
+  const started = performance.now();
+  const posted = commentText.posted(body, KEPT);
+  const elapsedMs = performance.now() - started;
+  assert.match(posted, /left out/);
+  assert.ok(elapsedMs < 1000, `shortening took ${Math.round(elapsedMs)} ms, so a closing run is sought mid-line`);
+});
+
 test('a comment whose Action Marker alone passes the limit is returned, for GitHub to refuse (#774 D4 A)', () => {
   const line = marker.markerComment(marker.formatMarker({ ...actionMarkerParts.parts, vertex: 'v'.repeat(270_000) }));
   const posted = commentText.posted(`It stopped.\n${line}\n`, KEPT);
